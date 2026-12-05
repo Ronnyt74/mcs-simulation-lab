@@ -58,6 +58,8 @@ SPECS: dict[ImpellaModel, ImpellaSpec] = {
 }
 
 SUCTION_OBSTRUCTION_THRESHOLD = 0.7
+PURGE_VISCOSITY = {5: 0.8, 10: 0.9, 20: 1.0}  # relative to D20
+PURGE_BLOCKED_RESISTANCE = 20.0
 
 
 class Impella:
@@ -70,6 +72,7 @@ class Impella:
         # Purge system
         self.purge_resistance = 1.0  # 1 = normal; rises with occlusion/kinking
         self.purge_leak = False
+        self.purge_dextrose_percent = 20
         self.purge_flow = 10.0  # mL/hr
         self.purge_pressure = 600.0  # mmHg
         self._purge_high_s = 0.0
@@ -109,6 +112,20 @@ class Impella:
     @property
     def rpm(self) -> float:
         return float(self.spec.rpm_by_p_level[self.p_level])
+
+    def flush_purge(self) -> bool:
+        """Flushing clears a partial occlusion; a fully blocked purge needs a new cassette."""
+        if self.purge_resistance < PURGE_BLOCKED_RESISTANCE:
+            self.purge_resistance = 1.0
+            self._update_purge(0.0)
+            return True
+        return False
+
+    def replace_purge_cassette(self) -> None:
+        self.purge_resistance = 1.0
+        self.purge_leak = False
+        self._purge_high_s = 0.0
+        self._update_purge(0.0)
 
     # ---------------------------------------------------------------- physics
     def compute_flow(self, p_lv: float, p_ao: float, lv_volume: float, lv_v0: float, dt: float) -> float:
@@ -180,8 +197,10 @@ class Impella:
             self.purge_pressure = 150.0
         else:
             # Controller targets ~600 mmHg; flow limited to 2-30 mL/hr.
+            # Viscosity of the purge solution scales the pressure needed for a given flow.
+            viscosity = PURGE_VISCOSITY[self.purge_dextrose_percent]
             self.purge_flow = min(30.0, max(2.0, 10.0 / self.purge_resistance))
-            self.purge_pressure = min(1500.0, 60.0 * self.purge_resistance * self.purge_flow)
+            self.purge_pressure = min(1500.0, 60.0 * self.purge_resistance * viscosity * self.purge_flow)
         if self.purge_pressure > 1100.0:
             self._purge_high_s += elapsed_s
         else:
@@ -231,4 +250,5 @@ class Impella:
             suction=self.suction,
             purge_flow_ml_hr=round(self.purge_flow, 1),
             purge_pressure_mmhg=round(self.purge_pressure, 0),
+            purge_dextrose_percent=self.purge_dextrose_percent,
         )

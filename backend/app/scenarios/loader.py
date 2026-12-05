@@ -34,6 +34,9 @@ class SyntheticIdentity(_Model):
 class PatientOverrides(_Model):
     heart_rate: float | None = None
     lv_ees: float | None = None
+    lv_v0: float | None = Field(default=None, description="LV unstressed volume, mL (smaller = non-dilated LV)")
+    lv_edpvr_a: float | None = None
+    lv_edpvr_b: float | None = None
     rv_ees: float | None = None
     svr: float | None = None
     pvr: float | None = None
@@ -49,6 +52,7 @@ class ECMOConfig(_Model):
     rpm: float
     sweep_lpm: float = 3.0
     fio2: float = 1.0
+    cannula_resistance_scale: float = Field(default=1.0, gt=0, description=">1 = smaller cannulae")
 
 
 class ImpellaConfig(_Model):
@@ -106,8 +110,10 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     circ = preset.circulation
     if o.heart_rate is not None:
         circ = replace(circ, heart_rate=o.heart_rate)
-    if o.lv_ees is not None:
-        circ = replace(circ, lv=replace(circ.lv, ees=o.lv_ees))
+    for field_name, attr in (("lv_ees", "ees"), ("lv_v0", "v0"), ("lv_edpvr_a", "edpvr_a"), ("lv_edpvr_b", "edpvr_b")):
+        value = getattr(o, field_name)
+        if value is not None:
+            circ = replace(circ, lv=replace(circ.lv, **{attr: value}))
     if o.rv_ees is not None:
         circ = replace(circ, rv=replace(circ.rv, ees=o.rv_ees))
     for name in ("svr", "pvr", "pericardial_pressure"):
@@ -125,7 +131,13 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     sim.circ.add_volume(o.extra_volume_ml if o.extra_volume_ml is not None else preset.extra_volume_ml)
     d = scenario.devices
     if d.ecmo:
-        sim.attach_ecmo(d.ecmo.mode, rpm=d.ecmo.rpm, sweep_lpm=d.ecmo.sweep_lpm, fio2=d.ecmo.fio2)
+        sim.attach_ecmo(
+            d.ecmo.mode,
+            rpm=d.ecmo.rpm,
+            sweep_lpm=d.ecmo.sweep_lpm,
+            fio2=d.ecmo.fio2,
+            cannula_resistance_scale=d.ecmo.cannula_resistance_scale,
+        )
     if d.impella:
         sim.attach_impella(d.impella.model, p_level=d.impella.p_level)
     if d.iabp:

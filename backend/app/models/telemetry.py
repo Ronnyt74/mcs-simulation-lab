@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -65,15 +66,17 @@ class Oxygenation(_Frozen):
 
 
 class ECMOStatus(_Frozen):
+    """Console readout (Cardiohelp naming)."""
+
     mode: str
     rpm: float
     flow_lpm: float
     sweep_lpm: float
     fio2: float
     clamped: bool
-    drainage_pressure: float = Field(description="Pump inlet (venous line) pressure, mmHg.")
-    pre_membrane_pressure: float
-    post_membrane_pressure: float
+    p_ven: float = Field(description="Venous (drainage / pump inlet) pressure, mmHg. Negative when draining.")
+    p_int: float = Field(description="Internal (pre-oxygenator) pressure, mmHg.")
+    p_art: float = Field(description="Arterial (post-oxygenator, return line) pressure, mmHg.")
     transmembrane_pressure: float
     oxygenator_efficiency: float
     recirculation_fraction: float
@@ -93,6 +96,7 @@ class ImpellaStatus(_Frozen):
     suction: bool
     purge_flow_ml_hr: float
     purge_pressure_mmhg: float
+    purge_dextrose_percent: int
 
 
 class IABPStatus(_Frozen):
@@ -124,7 +128,7 @@ class WaveformChunk(_Frozen):
     """Samples recorded since the previous frame, at ``sample_rate_hz``."""
 
     sample_rate_hz: float
-    ecg_phase: list[float] = Field(description="Ventricular activation 0-1 (frontend synthesises ECG from it).")
+    ecg: list[float] = Field(description="Lead II ECG, mV (synthesised from the engine's cardiac cycle).")
     abp: list[float]
     pap: list[float]
     cvp: list[float]
@@ -135,14 +139,67 @@ class WaveformChunk(_Frozen):
     hm3_flow: list[float] | None = None
 
 
+class Vitals(_Frozen):
+    """Bedside monitor numerics (rounded for display)."""
+
+    heart_rate: int
+    systolic_bp: int
+    diastolic_bp: int
+    mean_arterial_pressure: int
+    pa_systolic: int
+    pa_diastolic: int
+    pa_mean: int
+    cvp: int
+    pcwp: int
+    spo2: int = Field(description="Right radial SpO2, %.")
+    spo2_lower_body: int = Field(description="Lower-body SpO2, %.")
+    svo2: int = Field(description="Mixed venous saturation, %.")
+    cardiac_output_lpm: float = Field(description="Total systemic flow (native + devices), L/min.")
+    lvef_percent: int
+
+
 class TelemetryFrame(_Frozen):
     sim_time_s: float
     beat_index: int
+    vitals: Vitals | None
     hemodynamics: Hemodynamics | None
     oxygenation: Oxygenation
     ecmo: ECMOStatus | None = None
     impella: ImpellaStatus | None = None
     iabp: IABPStatus | None = None
     heartmate3: HeartMate3Status | None = None
+    infusions: dict[str, float] = Field(default_factory=dict, description="Running infusions, mcg/kg/min.")
     alarms: list[Alarm]
     waveforms: WaveformChunk
+
+
+# ----------------------------------------------------------------- WebSocket messages
+class SimTick(_Frozen):
+    """Server -> client, broadcast at 30 Hz on /ws/room/{room_id} and Redis."""
+
+    type: Literal["tick"] = "tick"
+    room_id: str
+    tick: int
+    frame: TelemetryFrame
+
+
+class RoomWelcome(_Frozen):
+    type: Literal["welcome"] = "welcome"
+    room_id: str
+    scenario_id: str
+    scenario_title: str
+    tick_hz: float
+    tick: int
+
+
+class CommandAck(_Frozen):
+    type: Literal["ack"] = "ack"
+    request_id: str | None
+    command_type: str
+    applied_at_tick: int
+
+
+class CommandError(_Frozen):
+    type: Literal["error"] = "error"
+    request_id: str | None
+    detail: str

@@ -18,18 +18,24 @@ or ECPELLA unloading emerge from the pressure-flow equations.
 
 from __future__ import annotations
 
+import math
 from collections import deque
+from dataclasses import replace
 
 from app.engine.circulation import CirculationParams, ExternalFlows
 from app.engine.devices.heartmate3 import HeartMate3
 from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
-from app.engine.devices.va_vv_ecmo import ECMOCircuit, ECMOMode
+from app.engine.devices.va_vv_ecmo import ECMOCircuit, ECMOCircuitParams, ECMOMode
+from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, saturation
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
 from app.models.commands import (
+    AdministerBolus,
     Command,
     GiveVolume,
+    InsertImpella,
+    SetInfusion,
     InjectFault,
     SetECMO,
     SetHeartMate3,
@@ -44,12 +50,35 @@ from app.models.telemetry import (
     Hemodynamics,
     Oxygenation,
     TelemetryFrame,
+    Vitals,
     WaveformChunk,
 )
 
 ML_S_TO_LPM = 60.0 / 1000.0
 AV_OPEN_FLOW_THRESHOLD = 1.0  # mL/s
 STASIS_BEATS = 3
+CRYSTALLOID_RETAINED_FRACTION = 0.3  # fraction of a crystalloid bolus that stays intravascular
+CRYSTALLOID_REDISTRIBUTION_TAU_S = 600.0
+
+
+def synthetic_ecg(t_in_beat: float, period: float) -> float:
+    """Lead II ECG (mV) synthesised from the cardiac cycle: QRS at ventricular activation onset."""
+    qt = 0.40 * math.sqrt(period)
+    waves = (  # (centre time relative to QRS, width s, amplitude mV)
+        (-0.16, 0.025, 0.15),  # P
+        (-0.02, 0.008, -0.10),  # Q
+        (0.0, 0.010, 1.10),  # R
+        (0.022, 0.010, -0.25),  # S
+        (qt - 0.08, 0.045, 0.30),  # T
+    )
+    v = 0.0
+    for centre, width, amp in waves:
+        # Evaluate in the current beat and the next one so the P wave precedes the next QRS.
+        for t in (t_in_beat, t_in_beat - period):
+            x = (t - centre) / width
+            if abs(x) < 6.0:
+                v += amp * math.exp(-0.5 * x * x)
+    return v
 
 
 class _BeatAccumulator:
@@ -93,6 +122,9 @@ class MCSSimulation:
         self.dt = dt
         self.circ: PhysiologyBackend = create_physiology_backend(circulation, backend)  # type: ignore[arg-type]
         self.gas = GasExchange(respiratory)
+        self.baseline_params = self.circ.params  # patient's own physiology, before drug effects
+        self.drugs = Pharmacology()
+        self._crystalloid_excess_ml = 0.0
         self.ecmo: ECMOCircuit | None = None
         self.impella: Impella | None = None
         self.iabp: IABP | None = None
@@ -110,8 +142,19 @@ class MCSSimulation:
         self._reset_waveforms()
 
     # ------------------------------------------------------------ devices
-    def attach_ecmo(self, mode: ECMOMode | str = ECMOMode.VA, rpm: float = 3500.0, sweep_lpm: float = 3.0, fio2: float = 1.0) -> ECMOCircuit:
-        self.ecmo = ECMOCircuit(ECMOMode(mode), rpm=rpm, sweep_lpm=sweep_lpm, fio2=fio2)
+    def attach_ecmo(
+        self,
+        mode: ECMOMode | str = ECMOMode.VA,
+        rpm: float = 3500.0,
+        sweep_lpm: float = 3.0,
+        fio2: float = 1.0,
+        cannula_resistance_scale: float = 1.0,
+    ) -> ECMOCircuit:
+        """cannula_resistance_scale > 1 models smaller cannulae (less flow per RPM)."""
+        params = ECMOCircuitParams()
+        for name in ("r_drain", "k_drain", "r_return", "k_return"):
+            setattr(params, name, getattr(params, name) * cannula_resistance_scale)
+        self.ecmo = ECMOCircuit(ECMOMode(mode), rpm=rpm, sweep_lpm=sweep_lpm, fio2=fio2, params=params)
         return self.ecmo
 
     def attach_impella(self, model: ImpellaModel | str = ImpellaModel.CP, p_level: int = 2) -> Impella:
@@ -193,7 +236,7 @@ class MCSSimulation:
 
         if self._step_count % self._steps_per_sample == 0:
             w = self._wave
-            w["ecg_phase"].append(round(c.activation(), 4))
+            w["ecg"].append(round(synthetic_ecg(c.t_in_beat, c.period), 3))
             w["abp"].append(round(p_art, 1))
             w["pap"].append(round(pr.pa, 1))
             w["cvp"].append(round(pr.sv, 1))
@@ -270,10 +313,24 @@ class MCSSimulation:
             elapsed_s=T,
         )
 
+        self._update_drugs_and_fluids(T)
         notch = a.notch_t if not closed else None
         self._acc = _BeatAccumulator()
         if self.iabp is not None:
             self.iabp.on_beat_start(c.t, c.period, notch)
+
+    def _update_drugs_and_fluids(self, elapsed_s: float) -> None:
+        if self.drugs.active:
+            self.drugs.advance(elapsed_s)
+            self.circ.params = self.drugs.apply(self.baseline_params)
+        if self._crystalloid_excess_ml > 0.5:
+            leave = self._crystalloid_excess_ml * (1.0 - math.exp(-elapsed_s / CRYSTALLOID_REDISTRIBUTION_TAU_S))
+            self._crystalloid_excess_ml -= leave
+            self.circ.add_volume(-leave)
+
+    def _set_baseline(self, **changes: object) -> None:
+        self.baseline_params = replace(self.baseline_params, **changes)  # type: ignore[arg-type]
+        self.circ.params = self.drugs.apply(self.baseline_params) if self.drugs.active else self.baseline_params
 
     def run(self, seconds: float) -> None:
         for _ in range(int(round(seconds / self.dt))):
@@ -290,8 +347,12 @@ class MCSSimulation:
         return self.frame()
 
     # ------------------------------------------------------------- telemetry
+    def clear_waveforms(self) -> None:
+        """Discard buffered samples (e.g. after scenario warm-up, before the first broadcast)."""
+        self._reset_waveforms()
+
     def _reset_waveforms(self) -> None:
-        keys = ["ecg_phase", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "hm3_flow"]
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "hm3_flow"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
     def oxygenation(self) -> Oxygenation:
@@ -305,6 +366,28 @@ class MCSSimulation:
             svo2=round(g.svo2, 4),
             pre_oxygenator_saturation=None if g.pre_oxy_po2 is None else round(saturation(g.pre_oxy_po2), 4),
             post_oxygenator_saturation=None if g.post_oxy_po2 is None else round(saturation(g.post_oxy_po2), 4),
+        )
+
+    def vitals(self) -> Vitals | None:
+        h = self.hemodynamics
+        if h is None:
+            return None
+        g = self.gas
+        return Vitals(
+            heart_rate=round(h.heart_rate),
+            systolic_bp=round(h.systolic_bp),
+            diastolic_bp=round(h.diastolic_bp),
+            mean_arterial_pressure=round(h.mean_arterial_pressure),
+            pa_systolic=round(h.pa_systolic),
+            pa_diastolic=round(h.pa_diastolic),
+            pa_mean=round(h.pa_mean),
+            cvp=round(h.cvp),
+            pcwp=round(h.pcwp),
+            spo2=round(100 * g.spo2_upper),
+            spo2_lower_body=round(100 * g.spo2_lower),
+            svo2=round(100 * g.svo2),
+            cardiac_output_lpm=round(h.total_systemic_flow, 1),
+            lvef_percent=round(100 * h.lv_ejection_fraction),
         )
 
     def alarms(self) -> list[Alarm]:
@@ -328,7 +411,7 @@ class MCSSimulation:
         w = self._wave
         chunk = WaveformChunk(
             sample_rate_hz=self.waveform_rate_hz,
-            ecg_phase=list(w["ecg_phase"]),
+            ecg=list(w["ecg"]),
             abp=list(w["abp"]),
             pap=list(w["pap"]),
             cvp=list(w["cvp"]),
@@ -343,6 +426,7 @@ class MCSSimulation:
         return TelemetryFrame(
             sim_time_s=round(self.time, 4),
             beat_index=self.circ.beat_index,
+            vitals=self.vitals(),
             hemodynamics=self.hemodynamics,
             oxygenation=self.oxygenation(),
             ecmo=self.ecmo.status(
@@ -352,6 +436,7 @@ class MCSSimulation:
             impella=self.impella.status() if self.impella else None,
             iabp=self.iabp.status() if self.iabp else None,
             heartmate3=self.hm3.status() if self.hm3 else None,
+            infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
             alarms=self.alarms(),
             waveforms=chunk,
         )
@@ -381,10 +466,21 @@ class MCSSimulation:
             case SetImpellaPurge():
                 if self.impella is None:
                     raise ValueError("No Impella attached")
+                if cmd.action == "flush" and not self.impella.flush_purge():
+                    raise ValueError("Purge fully blocked: flushing failed, replace the purge cassette")
+                if cmd.action == "replace_cassette":
+                    self.impella.replace_purge_cassette()
+                if cmd.dextrose_percent is not None:
+                    self.impella.purge_dextrose_percent = cmd.dextrose_percent
+                    self.impella._update_purge(0.0)
                 if cmd.purge_resistance is not None:
                     self.impella.purge_resistance = cmd.purge_resistance
                 if cmd.purge_leak is not None:
                     self.impella.purge_leak = cmd.purge_leak
+            case InsertImpella():
+                if self.impella is not None:
+                    raise ValueError("An Impella is already in place")
+                self.attach_impella(cmd.model, p_level=cmd.p_level)
             case SetIABP():
                 if self.iabp is None:
                     raise ValueError("No IABP attached")
@@ -400,15 +496,21 @@ class MCSSimulation:
                     self.hm3.set_speed(cmd.speed_rpm, cmd.low_speed_limit_rpm)
             case GiveVolume():
                 c.add_volume(cmd.ml)
+            case AdministerBolus():
+                c.add_volume(cmd.ml)
+                if cmd.fluid == "crystalloid":
+                    self._crystalloid_excess_ml += cmd.ml * (1.0 - CRYSTALLOID_RETAINED_FRACTION)
+            case SetInfusion():
+                self.drugs.set_rate(Drug(cmd.drug), cmd.rate_mcg_kg_min)
             case SetPatient():
-                p = c.params
+                p = self.baseline_params
                 changes: dict[str, object] = {}
                 if cmd.heart_rate is not None:
                     changes["heart_rate"] = cmd.heart_rate
                 if cmd.lv_contractility is not None:
-                    changes["lv"] = p.lv.__class__(**{**p.lv.__dict__, "ees": cmd.lv_contractility})
+                    changes["lv"] = replace(p.lv, ees=cmd.lv_contractility)
                 if cmd.rv_contractility is not None:
-                    changes["rv"] = p.rv.__class__(**{**p.rv.__dict__, "ees": cmd.rv_contractility})
+                    changes["rv"] = replace(p.rv, ees=cmd.rv_contractility)
                 if cmd.svr is not None:
                     changes["svr"] = cmd.svr
                 if cmd.pvr is not None:
@@ -416,7 +518,7 @@ class MCSSimulation:
                 if cmd.pericardial_pressure is not None:
                     changes["pericardial_pressure"] = cmd.pericardial_pressure
                 if changes:
-                    c.set_params(**changes)
+                    self._set_baseline(**changes)
                 r = self.gas.params
                 if cmd.shunt_fraction is not None:
                     r.shunt_fraction = cmd.shunt_fraction

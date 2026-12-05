@@ -30,9 +30,23 @@ class SetImpella(_Cmd):
 
 
 class SetImpellaPurge(_Cmd):
+    """Purge cassette management (ICU nurse / APP), plus instructor faults."""
+
     type: Literal["set_impella_purge"] = "set_impella_purge"
-    purge_resistance: float | None = Field(default=None, gt=0, description="1 = normal; >1 occlusion/kink.")
+    action: Literal["flush", "replace_cassette"] | None = Field(
+        default=None, description="flush clears a partial occlusion; a fully blocked purge needs replace_cassette."
+    )
+    dextrose_percent: Literal[5, 10, 20] | None = Field(default=None, description="Purge solution concentration.")
+    purge_resistance: float | None = Field(default=None, gt=0, description="Instructor fault: 1 = normal; >1 occlusion/kink.")
     purge_leak: bool | None = None
+
+
+class InsertImpella(_Cmd):
+    """Escalation: place an Impella (e.g. as an LV vent on VA-ECMO)."""
+
+    type: Literal["insert_impella"] = "insert_impella"
+    model: Literal["CP", "5.5"] = "CP"
+    p_level: int = Field(default=2, ge=0, le=9)
 
 
 class SetIABP(_Cmd):
@@ -52,6 +66,22 @@ class SetHeartMate3(_Cmd):
 class GiveVolume(_Cmd):
     type: Literal["give_volume"] = "give_volume"
     ml: float = Field(description="Positive = bolus/transfusion, negative = haemorrhage.")
+
+
+class AdministerBolus(_Cmd):
+    """IV fluid bolus. Crystalloid partly redistributes out of the vessels over ~20 min."""
+
+    type: Literal["administer_bolus"] = "administer_bolus"
+    fluid: Literal["crystalloid", "prbc", "albumin"] = "crystalloid"
+    ml: float = Field(default=500, gt=0, le=1000)
+
+
+class SetInfusion(_Cmd):
+    """Start, titrate or stop (rate 0) a vasoactive infusion."""
+
+    type: Literal["set_infusion"] = "set_infusion"
+    drug: Literal["norepinephrine", "dobutamine"]
+    rate_mcg_kg_min: float = Field(ge=0, le=20)
 
 
 class SetPatient(_Cmd):
@@ -82,6 +112,24 @@ class InjectFault(_Cmd):
 
 
 Command = Annotated[
-    SetECMO | SetImpella | SetImpellaPurge | SetIABP | SetHeartMate3 | GiveVolume | SetPatient | InjectFault,
+    SetECMO
+    | SetImpella
+    | SetImpellaPurge
+    | InsertImpella
+    | SetIABP
+    | SetHeartMate3
+    | GiveVolume
+    | AdministerBolus
+    | SetInfusion
+    | SetPatient
+    | InjectFault,
     Field(discriminator="type"),
 ]
+
+
+class ClientMessage(BaseModel):
+    """Client -> server envelope on /ws/room/{room_id}."""
+
+    model_config = ConfigDict(extra="forbid")
+    request_id: str | None = Field(default=None, max_length=64)
+    command: Command
