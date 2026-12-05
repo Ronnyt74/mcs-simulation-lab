@@ -1,0 +1,45 @@
+{
+  "id": "vv_ecmo_recirculation",
+  "title": "VV-ECMO for ARDS: recirculation and membrane failure",
+  "description": "Synthetic patient with severe ARDS on VV-ECMO. Cannula migration causes recirculation; later the membrane clots.",
+  "learning_objectives": [
+    "Relate SaO2 to ECMO flow / cardiac output",
+    "Relate PaCO2 to sweep gas",
+    "Detect recirculation (high pre-oxygenator saturation)",
+    "Detect membrane failure (transmembrane pressure > 50 mmHg)"
+  ],
+  "identity": {
+    "synthetic_id": "SIM-VV-004",
+    "display_name": "Synthetic Patient Delta",
+    "age_years": 35,
+    "sex": "F",
+    "weight_kg": 64
+  },
+  "preset": "severe_ards",
+  "devices": {
+    "ecmo": {
+      "mode": "VV",
+      "rpm": 3000,
+      "sweep_lpm": 4.0
+    }
+  },
+  "events": [
+    {
+      "at_s": 60,
+      "note": "Drainage cannula migrates towards return jet",
+      "command": {
+        "type": "inject_fault",
+        "fault": "vv_cannula_malposition"
+      }
+    },
+    {
+      "at_s": 180,
+      "note": "Membrane clotting",
+      "command": {
+        "type": "inject_fault",
+        "fault": "ecmo_membrane_clot",
+        "severity": 1.0
+      }
+    }
+  ]
+}

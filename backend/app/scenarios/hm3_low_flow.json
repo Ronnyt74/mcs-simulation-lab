@@ -1,0 +1,32 @@
+{
+  "id": "hm3_low_flow",
+  "title": "HeartMate 3: low flow and suction",
+  "description": "Synthetic outpatient with a HeartMate 3 presents with GI bleeding: falling flow and PI, suction events and low-flow alarms.",
+  "learning_objectives": [
+    "Interpret HM3 speed, flow, PI and power",
+    "Differentiate hypovolaemia, RV failure, tamponade and graft obstruction"
+  ],
+  "identity": {
+    "synthetic_id": "SIM-HM3-006",
+    "display_name": "Synthetic Patient Foxtrot",
+    "age_years": 66,
+    "sex": "M",
+    "weight_kg": 85
+  },
+  "preset": "advanced_heart_failure",
+  "devices": {
+    "heartmate3": {
+      "speed_rpm": 5400
+    }
+  },
+  "events": [
+    {
+      "at_s": 30,
+      "note": "GI haemorrhage",
+      "command": {
+        "type": "give_volume",
+        "ml": -600
+      }
+    }
+  ]
+}
