@@ -1,0 +1,72 @@
+"use client";
+
+import { create } from "zustand";
+import type { Alarm, Command, Drug, TelemetryFrame } from "@/lib/telemetry";
+
+/** Discrete readouts only. Waveform samples live in `waveforms` (src/lib/waveformBuffer.ts). */
+export type Readouts = Omit<TelemetryFrame, "waveforms">;
+
+export type ConnectionStatus = "connecting" | "open" | "closed";
+
+export interface CommandReply {
+  ok: boolean;
+  text: string;
+  at: number;
+}
+
+interface SimState {
+  status: ConnectionStatus;
+  roomId: string | null;
+  scenarioTitle: string | null;
+  readouts: Readouts | null;
+  replies: Record<string, CommandReply>;
+  lastReply: CommandReply | null;
+  muted: boolean;
+  /** Installed by useTelemetrySocket; returns the request id, or null if not connected. */
+  sender: ((cmd: Command) => string | null) | null;
+
+  // dispatchers
+  send: (cmd: Command) => string | null;
+  giveBolus: (ml?: number) => string | null;
+  setInfusion: (drug: Drug, rate: number) => string | null;
+  setEcmo: (changes: { rpm?: number; sweep_lpm?: number; fio2?: number }) => string | null;
+  setImpellaPLevel: (pLevel: number) => string | null;
+  toggleMute: () => void;
+
+  // used by the socket hook
+  _setStatus: (s: ConnectionStatus) => void;
+  _setWelcome: (roomId: string, title: string) => void;
+  _setReadouts: (r: Readouts) => void;
+  _setReply: (requestId: string | null, reply: CommandReply) => void;
+  _setSender: (fn: SimState["sender"]) => void;
+}
+
+export const useSimStore = create<SimState>()((set, get) => ({
+  status: "connecting",
+  roomId: null,
+  scenarioTitle: null,
+  readouts: null,
+  replies: {},
+  lastReply: null,
+  muted: false,
+  sender: null,
+
+  send: (cmd) => get().sender?.(cmd) ?? null,
+  giveBolus: (ml = 500) => get().send({ type: "administer_bolus", fluid: "crystalloid", ml }),
+  setInfusion: (drug, rate) => get().send({ type: "set_infusion", drug, rate_mcg_kg_min: rate }),
+  setEcmo: (changes) => get().send({ type: "set_ecmo", ...changes }),
+  setImpellaPLevel: (pLevel) => get().send({ type: "set_impella", p_level: pLevel }),
+  toggleMute: () => set((s) => ({ muted: !s.muted })),
+
+  _setStatus: (status) => set({ status }),
+  _setWelcome: (roomId, scenarioTitle) => set({ roomId, scenarioTitle }),
+  _setReadouts: (readouts) => set({ readouts }),
+  _setReply: (requestId, reply) =>
+    set((s) => ({
+      lastReply: reply,
+      replies: requestId ? { ...s.replies, [requestId]: reply } : s.replies,
+    })),
+  _setSender: (sender) => set({ sender }),
+}));
+
+export const selectHighAlarms = (alarms: Alarm[] | undefined) => (alarms ?? []).filter((a) => a.priority === "high");
