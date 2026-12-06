@@ -1,0 +1,17 @@
+{
+  "id": "preset_impella_suction",
+  "title": "Preset 2: Impella suction event",
+  "description": "ECPELLA (VA-ECMO + Impella CP at P8) in a hypovolaemic patient with a lagging RV. The LV is underfilled, the Impella sucks against the wall and flow drops. Expected fix: reduce the P-level and give a volume bolus.",
+  "learning_objectives": [
+    "Recognise suction on the Impella console and on TEE (small LV, septum pulled in)",
+    "Respond: reduce P-level, give volume, support the RV"
+  ],
+  "identity": {"synthetic_id": "SIM-PRE-102", "display_name": "Synthetic Patient Lima", "age_years": 64, "sex": "F", "weight_kg": 68},
+  "preset": "cardiogenic_shock",
+  "overrides": {"extra_volume_ml": -500, "rv_ees": 0.22, "initial_lactate": 3.8, "ventilator_fio2": 0.4},
+  "devices": {
+    "ecmo": {"mode": "VA", "rpm": 3200, "sweep_lpm": 3.0},
+    "impella": {"model": "CP", "p_level": 8}
+  },
+  "events": []
+}

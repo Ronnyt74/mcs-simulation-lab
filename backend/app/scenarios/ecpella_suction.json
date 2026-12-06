@@ -1,0 +1,46 @@
+{
+  "id": "ecpella_suction",
+  "title": "ECPELLA: haemorrhage and Impella suction",
+  "description": "Synthetic patient on VA-ECMO with an Impella CP vent at P8. Groin bleeding causes hypovolaemia and suction alarms.",
+  "learning_objectives": [
+    "Recognise suction on the Impella console (flow, motor current, alarm)",
+    "Respond: reduce P-level, give volume, check position on echo"
+  ],
+  "identity": {
+    "synthetic_id": "SIM-ECP-002",
+    "display_name": "Synthetic Patient Bravo",
+    "age_years": 63,
+    "sex": "F",
+    "weight_kg": 70
+  },
+  "preset": "cardiogenic_shock",
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 3200,
+      "sweep_lpm": 3.0
+    },
+    "impella": {
+      "model": "CP",
+      "p_level": 8
+    }
+  },
+  "events": [
+    {
+      "at_s": 30,
+      "note": "Femoral access-site haemorrhage",
+      "command": {
+        "type": "give_volume",
+        "ml": -900
+      }
+    },
+    {
+      "at_s": 60,
+      "note": "Ongoing haemorrhage",
+      "command": {
+        "type": "give_volume",
+        "ml": -600
+      }
+    }
+  ]
+}

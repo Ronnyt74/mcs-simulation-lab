@@ -1,0 +1,17 @@
+{
+  "id": "preset_va_ecmo_lv_distension",
+  "title": "Preset 1: VA-ECMO LV distension",
+  "description": "Femoral VA-ECMO at high flow for post-MI cardiogenic shock. The LV no longer ejects: aortic valve closed, PCWP ~32 mmHg, flat arterial pulse pressure, spontaneous echo contrast. Expected fix: insert an Impella and run P4-P6 to vent the LV.",
+  "learning_objectives": [
+    "Recognise LV distension on VA-ECMO (closed aortic valve, flat pulse pressure, high PCWP, smoke on TEE)",
+    "Vent the LV with an Impella (ECPELLA) at P4-P6"
+  ],
+  "identity": {"synthetic_id": "SIM-PRE-101", "display_name": "Synthetic Patient Kilo", "age_years": 57, "sex": "M", "weight_kg": 84},
+  "preset": "cardiogenic_shock",
+  "overrides": {
+    "heart_rate": 100, "lv_ees": 0.25, "lv_v0": 20, "lv_edpvr_a": 0.12, "lv_edpvr_b": 0.04,
+    "svr": 0.65, "extra_volume_ml": 200, "initial_lactate": 4.5, "ventilator_fio2": 0.4
+  },
+  "devices": {"ecmo": {"mode": "VA", "rpm": 4300, "sweep_lpm": 3.0, "fio2": 1.0, "cannula_resistance_scale": 1.35}},
+  "events": []
+}

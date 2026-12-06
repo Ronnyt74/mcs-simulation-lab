@@ -1,0 +1,40 @@
+{
+  "id": "harlequin_lv_recovery",
+  "title": "Harlequin syndrome during LV recovery",
+  "description": "Femoral VA-ECMO for cardiogenic shock with concurrent ARDS. The LV recovers and ejects deoxygenated blood to the aortic arch: right radial SpO2 falls while femoral saturation stays high.",
+  "learning_objectives": [
+    "Use right radial vs femoral saturation to detect differential hypoxaemia",
+    "Discuss options: ventilator optimisation, increased flow, VAV conversion, upper-body return cannula"
+  ],
+  "identity": {
+    "synthetic_id": "SIM-HQ-003",
+    "display_name": "Synthetic Patient Charlie",
+    "age_years": 41,
+    "sex": "M",
+    "weight_kg": 90
+  },
+  "preset": "cardiogenic_shock",
+  "overrides": {
+    "lv_ees": 0.2,
+    "shunt_fraction": 0.75,
+    "ventilator_fio2": 1.0,
+    "alveolar_ventilation_lpm": 2.0
+  },
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 3500,
+      "sweep_lpm": 4.0
+    }
+  },
+  "events": [
+    {
+      "at_s": 45,
+      "note": "Myocardial recovery",
+      "command": {
+        "type": "set_patient",
+        "lv_contractility": 0.8
+      }
+    }
+  ]
+}

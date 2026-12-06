@@ -1,0 +1,56 @@
+{
+  "id": "ecpella_shock",
+  "title": "Post-AMI cardiogenic shock on VA-ECMO: worsening LV distension",
+  "description": "Synthetic 61-year-old, anterior STEMI (non-dilated, acutely stunned LV) with cardiogenic shock, peripheral (femoral) VA-ECMO at 3,800 RPM / ~4.2 L/min. Starting state: LVEF ~15%, MAP ~52, PCWP ~28. The stunned LV keeps deteriorating, so the unvented ventricle progressively distends. The team must recognise it and decide on vasopressors, inotropes, flow changes and an Impella vent (ECPELLA).",
+  "learning_objectives": [
+    "Recognise progressive LV distension on VA-ECMO: rising PCWP, narrowing pulse pressure, shrinking aortic valve opening",
+    "Balance MAP support (norepinephrine) against LV afterload",
+    "Escalate to LV venting with an Impella and titrate P-level against ECMO flow",
+    "Manage Impella suction and purge alarms"
+  ],
+  "identity": {
+    "synthetic_id": "SIM-ECP-010",
+    "display_name": "Synthetic Patient Kilo",
+    "age_years": 61,
+    "sex": "M",
+    "weight_kg": 84
+  },
+  "preset": "cardiogenic_shock",
+  "overrides": {
+    "heart_rate": 100,
+    "lv_ees": 0.5,
+    "lv_v0": 20,
+    "lv_edpvr_a": 0.4,
+    "lv_edpvr_b": 0.03,
+    "svr": 0.42,
+    "extra_volume_ml": 400
+  },
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 3800,
+      "sweep_lpm": 3.5,
+      "fio2": 1.0,
+      "cannula_resistance_scale": 1.35
+    }
+  },
+  "warmup_s": 25,
+  "events": [
+    {
+      "at_s": 60,
+      "note": "Ongoing myocardial stunning: LV contractility falls",
+      "command": {
+        "type": "set_patient",
+        "lv_contractility": 0.42
+      }
+    },
+    {
+      "at_s": 150,
+      "note": "Further LV deterioration: distension worsens",
+      "command": {
+        "type": "set_patient",
+        "lv_contractility": 0.35
+      }
+    }
+  ]
+}

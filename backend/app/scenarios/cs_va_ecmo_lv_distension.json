@@ -1,0 +1,36 @@
+{
+  "id": "cs_va_ecmo_lv_distension",
+  "title": "Cardiogenic shock on VA-ECMO: LV distension",
+  "description": "Synthetic 58-year-old with acute MI and biventricular failure, peripherally cannulated (femoral) VA-ECMO. As flow is escalated the non-ejecting LV distends: rising PCWP, narrowing pulse pressure, aortic valve closure and TEE smoke.",
+  "learning_objectives": [
+    "Recognise LV distension on VA-ECMO (pulse pressure, PCWP, aortic valve opening)",
+    "Choose an LV venting strategy (Impella / ECPELLA)",
+    "Balance ECMO flow against LV afterload"
+  ],
+  "identity": {
+    "synthetic_id": "SIM-VA-001",
+    "display_name": "Synthetic Patient Alpha",
+    "age_years": 58,
+    "sex": "M",
+    "weight_kg": 82
+  },
+  "preset": "cardiogenic_shock",
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 3500,
+      "sweep_lpm": 3.0,
+      "fio2": 1.0
+    }
+  },
+  "events": [
+    {
+      "at_s": 60,
+      "note": "Perfusionist increases flow per team request",
+      "command": {
+        "type": "set_ecmo",
+        "rpm": 4300
+      }
+    }
+  ]
+}

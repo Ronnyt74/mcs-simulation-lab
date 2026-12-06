@@ -1,0 +1,156 @@
+"""Pydantic v2 schemas for state mutations (bedside actions and instructor events).
+
+Step 2 will receive these over the WebSocket and pass them to
+``MCSSimulation.apply_command``. Role-based permission checks happen before that.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _Cmd(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class SetECMO(_Cmd):
+    type: Literal["set_ecmo"] = "set_ecmo"
+    rpm: float | None = Field(default=None, ge=0, le=5000)
+    sweep_lpm: float | None = Field(default=None, ge=0, le=15)
+    fio2: float | None = Field(default=None, ge=0.21, le=1.0)
+    clamped: bool | None = None
+    venous_return_fraction: float | None = Field(
+        default=None, ge=0, le=0.6, description="VA only. >0 converts to V-AV (jugular return limb to the right atrium)."
+    )
+
+
+class SetImpella(_Cmd):
+    type: Literal["set_impella"] = "set_impella"
+    p_level: int | None = Field(default=None, ge=0, le=9)
+    position: Literal["correct", "inlet_against_wall", "too_deep", "in_aorta"] | None = None
+
+
+class SetImpellaPurge(_Cmd):
+    """Purge cassette management (ICU nurse / APP), plus instructor faults."""
+
+    type: Literal["set_impella_purge"] = "set_impella_purge"
+    action: Literal["flush", "replace_cassette"] | None = Field(
+        default=None, description="flush clears a partial occlusion; a fully blocked purge needs replace_cassette."
+    )
+    dextrose_percent: Literal[5, 10, 20] | None = Field(default=None, description="Purge solution concentration.")
+    purge_resistance: float | None = Field(default=None, gt=0, description="Instructor fault: 1 = normal; >1 occlusion/kink.")
+    purge_leak: bool | None = None
+
+
+class InsertImpella(_Cmd):
+    """Escalation: place an Impella (e.g. as an LV vent on VA-ECMO)."""
+
+    type: Literal["insert_impella"] = "insert_impella"
+    model: Literal["CP", "5.5"] = "CP"
+    p_level: int = Field(default=2, ge=0, le=9)
+
+
+class SetIABP(_Cmd):
+    type: Literal["set_iabp"] = "set_iabp"
+    pumping: bool | None = None
+    ratio: Literal[1, 2, 3] | None = None
+    inflate_offset_ms: float | None = Field(default=None, ge=-250, le=250)
+    deflate_offset_ms: float | None = Field(default=None, ge=-400, le=250)
+
+
+class SetHeartMate3(_Cmd):
+    type: Literal["set_heartmate3"] = "set_heartmate3"
+    speed_rpm: float | None = Field(default=None, ge=3000, le=9000)
+    low_speed_limit_rpm: float | None = Field(default=None, ge=3000, le=9000)
+    artificial_pulse: bool | None = None
+
+
+class RemoveDevice(_Cmd):
+    """Remove a percutaneous device (e.g. a leaking IABP or an Impella being weaned off)."""
+
+    type: Literal["remove_device"] = "remove_device"
+    device: Literal["iabp", "impella"]
+
+
+class GiveVolume(_Cmd):
+    type: Literal["give_volume"] = "give_volume"
+    ml: float = Field(description="Positive = bolus/transfusion, negative = haemorrhage.")
+
+
+class AdministerBolus(_Cmd):
+    """IV fluid bolus. Crystalloid partly redistributes out of the vessels over ~20 min."""
+
+    type: Literal["administer_bolus"] = "administer_bolus"
+    fluid: Literal["crystalloid", "prbc", "albumin"] = "crystalloid"
+    ml: float = Field(default=500, gt=0, le=1000)
+
+
+class SetInfusion(_Cmd):
+    """Start, titrate or stop (rate 0) a vasoactive infusion."""
+
+    type: Literal["set_infusion"] = "set_infusion"
+    drug: Literal["norepinephrine", "dobutamine"]
+    rate_mcg_kg_min: float = Field(ge=0, le=20)
+
+
+class SetPatient(_Cmd):
+    """Instructor or drug-effect changes to patient physiology."""
+
+    type: Literal["set_patient"] = "set_patient"
+    heart_rate: float | None = Field(default=None, ge=20, le=220)
+    lv_contractility: float | None = Field(default=None, gt=0, le=5, description="LV Ees, mmHg/mL")
+    rv_contractility: float | None = Field(default=None, gt=0, le=3, description="RV Ees, mmHg/mL")
+    svr: float | None = Field(default=None, gt=0, le=5, description="mmHg*s/mL")
+    pvr: float | None = Field(default=None, gt=0, le=1)
+    pericardial_pressure: float | None = Field(default=None, ge=0, le=40)
+    shunt_fraction: float | None = Field(default=None, ge=0, le=0.95)
+    ventilator_fio2: float | None = Field(default=None, ge=0.21, le=1.0)
+    peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
+    alveolar_ventilation_lpm: float | None = Field(default=None, ge=0, le=20)
+
+
+class DrawABG(_Cmd):
+    """Point-of-care arterial blood gas. Logged so the debrief can see when gases were checked."""
+
+    type: Literal["draw_abg"] = "draw_abg"
+    site: Literal["right_radial", "femoral"] = "right_radial"
+
+
+class InjectFault(_Cmd):
+    type: Literal["inject_fault"] = "inject_fault"
+    fault: Literal[
+        "ecmo_membrane_clot",
+        "vv_cannula_malposition",
+        "iabp_helium_leak",
+        "hm3_outflow_twist",
+        "hm3_thrombosis",
+    ]
+    severity: float = Field(default=1.0, ge=0, le=1)
+
+
+Command = Annotated[
+    SetECMO
+    | SetImpella
+    | SetImpellaPurge
+    | InsertImpella
+    | SetIABP
+    | SetHeartMate3
+    | RemoveDevice
+    | GiveVolume
+    | AdministerBolus
+    | SetInfusion
+    | SetPatient
+    | DrawABG
+    | InjectFault,
+    Field(discriminator="type"),
+]
+
+
+class ClientMessage(BaseModel):
+    """Client -> server envelope on /ws/room/{room_id}."""
+
+    model_config = ConfigDict(extra="forbid")
+    request_id: str | None = Field(default=None, max_length=64)
+    command: Command

@@ -1,0 +1,16 @@
+{
+  "id": "healthy_baseline",
+  "title": "Healthy adult baseline (calibration)",
+  "description": "Synthetic healthy adult with no devices. Used to calibrate monitors and for orientation.",
+  "learning_objectives": [
+    "Orientation to the bedside monitor"
+  ],
+  "identity": {
+    "synthetic_id": "SIM-BASE-000",
+    "display_name": "Synthetic Patient Zero",
+    "age_years": 40,
+    "sex": "F",
+    "weight_kg": 70
+  },
+  "preset": "healthy_adult"
+}
