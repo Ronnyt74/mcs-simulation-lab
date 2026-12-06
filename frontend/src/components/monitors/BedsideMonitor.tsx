@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useAlarmTone } from "@/lib/alarmTone";
 import WaveformCanvas, { TRACE_COLORS } from "@/components/monitors/WaveformCanvas";
-import { selectHighAlarms, useSimStore } from "@/store/useSimStore";
+import { useSimStore } from "@/store/useSimStore";
 import type { Alarm } from "@/lib/telemetry";
 
 const dash = "--";
@@ -146,38 +146,12 @@ function AlarmBanner() {
 
 const rank = (a: Alarm) => (a.priority === "high" ? 0 : a.priority === "medium" ? 1 : 2);
 
-/** High-priority alarm tone (IEC-style triple beep every 2.5 s) unless muted. */
-function useAlarmAudio() {
-  const ctxRef = useRef<AudioContext | null>(null);
-  useEffect(() => {
-    const unlock = () => {
-      ctxRef.current ??= new AudioContext();
-      void ctxRef.current.resume();
-    };
-    window.addEventListener("pointerdown", unlock);
-    const timer = setInterval(() => {
-      const { muted, readouts } = useSimStore.getState();
-      const ctx = ctxRef.current;
-      if (muted || !ctx || ctx.state !== "running" || selectHighAlarms(readouts?.alarms).length === 0) return;
-      [0, 0.2, 0.4].forEach((offset) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.frequency.value = 960;
-        gain.gain.value = 0.06;
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(ctx.currentTime + offset);
-        osc.stop(ctx.currentTime + offset + 0.12);
-      });
-    }, 2500);
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      clearInterval(timer);
-    };
-  }, []);
-}
-
 export default function BedsideMonitor() {
-  useAlarmAudio();
+  const muted = useSimStore((s) => s.muted);
+  useAlarmTone(() => {
+    const alarms = useSimStore.getState().readouts?.alarms ?? [];
+    return alarms.some((a) => a.priority === "high" && a.source === "patient") ? "high" : null;
+  }, muted);
   const title = useSimStore((s) => s.scenarioTitle);
   return (
     <section className="overflow-hidden rounded-lg border border-white/20 bg-black text-white shadow-2xl">

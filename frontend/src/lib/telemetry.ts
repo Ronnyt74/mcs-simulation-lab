@@ -42,12 +42,31 @@ export interface ECMOStatus {
 export interface ImpellaStatus {
   model: string;
   p_level: number;
+  rpm: number;
   flow_lpm: number;
+  flow_min_lpm: number;
+  flow_max_lpm: number;
   position: string;
   motor_current_ma: number;
+  motor_current_min_ma: number;
+  motor_current_max_ma: number;
+  placement_signal_systolic: number;
+  placement_signal_diastolic: number;
   suction: boolean;
   purge_flow_ml_hr: number;
   purge_pressure_mmhg: number;
+  purge_dextrose_percent: number;
+}
+
+export interface Oxygenation {
+  spo2_right_radial: number;
+  spo2_lower_body: number;
+  pao2_right_radial: number;
+  pao2_lower_body: number;
+  paco2: number;
+  svo2: number;
+  pre_oxygenator_saturation: number | null;
+  post_oxygenator_saturation: number | null;
 }
 
 export interface WaveformChunk {
@@ -65,6 +84,7 @@ export interface TelemetryFrame {
   sim_time_s: number;
   beat_index: number;
   vitals: Vitals | null;
+  oxygenation: Oxygenation;
   ecmo: ECMOStatus | null;
   impella: ImpellaStatus | null;
   infusions: Record<string, number>;
@@ -86,7 +106,14 @@ export type Command =
   | { type: "set_ecmo"; rpm?: number; sweep_lpm?: number; fio2?: number; clamped?: boolean }
   | { type: "insert_impella"; model: "CP" | "5.5"; p_level: number }
   | { type: "set_impella"; p_level?: number; position?: "correct" | "inlet_against_wall" | "too_deep" | "in_aorta" }
-  | { type: "set_impella_purge"; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 };
+  | { type: "set_impella_purge"; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 }
+  // Instructor / scenario-control commands (role-gated in Step 3)
+  | { type: "give_volume"; ml: number }
+  | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number }
+  | { type: "inject_fault"; fault: string; severity?: number }
+  | { type: "set_impella_purge"; purge_resistance?: number; purge_leak?: boolean };
+
+export type ImpellaPosition = "correct" | "inlet_against_wall" | "too_deep" | "in_aorta";
 
 export const DRUG_LIMITS: Record<Drug, { max: number; step: number; label: string }> = {
   norepinephrine: { max: 1, step: 0.01, label: "Norepinephrine" },

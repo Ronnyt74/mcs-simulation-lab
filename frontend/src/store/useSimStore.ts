@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { Alarm, Command, Drug, TelemetryFrame } from "@/lib/telemetry";
+import type { Alarm, Command, Drug, ImpellaPosition, TelemetryFrame } from "@/lib/telemetry";
 
 /** Discrete readouts only. Waveform samples live in `waveforms` (src/lib/waveformBuffer.ts). */
 export type Readouts = Omit<TelemetryFrame, "waveforms">;
@@ -30,7 +30,12 @@ interface SimState {
   giveBolus: (ml?: number) => string | null;
   setInfusion: (drug: Drug, rate: number) => string | null;
   setEcmo: (changes: { rpm?: number; sweep_lpm?: number; fio2?: number }) => string | null;
+  setEcmoClamp: (clamped: boolean) => string | null;
   setImpellaPLevel: (pLevel: number) => string | null;
+  setImpellaPosition: (position: ImpellaPosition) => string | null;
+  insertImpella: (model: "CP" | "5.5", pLevel?: number) => string | null;
+  impellaPurge: (action: "flush" | "replace_cassette") => string | null;
+  setPurgeDextrose: (percent: 5 | 10 | 20) => string | null;
   toggleMute: () => void;
 
   // used by the socket hook
@@ -55,7 +60,12 @@ export const useSimStore = create<SimState>()((set, get) => ({
   giveBolus: (ml = 500) => get().send({ type: "administer_bolus", fluid: "crystalloid", ml }),
   setInfusion: (drug, rate) => get().send({ type: "set_infusion", drug, rate_mcg_kg_min: rate }),
   setEcmo: (changes) => get().send({ type: "set_ecmo", ...changes }),
+  setEcmoClamp: (clamped) => get().send({ type: "set_ecmo", clamped }),
   setImpellaPLevel: (pLevel) => get().send({ type: "set_impella", p_level: pLevel }),
+  setImpellaPosition: (position) => get().send({ type: "set_impella", position }),
+  insertImpella: (model, pLevel = 2) => get().send({ type: "insert_impella", model, p_level: pLevel }),
+  impellaPurge: (action) => get().send({ type: "set_impella_purge", action }),
+  setPurgeDextrose: (percent) => get().send({ type: "set_impella_purge", dextrose_percent: percent }),
   toggleMute: () => set((s) => ({ muted: !s.muted })),
 
   _setStatus: (status) => set({ status }),

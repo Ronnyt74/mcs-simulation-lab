@@ -140,57 +140,20 @@ export default function WaveformCanvas() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
       drawGrid();
-      playhead = null;
+      if (playhead !== null) repaint(playhead);
     };
 
     const xFor = (index: number, n: number) => ((index % n) / n) * width;
 
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.1, (now - lastFrameMs) / 1000);
-      lastFrameMs = now;
-      const sr = waveforms.sampleRate;
-      const n = Math.round(SCREEN_SECONDS * sr);
-      if (waveforms.written === 0 || width === 0) return;
-
-      // Re-check scales twice a second; a scale change restarts the sweep.
-      if (now - lastRangeCheck > 500) {
-        lastRangeCheck = now;
-        const next = TRACES.map(chooseRange);
-        if (next.some((r, i) => r[0] !== ranges[i][0] || r[1] !== ranges[i][1])) {
-          ranges = next;
-          drawGrid();
-          ctx.clearRect(0, 0, width, height);
-        }
-      }
-
-      // Playback clock: runs at the sample rate, gently steered towards (newest - latency).
-      const sinceArrival = (now - waveforms.lastArrivalMs) / 1000;
-      const target = Math.min(waveforms.written - 1, waveforms.written - LATENCY_SECONDS * sr + sinceArrival * sr);
-      if (playhead === null || Math.abs(target - playhead) > sr) {
-        playhead = target;
-        drawnUpTo = Math.floor(target);
-        return;
-      }
-      playhead += dt * sr + (target - playhead) * 0.05;
-      const end = Math.min(Math.floor(playhead), waveforms.written - 1);
-      if (end <= drawnUpTo) return;
-
-      // Erase bar: clear from the last drawn x to slightly ahead of the new head (handles wrap).
-      const eraseAhead = ERASE_SECONDS * sr;
-      for (let i = drawnUpTo + 1; i <= end + eraseAhead; i += Math.max(1, Math.floor(n / 50))) {
-        const x0 = xFor(i, n);
-        const x1 = Math.min(width, x0 + width / 50 + 2);
-        ctx.clearRect(x0, 0, x1 - x0, height);
-      }
-
+    /** Stroke samples [from, to] for every trace (pen lifts at gaps and at the sweep wrap). */
+    const drawRange = (from: number, to: number, n: number) => {
       ctx.lineWidth = 1.6;
       ctx.lineJoin = "round";
       TRACES.forEach((t, row) => {
         ctx.strokeStyle = t.color;
         ctx.beginPath();
         let penDown = false;
-        for (let i = drawnUpTo; i <= end; i++) {
+        for (let i = from; i <= to; i++) {
           const v = waveforms.at(t.channel, i);
           if (Number.isNaN(v)) {
             penDown = false;
@@ -207,6 +170,60 @@ export default function WaveformCanvas() {
         }
         ctx.stroke();
       });
+    };
+
+    /**
+     * Redraw the whole visible sweep from buffered history (after a resize, a scale change or a
+     * playback resync), so the screen never goes blank while data is still in the ring buffer.
+     */
+    const repaint = (head: number) => {
+      const n = Math.round(SCREEN_SECONDS * waveforms.sampleRate);
+      ctx.clearRect(0, 0, width, height);
+      const from = Math.max(0, Math.floor(head) - n + Math.ceil(ERASE_SECONDS * waveforms.sampleRate));
+      drawRange(from, Math.floor(head), n);
+      drawnUpTo = Math.floor(head);
+    };
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.1, (now - lastFrameMs) / 1000);
+      lastFrameMs = now;
+      const sr = waveforms.sampleRate;
+      const n = Math.round(SCREEN_SECONDS * sr);
+      if (waveforms.written === 0 || width === 0) return;
+
+      // Re-check scales twice a second; a scale change redraws the sweep at the new scale.
+      if (now - lastRangeCheck > 500) {
+        lastRangeCheck = now;
+        const next = TRACES.map(chooseRange);
+        if (next.some((r, i) => r[0] !== ranges[i][0] || r[1] !== ranges[i][1])) {
+          ranges = next;
+          drawGrid();
+          if (playhead !== null) repaint(playhead);
+        }
+      }
+
+      // Playback clock: runs at the sample rate, gently steered towards (newest - latency).
+      const sinceArrival = (now - waveforms.lastArrivalMs) / 1000;
+      const target = Math.min(waveforms.written - 1, waveforms.written - LATENCY_SECONDS * sr + sinceArrival * sr);
+      if (playhead === null || Math.abs(target - playhead) > sr) {
+        playhead = target;
+        repaint(target);
+        return;
+      }
+      playhead += dt * sr + (target - playhead) * 0.05;
+      const end = Math.min(Math.floor(playhead), waveforms.written - 1);
+      if (end <= drawnUpTo) return;
+
+      // Erase bar: clear from the last drawn x to slightly ahead of the new head (handles wrap).
+      const eraseAhead = ERASE_SECONDS * sr;
+      for (let i = drawnUpTo + 1; i <= end + eraseAhead; i += Math.max(1, Math.floor(n / 50))) {
+        const x0 = xFor(i, n);
+        const x1 = Math.min(width, x0 + width / 50 + 2);
+        ctx.clearRect(x0, 0, x1 - x0, height);
+      }
+
+      drawRange(drawnUpTo, end, n);
       drawnUpTo = end;
     };
 

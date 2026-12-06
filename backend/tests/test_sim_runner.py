@@ -72,6 +72,9 @@ def test_tick_carries_waveforms_vitals_and_console_readouts() -> None:
     e, i = t.frame.ecmo, t.frame.impella
     assert e.p_ven < 0 < e.p_art and e.sweep_lpm == 3.5 and e.fio2 == 1.0
     assert i.p_level == 2 and i.purge_pressure_mmhg > 0 and i.purge_flow_ml_hr > 0
+    assert i.flow_min_lpm <= i.flow_lpm <= i.flow_max_lpm
+    o = t.frame.oxygenation
+    assert o.pre_oxygenator_saturation < o.post_oxygenator_saturation
     SimTick.model_validate_json(t.model_dump_json())
 
 
@@ -108,6 +111,16 @@ def test_ecmo_rpm_sweep_fio2_controls() -> None:
     f = _advance(r, 5).frame
     assert f.ecmo.rpm == 3000 and f.ecmo.sweep_lpm == 5.0 and f.ecmo.fio2 == 0.6
     assert f.ecmo.flow_lpm < q0 - 0.5
+
+
+def test_emergency_clamp_stops_ecmo_flow_and_unclamp_restores_it() -> None:
+    r = _runner()
+    q0 = _advance(r, 1).frame.ecmo.flow_lpm
+    r.apply(SetECMO(clamped=True))
+    f = _advance(r, 3).frame
+    assert f.ecmo.clamped and f.ecmo.flow_lpm == 0
+    r.apply(SetECMO(clamped=False))
+    assert _advance(r, 3).frame.ecmo.flow_lpm == pytest.approx(q0, abs=0.3)
 
 
 def test_insert_impella_vents_the_distended_lv() -> None:

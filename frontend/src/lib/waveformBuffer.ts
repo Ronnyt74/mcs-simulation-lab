@@ -1,7 +1,7 @@
 // Mutable ring buffers for 125 Hz waveform samples. Written by the WebSocket handler and read
 // by the canvas render loop directly, never through React state, so streaming causes no renders.
 
-export const CHANNELS = ["ecg", "abp", "pap", "cvp"] as const;
+export const CHANNELS = ["ecg", "abp", "pap", "cvp", "lvp", "placement", "motor"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 const CAPACITY = 125 * 20; // 20 s of samples per channel
@@ -12,20 +12,19 @@ export class WaveformBuffers {
   written = 0;
   /** performance.now() when sample `written` would be due; used to pace playback. */
   lastArrivalMs = 0;
-  private data: Record<Channel, Float32Array> = {
-    ecg: new Float32Array(CAPACITY),
-    abp: new Float32Array(CAPACITY),
-    pap: new Float32Array(CAPACITY),
-    cvp: new Float32Array(CAPACITY),
-  };
+  private data = Object.fromEntries(CHANNELS.map((c) => [c, new Float32Array(CAPACITY)])) as Record<
+    Channel,
+    Float32Array
+  >;
 
-  push(chunk: Record<Channel, number[]>, sampleRate: number): void {
+  /** Channels missing from a chunk (e.g. no Impella in place) are stored as gaps (NaN). */
+  push(chunk: Partial<Record<Channel, number[] | null>>, sampleRate: number): void {
     this.sampleRate = sampleRate;
-    const n = chunk.ecg.length;
+    const n = chunk.ecg?.length ?? 0;
     for (let i = 0; i < n; i++) {
       const slot = (this.written + i) % CAPACITY;
       for (const ch of CHANNELS) {
-        const v = chunk[ch][i];
+        const v = chunk[ch]?.[i];
         this.data[ch][slot] = v === undefined ? NaN : v;
       }
     }

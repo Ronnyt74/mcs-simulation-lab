@@ -43,7 +43,18 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
         switch (msg.type) {
           case "tick": {
             const { waveforms: w, ...readouts } = msg.frame;
-            waveforms.push({ ecg: w.ecg, abp: w.abp, pap: w.pap, cvp: w.cvp }, w.sample_rate_hz);
+            waveforms.push(
+              {
+                ecg: w.ecg,
+                abp: w.abp,
+                pap: w.pap,
+                cvp: w.cvp,
+                lvp: w.lvp,
+                placement: w.impella_placement_signal,
+                motor: w.impella_motor_current,
+              },
+              w.sample_rate_hz,
+            );
             const now = performance.now();
             if (now - lastReadout >= READOUT_INTERVAL_MS) {
               lastReadout = now;

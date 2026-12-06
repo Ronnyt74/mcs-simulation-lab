@@ -84,6 +84,8 @@ class Impella:
         # Beat stats
         self.mean_flow = 0.0
         self.mean_current = 0.0
+        self.min_flow = 0.0
+        self.max_flow = 0.0
         self.min_current = 0.0
         self.max_current = 0.0
         self.placement_sys = 0.0
@@ -102,6 +104,8 @@ class Impella:
         self._psmax = float("-inf")
         self._obstructed_t = 0.0
         self._vmax = 0.0
+        self._qmin = float("inf")
+        self._qmax = float("-inf")
 
     # --------------------------------------------------------------- controls
     def set_p_level(self, p_level: int) -> None:
@@ -171,6 +175,8 @@ class Impella:
         self._t += dt
         self._q += dt * self.flow
         self._i += dt * self.motor_current
+        self._qmin = min(self._qmin, self.flow)
+        self._qmax = max(self._qmax, self.flow)
         self._imin = min(self._imin, self.motor_current)
         self._imax = max(self._imax, self.motor_current)
         self._psmin = min(self._psmin, self.placement_signal)
@@ -182,6 +188,8 @@ class Impella:
         if self._t > 0.0:
             self.mean_flow = self._q / self._t
             self.mean_current = self._i / self._t
+            self.min_flow = self._qmin
+            self.max_flow = self._qmax
             self.min_current = self._imin
             self.max_current = self._imax
             self.placement_sys = self._psmax
@@ -241,6 +249,8 @@ class Impella:
             p_level=self.p_level,
             rpm=self.rpm,
             flow_lpm=round(self.flow_lpm, 2),
+            flow_min_lpm=round(self.min_flow / ML_S_PER_LPM, 2),
+            flow_max_lpm=round(self.max_flow / ML_S_PER_LPM, 2),
             position=self.position.value,
             motor_current_ma=round(self.mean_current, 0),
             motor_current_min_ma=round(self.min_current, 0),
