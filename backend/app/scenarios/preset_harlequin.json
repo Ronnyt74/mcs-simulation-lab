@@ -1,0 +1,17 @@
+{
+  "id": "preset_harlequin",
+  "title": "Preset 3: Harlequin syndrome",
+  "description": "Femoral VA-ECMO with a recovering LV and severe lung injury. The LV ejects poorly oxygenated blood to the aortic arch: right radial SpO2 ~84% while femoral saturation stays high. Expected fix: raise ventilator FiO2 and PEEP, or convert to V-AV ECMO with adequate flow.",
+  "learning_objectives": [
+    "Detect differential hypoxaemia with right radial vs femoral saturation and gases",
+    "Fix it with ventilator optimisation (FiO2, PEEP) or V-AV conversion"
+  ],
+  "identity": {"synthetic_id": "SIM-PRE-103", "display_name": "Synthetic Patient Mike", "age_years": 39, "sex": "M", "weight_kg": 88},
+  "preset": "cardiogenic_shock",
+  "overrides": {
+    "lv_ees": 0.8, "svr": 0.6, "shunt_fraction": 0.7, "recruitable_shunt_fraction": 0.5,
+    "ventilator_fio2": 0.6, "peep": 5, "alveolar_ventilation_lpm": 2.0, "initial_lactate": 2.5
+  },
+  "devices": {"ecmo": {"mode": "VA", "rpm": 3300, "sweep_lpm": 4.0}},
+  "events": []
+}

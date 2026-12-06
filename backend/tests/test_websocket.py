@@ -170,4 +170,17 @@ def test_ticks_and_commands_published_to_redis(monkeypatch: pytest.MonkeyPatch, 
     assert len(got["tick"]) >= 5
     SimTick.model_validate_json(got["tick"][-1])
     event = json.loads(got["events"][0])
-    assert event["command"] == {"type": "set_ecmo", "rpm": 3600.0, "sweep_lpm": None, "fio2": None, "clamped": None}
+    assert event["command"] == {"type": "set_ecmo", "rpm": 3600.0, "sweep_lpm": None, "fio2": None, "clamped": None, "venous_return_fraction": None}
+
+
+def test_draw_abg_returns_the_sampled_gas_in_the_ack(client: TestClient) -> None:
+    with client.websocket_connect("/ws/room/abg?scenario=preset_harlequin") as ws:
+        _next(ws, "welcome")
+        reply = _command(ws, "g1", type="draw_abg", site="right_radial")
+        assert reply["type"] == "ack" and reply["command_type"] == "draw_abg"
+        gas = reply["result"]
+        assert gas["site"] == "right_radial"
+        assert set(gas) >= {"ph", "paco2", "pao2", "hco3", "lactate", "base_excess"}
+        tick = _next(ws, "tick")
+        assert tick["frame"]["ventilator"]["fio2"] == 0.6
+        assert len(tick["frame"]["waveforms"]["lv_volume"]) > 0

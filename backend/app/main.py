@@ -124,7 +124,8 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
                 msg = ClientMessage.model_validate_json(raw)
                 request_id = msg.request_id
                 tick = await room.submit(msg.command)
-                reply = CommandAck(request_id=request_id, command_type=msg.command.type, applied_at_tick=tick)
+                result = room.sim.last_abg if msg.command.type == "draw_abg" else None
+                reply = CommandAck(request_id=request_id, command_type=msg.command.type, applied_at_tick=tick, result=result)
             except ValidationError as exc:
                 reply = CommandError(request_id=request_id, detail=_short_validation_error(exc))
             except ValueError as exc:

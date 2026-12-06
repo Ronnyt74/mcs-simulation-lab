@@ -57,6 +57,8 @@ class ECMOCircuit:
         self.sweep_lpm = sweep_lpm
         self.fio2 = fio2
         self.clamped = False
+        # V-AV: share of the oxygenated return sent to the right atrium via a jugular limb.
+        self.venous_return_fraction = 0.0
         self.params = params or ECMOCircuitParams()
         self.membrane_clot = 0.0  # 0 = clean membrane, 1 = heavily clotted
         self.cannula_malposition = False  # VV: drainage and return cannula tips too close
@@ -190,4 +192,5 @@ class ECMOCircuit:
             transmembrane_pressure=round(self.transmembrane_pressure, 1),
             oxygenator_efficiency=round(self.oxygenator_efficiency, 3),
             recirculation_fraction=round(self.recirculation, 3),
+            venous_return_fraction=round(self.venous_return_fraction, 2),
         )

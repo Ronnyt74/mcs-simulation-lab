@@ -6,8 +6,11 @@ See [CLAUDE.md](CLAUDE.md) for the full architecture and clinical specification.
 ## Status
 
 - **Step 1:** hemodynamic engine + physiology tests.
-- **Step 2 (backend):** deterministic 30 Hz room runner, Redis Pub/Sub, WebSocket telemetry and bedside commands.
-  The browser monitor and consoles (Step 2 frontend) and Step 3 (RBAC, imaging, AI voice/debrief) are not started.
+- **Step 2:** deterministic 30 Hz room runner, Redis Pub/Sub, WebSocket telemetry and bedside commands;
+  browser cockpit with bedside monitor, Impella, VA-ECMO, IABP and LVAD consoles.
+- **Vertical prototype:** live schematic echo (TEE ME long axis / PLAX), point-of-care blood gas,
+  ventilator FiO2/PEEP, V-AV conversion, and a preset bar with three one-click problem states.
+- **Not started:** Step 3 multi-user RBAC, fluoroscopy, AI voice role-play and debriefing.
 
 ## Run the tests
 
@@ -19,12 +22,16 @@ pytest
 
 The engine runs ~60x faster than real time on one CPU core, so the full suite takes under a minute.
 
-## Run the backend + Redis
+## Run the whole stack
 
 ```bash
-docker compose up --build
+docker compose up --build        # Redis + backend :8000 + frontend :3000
 curl localhost:8000/health
 ```
+
+Open http://localhost:3000 and pick a preset from the bar at the top. Behind a TLS-intercepting
+corporate proxy, the image builds need that proxy's CA certificate (pip / npm), otherwise package
+downloads fail.
 
 ## WebSocket protocol (`/ws/room/{room_id}?scenario=ecpella_shock`)
 
@@ -38,7 +45,8 @@ The reply is an `ack` (with the tick it took effect) or an `error`. Command type
 (`backend/app/models/commands.py`): `set_ecmo`, `insert_impella`, `set_impella` (P-level,
 position), `set_impella_purge` (flush, replace_cassette, dextrose_percent), `administer_bolus`,
 `set_infusion` (norepinephrine 0-1, dobutamine 0-20 mcg/kg/min), `set_iabp`, `set_heartmate3`,
-plus instructor commands `set_patient`, `give_volume`, `inject_fault`.
+`remove_device`, `draw_abg` (the ack carries the blood gas), `set_ecmo.venous_return_fraction` (V-AV),
+`set_patient.ventilator_fio2` / `peep`, plus instructor commands `set_patient`, `give_volume`, `inject_fault`.
 
 Every tick is also published to Redis channel `mcs:room:{room_id}:tick`, and applied commands to
 `mcs:room:{room_id}:events`, when `REDIS_URL` is set. A room is fully reproducible from its

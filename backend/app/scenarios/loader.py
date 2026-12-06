@@ -45,6 +45,9 @@ class PatientOverrides(_Model):
     shunt_fraction: float | None = None
     ventilator_fio2: float | None = None
     alveolar_ventilation_lpm: float | None = None
+    peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
+    recruitable_shunt_fraction: float | None = Field(default=None, ge=0, le=1)
+    initial_lactate: float | None = Field(default=None, ge=0, le=25, description="mmol/L at scenario start (prior shock).")
 
 
 class ECMOConfig(_Model):
@@ -126,6 +129,10 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         resp = replace(resp, fio2=o.ventilator_fio2)
     if o.alveolar_ventilation_lpm is not None:
         resp = replace(resp, alveolar_ventilation_lpm=o.alveolar_ventilation_lpm)
+    if o.peep is not None:
+        resp = replace(resp, peep=o.peep)
+    if o.recruitable_shunt_fraction is not None:
+        resp = replace(resp, recruitable_shunt_fraction=o.recruitable_shunt_fraction)
 
     sim = MCSSimulation(circ, resp)
     sim.circ.add_volume(o.extra_volume_ml if o.extra_volume_ml is not None else preset.extra_volume_ml)
@@ -147,6 +154,8 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     runner = ScenarioRunner(scenario, sim)
     if warm_up:
         sim.run(scenario.warmup_s)
+    if o.initial_lactate is not None:
+        sim.lactate = max(o.initial_lactate, sim.lactate or 0.0)
     runner.t0 = sim.time
     return runner
 

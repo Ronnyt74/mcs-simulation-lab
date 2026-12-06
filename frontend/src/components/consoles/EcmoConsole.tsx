@@ -94,6 +94,33 @@ function GasBlender({ sweep, fio2 }: { sweep: number; fio2: number }) {
   );
 }
 
+/** V-AV conversion: a jugular return limb sends part of the oxygenated flow to the right atrium. */
+function VavControl({ fraction }: { fraction: number }) {
+  const setVav = useSimStore((s) => s.setVav);
+  const [draft, setDraft] = useState(Math.round(fraction * 100));
+  const changed = draft !== Math.round(fraction * 100);
+  return (
+    <div className="mx-3 mb-3 rounded border border-white/10 bg-black/30 p-2 text-sm">
+      <div className="mb-1 flex justify-between text-[10px] font-semibold uppercase tracking-wider text-white/50">
+        <span>Return configuration</span>
+        <span>{fraction > 0 ? `V-AV · ${Math.round(fraction * 100)}% to right atrium` : "VA · femoral arterial return"}</span>
+      </div>
+      <label className="grid grid-cols-[150px_1fr_48px] items-center gap-2">
+        <span className="text-white/70">Jugular return limb</span>
+        <input type="range" aria-label="V-AV venous return share" min={0} max={60} step={5} value={draft} onChange={(e) => setDraft(Number(e.target.value))} className="accent-sky-400" />
+        <span className="text-right font-mono tabular-nums">{draft}%</span>
+      </label>
+      <button
+        disabled={!changed}
+        onClick={() => setVav(draft / 100)}
+        className="mt-2 w-full rounded bg-sky-700 py-1.5 font-semibold disabled:opacity-40"
+      >
+        {fraction === 0 && draft > 0 ? "Convert to V-AV" : draft === 0 && fraction > 0 ? "Back to VA" : "Apply return split"}
+      </button>
+    </div>
+  );
+}
+
 export default function EcmoConsole() {
   const ecmo = useSimStore((s) => s.readouts?.ecmo);
   const oxy = useSimStore((s) => s.readouts?.oxygenation);
@@ -122,7 +149,7 @@ export default function EcmoConsole() {
   return (
     <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
       <header className="flex items-center justify-between border-b border-white/10 px-3 py-2">
-        <span className="text-sm font-bold tracking-wide">{ecmo.mode}-ECMO · centrifugal pump console</span>
+        <span className="text-sm font-bold tracking-wide">{ecmo.mode === "VA" && ecmo.venous_return_fraction > 0 ? "V-AV" : ecmo.mode}-ECMO · centrifugal pump console</span>
         <span className={`rounded px-2 py-0.5 text-xs font-bold ${ecmo.clamped ? "bg-red-600" : "bg-emerald-700"}`}>
           {ecmo.clamped ? "CLAMPED" : "RUNNING"}
         </span>
@@ -159,6 +186,7 @@ export default function EcmoConsole() {
           {ecmo.clamped ? "Lines clamped · release" : "Emergency clamp arterial / venous lines"}
         </button>
       </div>
+      {ecmo.mode === "VA" && <VavControl key={ecmo.venous_return_fraction} fraction={ecmo.venous_return_fraction} />}
     </section>
   );
 }

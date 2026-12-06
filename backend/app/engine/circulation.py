@@ -207,6 +207,9 @@ class LumpedCirculation:
     def lv_volume(self) -> float:
         return self.v[LV]
 
+    def rv_volume(self) -> float:
+        return self.v[RV]
+
     # ----------------------------------------------------------- interventions
     def add_volume(self, ml: float) -> None:
         """Give (positive) or remove (negative, haemorrhage) volume via the systemic veins."""

@@ -21,6 +21,9 @@ class SetECMO(_Cmd):
     sweep_lpm: float | None = Field(default=None, ge=0, le=15)
     fio2: float | None = Field(default=None, ge=0.21, le=1.0)
     clamped: bool | None = None
+    venous_return_fraction: float | None = Field(
+        default=None, ge=0, le=0.6, description="VA only. >0 converts to V-AV (jugular return limb to the right atrium)."
+    )
 
 
 class SetImpella(_Cmd):
@@ -104,7 +107,15 @@ class SetPatient(_Cmd):
     pericardial_pressure: float | None = Field(default=None, ge=0, le=40)
     shunt_fraction: float | None = Field(default=None, ge=0, le=0.95)
     ventilator_fio2: float | None = Field(default=None, ge=0.21, le=1.0)
+    peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
     alveolar_ventilation_lpm: float | None = Field(default=None, ge=0, le=20)
+
+
+class DrawABG(_Cmd):
+    """Point-of-care arterial blood gas. Logged so the debrief can see when gases were checked."""
+
+    type: Literal["draw_abg"] = "draw_abg"
+    site: Literal["right_radial", "femoral"] = "right_radial"
 
 
 class InjectFault(_Cmd):
@@ -131,6 +142,7 @@ Command = Annotated[
     | AdministerBolus
     | SetInfusion
     | SetPatient
+    | DrawABG
     | InjectFault,
     Field(discriminator="type"),
 ]

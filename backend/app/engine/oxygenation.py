@@ -16,6 +16,11 @@ realistic when well-oxygenated ECMO return mixes with native blood.
 * VV-ECMO: oxygenated return mixes with venous return before the RV; a fraction is
   recirculated straight back into the drainage cannula. SaO2 depends on effective
   ECMO flow relative to native cardiac output.
+* V-AV ECMO: part of the oxygenated return goes to the right atrium (jugular
+  return cannula), raising pulmonary arterial O2 content so the LV ejects
+  better-oxygenated blood to the upper body.
+* PEEP recruits collapsed alveoli: the effective shunt falls with PEEP above 5
+  cmH2O, up to the recruitable share of the shunt (no haemodynamic PEEP effect).
 * CO2: PaCO2 = 0.863 * VCO2 / (effective alveolar ventilation + membrane
   clearance); membrane clearance scales with sweep gas flow.
 """
@@ -39,6 +44,13 @@ class RespiratoryParams:
     vo2_ml_min: float = 250.0
     vco2_ml_min: float = 200.0
     upper_body_flow_fraction: float = 0.35  # share of systemic flow to aortic arch branches + coronaries
+    peep: float = 5.0  # cmH2O
+    recruitable_shunt_fraction: float = 0.5  # share of the shunt that PEEP can recruit
+
+    @property
+    def effective_shunt(self) -> float:
+        recruit = min(1.0, max(0.0, (self.peep - 5.0) / 15.0))
+        return self.shunt_fraction * (1.0 - self.recruitable_shunt_fraction * recruit)
 
 
 def saturation(po2: float) -> float:
@@ -75,6 +87,7 @@ class GasExchangeInputs:
     oxygenator_po2: Callable[[float], float] | None = None
     membrane_co2_clearance_lpm: float = 0.0
     recirculation: float = 0.0
+    vav_fraction: float = 0.0  # V-AV: share of ECMO return sent to the right atrium
 
 
 @dataclass
@@ -105,6 +118,7 @@ class GasExchange:
         hb = p.hemoglobin
         pao2_alv = max(1.0, p.fio2 * 713.0 - paco2 / 0.8)
         c_cap = content(pao2_alv, hb)
+        shunt = p.effective_shunt
         vo2_dl = p.vo2_ml_min / 10.0  # (mL/min) / (dL/L) -> per L/min of flow in dL units
 
         q_lv = max(0.0, x.lv_output_lpm)
@@ -128,24 +142,30 @@ class GasExchange:
                 pre, post = c_drain_guess, c_post
                 q_tot = max(q_lv, 0.1)
                 c_pa = (q_eff * c_post + (q_tot - q_eff) * c_v) / q_tot
-                c_pv = (1.0 - p.shunt_fraction) * c_cap + p.shunt_fraction * c_pa
+                c_pv = (1.0 - shunt) * c_cap + shunt * c_pa
                 c_upper = c_lower = c_pv
                 q_systemic = q_tot
                 c_art_mean = c_pv
             elif mode == "VA":
                 c_post = content(oxy(po2_from_content(c_v, hb)), hb)  # type: ignore[misc]
                 pre, post = c_v, c_post
-                c_pv = (1.0 - p.shunt_fraction) * c_cap + p.shunt_fraction * c_v
-                q_systemic = q_lv + q_ecmo
+                q_pulm = max(x.pulmonary_flow_lpm, 0.1)
+                q_ven = min(q_ecmo * x.vav_fraction, q_pulm)
+                c_pa = (q_ven * c_post + (q_pulm - q_ven) * c_v) / q_pulm
+                c_pv = (1.0 - shunt) * c_cap + shunt * c_pa
+                q_art = q_ecmo * (1.0 - x.vav_fraction)
+                q_systemic = q_lv + q_art
                 q_upper = p.upper_body_flow_fraction * q_systemic
                 native_to_upper = min(q_lv, q_upper)
                 c_upper = (native_to_upper * c_pv + (q_upper - native_to_upper) * c_post) / max(q_upper, 1e-6)
                 q_lower = q_systemic - q_upper
                 native_to_lower = q_lv - native_to_upper
                 c_lower = (native_to_lower * c_pv + (q_lower - native_to_lower) * c_post) / max(q_lower, 1e-6)
+                if q_art <= 1e-6:
+                    c_lower = c_pv
                 c_art_mean = (q_upper * c_upper + q_lower * c_lower) / max(q_systemic, 1e-6)
             else:
-                c_pv = (1.0 - p.shunt_fraction) * c_cap + p.shunt_fraction * c_v
+                c_pv = (1.0 - shunt) * c_cap + shunt * c_v
                 c_upper = c_lower = c_pv
                 q_systemic = q_lv
                 c_art_mean = c_pv
@@ -156,7 +176,7 @@ class GasExchange:
             c_v = 0.5 * c_v + 0.5 * c_v_new
 
         # CO2: lung clearance requires pulmonary blood flow as well as ventilation.
-        lung_va = p.alveolar_ventilation_lpm * (1.0 - p.shunt_fraction) * min(1.0, x.pulmonary_flow_lpm / 2.5)
+        lung_va = p.alveolar_ventilation_lpm * (1.0 - shunt) * min(1.0, x.pulmonary_flow_lpm / 2.5)
         paco2_ss = 0.863 * p.vco2_ml_min / max(lung_va + x.membrane_co2_clearance_lpm, 0.3)
         return GasExchangeResult(
             po2_upper=po2_from_content(c_upper, hb),

@@ -54,6 +54,11 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
                 motor: w.impella_motor_current,
                 balloon: w.iabp_balloon_pressure,
                 hm3flow: w.hm3_flow,
+                lvv: w.lv_volume,
+                rvv: w.rv_volume,
+                rvp: w.rv_pressure,
+                aof: w.aortic_flow,
+                mvf: w.mitral_flow,
               },
               w.sample_rate_hz,
             );
@@ -66,10 +71,12 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
           }
           case "welcome":
             waveforms.reset();
+            store._clearRoomData();
             store._setWelcome(msg.room_id, msg.scenario_title);
             break;
           case "ack":
             store._setReply(msg.request_id, { ok: true, text: `${msg.command_type} applied`, at: Date.now() });
+            if (msg.result) store._addBloodGas(msg.result);
             break;
           case "error":
             store._setReply(msg.request_id, { ok: false, text: msg.detail, at: Date.now() });

@@ -80,6 +80,7 @@ class ECMOStatus(_Frozen):
     transmembrane_pressure: float
     oxygenator_efficiency: float
     recirculation_fraction: float
+    venous_return_fraction: float = Field(default=0.0, description="V-AV: share of return flow sent to the right atrium (0 = plain VA).")
 
 
 class ImpellaStatus(_Frozen):
@@ -142,6 +143,11 @@ class WaveformChunk(_Frozen):
     iabp_balloon_volume: list[float] | None = None
     iabp_balloon_pressure: list[float] | None = Field(default=None, description="Balloon shuttle-gas pressure, mmHg.")
     hm3_flow: list[float] | None = None
+    lv_volume: list[float] = Field(default_factory=list, description="LV volume, mL (drives the echo view).")
+    rv_volume: list[float] = Field(default_factory=list, description="RV volume, mL.")
+    rv_pressure: list[float] = Field(default_factory=list, description="RV pressure, mmHg.")
+    aortic_flow: list[float] = Field(default_factory=list, description="Native aortic valve flow, mL/s.")
+    mitral_flow: list[float] = Field(default_factory=list, description="Mitral valve flow, mL/s.")
 
 
 class Vitals(_Frozen):
@@ -163,6 +169,25 @@ class Vitals(_Frozen):
     lvef_percent: int
 
 
+class Ventilator(_Frozen):
+    fio2: float
+    peep: float
+
+
+class BloodGas(_Frozen):
+    """Point-of-care arterial blood gas. On femoral VA-ECMO the sampling site matters."""
+
+    site: Literal["right_radial", "femoral"]
+    sim_time_s: float
+    ph: float
+    paco2: float
+    pao2: float
+    sao2: float
+    hco3: float
+    base_excess: float
+    lactate: float
+
+
 class TelemetryFrame(_Frozen):
     sim_time_s: float
     beat_index: int
@@ -173,6 +198,7 @@ class TelemetryFrame(_Frozen):
     impella: ImpellaStatus | None = None
     iabp: IABPStatus | None = None
     heartmate3: HeartMate3Status | None = None
+    ventilator: Ventilator | None = None
     infusions: dict[str, float] = Field(default_factory=dict, description="Running infusions, mcg/kg/min.")
     alarms: list[Alarm]
     waveforms: WaveformChunk
@@ -202,6 +228,7 @@ class CommandAck(_Frozen):
     request_id: str | None
     command_type: str
     applied_at_tick: int
+    result: BloodGas | None = Field(default=None, description="Set for draw_abg: the sampled blood gas.")
 
 
 class CommandError(_Frozen):

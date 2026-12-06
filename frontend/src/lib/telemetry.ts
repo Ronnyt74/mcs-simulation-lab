@@ -26,6 +26,45 @@ export interface Vitals {
   lvef_percent: number;
 }
 
+export interface Hemodynamics {
+  heart_rate: number;
+  systolic_bp: number;
+  diastolic_bp: number;
+  mean_arterial_pressure: number;
+  pulse_pressure: number;
+  cvp: number;
+  pcwp: number;
+  lvedp: number;
+  lvedv: number;
+  lvesv: number;
+  lv_ejection_fraction: number;
+  native_cardiac_output: number;
+  rv_output: number;
+  total_systemic_flow: number;
+  aortic_valve_open_ms: number;
+  aortic_valve_closed: boolean;
+  lv_stasis: boolean;
+}
+
+export interface Ventilator {
+  fio2: number;
+  peep: number;
+}
+
+export type AbgSite = "right_radial" | "femoral";
+
+export interface BloodGas {
+  site: AbgSite;
+  sim_time_s: number;
+  ph: number;
+  paco2: number;
+  pao2: number;
+  sao2: number;
+  hco3: number;
+  base_excess: number;
+  lactate: number;
+}
+
 export interface ECMOStatus {
   mode: string;
   rpm: number;
@@ -37,6 +76,7 @@ export interface ECMOStatus {
   p_int: number;
   p_art: number;
   transmembrane_pressure: number;
+  venous_return_fraction: number;
 }
 
 export interface ImpellaStatus {
@@ -109,17 +149,24 @@ export interface WaveformChunk {
   iabp_balloon_volume: number[] | null;
   iabp_balloon_pressure: number[] | null;
   hm3_flow: number[] | null;
+  lv_volume: number[];
+  rv_volume: number[];
+  rv_pressure: number[];
+  aortic_flow: number[];
+  mitral_flow: number[];
 }
 
 export interface TelemetryFrame {
   sim_time_s: number;
   beat_index: number;
   vitals: Vitals | null;
+  hemodynamics: Hemodynamics | null;
   oxygenation: Oxygenation;
   ecmo: ECMOStatus | null;
   impella: ImpellaStatus | null;
   iabp: IABPStatus | null;
   heartmate3: HeartMate3Status | null;
+  ventilator: Ventilator | null;
   infusions: Record<string, number>;
   alarms: Alarm[];
   waveforms: WaveformChunk;
@@ -128,7 +175,7 @@ export interface TelemetryFrame {
 export type ServerMessage =
   | { type: "welcome"; room_id: string; scenario_id: string; scenario_title: string; tick_hz: number; tick: number }
   | { type: "tick"; room_id: string; tick: number; frame: TelemetryFrame }
-  | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number }
+  | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | null }
   | { type: "error"; request_id: string | null; detail: string };
 
 export type Drug = "norepinephrine" | "dobutamine";
@@ -136,7 +183,8 @@ export type Drug = "norepinephrine" | "dobutamine";
 export type Command =
   | { type: "administer_bolus"; fluid: "crystalloid" | "prbc" | "albumin"; ml: number }
   | { type: "set_infusion"; drug: Drug; rate_mcg_kg_min: number }
-  | { type: "set_ecmo"; rpm?: number; sweep_lpm?: number; fio2?: number; clamped?: boolean }
+  | { type: "set_ecmo"; rpm?: number; sweep_lpm?: number; fio2?: number; clamped?: boolean; venous_return_fraction?: number }
+  | { type: "draw_abg"; site: AbgSite }
   | { type: "insert_impella"; model: "CP" | "5.5"; p_level: number }
   | { type: "set_impella"; p_level?: number; position?: "correct" | "inlet_against_wall" | "too_deep" | "in_aorta" }
   | { type: "set_impella_purge"; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 }
@@ -145,7 +193,7 @@ export type Command =
   | { type: "remove_device"; device: "iabp" | "impella" }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }
-  | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number }
+  | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }
   | { type: "inject_fault"; fault: string; severity?: number }
   | { type: "set_impella_purge"; purge_resistance?: number; purge_leak?: boolean };
 

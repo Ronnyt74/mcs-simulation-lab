@@ -28,11 +28,12 @@ from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
 from app.engine.devices.va_vv_ecmo import ECMOCircuit, ECMOCircuitParams, ECMOMode
 from app.engine.pharmacology import Drug, Pharmacology
-from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, saturation
+from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, saturation
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
 from app.models.commands import (
     AdministerBolus,
     Command,
+    DrawABG,
     GiveVolume,
     InsertImpella,
     SetInfusion,
@@ -48,9 +49,11 @@ from app.models.commands import (
 from app.models.telemetry import (
     Alarm,
     AlarmPriority,
+    BloodGas,
     Hemodynamics,
     Oxygenation,
     TelemetryFrame,
+    Ventilator,
     Vitals,
     WaveformChunk,
 )
@@ -60,6 +63,14 @@ AV_OPEN_FLOW_THRESHOLD = 1.0  # mL/s
 STASIS_BEATS = 3
 CRYSTALLOID_RETAINED_FRACTION = 0.3  # fraction of a crystalloid bolus that stays intravascular
 CRYSTALLOID_REDISTRIBUTION_TAU_S = 600.0
+# Lactate: steady state rises once O2 extraction exceeds ~35% (supply-dependent VO2).
+LACTATE_BASELINE = 1.0  # mmol/L
+LACTATE_RISE_TAU_S = 300.0
+LACTATE_CLEAR_TAU_S = 900.0
+
+
+def steady_state_lactate(o2_extraction: float) -> float:
+    return min(20.0, LACTATE_BASELINE + 40.0 * max(0.0, o2_extraction - 0.35) ** 1.5)
 
 
 def synthetic_ecg(t_in_beat: float, period: float) -> float:
@@ -126,6 +137,8 @@ class MCSSimulation:
         self.baseline_params = self.circ.params  # patient's own physiology, before drug effects
         self.drugs = Pharmacology()
         self._crystalloid_excess_ml = 0.0
+        self.lactate: float | None = None  # mmol/L, set at the first completed beat
+        self.last_abg: BloodGas | None = None
         self.ecmo: ECMOCircuit | None = None
         self.impella: Impella | None = None
         self.iabp: IABP | None = None
@@ -202,7 +215,8 @@ class MCSSimulation:
             self.hm3.accumulate(dt)
         if self.ecmo is not None:
             if self.ecmo.mode is ECMOMode.VA:
-                ext.sv_to_sa = self.ecmo.compute_flow(pr.sv, pr.sa)
+                # V-AV: the jugular limb returns to the systemic veins (no net venous drainage).
+                ext.sv_to_sa = self.ecmo.compute_flow(pr.sv, pr.sa) * (1.0 - self.ecmo.venous_return_fraction)
             else:
                 ext.sv_to_sv = self.ecmo.compute_flow(pr.sv, pr.sv)
             self.ecmo.accumulate(dt)
@@ -242,6 +256,11 @@ class MCSSimulation:
             w["pap"].append(round(pr.pa, 1))
             w["cvp"].append(round(pr.sv, 1))
             w["lvp"].append(round(pr.lv, 1))
+            w["lv_volume"].append(round(v_lv, 1))
+            w["rv_volume"].append(round(c.rv_volume(), 1))
+            w["rv_pressure"].append(round(pr.rv, 1))
+            w["aortic_flow"].append(round(f.aortic, 1))
+            w["mitral_flow"].append(round(f.mitral, 1))
             if self.impella is not None:
                 w["impella_motor_current"].append(round(self.impella.motor_current, 0))
                 w["impella_placement_signal"].append(round(self.impella.placement_signal, 1))
@@ -311,15 +330,50 @@ class MCSSimulation:
                 oxygenator_po2=ecmo.post_oxygenator_po2 if ecmo else None,
                 membrane_co2_clearance_lpm=ecmo.co2_clearance_lpm() if ecmo else 0.0,
                 recirculation=ecmo.recirculation if ecmo else 0.0,
+                vav_fraction=ecmo.venous_return_fraction if ecmo else 0.0,
             ),
             elapsed_s=T,
         )
+        self._update_lactate(h.total_systemic_flow, T)
 
         self._update_drugs_and_fluids(T)
         notch = a.notch_t if not closed else None
         self._acc = _BeatAccumulator()
         if self.iabp is not None:
             self.iabp.on_beat_start(c.t, c.period, notch)
+
+    def _update_lactate(self, systemic_flow_lpm: float, elapsed_s: float) -> None:
+        g = self.gas
+        hb = g.params.hemoglobin
+        up = g.params.upper_body_flow_fraction
+        cao2 = up * content(g.po2_upper, hb) + (1.0 - up) * content(g.po2_lower, hb)  # mL O2/dL
+        do2 = cao2 * 10.0 * max(systemic_flow_lpm, 0.1)  # mL O2/min
+        target = steady_state_lactate(g.params.vo2_ml_min / do2)
+        if self.lactate is None:
+            self.lactate = LACTATE_BASELINE
+        tau = LACTATE_RISE_TAU_S if target > self.lactate else LACTATE_CLEAR_TAU_S
+        self.lactate += (target - self.lactate) * (1.0 - math.exp(-elapsed_s / tau))
+
+    def blood_gas(self, site: str = "right_radial") -> BloodGas:
+        """Arterial blood gas from the current state. Lactic acid consumes bicarbonate."""
+        g = self.gas
+        lactate = self.lactate if self.lactate is not None else LACTATE_BASELINE
+        hco3 = max(6.0, 24.0 - 0.9 * (lactate - LACTATE_BASELINE))
+        paco2 = max(g.paco2, 5.0)
+        ph = 6.1 + math.log10(hco3 / (0.0307 * paco2))
+        be = 0.93 * (hco3 - 24.4 + 14.8 * (ph - 7.4))
+        pao2 = g.po2_upper if site == "right_radial" else g.po2_lower
+        return BloodGas(
+            site=site,  # type: ignore[arg-type]
+            sim_time_s=round(self.time, 1),
+            ph=round(ph, 2),
+            paco2=round(paco2, 0),
+            pao2=round(pao2, 0),
+            sao2=round(saturation(pao2), 3),
+            hco3=round(hco3, 1),
+            base_excess=round(be, 1),
+            lactate=round(lactate, 1),
+        )
 
     def _update_drugs_and_fluids(self, elapsed_s: float) -> None:
         if self.drugs.active:
@@ -354,7 +408,7 @@ class MCSSimulation:
         self._reset_waveforms()
 
     def _reset_waveforms(self) -> None:
-        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow"]
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
     def oxygenation(self) -> Oxygenation:
@@ -392,6 +446,16 @@ class MCSSimulation:
             lvef_percent=round(100 * h.lv_ejection_fraction),
         )
 
+    @property
+    def lv_device_flow_lpm(self) -> float:
+        """Blood pumped out of the LV by an Impella or durable LVAD (beat-averaged, L/min)."""
+        q = 0.0
+        if self.impella is not None:
+            q += max(0.0, self.impella.flow_lpm)
+        if self.hm3 is not None:
+            q += max(0.0, self.hm3.flow_lpm)
+        return q
+
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
         h = self.hemodynamics
@@ -399,7 +463,11 @@ class MCSSimulation:
             if h.mean_arterial_pressure < 60.0:
                 out.append(Alarm(code="patient.map_low", message=f"MAP {h.mean_arterial_pressure:.0f} mmHg", priority=AlarmPriority.HIGH, source="patient"))
             if h.lv_stasis:
-                out.append(Alarm(code="patient.av_closed", message="Aortic valve not opening: LV stasis / thrombus risk. Consider LV venting.", priority=AlarmPriority.HIGH, source="patient"))
+                if self.lv_device_flow_lpm >= 1.0:
+                    # A running Impella/LVAD washes the LV; the residual concern is aortic root stasis.
+                    out.append(Alarm(code="patient.av_closed_vented", message="Aortic valve closed on LV device support: watch aortic root stasis, consider allowing some ejection.", priority=AlarmPriority.ADVISORY, source="patient"))
+                else:
+                    out.append(Alarm(code="patient.av_closed", message="Aortic valve not opening: LV stasis / thrombus risk. Consider LV venting.", priority=AlarmPriority.HIGH, source="patient"))
             if h.pcwp > 25.0:
                 out.append(Alarm(code="patient.pcwp_high", message=f"PCWP {h.pcwp:.0f} mmHg: pulmonary oedema risk.", priority=AlarmPriority.MEDIUM, source="patient"))
         if self.gas.spo2_upper < 0.88:
@@ -423,6 +491,11 @@ class MCSSimulation:
             iabp_balloon_volume=list(w["iabp_balloon_volume"]) if self.iabp else None,
             iabp_balloon_pressure=list(w["iabp_balloon_pressure"]) if self.iabp else None,
             hm3_flow=list(w["hm3_flow"]) if self.hm3 else None,
+            lv_volume=list(w["lv_volume"]),
+            rv_volume=list(w["rv_volume"]),
+            rv_pressure=list(w["rv_pressure"]),
+            aortic_flow=list(w["aortic_flow"]),
+            mitral_flow=list(w["mitral_flow"]),
         )
         self._reset_waveforms()
         g = self.gas
@@ -439,6 +512,7 @@ class MCSSimulation:
             impella=self.impella.status() if self.impella else None,
             iabp=self.iabp.status() if self.iabp else None,
             heartmate3=self.hm3.status() if self.hm3 else None,
+            ventilator=Ventilator(fio2=round(g.params.fio2, 2), peep=round(g.params.peep, 1)),
             infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
             alarms=self.alarms(),
             waveforms=chunk,
@@ -457,8 +531,12 @@ class MCSSimulation:
                     self.ecmo.sweep_lpm = cmd.sweep_lpm
                 if cmd.fio2 is not None:
                     self.ecmo.fio2 = cmd.fio2
+                if cmd.venous_return_fraction is not None and cmd.venous_return_fraction > 0 and self.ecmo.mode is not ECMOMode.VA:
+                    raise ValueError("V-AV conversion needs a VA circuit")
                 if cmd.clamped is not None:
                     self.ecmo.clamped = cmd.clamped
+                if cmd.venous_return_fraction is not None:
+                    self.ecmo.venous_return_fraction = cmd.venous_return_fraction
             case SetImpella():
                 if self.impella is None:
                     raise ValueError("No Impella attached")
@@ -541,8 +619,12 @@ class MCSSimulation:
                     r.shunt_fraction = cmd.shunt_fraction
                 if cmd.ventilator_fio2 is not None:
                     r.fio2 = cmd.ventilator_fio2
+                if cmd.peep is not None:
+                    r.peep = cmd.peep
                 if cmd.alveolar_ventilation_lpm is not None:
                     r.alveolar_ventilation_lpm = cmd.alveolar_ventilation_lpm
+            case DrawABG():
+                self.last_abg = self.blood_gas(cmd.site)
             case InjectFault():
                 self._inject_fault(cmd)
 

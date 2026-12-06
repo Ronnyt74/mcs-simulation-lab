@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { Alarm, Command, Drug, ImpellaPosition, TelemetryFrame } from "@/lib/telemetry";
+import type { AbgSite, Alarm, BloodGas, Command, Drug, ImpellaPosition, TelemetryFrame } from "@/lib/telemetry";
 
 /** Discrete readouts only. Waveform samples live in `waveforms` (src/lib/waveformBuffer.ts). */
 export type Readouts = Omit<TelemetryFrame, "waveforms">;
@@ -22,6 +22,8 @@ interface SimState {
   replies: Record<string, CommandReply>;
   lastReply: CommandReply | null;
   muted: boolean;
+  /** Blood gases drawn in this room, newest first. */
+  bloodGases: BloodGas[];
   /** Installed by useTelemetrySocket; returns the request id, or null if not connected. */
   sender: ((cmd: Command) => string | null) | null;
 
@@ -39,6 +41,9 @@ interface SimState {
   setIabp: (changes: { pumping?: boolean; ratio?: 1 | 2 | 3; inflate_offset_ms?: number; deflate_offset_ms?: number }) => string | null;
   setHeartMate3: (changes: { speed_rpm?: number; low_speed_limit_rpm?: number; artificial_pulse?: boolean }) => string | null;
   removeDevice: (device: "iabp" | "impella") => string | null;
+  drawAbg: (site: AbgSite) => string | null;
+  setVentilator: (changes: { ventilator_fio2?: number; peep?: number }) => string | null;
+  setVav: (fraction: number) => string | null;
   toggleMute: () => void;
 
   // used by the socket hook
@@ -47,6 +52,8 @@ interface SimState {
   _setReadouts: (r: Readouts) => void;
   _setReply: (requestId: string | null, reply: CommandReply) => void;
   _setSender: (fn: SimState["sender"]) => void;
+  _addBloodGas: (g: BloodGas) => void;
+  _clearRoomData: () => void;
 }
 
 export const useSimStore = create<SimState>()((set, get) => ({
@@ -57,6 +64,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   replies: {},
   lastReply: null,
   muted: false,
+  bloodGases: [],
   sender: null,
 
   send: (cmd) => get().sender?.(cmd) ?? null,
@@ -72,6 +80,9 @@ export const useSimStore = create<SimState>()((set, get) => ({
   setIabp: (changes) => get().send({ type: "set_iabp", ...changes }),
   setHeartMate3: (changes) => get().send({ type: "set_heartmate3", ...changes }),
   removeDevice: (device) => get().send({ type: "remove_device", device }),
+  drawAbg: (site) => get().send({ type: "draw_abg", site }),
+  setVentilator: (changes) => get().send({ type: "set_patient", ...changes }),
+  setVav: (fraction) => get().send({ type: "set_ecmo", venous_return_fraction: fraction }),
   toggleMute: () => set((s) => ({ muted: !s.muted })),
 
   _setStatus: (status) => set({ status }),
@@ -83,6 +94,8 @@ export const useSimStore = create<SimState>()((set, get) => ({
       replies: requestId ? { ...s.replies, [requestId]: reply } : s.replies,
     })),
   _setSender: (sender) => set({ sender }),
+  _addBloodGas: (g) => set((s) => ({ bloodGases: [g, ...s.bloodGases].slice(0, 20) })),
+  _clearRoomData: () => set({ bloodGases: [] }),
 }));
 
 export const selectHighAlarms = (alarms: Alarm[] | undefined) => (alarms ?? []).filter((a) => a.priority === "high");
