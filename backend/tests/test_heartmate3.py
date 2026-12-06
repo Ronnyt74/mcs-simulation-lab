@@ -101,3 +101,22 @@ def test_speed_change_command(baseline) -> None:
     sim.apply_command(SetHeartMate3(speed_rpm=5800))
     assert sim.hm3.speed_set == 5800
     assert sim.hm3.low_speed_limit == 5400
+
+
+def test_artificial_pulse_can_be_disabled() -> None:
+    sim = _on_hm3()
+    sim.apply_command(SetHeartMate3(artificial_pulse=False))
+    speeds = []
+    for _ in range(int(3.0 / sim.dt)):
+        sim.step()
+        speeds.append(sim.hm3.speed)
+    assert max(speeds) == min(speeds) == sim.hm3.speed_set
+
+
+def test_low_speed_limit_above_set_speed_is_rejected_without_change() -> None:
+    sim = _on_hm3()
+    with pytest.raises(ValueError):
+        sim.apply_command(SetHeartMate3(speed_rpm=5000, low_speed_limit_rpm=5200))
+    assert sim.hm3.speed_set == 5400 and sim.hm3.low_speed_limit == 5000
+    sim.apply_command(SetHeartMate3(low_speed_limit_rpm=5100))
+    assert sim.hm3.speed_set == 5400 and sim.hm3.low_speed_limit == 5100

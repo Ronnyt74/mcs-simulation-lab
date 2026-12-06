@@ -17,6 +17,11 @@ physics rather than from drawn waveforms:
   systolic pressure and afterload.
 * Helium leak: loss of shuttle gas drops the augmentation plateau and raises a
   high-priority alarm.
+
+Balloon (shuttle gas) pressure for the console trace is derived from the same state:
+when inflated the thin balloon wall transmits aortic pressure (plateau), the fast
+helium shuttle adds an inflation overshoot and a deflation undershoot, and a partly
+filled balloon (helium leak) shows a lower plateau.
 """
 
 from __future__ import annotations
@@ -26,6 +31,9 @@ from dataclasses import dataclass
 from app.models.telemetry import Alarm, AlarmPriority, IABPStatus
 
 DEFLATION_LEAD_S = 0.09  # target: balloon fully deflated just before systole
+BALLOON_BASELINE_MMHG = -5.0  # deflated, slight vacuum on the shuttle gas
+SHUTTLE_OVERSHOOT_MMHG_S_PER_ML = 0.05  # inflation overshoot / deflation undershoot per mL/s
+SHUTTLE_LAG_S = 0.03  # gas transit lag: the overshoot peaks as the balloon reaches full volume
 
 
 @dataclass
@@ -47,6 +55,8 @@ class IABP:
         self.inflate_offset_s = 0.0  # relative to the dicrotic notch (negative = early)
         self.deflate_offset_s = 0.0  # relative to ideal deflation (positive = late)
         self.volume = 0.0
+        self.balloon_pressure = BALLOON_BASELINE_MMHG
+        self._dvdt = 0.0
         self.tau = 0.025  # inflation/deflation time constant, s
         self._windows: list[tuple[float, float]] = []
         self._notch_phase = 0.30  # last measured aortic valve closure time within the beat
@@ -104,10 +114,19 @@ class IABP:
             self.helium_volume = max(0.0, self.helium_volume - self.helium_leak_ml_per_s * dt)
         inflate = self.pumping and any(a <= t < b for a, b in self._windows)
         target = self.helium_volume if inflate else 0.0
-        self.volume += (target - self.volume) * min(1.0, dt / self.tau)
+        dv = (target - self.volume) * min(1.0, dt / self.tau)
+        self.volume += dv
+        dvdt = dv / dt if dt > 0 else 0.0
+        self._dvdt += (dvdt - self._dvdt) * min(1.0, dt / SHUTTLE_LAG_S)
         return self.volume
 
     def observe(self, p_aortic: float, t_in_beat: float, aortic_valve_open: bool) -> None:
+        fill = min(1.0, self.volume / self.nominal_volume) if self.nominal_volume > 0 else 0.0
+        self.balloon_pressure = (
+            fill * p_aortic
+            + (1.0 - fill) * BALLOON_BASELINE_MMHG
+            + SHUTTLE_OVERSHOOT_MMHG_S_PER_ML * self._dvdt
+        )
         if aortic_valve_open or t_in_beat < self._notch_phase:
             self._sys_peak = max(self._sys_peak, p_aortic)
         else:
@@ -158,7 +177,8 @@ class IABP:
         if self.helium_volume < 0.9 * self.nominal_volume:
             out.append(Alarm(code="iabp.helium_leak", message="Helium leak / loss of shuttle gas: stop pumping, remove or replace balloon, escalate.", priority=AlarmPriority.HIGH, source="iabp"))
         if self.pumping and self.timing_assessment != "correct":
-            out.append(Alarm(code="iabp.timing", message=f"Check IABP timing: {self.timing_assessment.replace('_', ' ')}.", priority=AlarmPriority.ADVISORY, source="iabp"))
+            # Consoles cannot name the timing error; trainees must read it off the waveform.
+            out.append(Alarm(code="iabp.timing", message="Check IABP timing against the arterial waveform.", priority=AlarmPriority.ADVISORY, source="iabp"))
         if not self.pumping:
             out.append(Alarm(code="iabp.standby", message="IABP in standby: balloon immobile, thrombosis risk.", priority=AlarmPriority.ADVISORY, source="iabp"))
         return out
@@ -175,6 +195,7 @@ class IABP:
             inflate_offset_ms=round(self.inflate_offset_s * 1000.0, 0),
             deflate_offset_ms=round(self.deflate_offset_s * 1000.0, 0),
             balloon_volume_ml=round(self.volume, 1),
+            nominal_volume_ml=self.nominal_volume,
             helium_volume_ml=round(self.helium_volume, 1),
             timing=self.timing_assessment,
             diastolic_augmentation=r(m["diastolic_augmentation"]),

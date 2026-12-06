@@ -61,6 +61,14 @@ class SetHeartMate3(_Cmd):
     type: Literal["set_heartmate3"] = "set_heartmate3"
     speed_rpm: float | None = Field(default=None, ge=3000, le=9000)
     low_speed_limit_rpm: float | None = Field(default=None, ge=3000, le=9000)
+    artificial_pulse: bool | None = None
+
+
+class RemoveDevice(_Cmd):
+    """Remove a percutaneous device (e.g. a leaking IABP or an Impella being weaned off)."""
+
+    type: Literal["remove_device"] = "remove_device"
+    device: Literal["iabp", "impella"]
 
 
 class GiveVolume(_Cmd):
@@ -118,6 +126,7 @@ Command = Annotated[
     | InsertImpella
     | SetIABP
     | SetHeartMate3
+    | RemoveDevice
     | GiveVolume
     | AdministerBolus
     | SetInfusion

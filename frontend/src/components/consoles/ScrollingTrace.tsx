@@ -20,13 +20,15 @@ interface Props {
   minSpan?: number;
   title: string;
   className?: string;
+  /** Hide the numeric scale (e.g. ECG, where amplitude labels add nothing). */
+  hideScale?: boolean;
 }
 
 /**
  * Right-to-left scrolling waveform (console style), redrawn every animation frame straight from
  * the shared ring buffers. React renders it once.
  */
-export default function ScrollingTrace({ traces, unit, seconds = 5, range, autoStep = 20, minSpan = 40, title, className }: Props) {
+export default function ScrollingTrace({ traces, unit, seconds = 5, range, autoStep = 20, minSpan = 40, title, className, hideScale = false }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -101,7 +103,7 @@ export default function ScrollingTrace({ traces, unit, seconds = 5, range, autoS
         ctx.moveTo(0, y);
         ctx.lineTo(width - 34, y);
         ctx.stroke();
-        ctx.fillText(String(Math.round(lv)), width - 30, y + 3);
+        if (!hideScale) ctx.fillText(String(Math.round(lv)), width - 30, y + 3);
       }
       for (let s = 1; s < seconds; s++) {
         const x = ((width - 36) * s) / seconds;

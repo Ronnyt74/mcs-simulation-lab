@@ -24,6 +24,9 @@ services:
   frontend:
     build: ./frontend
     # The browser connects to the backend WebSocket at ws://<page host>:8000 by default.
+    environment:
+      # Server-side only: used to list scenarios in the page header.
+      BACKEND_HTTP_URL: http://backend:8000
     ports:
       - "3000:3000"
     depends_on:

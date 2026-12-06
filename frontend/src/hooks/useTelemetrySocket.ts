@@ -52,6 +52,8 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
                 lvp: w.lvp,
                 placement: w.impella_placement_signal,
                 motor: w.impella_motor_current,
+                balloon: w.iabp_balloon_pressure,
+                hm3flow: w.hm3_flow,
               },
               w.sample_rate_hz,
             );

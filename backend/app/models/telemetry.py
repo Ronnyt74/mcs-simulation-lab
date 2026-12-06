@@ -107,6 +107,7 @@ class IABPStatus(_Frozen):
     inflate_offset_ms: float
     deflate_offset_ms: float
     balloon_volume_ml: float
+    nominal_volume_ml: float
     helium_volume_ml: float
     timing: str = Field(description="'correct', 'early_inflation', 'late_inflation', 'early_deflation', 'late_deflation' or combinations.")
     diastolic_augmentation: float | None
@@ -124,6 +125,7 @@ class HeartMate3Status(_Frozen):
     power_w: float
     suction_events: int
     artificial_pulse: bool
+    low_speed_limit_rpm: float
 
 
 class WaveformChunk(_Frozen):
@@ -138,6 +140,7 @@ class WaveformChunk(_Frozen):
     impella_motor_current: list[float] | None = None
     impella_placement_signal: list[float] | None = None
     iabp_balloon_volume: list[float] | None = None
+    iabp_balloon_pressure: list[float] | None = Field(default=None, description="Balloon shuttle-gas pressure, mmHg.")
     hm3_flow: list[float] | None = None
 
 

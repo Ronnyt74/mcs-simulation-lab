@@ -61,6 +61,8 @@ function OxygenationBar() {
   const v = useSimStore((s) => s.readouts?.vitals);
   const ecmo = useSimStore((s) => s.readouts?.ecmo);
   const impella = useSimStore((s) => s.readouts?.impella);
+  const iabp = useSimStore((s) => s.readouts?.iabp);
+  const hm3 = useSimStore((s) => s.readouts?.heartmate3);
   const c = TRACE_COLORS.spo2;
   return (
     <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-t border-white/15 px-4 py-2" style={{ color: c }}>
@@ -91,6 +93,22 @@ function OxygenationBar() {
             <div className="text-xs font-semibold text-white/60">Impella {impella.model}</div>
             P{impella.p_level} · {impella.flow_lpm.toFixed(1)} L/min
             <div>purge {Math.round(impella.purge_pressure_mmhg)} mmHg</div>
+          </div>
+        )}
+        {iabp && (
+          <div className="font-mono text-sm leading-5">
+            <div className="text-xs font-semibold text-white/60">IABP</div>
+            {iabp.pumping ? `1:${iabp.ratio}` : "standby"} · aug {iabp.diastolic_augmentation != null ? Math.round(iabp.diastolic_augmentation) : "--"}
+            <div>He {Math.round(iabp.helium_volume_ml)}/{Math.round(iabp.nominal_volume_ml)} mL</div>
+          </div>
+        )}
+        {hm3 && (
+          <div className="font-mono text-sm leading-5">
+            <div className="text-xs font-semibold text-white/60">LVAD</div>
+            {Math.round(hm3.speed_set_rpm)} rpm · {hm3.flow_lpm.toFixed(1)} L/min
+            <div>
+              PI {hm3.pulsatility_index.toFixed(1)} · {hm3.power_w.toFixed(1)} W
+            </div>
           </div>
         )}
         {v && (

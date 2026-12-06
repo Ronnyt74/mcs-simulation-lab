@@ -58,6 +58,34 @@ export interface ImpellaStatus {
   purge_dextrose_percent: number;
 }
 
+export interface IABPStatus {
+  pumping: boolean;
+  ratio: number;
+  inflate_offset_ms: number;
+  deflate_offset_ms: number;
+  balloon_volume_ml: number;
+  nominal_volume_ml: number;
+  helium_volume_ml: number;
+  /** Ground truth for debriefing; consoles must not display it (trainees read the waveform). */
+  timing: string;
+  diastolic_augmentation: number | null;
+  assisted_systole: number | null;
+  unassisted_systole: number | null;
+  assisted_aortic_end_diastolic: number | null;
+  unassisted_aortic_end_diastolic: number | null;
+}
+
+export interface HeartMate3Status {
+  speed_set_rpm: number;
+  speed_rpm: number;
+  flow_lpm: number;
+  pulsatility_index: number;
+  power_w: number;
+  suction_events: number;
+  artificial_pulse: boolean;
+  low_speed_limit_rpm: number;
+}
+
 export interface Oxygenation {
   spo2_right_radial: number;
   spo2_lower_body: number;
@@ -78,6 +106,9 @@ export interface WaveformChunk {
   lvp: number[];
   impella_motor_current: number[] | null;
   impella_placement_signal: number[] | null;
+  iabp_balloon_volume: number[] | null;
+  iabp_balloon_pressure: number[] | null;
+  hm3_flow: number[] | null;
 }
 
 export interface TelemetryFrame {
@@ -87,6 +118,8 @@ export interface TelemetryFrame {
   oxygenation: Oxygenation;
   ecmo: ECMOStatus | null;
   impella: ImpellaStatus | null;
+  iabp: IABPStatus | null;
+  heartmate3: HeartMate3Status | null;
   infusions: Record<string, number>;
   alarms: Alarm[];
   waveforms: WaveformChunk;
@@ -107,6 +140,9 @@ export type Command =
   | { type: "insert_impella"; model: "CP" | "5.5"; p_level: number }
   | { type: "set_impella"; p_level?: number; position?: "correct" | "inlet_against_wall" | "too_deep" | "in_aorta" }
   | { type: "set_impella_purge"; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 }
+  | { type: "set_iabp"; pumping?: boolean; ratio?: 1 | 2 | 3; inflate_offset_ms?: number; deflate_offset_ms?: number }
+  | { type: "set_heartmate3"; speed_rpm?: number; low_speed_limit_rpm?: number; artificial_pulse?: boolean }
+  | { type: "remove_device"; device: "iabp" | "impella" }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number }

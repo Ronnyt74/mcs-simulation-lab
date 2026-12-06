@@ -36,6 +36,9 @@ interface SimState {
   insertImpella: (model: "CP" | "5.5", pLevel?: number) => string | null;
   impellaPurge: (action: "flush" | "replace_cassette") => string | null;
   setPurgeDextrose: (percent: 5 | 10 | 20) => string | null;
+  setIabp: (changes: { pumping?: boolean; ratio?: 1 | 2 | 3; inflate_offset_ms?: number; deflate_offset_ms?: number }) => string | null;
+  setHeartMate3: (changes: { speed_rpm?: number; low_speed_limit_rpm?: number; artificial_pulse?: boolean }) => string | null;
+  removeDevice: (device: "iabp" | "impella") => string | null;
   toggleMute: () => void;
 
   // used by the socket hook
@@ -66,6 +69,9 @@ export const useSimStore = create<SimState>()((set, get) => ({
   insertImpella: (model, pLevel = 2) => get().send({ type: "insert_impella", model, p_level: pLevel }),
   impellaPurge: (action) => get().send({ type: "set_impella_purge", action }),
   setPurgeDextrose: (percent) => get().send({ type: "set_impella_purge", dextrose_percent: percent }),
+  setIabp: (changes) => get().send({ type: "set_iabp", ...changes }),
+  setHeartMate3: (changes) => get().send({ type: "set_heartmate3", ...changes }),
+  removeDevice: (device) => get().send({ type: "remove_device", device }),
   toggleMute: () => set((s) => ({ muted: !s.muted })),
 
   _setStatus: (status) => set({ status }),

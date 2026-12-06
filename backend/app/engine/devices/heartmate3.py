@@ -166,4 +166,5 @@ class HeartMate3:
             power_w=round(self.mean_power, 1),
             suction_events=self.suction_events,
             artificial_pulse=self.artificial_pulse,
+            low_speed_limit_rpm=self.low_speed_limit,
         )

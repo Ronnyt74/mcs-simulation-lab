@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ConsoleAlarmBanner from "@/components/consoles/ConsoleAlarmBanner";
+import Readout from "@/components/consoles/ConsoleReadout";
 import ScrollingTrace from "@/components/consoles/ScrollingTrace";
 import { useSimStore } from "@/store/useSimStore";
 
@@ -16,18 +17,6 @@ const ALARM_TITLES: Record<string, string> = {
 
 const P_LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-function Readout({ label, value, unit, sub, tone = "text-white" }: { label: string; value: string; unit?: string; sub?: string; tone?: string }) {
-  return (
-    <div className="rounded border border-white/10 bg-black/40 px-2 py-1.5">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{label}</div>
-      <div className={`font-mono text-2xl leading-tight tabular-nums ${tone}`}>
-        {value}
-        {unit && <span className="ml-1 text-xs text-white/50">{unit}</span>}
-      </div>
-      {sub && <div className="font-mono text-[11px] text-white/60">{sub}</div>}
-    </div>
-  );
-}
 
 function PLevelSelector({ current }: { current: number }) {
   const [pending, setPending] = useState<number | null>(null);

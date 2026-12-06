@@ -99,3 +99,42 @@ def test_helium_leak_alarm_and_augmentation_plateau_drop() -> None:
     assert "remove" in alarms["iabp.helium_leak"].message.lower()
     assert sim.iabp.helium_volume < 0.9 * sim.iabp.nominal_volume
     assert _m(sim)["diastolic_augmentation"] < aug_before - 5
+
+
+def _balloon_trace(sim: MCSSimulation, seconds: float = 3.0) -> list[float]:
+    sim.clear_waveforms()
+    sim.run(seconds)
+    return list(sim.frame().waveforms.iabp_balloon_pressure or [])
+
+
+def test_balloon_pressure_plateau_tracks_aortic_diastole_and_drops_with_helium_leak() -> None:
+    sim = _on_iabp(ratio=1)
+    trace = _balloon_trace(sim)
+    plateau = max(trace)
+    aug = sim.iabp.metrics()["diastolic_augmentation"]
+    assert aug is not None
+    assert min(trace) < 0  # deflated baseline / undershoot below zero
+    assert aug - 5 < plateau < aug + 40  # plateau at augmented pressure, with a short overshoot
+    sim.apply_command(InjectFault(fault="iabp_helium_leak", severity=0.5))
+    sim.run(10)
+    assert max(_balloon_trace(sim)) < plateau - 20
+
+
+def test_remove_leaking_balloon_clears_device_and_alarm() -> None:
+    from app.models.commands import RemoveDevice
+
+    sim = _on_iabp()
+    sim.apply_command(InjectFault(fault="iabp_helium_leak", severity=1.0))
+    sim.run(5)
+    assert "iabp.helium_leak" in alarm_codes(sim)
+    sim.apply_command(RemoveDevice(device="iabp"))
+    sim.run(3)
+    assert sim.iabp is None
+    assert not any(c.startswith("iabp.") for c in alarm_codes(sim))
+    assert sim.frame().waveforms.iabp_balloon_pressure is None
+
+
+def test_timing_alarm_does_not_name_the_error() -> None:
+    sim = _on_iabp(inflate_ms=-100)
+    msg = {a.code: a.message for a in sim.alarms()}["iabp.timing"]
+    assert "early" not in msg.lower() and "late" not in msg.lower()

@@ -38,6 +38,7 @@ from app.models.commands import (
     SetInfusion,
     InjectFault,
     SetECMO,
+    RemoveDevice,
     SetHeartMate3,
     SetIABP,
     SetImpella,
@@ -246,6 +247,7 @@ class MCSSimulation:
                 w["impella_placement_signal"].append(round(self.impella.placement_signal, 1))
             if self.iabp is not None:
                 w["iabp_balloon_volume"].append(round(self.iabp.volume, 1))
+                w["iabp_balloon_pressure"].append(round(self.iabp.balloon_pressure, 1))
             if self.hm3 is not None:
                 w["hm3_flow"].append(round(self.hm3.flow * ML_S_TO_LPM, 2))
         self._step_count += 1
@@ -352,7 +354,7 @@ class MCSSimulation:
         self._reset_waveforms()
 
     def _reset_waveforms(self) -> None:
-        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "hm3_flow"]
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
     def oxygenation(self) -> Oxygenation:
@@ -419,6 +421,7 @@ class MCSSimulation:
             impella_motor_current=list(w["impella_motor_current"]) if self.impella else None,
             impella_placement_signal=list(w["impella_placement_signal"]) if self.impella else None,
             iabp_balloon_volume=list(w["iabp_balloon_volume"]) if self.iabp else None,
+            iabp_balloon_pressure=list(w["iabp_balloon_pressure"]) if self.iabp else None,
             hm3_flow=list(w["hm3_flow"]) if self.hm3 else None,
         )
         self._reset_waveforms()
@@ -492,8 +495,22 @@ class MCSSimulation:
             case SetHeartMate3():
                 if self.hm3 is None:
                     raise ValueError("No HeartMate 3 attached")
-                if cmd.speed_rpm is not None:
-                    self.hm3.set_speed(cmd.speed_rpm, cmd.low_speed_limit_rpm)
+                speed = cmd.speed_rpm if cmd.speed_rpm is not None else self.hm3.speed_set
+                if cmd.low_speed_limit_rpm is not None:
+                    low = cmd.low_speed_limit_rpm
+                elif cmd.speed_rpm is not None:
+                    low = speed - 400.0
+                else:
+                    low = self.hm3.low_speed_limit
+                if low > speed:
+                    raise ValueError("Low speed limit must not exceed the set speed")
+                self.hm3.set_speed(speed, low)
+                if cmd.artificial_pulse is not None:
+                    self.hm3.artificial_pulse = cmd.artificial_pulse
+            case RemoveDevice():
+                if getattr(self, cmd.device) is None:
+                    raise ValueError(f"No {cmd.device} in place")
+                self.remove_device(cmd.device)
             case GiveVolume():
                 c.add_volume(cmd.ml)
             case AdministerBolus():
