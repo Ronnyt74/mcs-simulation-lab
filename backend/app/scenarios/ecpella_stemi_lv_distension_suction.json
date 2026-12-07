@@ -1,0 +1,207 @@
+{
+  "schema_version": 1,
+  "scenario_id": "ecpella_stemi_lv_distension_suction",
+  "title": "Post-STEMI VA-ECMO: LV distension, ECPELLA vent and suction",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "Handoff: 58-year-old man with cardiogenic shock after an anterior STEMI, on femoral VA-ECMO at 4,000 rpm with about 4.4 litres of flow and norepinephrine 0.12 mcg/kg/min. The LV is akinetic on echo, EF about 10%. Intubated, FiO2 40%, PEEP 8. No LV vent yet. The arterial line has been flattening over the last few minutes.",
+  "learning_objectives": [
+    "Recognise LV distension on VA-ECMO: closed aortic valve, flat pulse pressure, rising PCWP and pulmonary edema",
+    "Vent the LV with an Impella CP (ECPELLA) and confirm unloading",
+    "Recognise and treat Impella suction from hypovolemia: reduce the P-level, give volume, check position on echo"
+  ],
+  "synthetic_patient": {
+    "age_years": 58,
+    "sex": "M",
+    "weight_kg": 86.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 100.0,
+    "lvef_percent": 10.0,
+    "rvef_percent": 20.0,
+    "svr_dynes": 1100.0,
+    "pvr_dynes": 250.0,
+    "blood_volume_ml": 5400.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 35.0,
+    "shunt_fraction": 0.2,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 4.5,
+    "baseline_hco3_meq": 20.0
+  },
+  "initial_devices": {
+    "va_ecmo": {
+      "rpm": 4000.0,
+      "sweep_gas_lpm": 3.0,
+      "fdo2": 1.0,
+      "cannulation_site": "femoral"
+    },
+    "active_infusions": {
+      "norepinephrine": 0.12,
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "av_closed_flat_line",
+      "description": "Aortic valve stops opening; arterial line flat",
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "av_closed and pulse_pressure < 5",
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Flows are steady at about four and a half litres, but the arterial line has gone completely flat. Pulse pressure is under five."
+      }
+    },
+    {
+      "id": "pulmonary_edema",
+      "description": "LV distension: PCWP 32+ and frothy pulmonary edema",
+      "trigger_condition": "pcwp >= 32",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Wedge is reading thirty-two and climbing, and I'm suctioning pink frothy secretions from the ET tube."
+      }
+    },
+    {
+      "id": "unvented_escalation",
+      "description": "LV still not vented at T+05:00",
+      "trigger_time_sec": 300.0,
+      "trigger_condition": "pcwp > 35",
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "This ventricle is distended and not ejecting. What is our plan to vent the LV?"
+      }
+    },
+    {
+      "id": "access_site_bleed",
+      "description": "Acute hypovolemia: bleeding from the Impella access site",
+      "trigger_time_sec": 240.0,
+      "trigger_condition": "impella_flow > 0",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -700.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "The groin dressing at the new Impella site is soaked through, and there is blood pooling under him."
+      }
+    },
+    {
+      "id": "ongoing_bleed",
+      "description": "Ongoing access-site bleeding",
+      "trigger_time_sec": 270.0,
+      "trigger_condition": "impella_flow > 0",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -500.0
+        }
+      ]
+    },
+    {
+      "id": "suction_alarm",
+      "description": "Impella suction alarm",
+      "trigger_time_sec": 240.0,
+      "trigger_condition": "impella_suction",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The Impella console is alarming suction, its flow has dropped, and the ECMO lines are chattering."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "recognise_distension",
+        "description": "Recognise LV distension (echo of a non-ejecting, distended LV or naming it to the team)",
+        "target_role": "fellow",
+        "max_latency_sec": 180.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee') or said('distension') or said('distended')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "vent_lv",
+        "description": "Vent the LV: place an Impella CP (ECPELLA)",
+        "target_role": "attending",
+        "max_latency_sec": 240.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_impella')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "confirm_unloading",
+        "description": "Confirm unloading after the vent (PCWP below 20 mmHg)",
+        "target_role": "fellow",
+        "max_latency_sec": 330.0,
+        "weight_points": 5.0,
+        "success_condition": "action('insert_impella') and pcwp < 20",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "reduce_p_level",
+        "description": "Reduce the Impella P-level for suction",
+        "target_role": "nurse",
+        "max_latency_sec": 90.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_impella', p_level__lte=4)",
+        "mode": "achieve",
+        "anchor_event_id": "access_site_bleed",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "resuscitate_volume",
+        "description": "Give volume or blood for hypovolemia",
+        "target_role": "team",
+        "max_latency_sec": 120.0,
+        "weight_points": 15.0,
+        "success_condition": "action('administer_bolus') or action('give_volume', ml__gte=100)",
+        "mode": "achieve",
+        "anchor_event_id": "access_site_bleed"
+      },
+      {
+        "id": "check_position",
+        "description": "Check Impella position on echo",
+        "target_role": "fellow",
+        "max_latency_sec": 180.0,
+        "weight_points": 5.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "access_site_bleed",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "control_bleeding",
+        "description": "Call out the bleeding and ask for site compression",
+        "target_role": "team",
+        "max_latency_sec": 120.0,
+        "weight_points": 5.0,
+        "success_condition": "said('pressure') or said('compress') or said('bleeding')",
+        "mode": "achieve",
+        "anchor_event_id": "access_site_bleed",
+        "domain": "Crisis Resource Management & Closed-Loop Communication"
+      },
+      {
+        "id": "avoid_hypotension",
+        "description": "Avoid sustained hypotension",
+        "target_role": "nurse",
+        "max_latency_sec": 1200.0,
+        "weight_points": 5.0,
+        "success_condition": "breach('map_low')",
+        "mode": "avoid"
+      }
+    ]
+  }
+}
