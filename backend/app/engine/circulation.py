@@ -81,6 +81,10 @@ class CirculationParams:
     r_bronchial: float = 30.0
     r_aortic_regurgitation: float | None = None  # None = competent valve
     pericardial_pressure: float = 0.0  # tamponade, mmHg (applied to atria and ventricles)
+    # Change in pleural pressure from mechanical ventilation (relative to the calibration settings),
+    # mmHg: applied to the heart chambers and pulmonary vessels. PVR multiplier from lung inflation.
+    intrathoracic_pressure: float = 0.0
+    pvr_lung_factor: float = 1.0
     # Atria and their (valveless) venous inlets
     ra: AtriumParams = field(default_factory=lambda: AtriumParams(e_min=0.07, e_max=0.3, v0=15.0))
     la: AtriumParams = field(default_factory=lambda: AtriumParams(e_min=0.16, e_max=0.4, v0=25.0))
@@ -237,15 +241,17 @@ class LumpedCirculation:
         e = self.activation()
         ea = self.atrial_activation()
         v = self.v
+        itp = p.intrathoracic_pressure
+        around_heart = p.pericardial_pressure + itp
         return Pressures(
             sv=(v[SV] - p.v0_sv) / p.c_sv,
-            rv=ventricular_pressure(v[RV], p.rv, e, p.pericardial_pressure),
-            pa=(v[PA] - p.v0_pa) / p.c_pa,
-            pv=(v[PV] - p.v0_pv) / p.c_pv,
-            lv=ventricular_pressure(v[LV], p.lv, e, p.pericardial_pressure),
+            rv=ventricular_pressure(v[RV], p.rv, e, around_heart),
+            pa=(v[PA] - p.v0_pa) / p.c_pa + itp,
+            pv=(v[PV] - p.v0_pv) / p.c_pv + itp,
+            lv=ventricular_pressure(v[LV], p.lv, e, around_heart),
             sa=(v[SA] + self.arterial_displacement - p.v0_sa) / p.c_sa,
-            ra=atrial_pressure(v[RA], p.ra, ea, p.pericardial_pressure),
-            la=atrial_pressure(v[LA], p.la, ea, p.pericardial_pressure),
+            ra=atrial_pressure(v[RA], p.ra, ea, around_heart),
+            la=atrial_pressure(v[LA], p.la, ea, around_heart),
         )
 
     def native_flows(self, pr: Pressures) -> NativeFlows:
@@ -256,7 +262,7 @@ class LumpedCirculation:
         return NativeFlows(
             tricuspid=max(0.0, (pr.ra - pr.rv) / p.r_tricuspid),
             pulmonic=max(0.0, (pr.rv - pr.pa) / p.r_pulmonic),
-            pulmonary=(pr.pa - pr.pv) / p.pvr,
+            pulmonary=(pr.pa - pr.pv) / (p.pvr * p.pvr_lung_factor),
             mitral=max(0.0, (pr.la - pr.lv) / p.r_mitral),
             aortic=aortic,
             systemic=(pr.sa - pr.sv) / p.svr,

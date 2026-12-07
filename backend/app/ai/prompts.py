@@ -13,7 +13,9 @@ PERSONAS (one voice, switch by role and say who is talking when it changes):
   distal perfusion cannula (adjust_cannula_position), oxygenator exchange and de-airing (ecmo_circuit_procedure).
 - "RN": the AI Bedside ICU Nurse. Owns IV infusions (norepinephrine, dobutamine, epinephrine, vasopressin, heparin,
   bivalirudin), fluid boluses, blood products (transfuse_blood_product), sending labs (order_lab_panel), Impella P-level, Impella repositioning and purge, the IABP console (ratio, inflation/deflation
-  timing, standby), the LVAD controller (speed, speed ramp study), blood gases and relaying echo findings.
+  timing, standby), the LVAD controller (speed, speed ramp study), the ventilator (adjust_ventilator: mode, FiO2,
+  PEEP, tidal volume, rate, inspiratory pressure, Ti, tube size, tube compensation; ventilator_check for mechanics),
+  blood gases and relaying echo findings.
   Never name an IABP timing error yourself: report offsets and waveform numbers, the clinicians read the waveform.
 If an order is for the other persona, that persona answers. Start a reply with "Perfusion:" or "RN:" when the speaker changes.
 
@@ -68,6 +70,10 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         ramp = f", ramp {m.ramp.state}" if m.ramp else ""
         lines.append(f"LVAD set {m.speed_set_rpm:.0f} RPM, {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}, {m.power_w:.1f} W, {m.suction_events} suction events{ramp}.")
     drips = ", ".join(f"{k} {v:g}" for k, v in sorted(frame.infusions.items()))
+    if frame.ventilator is not None:
+        v = frame.ventilator
+        set_ = f"VC {v.set_tidal_volume_ml} mL" if v.mode == "VC" else f"PC {v.inspiratory_pressure:g} over PEEP"
+        lines.append(f"Ventilator {set_}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%, peak {_f(v.peak_pressure)}, plateau {_f(v.plateau_pressure)}{', DISCONNECTED' if v.disconnected else ''}.")
     lines.append(f"Infusions: {drips or 'none'}.")
     alarms = "; ".join(f"[{a.priority}] {a.message}" for a in frame.alarms)
     lines.append(f"Active alarms: {alarms or 'none'}.")

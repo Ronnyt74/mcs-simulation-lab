@@ -34,6 +34,7 @@ from app.models.commands import (
     SetImpella,
     SetImpellaPurge,
     SetInfusion,
+    SetVentilator,
     TransfuseBloodProduct,
 )
 from app.engine.labs_and_oxygenation import PANEL_LABEL, TURNAROUND_S
@@ -63,6 +64,8 @@ TOOL_OWNER: dict[str, Actor] = {
     "titrate_infusion": AI_NURSE,
     "adjust_iabp_settings": AI_NURSE,
     "adjust_hm3_settings": AI_NURSE,
+    "adjust_ventilator": AI_NURSE,
+    "ventilator_check": AI_NURSE,
     "request_diagnostic_update:abg": AI_NURSE,
     "request_diagnostic_update:tee_status": AI_NURSE,
     "request_diagnostic_update:circuit_check": AI_PERFUSIONIST,
@@ -540,11 +543,98 @@ class ToolBridge:
         readback = "Clamping and changing out the oxygenator, about 45 seconds off pump." if action == "exchange_oxygenator" else "Clamped, de-airing the circuit and restarting the pump."
         return await self._run("ecmo_circuit_procedure", args, [cmd], readback, confirmed, owner)
 
+    async def adjust_ventilator(
+        self,
+        mode: Literal["VC", "PC"] | None = None,
+        fio2: float | None = None,
+        peep: float | None = None,
+        tidal_volume_ml: float | None = None,
+        rate: float | None = None,
+        inspiratory_pressure: float | None = None,
+        ti_s: float | None = None,
+        ett_id_mm: float | None = None,
+        atc_percent: float | None = None,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """RN / RT: ventilator settings. FiO2 as a fraction (0.21-1.0)."""
+        owner = TOOL_OWNER["adjust_ventilator"]
+        if fio2 is not None and fio2 > 1.0:
+            fio2 = fio2 / 100.0  # "FiO2 60" means 60%
+        args = {k: v for k, v in dict(mode=mode, fio2=fio2, peep=peep, tidal_volume_ml=tidal_volume_ml, rate=rate,
+                                       inspiratory_pressure=inspiratory_pressure, ti_s=ti_s, ett_id_mm=ett_id_mm, atc_percent=atc_percent).items() if v is not None}
+        frame = self.port.frame()
+        v = frame.ventilator if frame else None
+        if not args:
+            now = "" if v is None else f" Now {v.mode} {v.set_tidal_volume_ml if v.mode == 'VC' else f'{v.inspiratory_pressure:g} over PEEP'}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%."
+            return await self._say("clarify", ToolResult("needs_confirmation", owner, "Which ventilator setting, and to what?" + now))
+        try:
+            cmd = SetVentilator(**args)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        return await self._run("adjust_ventilator", args, [cmd], "Ventilator: " + describe_vent_change(cmd, v) + ".", confirmed, owner)
+
+    async def ventilator_check(self) -> ToolResult:
+        """RN / RT: read out the ventilator settings and mechanics."""
+        owner = TOOL_OWNER["ventilator_check"]
+        frame = self.port.frame()
+        if frame is None or frame.ventilator is None:
+            return await self._say("result", ToolResult("info", owner, "No ventilator reading yet."))
+        return await self._say("result", ToolResult("info", owner, ventilator_summary(frame)))
+
     async def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
         fn = getattr(self, tool, None)
         if tool not in TOOL_SPECS or fn is None:
             raise ValueError(f"Unknown tool {tool}")
         return await fn(**args)
+
+
+def describe_vent_change(cmd: SetVentilator, v: Any) -> str:
+    parts = []
+    def frm(cur: Any, unit: str = "") -> str:
+        return "" if cur is None else f" from {cur:g}{unit}"
+    if cmd.mode is not None:
+        parts.append("pressure control" if cmd.mode == "PC" else "volume control")
+    if cmd.tidal_volume_ml is not None:
+        parts.append(f"tidal volume{frm(v.set_tidal_volume_ml if v else None)} to {cmd.tidal_volume_ml:g} mL")
+    if cmd.inspiratory_pressure is not None:
+        parts.append(f"inspiratory pressure{frm(v.inspiratory_pressure if v else None)} to {cmd.inspiratory_pressure:g} over PEEP")
+    if cmd.rate is not None:
+        parts.append(f"rate{frm(v.set_rate if v else None)} to {cmd.rate:g}")
+    if cmd.peep is not None:
+        parts.append(f"PEEP{frm(v.peep if v else None)} to {cmd.peep:g}")
+    if cmd.fio2 is not None:
+        parts.append(f"FiO2{'' if v is None else f' from {round(v.fio2 * 100)}%'} to {round(cmd.fio2 * 100)}%")
+    if cmd.ti_s is not None:
+        parts.append(f"inspiratory time {cmd.ti_s:g} s")
+    if cmd.ett_id_mm is not None:
+        parts.append(f"tube size set to {cmd.ett_id_mm:g}")
+    if cmd.atc_percent is not None:
+        parts.append(f"tube compensation {cmd.atc_percent:g}%")
+    if cmd.reconnect:
+        parts.append("circuit reconnected")
+    if cmd.suction_ett:
+        parts.append("tube suctioned")
+    return ", ".join(parts) or "no change"
+
+
+def ventilator_summary(frame: TelemetryFrame) -> str:
+    """RN / RT spoken ventilator readout (starts with 'Vent:' for the debrief)."""
+    v = frame.ventilator
+    assert v is not None
+    if v.disconnected:
+        return "Vent: circuit disconnected, no exhaled volume."
+    setting = f"volume control {v.set_tidal_volume_ml} mL" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
+    f = lambda x, d=0: "n/a" if x is None else f"{x:.{d}f}"  # noqa: E731
+    text = (f"Vent: {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. "
+            f"Peak {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}, driving pressure {f(v.driving_pressure)}, "
+            f"exhaled tidal volume {f(v.exhaled_tidal_volume_ml)}, minute ventilation {f(v.minute_ventilation_lpm, 1)} litres. "
+            f"Static compliance {f(v.static_compliance)}, dynamic {f(v.dynamic_compliance)}")
+    if v.resistance is not None:
+        text += f", resistance {f(v.resistance)}"
+    text += "."
+    if v.auto_peep is not None and v.auto_peep >= 2:
+        text += f" Auto-PEEP {v.auto_peep:.0f}."
+    return text
 
 
 def circuit_summary(frame: TelemetryFrame) -> str:
@@ -642,6 +732,16 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
     "transfuse_blood_product": {
         "description": "RN. Transfuse blood products: prbc (1 unit ~ +1 g/dL Hb), platelets, ffp, cryo (pooled dose).",
         "parameters": {"product": "prbc|platelets|ffp|cryo", "units": "integer 1-4", "confirmed": "boolean"},
+    },
+    "adjust_ventilator": {
+        "description": "Bedside RN / RT. Ventilator settings; only the ones named change. mode VC (set tidal volume) or PC (set inspiratory pressure above PEEP).",
+        "parameters": {"mode": "VC|PC", "fio2": "number 0.21-1.0", "peep": "number 0-24 cmH2O", "tidal_volume_ml": "number 150-900",
+                       "rate": "number 4-40", "inspiratory_pressure": "number 5-40 cmH2O", "ti_s": "number 0.4-3 s",
+                       "ett_id_mm": "number 5-9", "atc_percent": "number 0-100", "confirmed": "boolean"},
+    },
+    "ventilator_check": {
+        "description": "Bedside RN / RT. Read out ventilator settings and mechanics: peak, plateau, driving pressure, exhaled Vt, minute ventilation, static/dynamic compliance, resistance, auto-PEEP.",
+        "parameters": {},
     },
     "inspect_ecmo_circuit": {
         "description": "Perfusionist. Read out cannula sizes, sites and tip positions, DPC and cannulated-limb NIRS, circuit pressures, delta-P and the aortic mixing zone.",

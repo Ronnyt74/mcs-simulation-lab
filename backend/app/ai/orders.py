@@ -379,6 +379,49 @@ def _transfuse(clause: str) -> Intent | None:
     return ToolIntent("transfuse_blood_product", {"product": product, "units": max(1, min(units, 4))})
 
 
+def _vent(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """Ventilator orders: tidal volume, rate, PEEP, ventilator FiO2, pressure control, Ti, tube compensation, mechanics check."""
+    vent_ctx = re.search(r"\b(vent|ventilator|peep|tidal volume|tidal|vt|resp(iratory)? rate|plateau|pressure control|volume control|atc|tube compensation|driving pressure|compliance|auto-?peep|i:e|inspiratory)\b", clause)
+    no_ecmo_fio2 = frame is not None and frame.ecmo is None and re.search(r"\bfio2\b", clause)
+    if not vent_ctx and not no_ecmo_fio2:
+        return None
+    if re.search(r"\b(ecmo|circuit|blender|sweep|fdo2|membrane|oxygenator)\b", clause):
+        return None
+    if re.search(r"\b(check|read|numbers|mechanics|what('s| is| are)|how)\b", clause) and not re.search(r"\b(set|increase|decrease|go|change|to)\b\s*\d", clause):
+        return ToolIntent("ventilator_check", {})
+    args: dict[str, Any] = {}
+    def after(word: str) -> float | None:
+        m = re.search(rf"\b{word}\b[^0-9]*?{NUM}", clause)
+        return float(m.group(m.lastindex)) if m else None
+    if re.search(r"\bpressure control\b|\bpc mode\b", clause):
+        args["mode"] = "PC"
+    elif re.search(r"\bvolume control\b|\bvc mode\b|\bac ?vc\b", clause):
+        args["mode"] = "VC"
+    if (x := after(r"(tidal volume|tidal|vt)")) is not None:
+        args["tidal_volume_ml"] = x
+    if (x := after(r"(rate|resp rate|respiratory rate|rr)")) is not None:
+        args["rate"] = x
+    if (x := after(r"peep")) is not None:
+        args["peep"] = x
+    if (x := after(r"fio2")) is not None:
+        args["fio2"] = x / 100.0 if x > 1 else x
+    if (x := after(r"(inspiratory pressure|pinsp|driving pressure|pressure control|pc)")) is not None and x >= 5:
+        args["inspiratory_pressure"] = x
+    if (x := after(r"(inspiratory time|ti|i time)")) is not None:
+        args["ti_s"] = x
+    if (x := after(r"(atc|tube compensation)")) is not None:
+        args["atc_percent"] = x
+    elif re.search(r"\b(atc|tube compensation)\b", clause) and re.search(r"\b(off|stop|disable)\b", clause):
+        args["atc_percent"] = 0.0
+    elif re.search(r"\b(atc|tube compensation)\b", clause) and re.search(r"\b(on|start|enable|use)\b", clause):
+        args["atc_percent"] = 100.0
+    if not args:
+        v = frame.ventilator if frame else None
+        now = "" if v is None else f" It is {v.mode} rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%."
+        return Clarify(AI_NURSE, "Which ventilator setting, and to what?" + now)
+    return ToolIntent("adjust_ventilator", args)
+
+
 def _cannula(clause: str) -> Intent | None:
     """Cannula inspection, 2 cm moves, DPC flush, oxygenator exchange, de-air."""
     if re.search(r"\b(exchange|change out|swap|replace)\b.*\b(oxygenator|membrane|oxy)\b", clause):
@@ -432,6 +475,7 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
     for clause in split_clauses(t):
         intent = (
             _cannula(clause)
+            or _vent(clause, frame)
             or _labs(clause)
             or _transfuse(clause)
             or _diagnostic(clause)

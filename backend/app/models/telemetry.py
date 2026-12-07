@@ -248,6 +248,9 @@ class WaveformChunk(_Frozen):
     rv_pressure: list[float] = Field(default_factory=list, description="RV pressure, mmHg.")
     aortic_flow: list[float] = Field(default_factory=list, description="Native aortic valve flow, mL/s.")
     mitral_flow: list[float] = Field(default_factory=list, description="Mitral valve flow, mL/s.")
+    paw: list[float] = Field(default_factory=list, description="Ventilator airway pressure, cmH2O.")
+    vent_flow: list[float] = Field(default_factory=list, description="Ventilator flow, L/min (+ inspiratory).")
+    vent_volume: list[float] = Field(default_factory=list, description="Ventilator volume above end-expiration, mL.")
 
 
 class Vitals(_Frozen):
@@ -271,10 +274,36 @@ class Vitals(_Frozen):
 
 
 class Ventilator(_Frozen):
+    """Ventilator settings and the measured / derived respiratory mechanics of the steady breath."""
+
     fio2: float
     peep: float
-    compliance_ml_cmh2o: float = 50.0
-    plateau_pressure: float | None = Field(default=None, description="PEEP + tidal volume / compliance, cmH2O (volume control).")
+    compliance_ml_cmh2o: float = Field(default=50.0, description="Patient respiratory-system compliance (model input).")
+    plateau_pressure: float | None = Field(default=None, description="End-inspiratory alveolar (plateau) pressure, cmH2O.")
+    mode: Literal["VC", "PC"] = "VC"
+    set_rate: int = 16
+    measured_rate: int = 16
+    set_tidal_volume_ml: int = 420
+    inspiratory_pressure: float = 15.0
+    ti_s: float = 1.0
+    ie_ratio: str = "1:2.8"
+    ett_id_mm: float = 7.5
+    atc_percent: int = 0
+    airway_resistance: float | None = Field(default=None, description="Patient airway resistance below the tube (model input), cmH2O/L/s.")
+    peak_pressure: float | None = None
+    mean_pressure: float | None = None
+    total_peep: float | None = None
+    auto_peep: float | None = None
+    exhaled_tidal_volume_ml: int | None = None
+    minute_ventilation_lpm: float | None = None
+    peak_flow_lpm: int | None = None
+    static_compliance: float | None = Field(default=None, description="Vte / (Pplat - total PEEP), mL/cmH2O.")
+    dynamic_compliance: float | None = Field(default=None, description="Vte / (Ppeak - total PEEP), mL/cmH2O.")
+    resistance: float | None = Field(default=None, description="(Ppeak - Pplat) / inspiratory flow incl. tube, cmH2O/L/s (VC).")
+    driving_pressure: float | None = None
+    peak_tracheal_pressure: float | None = Field(default=None, description="Calculated tracheal pressure (airway minus tube drop), cmH2O.")
+    disconnected: bool = False
+    ett_obstruction: float = 0.0
 
 
 class BloodGas(_Frozen):

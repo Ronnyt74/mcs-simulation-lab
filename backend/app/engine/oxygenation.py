@@ -50,10 +50,15 @@ class RespiratoryParams:
     # they do not change gas exchange in this model.
     compliance_ml_cmh2o: float = 50.0
     tidal_volume_ml: float = 420.0
+    # Set by the ventilator model: alveolar ventilation relative to the starting settings, and the
+    # PEEP that actually reaches the alveoli (None = set PEEP; 0 when the circuit is disconnected).
+    ventilation_scale: float = 1.0
+    peep_delivered: float | None = None
 
     @property
     def effective_shunt(self) -> float:
-        recruit = min(1.0, max(0.0, (self.peep - 5.0) / 15.0))
+        peep = self.peep if self.peep_delivered is None else self.peep_delivered
+        recruit = min(1.0, max(0.0, (peep - 5.0) / 15.0))
         return self.shunt_fraction * (1.0 - self.recruitable_shunt_fraction * recruit)
 
 
@@ -123,7 +128,8 @@ class GasExchange:
     def _steady_state(self, x: GasExchangeInputs, paco2: float) -> GasExchangeResult:
         p = self.params
         hb = p.hemoglobin
-        pao2_alv = max(1.0, p.fio2 * 713.0 - paco2 / 0.8)
+        # Apnoeic / severely hypoventilated alveolar gas cannot fall far below mixed-venous PO2.
+        pao2_alv = max(min(30.0, max(1.0, self.po2_venous)), p.fio2 * 713.0 - paco2 / 0.8)
         c_cap = content(pao2_alv, hb)
         shunt = p.effective_shunt
         vo2_dl = p.vo2_ml_min / 10.0  # (mL/min) / (dL/L) -> per L/min of flow in dL units
@@ -185,7 +191,7 @@ class GasExchange:
             c_v = 0.5 * c_v + 0.5 * c_v_new
 
         # CO2: lung clearance requires pulmonary blood flow as well as ventilation.
-        lung_va = p.alveolar_ventilation_lpm * (1.0 - shunt) * min(1.0, x.pulmonary_flow_lpm / 2.5)
+        lung_va = p.alveolar_ventilation_lpm * p.ventilation_scale * (1.0 - shunt) * min(1.0, x.pulmonary_flow_lpm / 2.5)
         paco2_ss = 0.863 * p.vco2_ml_min / max(lung_va + x.membrane_co2_clearance_lpm, 0.3)
         return GasExchangeResult(
             po2_upper=po2_from_content(c_upper, hb),

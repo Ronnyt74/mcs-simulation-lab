@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.engine.pharmacology import UNITS, Drug
 from app.models.commands import (
+    SetVentilator,
     AdministerBolus,
     Command,
     DrawABG,
@@ -111,6 +112,10 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
             return "IABP: " + ", ".join(parts)
         case InsertIABP():
             return f"IABP {cmd.balloon_volume_ml} mL inserted, 1:{cmd.ratio}"
+        case SetVentilator():
+            from app.ai.tools import describe_vent_change
+
+            return "Ventilator " + describe_vent_change(cmd, None)
         case SetHeartMate3():
             parts = []
             if cmd.speed_rpm is not None:

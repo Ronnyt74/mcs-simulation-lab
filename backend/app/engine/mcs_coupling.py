@@ -31,6 +31,7 @@ from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
+from app.engine.ventilator import LungMechanics, VentilatorModel, VentSettings
 from app.models.commands import (
     AdjustCannula,
     AdministerBolus,
@@ -50,6 +51,7 @@ from app.models.commands import (
     SetImpella,
     SetImpellaPurge,
     SetPatient,
+    SetVentilator,
     TransfuseBloodProduct,
 )
 from app.models.telemetry import (
@@ -172,6 +174,10 @@ class MCSSimulation:
         self.hco3_base = 24.0  # mEq/L at baseline lactate (lower = pre-existing metabolic acidosis)
         self.last_abg: BloodGas | None = None
         self.labs = LabEngine(hemoglobin=self.gas.params.hemoglobin)
+        self.vent = VentilatorModel(VentSettings(tidal_volume_ml=self.gas.params.tidal_volume_ml),
+                                    LungMechanics(compliance_ml_cmh2o=self.gas.params.compliance_ml_cmh2o))
+        self._apnoea_s = 0.0
+        self._va_before_disconnect = 1.0
         self.last_lab: LabReport | None = None
         self._refill_pending_ml = 0.0
         self.last_cannula_change: str | None = None
@@ -312,6 +318,10 @@ class MCSSimulation:
             if self.hm3 is not None:
                 w["hm3_flow"].append(round(self.hm3.flow * ML_S_TO_LPM, 2))
                 w["hm3_power"].append(round(self.hm3.power, 2))
+            paw, vflow, vvol, _ = self.vent.sample(c.t)
+            w["paw"].append(round(paw, 1))
+            w["vent_flow"].append(round(vflow, 1))
+            w["vent_volume"].append(round(vvol))
         self._step_count += 1
 
         if c.step(dt, f, ext):
@@ -365,6 +375,7 @@ class MCSSimulation:
         if self.iabp is not None:
             self.iabp.end_beat()
 
+        self._ventilator_beat()
         ecmo = self.ecmo
         self.gas.update(
             GasExchangeInputs(
@@ -417,6 +428,76 @@ class MCSSimulation:
             e.limb_nirs += (target - e.limb_nirs) * (1.0 - math.exp(-elapsed_s / 60.0))
         else:
             e.limb_nirs = None
+
+    def _ventilator_beat(self) -> None:
+        """Recompute the steady breath if anything changed and push its effects into gas exchange and the circulation."""
+        v, r = self.vent, self.gas.params
+        if v._ref is None:
+            v.settings.tidal_volume_ml = r.tidal_volume_ml  # scenario loaders set these before the first beat
+        v.mechanics.compliance_ml_cmh2o = r.compliance_ml_cmh2o
+        if v.mechanics.disconnected:
+            # Apnoea: lung O2 stores and CO2 buffering soften the first minutes, so effective
+            # ventilation decays over ~2 min (time-compressed) instead of stopping at once.
+            self._apnoea_s += self._acc.t
+            r.ventilation_scale = self._va_before_disconnect * math.exp(-self._apnoea_s / 120.0)
+        else:
+            self._apnoea_s = 0.0
+        if not v.update(r.peep):
+            return
+        k = v.coupling()
+        if v.mechanics.disconnected:
+            k.va_scale = r.ventilation_scale
+        else:
+            self._va_before_disconnect = k.va_scale
+        r.ventilation_scale = k.va_scale
+        r.peep_delivered = k.peep_delivered
+        b = self.baseline_params
+        if abs(b.intrathoracic_pressure - k.intrathoracic_mmhg) > 1e-6 or abs(b.pvr_lung_factor - k.pvr_factor) > 1e-6:
+            self._set_baseline(intrathoracic_pressure=k.intrathoracic_mmhg, pvr_lung_factor=k.pvr_factor)
+
+    def ventilator_out(self) -> Ventilator:
+        g, v = self.gas, self.vent
+        s, cyc = v.settings, v.cycle
+        rd = lambda x, n=1: None if x is None else round(x, n)  # noqa: E731
+        period = 60.0 / max(s.rate, 1.0)
+        ti = min(s.ti_s, 0.8 * period)
+        return Ventilator(
+            fio2=round(g.params.fio2, 2), peep=round(g.params.peep, 1),
+            compliance_ml_cmh2o=round(v.mechanics.compliance_ml_cmh2o, 1),
+            plateau_pressure=rd(cyc.plateau) if cyc else None,
+            mode=s.mode, set_rate=round(s.rate), measured_rate=0 if v.mechanics.disconnected else round(s.rate),
+            set_tidal_volume_ml=round(s.tidal_volume_ml), inspiratory_pressure=round(s.inspiratory_pressure, 1),
+            ti_s=round(ti, 2), ie_ratio=f"1:{(period - ti) / ti:.1f}", ett_id_mm=s.ett_id_mm, atc_percent=round(s.atc_percent),
+            airway_resistance=round(v.mechanics.airway_resistance, 1),
+            peak_pressure=rd(cyc.peak) if cyc else None, mean_pressure=rd(cyc.mean) if cyc else None,
+            total_peep=rd(cyc.total_peep) if cyc else None, auto_peep=rd(cyc.auto_peep) if cyc else None,
+            exhaled_tidal_volume_ml=round(cyc.vte_ml) if cyc else None,
+            minute_ventilation_lpm=rd(cyc.minute_ventilation_lpm) if cyc else None,
+            peak_flow_lpm=round(cyc.peak_flow_lpm) if cyc else None,
+            static_compliance=rd(cyc.static_compliance) if cyc else None,
+            dynamic_compliance=rd(cyc.dynamic_compliance) if cyc else None,
+            resistance=rd(cyc.resistance) if cyc else None,
+            driving_pressure=rd(cyc.driving_pressure) if cyc else None,
+            peak_tracheal_pressure=rd(max(cyc.p_trach)) if cyc and cyc.p_trach else None,
+            disconnected=v.mechanics.disconnected, ett_obstruction=round(v.mechanics.ett_obstruction, 2),
+        )
+
+    def ventilator_alarms(self) -> list[Alarm]:
+        v, cyc = self.vent, self.vent.cycle
+        out: list[Alarm] = []
+        if v.mechanics.disconnected:
+            return [Alarm(code="vent.disconnect", message="Ventilator: circuit disconnect / apnoea, no exhaled volume.", priority=AlarmPriority.HIGH, source="ventilator")]
+        if cyc is None:
+            return out
+        if cyc.peak > 40.0:
+            out.append(Alarm(code="vent.high_peak", message=f"Ventilator: high airway pressure {cyc.peak:.0f} cmH2O.", priority=AlarmPriority.HIGH, source="ventilator"))
+        if cyc.plateau > 30.0:
+            out.append(Alarm(code="vent.high_plateau", message=f"Plateau {cyc.plateau:.0f} cmH2O (> 30).", priority=AlarmPriority.MEDIUM, source="ventilator"))
+        if cyc.auto_peep > 5.0:
+            out.append(Alarm(code="vent.auto_peep", message=f"Intrinsic PEEP {cyc.auto_peep:.0f} cmH2O: incomplete exhalation.", priority=AlarmPriority.MEDIUM, source="ventilator"))
+        if v.settings.mode == "PC" and cyc.vte_ml < 250.0:
+            out.append(Alarm(code="vent.low_vte", message=f"Low exhaled tidal volume {cyc.vte_ml:.0f} mL.", priority=AlarmPriority.MEDIUM, source="ventilator"))
+        return out
 
     def ecmo_circuit_map(self) -> ECMOCircuitMap | None:
         e = self.ecmo
@@ -557,7 +638,7 @@ class MCSSimulation:
         self._reset_waveforms()
 
     def _reset_waveforms(self) -> None:
-        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow"]
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "paw", "vent_flow", "vent_volume"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
     def oxygenation(self) -> Oxygenation:
@@ -625,6 +706,7 @@ class MCSSimulation:
         for dev in (self.ecmo, self.impella, self.iabp, self.hm3):
             if dev is not None:
                 out.extend(dev.alarms())
+        out.extend(self.ventilator_alarms())
         return out
 
     def frame(self) -> TelemetryFrame:
@@ -647,6 +729,9 @@ class MCSSimulation:
             rv_pressure=list(w["rv_pressure"]),
             aortic_flow=list(w["aortic_flow"]),
             mitral_flow=list(w["mitral_flow"]),
+            paw=list(w["paw"]),
+            vent_flow=list(w["vent_flow"]),
+            vent_volume=list(w["vent_volume"]),
         )
         self._reset_waveforms()
         g = self.gas
@@ -664,11 +749,7 @@ class MCSSimulation:
             impella=self.impella.status() if self.impella else None,
             iabp=self.iabp.status() if self.iabp else None,
             heartmate3=self.hm3.status() if self.hm3 else None,
-            ventilator=Ventilator(
-                fio2=round(g.params.fio2, 2), peep=round(g.params.peep, 1),
-                compliance_ml_cmh2o=round(g.params.compliance_ml_cmh2o, 1),
-                plateau_pressure=round(g.params.peep + g.params.tidal_volume_ml / g.params.compliance_ml_cmh2o, 1),
-            ),
+            ventilator=self.ventilator_out(),
             infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
             alarms=self.alarms(),
             waveforms=chunk,
@@ -845,6 +926,21 @@ class MCSSimulation:
                     r.peep = cmd.peep
                 if cmd.alveolar_ventilation_lpm is not None:
                     r.alveolar_ventilation_lpm = cmd.alveolar_ventilation_lpm
+            case SetVentilator():
+                r = self.gas.params
+                if cmd.fio2 is not None:
+                    r.fio2 = cmd.fio2
+                if cmd.peep is not None:
+                    r.peep = cmd.peep
+                changes = {k: getattr(cmd, k) for k in ("mode", "rate", "tidal_volume_ml", "inspiratory_pressure", "ti_s", "ett_id_mm", "atc_percent") if getattr(cmd, k) is not None}
+                if changes:
+                    self.vent.change(**changes)
+                    if "tidal_volume_ml" in changes:
+                        r.tidal_volume_ml = changes["tidal_volume_ml"]  # type: ignore[assignment]
+                if cmd.reconnect:
+                    self.vent.mechanics.disconnected = False
+                if cmd.suction_ett:
+                    self.vent.mechanics.ett_obstruction = 0.0
             case DrawABG():
                 self.last_abg = self.blood_gas(cmd.site)
             case OrderLabPanel():
@@ -877,6 +973,12 @@ class MCSSimulation:
             self.hm3.thrombus_burden = s
         elif cmd.fault == "dpc_occlusion" and self.ecmo and self.ecmo.cannulae.dpc is not None:
             self.ecmo.cannulae.dpc.patent = s <= 0
+        elif cmd.fault == "vent_disconnect":
+            self.vent.mechanics.disconnected = s > 0
+        elif cmd.fault == "ett_obstruction":
+            self.vent.mechanics.ett_obstruction = s
+        elif cmd.fault == "bronchospasm":
+            self.vent.mechanics.airway_resistance = 8.0 + 32.0 * s
         elif cmd.fault == "circuit_air" and self.ecmo:
             self.ecmo.air_in_circuit = s > 0
         elif cmd.fault == "hit":

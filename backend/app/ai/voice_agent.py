@@ -348,6 +348,44 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             return (await bridge.transfuse_blood_product(product, units, confirmed)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
+        async def adjust_ventilator(
+            self,
+            mode: str | None = None,
+            fio2: float | None = None,
+            peep: float | None = None,
+            tidal_volume_ml: float | None = None,
+            rate: float | None = None,
+            inspiratory_pressure: float | None = None,
+            ti_s: float | None = None,
+            ett_id_mm: float | None = None,
+            atc_percent: float | None = None,
+            confirmed: bool = False,
+        ) -> str:
+            """RN / RT. Change ventilator settings; give only the ones ordered.
+
+            Args:
+                mode: VC (volume control) or PC (pressure control)
+                fio2: fraction 0.21-1.0
+                peep: cmH2O 0-24
+                tidal_volume_ml: VC tidal volume 150-900 mL
+                rate: breaths/min 4-40
+                inspiratory_pressure: PC pressure above PEEP, 5-40 cmH2O
+                ti_s: inspiratory time 0.4-3 s
+                ett_id_mm: endotracheal tube internal diameter 5-9 mm
+                atc_percent: automatic tube compensation 0-100 (pressure control)
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            if mode is not None and mode.upper() not in ("VC", "PC"):
+                return "NOT executed. Ask whether they want volume control or pressure control."
+            return (await bridge.adjust_ventilator(None if mode is None else mode.upper(), fio2, peep, tidal_volume_ml, rate,  # type: ignore[arg-type]
+                                                   inspiratory_pressure, ti_s, ett_id_mm, atc_percent, confirmed)).for_llm()
+
+        @function_tool()
+        async def ventilator_check(self) -> str:
+            """RN / RT. Read out ventilator settings and mechanics (peak, plateau, driving pressure, compliance, resistance, auto-PEEP)."""
+            return (await bridge.ventilator_check()).for_llm()
+
+        @function_tool()
         async def inspect_ecmo_circuit(self) -> str:
             """Perfusion. Read out the ECMO cannulae (size, site, tip position, flow), circuit pressures
             (Pven, Pint, Ppost, delta-P, Part), pre/post saturations, chatter/clot/air flags, DPC and limb NIRS,

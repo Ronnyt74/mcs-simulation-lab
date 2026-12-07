@@ -17,6 +17,7 @@ import type {
   LabReport,
   TelemetryFrame,
   TimelineEntry,
+  VentChanges,
 } from "@/lib/telemetry";
 
 const TIMELINE_KEEP = 500;
@@ -78,6 +79,7 @@ interface SimState {
   orderLab: (panel: LabPanel, stat?: boolean) => string | null;
   transfuse: (product: BloodProduct, units?: number) => string | null;
   setVentilator: (changes: { ventilator_fio2?: number; peep?: number }) => string | null;
+  setVent: (changes: VentChanges) => string | null;
   setVav: (fraction: number) => string | null;
   adjustCannula: (cannula: "venous" | "return" | "dpc", action: "advance_2cm" | "pullback_2cm" | "flush_dpc") => string | null;
   ecmoCircuitAction: (action: "exchange_oxygenator" | "deair_circuit") => string | null;
@@ -136,6 +138,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   orderLab: (panel, stat = false) => get().send({ type: "order_lab_panel", panel, stat }),
   transfuse: (product, units = 1) => get().send({ type: "transfuse_blood_product", product, units }),
   setVentilator: (changes) => get().send({ type: "set_patient", ...changes }),
+  setVent: (changes) => get().send({ type: "set_ventilator", ...changes }),
   setVav: (fraction) => get().send({ type: "set_ecmo", venous_return_fraction: fraction }),
   adjustCannula: (cannula, action) => get().send({ type: "adjust_cannula", cannula, action }),
   ecmoCircuitAction: (action) => get().send({ type: "ecmo_circuit_action", action }),

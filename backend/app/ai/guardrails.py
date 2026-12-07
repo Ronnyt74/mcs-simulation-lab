@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
+from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
@@ -102,6 +102,16 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 return Concern("refuse", "The console detected gas loss; that balloon cannot pump again. It needs to come out.")
             if cmd.pumping is False and b.pumping and not has_alarm(frame, "iabp.helium_leak"):
                 return Concern("confirm", "In standby the balloon sits still in the aorta and can clot within minutes. Confirm standby?")
+        case SetVentilator():
+            v = frame.ventilator if frame else None
+            if cmd.tidal_volume_ml is not None and cmd.tidal_volume_ml > 600:
+                return Concern("confirm", f"{cmd.tidal_volume_ml:.0f} mL is well above 6 to 8 mL/kg for most adults; it risks overdistension. Confirm?")
+            if cmd.fio2 is not None and v is not None and cmd.fio2 < v.fio2 - 0.25 and has_alarm(frame, "patient.spo2_low"):
+                return Concern("confirm", f"Saturations are low; dropping FiO2 from {round(v.fio2 * 100)}% to {round(cmd.fio2 * 100)}% will make them worse. Confirm?")
+            if cmd.inspiratory_pressure is not None and v is not None and cmd.inspiratory_pressure + (cmd.peep if cmd.peep is not None else v.peep) > 35:
+                return Concern("confirm", "That puts peak pressure above 35 cmH2O. Confirm?")
+            if cmd.rate is not None and cmd.rate > 30:
+                return Concern("confirm", f"A rate of {cmd.rate:.0f} leaves little time to exhale; watch for auto-PEEP. Confirm?")
         case SetHeartMate3():
             m = frame.heartmate3 if frame else None
             if m is None:

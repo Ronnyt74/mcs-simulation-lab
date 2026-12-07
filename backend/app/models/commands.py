@@ -168,6 +168,23 @@ class SetPatient(_Cmd):
     rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block"] | None = None
 
 
+class SetVentilator(_Cmd):
+    """Ventilator settings (RN / RT at the bedside, or the physician). Only the fields given change."""
+
+    type: Literal["set_ventilator"] = "set_ventilator"
+    mode: Literal["VC", "PC"] | None = Field(default=None, description="Volume control or pressure control.")
+    rate: float | None = Field(default=None, ge=4, le=40, description="Set rate, breaths/min.")
+    tidal_volume_ml: float | None = Field(default=None, ge=150, le=900, description="VC set tidal volume, mL.")
+    inspiratory_pressure: float | None = Field(default=None, ge=5, le=40, description="PC inspiratory pressure above PEEP, cmH2O.")
+    ti_s: float | None = Field(default=None, ge=0.4, le=3.0, description="Inspiratory time, s.")
+    peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
+    fio2: float | None = Field(default=None, ge=0.21, le=1.0)
+    ett_id_mm: float | None = Field(default=None, ge=5.0, le=9.0, description="Endotracheal tube internal diameter, mm.")
+    atc_percent: float | None = Field(default=None, ge=0, le=100, description="Automatic tube compensation (pressure control), %.")
+    reconnect: bool = False
+    suction_ett: bool = Field(default=False, description="Suction / clear the endotracheal tube.")
+
+
 class DrawABG(_Cmd):
     """Point-of-care arterial blood gas. Logged so the debrief can see when gases were checked."""
 
@@ -210,6 +227,9 @@ class InjectFault(_Cmd):
         "hit",
         "dpc_occlusion",
         "circuit_air",
+        "vent_disconnect",
+        "ett_obstruction",
+        "bronchospasm",
     ]
     severity: float = Field(default=1.0, ge=0, le=1)
 
@@ -229,6 +249,7 @@ Command = Annotated[
     | AdministerBolus
     | SetInfusion
     | SetPatient
+    | SetVentilator
     | DrawABG
     | OrderLabPanel
     | TransfuseBloodProduct

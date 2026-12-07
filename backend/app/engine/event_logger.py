@@ -179,6 +179,15 @@ def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
         ("set_heartmate3", "low_flow_alarm_lpm"): lambda: f.heartmate3.low_flow_alarm_lpm,
         ("set_patient", "ventilator_fio2"): lambda: f.ventilator.fio2,
         ("set_patient", "peep"): lambda: f.ventilator.peep,
+        ("set_ventilator", "fio2"): lambda: f.ventilator.fio2,
+        ("set_ventilator", "peep"): lambda: f.ventilator.peep,
+        ("set_ventilator", "rate"): lambda: f.ventilator.set_rate,
+        ("set_ventilator", "tidal_volume_ml"): lambda: f.ventilator.set_tidal_volume_ml,
+        ("set_ventilator", "inspiratory_pressure"): lambda: f.ventilator.inspiratory_pressure,
+        ("set_ventilator", "mode"): lambda: f.ventilator.mode,
+        ("set_ventilator", "ti_s"): lambda: f.ventilator.ti_s,
+        ("set_ventilator", "ett_id_mm"): lambda: f.ventilator.ett_id_mm,
+        ("set_ventilator", "atc_percent"): lambda: f.ventilator.atc_percent,
     }
     if t == "set_infusion" and param in ("rate", "rate_mcg_kg_min"):
         return f.infusions.get(cmd["drug"], 0.0)
@@ -202,7 +211,7 @@ def parameter_delta(cmd: dict, before: TelemetryFrame | None) -> dict[str, dict[
 
 
 # ------------------------------------------------------------------ recorder
-DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Ramp:", "ramp"))
+DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"))
 
 
 class SessionEventLogger:

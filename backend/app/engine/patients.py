@@ -61,7 +61,7 @@ def severe_ards() -> PatientPreset:
     """Severe ARDS with normal heart: large intrapulmonary shunt, low effective ventilation."""
     return PatientPreset(
         CirculationParams(),
-        respiratory=RespiratoryParams(shunt_fraction=0.8, fio2=0.5, alveolar_ventilation_lpm=1.5),
+        respiratory=RespiratoryParams(shunt_fraction=0.8, fio2=0.5, alveolar_ventilation_lpm=1.5, compliance_ml_cmh2o=22.0, tidal_volume_ml=380.0),
     )
 
 

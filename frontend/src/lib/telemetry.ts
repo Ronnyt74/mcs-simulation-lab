@@ -52,6 +52,44 @@ export interface Ventilator {
   peep: number;
   compliance_ml_cmh2o?: number;
   plateau_pressure?: number | null;
+  mode: "VC" | "PC";
+  set_rate: number;
+  measured_rate: number;
+  set_tidal_volume_ml: number;
+  inspiratory_pressure: number;
+  ti_s: number;
+  ie_ratio: string;
+  ett_id_mm: number;
+  atc_percent: number;
+  airway_resistance?: number | null;
+  peak_pressure?: number | null;
+  mean_pressure?: number | null;
+  total_peep?: number | null;
+  auto_peep?: number | null;
+  exhaled_tidal_volume_ml?: number | null;
+  minute_ventilation_lpm?: number | null;
+  peak_flow_lpm?: number | null;
+  static_compliance?: number | null;
+  dynamic_compliance?: number | null;
+  resistance?: number | null;
+  driving_pressure?: number | null;
+  peak_tracheal_pressure?: number | null;
+  disconnected: boolean;
+  ett_obstruction: number;
+}
+
+export interface VentChanges {
+  mode?: "VC" | "PC";
+  rate?: number;
+  tidal_volume_ml?: number;
+  inspiratory_pressure?: number;
+  ti_s?: number;
+  peep?: number;
+  fio2?: number;
+  ett_id_mm?: number;
+  atc_percent?: number;
+  reconnect?: boolean;
+  suction_ett?: boolean;
 }
 
 export type AbgSite = "right_radial" | "left_radial" | "femoral";
@@ -257,6 +295,9 @@ export interface WaveformChunk {
   rv_pressure: number[];
   aortic_flow: number[];
   mitral_flow: number[];
+  paw?: number[];
+  vent_flow?: number[];
+  vent_volume?: number[];
 }
 
 /** Lab-engine ground truth (instructor / debrief). Learners see only ordered results. */
@@ -377,6 +418,7 @@ export type Command =
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }
   | { type: "inject_fault"; fault: string; severity?: number }
+  | ({ type: "set_ventilator" } & VentChanges)
   | { type: "adjust_cannula"; cannula: "venous" | "return" | "dpc"; action: "advance_2cm" | "pullback_2cm" | "flush_dpc" }
   | { type: "ecmo_circuit_action"; action: "exchange_oxygenator" | "deair_circuit" }
   | { type: "set_impella_purge"; purge_resistance?: number; purge_leak?: boolean };
