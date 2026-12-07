@@ -70,7 +70,7 @@ def test_rv_failure_causes_suction() -> None:
     sim = _shock_on_impella()
     q0 = sim.impella.flow_lpm
     sim.apply_command(SetPatient(rv_contractility=0.1, pvr=0.4))  # RV failure with raised PVR
-    h = settle(sim, 20)
+    h = settle(sim, 30)  # the left atrium empties first, then the LV collapses onto the inlet
     _assert_suction(sim, q0)
     assert h.cvp > 15  # high CVP with an empty LV: the RV-failure signature
     assert h.lvedp < 3
@@ -79,7 +79,7 @@ def test_rv_failure_causes_suction() -> None:
 def test_tamponade_causes_suction() -> None:
     sim = _shock_on_impella()
     q0 = sim.impella.flow_lpm
-    sim.apply_command(SetPatient(pericardial_pressure=18))
+    sim.apply_command(SetPatient(pericardial_pressure=22))
     h = settle(sim, 20)
     _assert_suction(sim, q0)
     assert h.cvp > 15

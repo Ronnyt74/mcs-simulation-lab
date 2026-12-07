@@ -51,14 +51,16 @@ def test_low_preload_drops_flow_and_pi_with_suction_speed_drop(baseline) -> None
     flow0, pi0 = sim.hm3.flow_lpm, sim.hm3.pulsatility_index
     sim.apply_command(GiveVolume(ml=-600))
     min_speed = sim.hm3.speed_set
+    seen: set[str] = set()
     for _ in range(40):
         sim.run(0.5)
         min_speed = min(min_speed, sim.hm3.speed if sim.hm3.in_suction_response else min_speed)
+        seen |= alarm_codes(sim)  # recurrent suction events: the alarm comes and goes
     assert sim.hm3.flow_lpm < flow0 - 0.5
     assert sim.hm3.pulsatility_index < pi0
     assert sim.hm3.suction_events >= 1
     assert min_speed == sim.hm3.low_speed_limit < sim.hm3.speed_set
-    assert "hm3.suction" in alarm_codes(sim)
+    assert "hm3.suction" in seen
 
 
 def test_severe_low_flow_alarm() -> None:

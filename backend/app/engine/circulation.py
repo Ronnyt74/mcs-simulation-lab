@@ -1,9 +1,15 @@
 """Closed-loop lumped-parameter model of the adult cardiovascular system.
 
-Six compartments in series form a closed loop, so blood volume is conserved:
+Eight compartments in series form a closed loop, so blood volume is conserved:
 
-    systemic veins (incl. RA) -> RV -> pulmonary arteries -> pulmonary veins (incl. LA)
+    systemic veins -> RA -> RV -> pulmonary arteries -> pulmonary veins -> LA
     -> LV -> systemic arteries -> systemic veins
+
+* Atria are small time-varying-elastance chambers. Their contraction follows the P wave
+  (PR interval) in sinus rhythm, is absent in atrial fibrillation (loss of atrial kick) and
+  runs at its own rate in AV dissociation (complete heart block, VT), so an atrial beat that
+  falls while the AV valve is shut produces a cannon a wave. Venous inflow to the atria is
+  valveless, so atrial pressure waves (a, v; x and y descents) reach the CVP trace.
 
 * Ventricles use a time-varying elastance model (Suga/Sagawa): the end-systolic
   pressure-volume relation (ESPVR) is linear with slope ``ees`` (contractility),
@@ -27,9 +33,12 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
-# Compartment indices
-SV, RV, PA, PV, LV, SA = range(6)
-COMPARTMENTS = ("systemic_veins", "rv", "pulmonary_arteries", "pulmonary_veins", "lv", "systemic_arteries")
+# Compartment indices (atria appended so the original indices are unchanged)
+SV, RV, PA, PV, LV, SA, RA, LA = range(8)
+COMPARTMENTS = ("systemic_veins", "rv", "pulmonary_arteries", "pulmonary_veins", "lv", "systemic_arteries", "ra", "la")
+
+PR_INTERVAL_S = 0.16  # P-wave onset to QRS
+ATRIAL_ESCAPE_PERIOD_S = {"complete_heart_block": 0.80, "vtach": 0.75}  # independent sinus node rate
 
 
 @dataclass(frozen=True)
@@ -41,6 +50,13 @@ class VentricleParams:
 
 
 @dataclass(frozen=True)
+class AtriumParams:
+    e_min: float  # passive (relaxed) elastance, mmHg/mL
+    e_max: float  # peak active elastance, mmHg/mL
+    v0: float  # unstressed volume, mL
+
+
+@dataclass(frozen=True)
 class CirculationParams:
     heart_rate: float = 75.0
     lv: VentricleParams = field(default_factory=lambda: VentricleParams(ees=2.3, v0=15.0, edpvr_a=0.45, edpvr_b=0.026))
@@ -48,12 +64,13 @@ class CirculationParams:
     # Vessel compliances (mL/mmHg) and unstressed volumes (mL)
     c_sa: float = 1.5
     v0_sa: float = 700.0
-    c_sv: float = 70.0
-    v0_sv: float = 2900.0
+    # The atria took their share of the old venous capacitance (veins + atrium were one compartment).
+    c_sv: float = 56.0
+    v0_sv: float = 2885.0
     c_pa: float = 4.0
     v0_pa: float = 100.0
-    c_pv: float = 12.0
-    v0_pv: float = 350.0
+    c_pv: float = 4.0
+    v0_pv: float = 325.0
     # Resistances (mmHg*s/mL). 1 Wood unit = 0.06 mmHg*s/mL.
     svr: float = 0.95
     pvr: float = 0.09
@@ -63,10 +80,15 @@ class CirculationParams:
     r_pulmonic: float = 0.004
     r_bronchial: float = 30.0
     r_aortic_regurgitation: float | None = None  # None = competent valve
-    pericardial_pressure: float = 0.0  # tamponade, mmHg
-    # Native rhythm. "afib_rvr" makes RR intervals irregular (deterministic jitter); the others
-    # change only the ECG morphology here (rate comes from heart_rate; no atria in this model, so
-    # loss of atrial kick is not represented).
+    pericardial_pressure: float = 0.0  # tamponade, mmHg (applied to atria and ventricles)
+    # Atria and their (valveless) venous inlets
+    ra: AtriumParams = field(default_factory=lambda: AtriumParams(e_min=0.07, e_max=0.3, v0=15.0))
+    la: AtriumParams = field(default_factory=lambda: AtriumParams(e_min=0.16, e_max=0.4, v0=25.0))
+    r_ra_inflow: float = 0.005
+    r_la_inflow: float = 0.002
+    # Native rhythm. sinus: atria contract one PR interval before each QRS. afib_rvr: no organised
+    # atrial contraction (loss of atrial kick) and irregular RR. complete_heart_block / vtach: atria
+    # beat at their own rate (AV dissociation, cannon a waves). Ventricular rate is heart_rate.
     rhythm: str = "sinus"  # sinus | afib_rvr | vtach | complete_heart_block
 
     def with_changes(self, **kwargs: object) -> "CirculationParams":
@@ -90,6 +112,38 @@ def activation(t_in_beat: float, period: float) -> float:
     return 0.0
 
 
+def atrial_activation(t_in_beat: float, period: float, t: float, rhythm: str) -> float:
+    """Normalised atrial activation in [0, 1]. Contraction ~0.11 s, relaxation ~0.09 s."""
+    if rhythm == "afib_rvr":
+        return 0.0
+    if rhythm in ATRIAL_ESCAPE_PERIOD_S:
+        a_period = ATRIAL_ESCAPE_PERIOD_S[rhythm]
+        tau = (t - 0.40) % a_period  # starts at the peak of the free-running P wave drawn on the ECG
+    else:
+        # Atrial systole starts ~40 ms after P-wave onset, i.e. PR - 0.04 s before the QRS.
+        lead = PR_INTERVAL_S - 0.04
+        tau = (t_in_beat - (period - lead)) % period
+    t_c = 0.11 * min(1.0, math.sqrt(period / 0.8))
+    t_r = 0.09 * min(1.0, math.sqrt(period / 0.8))
+    if tau < t_c:
+        return 0.5 * (1.0 - math.cos(math.pi * tau / t_c))
+    if tau < t_c + t_r:
+        return 0.5 * (1.0 + math.cos(math.pi * (tau - t_c) / t_r))
+    return 0.0
+
+
+ATRIAL_MAX_ACTIVE_MMHG = 8.0  # an atrium cannot generate more active pressure than this, however full
+
+
+def atrial_pressure(volume: float, ap: AtriumParams, e: float, p_peri: float) -> float:
+    dv = volume - ap.v0
+    active = min(e * (ap.e_max - ap.e_min) * max(dv, 0.0), ATRIAL_MAX_ACTIVE_MMHG * e)
+    # Below its unstressed volume the thin-walled atrium collapses: pressure falls steeply, which
+    # stops it emptying further (an empty atrium cannot fill the ventricle).
+    passive = ap.e_min * dv if dv >= 0 else -2.0 * (math.exp(min(-dv / 8.0, 30.0)) - 1.0)
+    return passive + active + p_peri
+
+
 def ventricular_pressure(volume: float, vp: VentricleParams, e: float, p_peri: float) -> float:
     dv = volume - vp.v0
     p_es = vp.ees * dv
@@ -108,6 +162,8 @@ class Pressures:
     pv: float
     lv: float
     sa: float
+    ra: float = 0.0
+    la: float = 0.0
 
 
 @dataclass
@@ -119,6 +175,8 @@ class NativeFlows:
     aortic: float  # forward flow through the aortic valve (negative = regurgitation)
     systemic: float
     bronchial: float
+    ra_inflow: float = 0.0  # systemic veins -> RA (valveless, may reverse with atrial contraction)
+    la_inflow: float = 0.0  # pulmonary veins -> LA
 
 
 @dataclass
@@ -148,13 +206,15 @@ class LumpedCirculation:
     # ------------------------------------------------------------------ set-up
     def _initial_volumes(self) -> list[float]:
         p = self.params
-        v = [0.0] * 6
+        v = [0.0] * 8
         v[SV] = p.v0_sv + 2.7 * p.c_sv
         v[RV] = p.rv.v0 + 100.0
         v[PA] = p.v0_pa + 15.0 * p.c_pa
         v[PV] = p.v0_pv + 9.0 * p.c_pv
         v[LV] = p.lv.v0 + 110.0
         v[SA] = p.v0_sa + 90.0 * p.c_sa
+        v[RA] = p.ra.v0 + 3.0 / p.ra.e_min
+        v[LA] = p.la.v0 + 8.0 / p.la.e_min
         return v
 
     @property
@@ -169,9 +229,13 @@ class LumpedCirculation:
     def activation(self) -> float:
         return activation(self.t_in_beat, self.period)
 
+    def atrial_activation(self) -> float:
+        return atrial_activation(self.t_in_beat, self.period, self.t, self.params.rhythm)
+
     def pressures(self) -> Pressures:
         p = self.params
         e = self.activation()
+        ea = self.atrial_activation()
         v = self.v
         return Pressures(
             sv=(v[SV] - p.v0_sv) / p.c_sv,
@@ -180,6 +244,8 @@ class LumpedCirculation:
             pv=(v[PV] - p.v0_pv) / p.c_pv,
             lv=ventricular_pressure(v[LV], p.lv, e, p.pericardial_pressure),
             sa=(v[SA] + self.arterial_displacement - p.v0_sa) / p.c_sa,
+            ra=atrial_pressure(v[RA], p.ra, ea, p.pericardial_pressure),
+            la=atrial_pressure(v[LA], p.la, ea, p.pericardial_pressure),
         )
 
     def native_flows(self, pr: Pressures) -> NativeFlows:
@@ -188,22 +254,26 @@ class LumpedCirculation:
         if p.r_aortic_regurgitation is not None and pr.sa > pr.lv:
             aortic -= (pr.sa - pr.lv) / p.r_aortic_regurgitation
         return NativeFlows(
-            tricuspid=max(0.0, (pr.sv - pr.rv) / p.r_tricuspid),
+            tricuspid=max(0.0, (pr.ra - pr.rv) / p.r_tricuspid),
             pulmonic=max(0.0, (pr.rv - pr.pa) / p.r_pulmonic),
             pulmonary=(pr.pa - pr.pv) / p.pvr,
-            mitral=max(0.0, (pr.pv - pr.lv) / p.r_mitral),
+            mitral=max(0.0, (pr.la - pr.lv) / p.r_mitral),
             aortic=aortic,
             systemic=(pr.sa - pr.sv) / p.svr,
             bronchial=(pr.sa - pr.pv) / p.r_bronchial,
+            ra_inflow=(pr.sv - pr.ra) / p.r_ra_inflow,
+            la_inflow=(pr.pv - pr.la) / p.r_la_inflow,
         )
 
     def step(self, dt: float, flows: NativeFlows, ext: ExternalFlows) -> bool:
         """Advance one time step using precomputed flows. Returns True when a new beat starts."""
         v = self.v
-        v[SV] += dt * (flows.systemic - flows.tricuspid - ext.sv_to_sa)
+        v[SV] += dt * (flows.systemic - flows.ra_inflow - ext.sv_to_sa)
+        v[RA] += dt * (flows.ra_inflow - flows.tricuspid)
         v[RV] += dt * (flows.tricuspid - flows.pulmonic)
         v[PA] += dt * (flows.pulmonic - flows.pulmonary)
-        v[PV] += dt * (flows.pulmonary + flows.bronchial - flows.mitral)
+        v[PV] += dt * (flows.pulmonary + flows.bronchial - flows.la_inflow)
+        v[LA] += dt * (flows.la_inflow - flows.mitral)
         v[LV] += dt * (flows.mitral - flows.aortic - ext.lv_to_sa)
         v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.sv_to_sa - flows.systemic - flows.bronchial)
         # VV-ECMO drains and returns to the same compartment: no net volume change.

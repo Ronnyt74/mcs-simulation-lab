@@ -250,11 +250,11 @@ class MCSSimulation:
         a.sa_sum += p_art * dt
         a.sa_max = max(a.sa_max, p_art)
         a.sa_min = min(a.sa_min, p_art)
-        a.sv_sum += pr.sv * dt
+        a.sv_sum += pr.ra * dt  # CVP = right atrial pressure
         a.pa_sum += pr.pa * dt
         a.pa_max = max(a.pa_max, pr.pa)
         a.pa_min = min(a.pa_min, pr.pa)
-        a.pv_sum += pr.pv * dt
+        a.pv_sum += pr.la * dt  # PCWP = left atrial pressure
         a.lv_pmax = max(a.lv_pmax, pr.lv)
         a.lv_vmin = min(a.lv_vmin, v_lv)
         av_open = f.aortic > AV_OPEN_FLOW_THRESHOLD
@@ -273,7 +273,7 @@ class MCSSimulation:
             w["ecg"].append(round(synthetic_ecg(c.t_in_beat, c.period, c.params.rhythm, c.t), 3))
             w["abp"].append(round(p_art, 1))
             w["pap"].append(round(pr.pa, 1))
-            w["cvp"].append(round(pr.sv, 1))
+            w["cvp"].append(round(pr.ra, 2))
             w["lvp"].append(round(pr.lv, 1))
             w["lv_volume"].append(round(v_lv, 1))
             w["rv_volume"].append(round(c.rv_volume(), 1))

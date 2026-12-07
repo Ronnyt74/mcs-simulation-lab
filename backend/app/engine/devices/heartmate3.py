@@ -97,7 +97,8 @@ class SpeedRamp:
             )
         d_lvedd = r[0].lvedd_cm - r[-1].lvedd_cm
         d_flow = r[-1].flow_lpm - r[0].flow_lpm
-        if d_lvedd < 0.3:
+        # Obstruction: the LV does not get smaller with speed and flow rises little (high resistance).
+        if d_lvedd < 0.2 or (d_lvedd < 0.4 and d_flow < 1.5):
             return (
                 f"LV size (LVEDD change {d_lvedd:.1f} cm) and flow (+{d_flow:.1f} L/min) barely change with speed: "
                 "consistent with outflow graft obstruction or pump thrombosis. Escalate for imaging (CT angiography) and surgical/VAD review."

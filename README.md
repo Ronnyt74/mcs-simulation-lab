@@ -106,7 +106,7 @@ and exits, and the offline mode is used.
 
 | File | What it does |
 |---|---|
-| `circulation.py` | Closed-loop 6-compartment circulation; time-varying elastance LV/RV; valves; bronchial flow; tamponade |
+| `circulation.py` | Closed-loop 8-compartment circulation; time-varying elastance LV/RV and atria (atrial kick timed to the P wave, lost in AF, AV dissociation with cannon a waves in complete heart block / VT); CVP trace with a and v waves and x / y descents; valves; bronchial flow; tamponade |
 | `pulse_wrapper.py` | Physiology backend interface. Kitware Pulse is not pip-installable, so the lumped model sits behind this interface; a Pulse adapter can be added later |
 | `mcs_coupling.py` | Couples devices to the circulation each 0.5 ms step, computes beat metrics, alarms, telemetry frames, applies commands |
 | `oxygenation.py` | O2/CO2 balance: lung shunt, VA mixing (Harlequin), VV recirculation, sweep-dependent CO2 clearance |
@@ -165,8 +165,7 @@ to `SCENARIO_CLAUDE_MODEL=claude-sonnet-5-5` and `SCENARIO_GEMINI_MODEL=gemini-2
 the script exits with a message; the tests run the whole pipeline with a mocked LLM.
 
 Mapping limits: EF tables are measured at reference loading, so the monitor's EF then follows preload
-and afterload; lung compliance only sets the ventilator's plateau pressure; rhythms change the ECG and
-(atrial fibrillation) the RR intervals, but there are no atria, so loss of atrial kick is not modelled.
+and afterload; lung compliance only sets the ventilator's plateau pressure.
 
 ## IABP and LVAD
 

@@ -18,7 +18,8 @@ Mapping notes (engine is a lumped-parameter model; see README):
 * SVR/PVR: 1 mmHg·s/mL = 1333 dyn·s·cm⁻⁵.
 * blood_volume_ml: total circulating volume; the engine's normal adult holds ~4800 mL.
 * Lung compliance is shown on the ventilator (plateau pressure) but does not change gas
-  exchange in this model; native rhythm changes the ECG and (AF) the RR intervals.
+  exchange in this model. Native rhythm drives the atria: AF removes the atrial kick and makes RR
+  irregular; complete heart block / VT dissociate atria from ventricles (cannon a waves).
 """
 
 from __future__ import annotations
@@ -71,13 +72,13 @@ DILATED_LV = {"v0": 40.0, "edpvr_a": 0.45, "edpvr_b": 0.018}
 NORMAL_LV = {"v0": 15.0, "edpvr_a": 0.45, "edpvr_b": 0.026}
 DILATED_LVEF_CUTOFF = 35.0
 
-# (EF %, Ees mmHg/mL) measured on this engine at HR 85, SVR 1.0 mmHg·s/mL, 20 s steady state.
-LV_TABLE_DILATED = ((5, 0.2), (13, 0.3), (16, 0.4), (19, 0.5), (22, 0.6), (26, 0.75), (29, 0.9), (35, 1.2),
-                    (41, 1.6), (48, 2.3), (52, 3.0), (57, 4.0), (60, 5.0))
-LV_TABLE_NORMAL = ((7, 0.2), (14, 0.3), (17, 0.4), (24, 0.6), (32, 0.9), (38, 1.2), (44, 1.6), (52, 2.3),
-                   (57, 3.0), (63, 4.0), (66, 5.0))
-RV_TABLE = ((10, 0.06), (21, 0.1), (28, 0.15), (36, 0.25), (42, 0.35), (48, 0.5), (54, 0.75), (58, 1.0),
-            (63, 1.5), (66, 2.0), (69, 3.0))
+# (EF %, Ees mmHg/mL) measured on this engine (sinus rhythm, with atria) at HR 85, SVR 1.0 mmHg·s/mL, 20 s steady state.
+LV_TABLE_DILATED = ((4, 0.2), (13, 0.3), (16, 0.4), (19, 0.5), (22, 0.6), (26, 0.75), (30, 0.9), (35, 1.2),
+                    (41, 1.6), (48, 2.3), (53, 3.0), (58, 4.0), (61, 5.0))
+LV_TABLE_NORMAL = ((5, 0.2), (14, 0.3), (17, 0.4), (24, 0.6), (32, 0.9), (38, 1.2), (44, 1.6), (52, 2.3),
+                   (58, 3.0), (63, 4.0), (67, 5.0))
+RV_TABLE = ((11, 0.06), (21, 0.1), (29, 0.15), (38, 0.25), (43, 0.35), (50, 0.5), (56, 0.75), (60, 1.0),
+            (64, 1.5), (67, 2.0), (70, 3.0))
 
 
 class ScenarioPhysicsError(ValueError):
