@@ -1,9 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import BedsideMonitor from "@/components/monitors/BedsideMonitor";
 import BedsideInfusionsPanel from "@/components/consoles/BedsideInfusionsPanel";
 import EcmoConsole from "@/components/consoles/EcmoConsole";
-import Hm3Console from "@/components/consoles/Hm3Console";
+import HeartMate3Console from "@/components/consoles/HeartMate3Console";
 import IabpConsole from "@/components/consoles/IabpConsole";
 import ImpellaConsole from "@/components/consoles/ImpellaConsole";
 import VentilatorPanel from "@/components/consoles/VentilatorPanel";
@@ -32,7 +33,13 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
       hm3: !!s.readouts?.heartmate3,
     })),
   );
-  const showImpella = has.impella || has.ecmo || has.iabp;
+  // Keep the balloon console (with "insert") and the Impella escalation option on screen after a
+  // balloon is removed, e.g. after a helium leak.
+  const [hadIabp, setHadIabp] = useState(false);
+  useEffect(() => {
+    if (has.iabp) setHadIabp(true);
+  }, [has.iabp]);
+  const showImpella = has.impella || has.ecmo || has.iabp || hadIabp;
   return (
     <>
       <div className="mb-2 flex justify-end">
@@ -48,8 +55,8 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
         </section>
         <section aria-label="Imaging and device consoles" className="min-w-0 space-y-4">
           <DynamicTeeViewport />
-          {has.hm3 && <Hm3Console />}
-          {has.iabp && <IabpConsole />}
+          {has.hm3 && <HeartMate3Console />}
+          {(has.iabp || hadIabp) && <IabpConsole />}
           {showImpella && <ImpellaConsole />}
           {has.ecmo && <EcmoConsole />}
         </section>

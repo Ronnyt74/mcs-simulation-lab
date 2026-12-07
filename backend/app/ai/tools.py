@@ -26,12 +26,16 @@ from app.models.commands import (
     Command,
     DrawABG,
     SetECMO,
+    SetHeartMate3,
+    SetIABP,
     SetImpella,
     SetImpellaPurge,
     SetInfusion,
 )
 from app.models.telemetry import BloodGas, TelemetryFrame
 from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind
+
+from app.engine.devices.heartmate3 import lvedd_cm, septal_position
 
 from .describe import DRUG_LABEL, FLUID_LABEL, fdo2_pct, fmt_rate
 from .guardrails import has_alarm, review
@@ -40,6 +44,9 @@ ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai"]
 DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin"]
 FluidType = Literal["crystalloid", "albumin", "prbc"]
 DiagnosticType = Literal["abg", "tee_status", "circuit_check"]
+IabpRatio = Literal["1:1", "1:2", "1:3"]
+IABP_OFFSET_LIMIT_MS = 100
+HM3_TYPICAL_RPM = (4800, 6200)
 
 # Which AI team member owns each tool (persona switching).
 TOOL_OWNER: dict[str, Actor] = {
@@ -47,10 +54,19 @@ TOOL_OWNER: dict[str, Actor] = {
     "adjust_impella_settings": AI_NURSE,
     "administer_fluid_bolus": AI_NURSE,
     "titrate_infusion": AI_NURSE,
+    "adjust_iabp_settings": AI_NURSE,
+    "adjust_hm3_settings": AI_NURSE,
     "request_diagnostic_update:abg": AI_NURSE,
     "request_diagnostic_update:tee_status": AI_NURSE,
     "request_diagnostic_update:circuit_check": AI_PERFUSIONIST,
 }
+
+
+def diagnostic_owner(type: str, frame: TelemetryFrame | None) -> Actor:  # noqa: A002
+    """Circuit checks belong to Perfusion when there is ECMO; LVAD / IABP console readouts to the RN."""
+    if type == "circuit_check" and frame is not None and frame.ecmo is None and (frame.heartmate3 or frame.iabp):
+        return AI_NURSE
+    return TOOL_OWNER[f"request_diagnostic_update:{type}"]
 
 
 class RoomPort(Protocol):
@@ -230,6 +246,90 @@ class ToolBridge:
         readback = _cap(", ".join(parts) + ".")
         return await self._run("adjust_impella_settings", args, commands, readback, confirmed, owner)
 
+    async def adjust_iabp_settings(
+        self,
+        ratio: IabpRatio | None = None,
+        inflation_offset_ms: int | None = None,
+        deflation_offset_ms: int | None = None,
+        standby: bool | None = None,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """RN: IABP assist ratio, inflation/deflation timing offsets (ms, -100..+100 around the
+        dicrotic notch / systolic upstroke; negative = earlier) and standby/resume."""
+        owner = AI_NURSE
+        args = {"ratio": ratio, "inflation_offset_ms": inflation_offset_ms, "deflation_offset_ms": deflation_offset_ms, "standby": standby}
+        frame = self.port.frame()
+        b = frame.iabp if frame else None
+        if b is None:
+            return await self._say("clarify", ToolResult("refused", owner, "There is no balloon pump in place."))
+        if all(v is None for v in (ratio, inflation_offset_ms, deflation_offset_ms, standby)):
+            return await self._say(
+                "clarify",
+                ToolResult("needs_confirmation", owner, f"What change on the balloon? We are {'pumping' if b.pumping else 'in standby'} 1:{b.ratio}, "
+                           f"inflation {b.inflate_offset_ms:+.0f} ms, deflation {b.deflate_offset_ms:+.0f} ms."),
+            )
+        for name, v in (("inflation", inflation_offset_ms), ("deflation", deflation_offset_ms)):
+            if v is not None and abs(v) > IABP_OFFSET_LIMIT_MS:
+                return await self._say(
+                    "clarify", ToolResult("refused", owner, f"The console moves {name} by at most {IABP_OFFSET_LIMIT_MS} ms either way; what offset do you want?")
+                )
+        if ratio is not None and ratio not in ("1:1", "1:2", "1:3"):
+            return await self._say("clarify", ToolResult("refused", owner, "The ratio can be 1:1, 1:2 or 1:3."))
+        try:
+            cmd = SetIABP(
+                ratio=int(ratio.split(":")[1]) if ratio else None,  # type: ignore[arg-type]
+                inflate_offset_ms=inflation_offset_ms,
+                deflate_offset_ms=deflation_offset_ms,
+                pumping=None if standby is None else not standby,
+            )
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        parts = []
+        if standby is True:
+            parts.append("balloon to standby")
+        elif standby is False:
+            parts.append("balloon pumping again")
+        if ratio is not None:
+            parts.append(f"ratio 1:{b.ratio} to {ratio}")
+        if inflation_offset_ms is not None:
+            parts.append(f"inflation from {b.inflate_offset_ms:+.0f} to {inflation_offset_ms:+d} ms")
+        if deflation_offset_ms is not None:
+            parts.append(f"deflation from {b.deflate_offset_ms:+.0f} to {deflation_offset_ms:+d} ms")
+        readback = _cap(", ".join(parts) + ".")
+        return await self._run("adjust_iabp_settings", args, [cmd], readback, confirmed, owner)
+
+    async def adjust_hm3_settings(
+        self, target_rpm: int | None = None, perform_speed_ramp: bool | None = None, confirmed: bool = False
+    ) -> ToolResult:
+        """RN: LVAD fixed speed (RPM) and the echo-guided speed ramp study (true starts it, false aborts it)."""
+        owner = AI_NURSE
+        args = {"target_rpm": target_rpm, "perform_speed_ramp": perform_speed_ramp}
+        frame = self.port.frame()
+        m = frame.heartmate3 if frame else None
+        if m is None:
+            return await self._say("clarify", ToolResult("refused", owner, "There is no LVAD on this patient."))
+        if target_rpm is None and perform_speed_ramp is None:
+            return await self._say(
+                "clarify",
+                ToolResult("needs_confirmation", owner, f"What change on the LVAD? Speed {m.speed_set_rpm:.0f}, flow {m.flow_lpm:.1f}, PI {m.pulsatility_index:.1f}, power {m.power_w:.1f} watts."),
+            )
+        if target_rpm is not None and perform_speed_ramp:
+            return await self._say("clarify", ToolResult("needs_confirmation", owner, "A ramp study runs its own speeds; do you want the ramp or a new fixed speed?"))
+        try:
+            if perform_speed_ramp is not None:
+                cmd = SetHeartMate3(speed_ramp="start" if perform_speed_ramp else "abort")
+            else:
+                cmd = SetHeartMate3(speed_rpm=target_rpm)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        if perform_speed_ramp:
+            readback = f"Starting the speed ramp from 4800 RPM in 200 RPM steps with echo at each step; I'll stop on suction and go back to {m.speed_set_rpm:.0f}."
+        elif perform_speed_ramp is False:
+            readback = f"Stopping the ramp, back to {m.speed_set_rpm:.0f} RPM."
+        else:
+            readback = f"LVAD speed from {m.speed_set_rpm:.0f} to {target_rpm} RPM."
+        return await self._run("adjust_hm3_settings", args, [cmd], readback, confirmed, owner)
+
     async def administer_fluid_bolus(
         self, volume_ml: float, fluid_type: FluidType = "crystalloid", confirmed: bool = False
     ) -> ToolResult:
@@ -271,7 +371,7 @@ class ToolBridge:
         self, type: DiagnosticType, site: Literal["right_radial", "femoral"] = "right_radial"  # noqa: A002
     ) -> ToolResult:
         """abg: draw a blood gas; tee_status: current echo findings; circuit_check: device circuit readout."""
-        owner = TOOL_OWNER[f"request_diagnostic_update:{type}"]
+        owner = diagnostic_owner(type, self.port.frame())
         if not self.port.ai_covers(owner):
             return await self._say("clarify", ToolResult("not_ai", owner, "That role is staffed by a team member; please ask them."))
         frame = self.port.frame()
@@ -308,6 +408,12 @@ class ToolBridge:
                 extra = " Impella in good position." if frame.impella.position == "correct" else " Impella inlet looks malpositioned."
                 if frame.impella.suction:
                     extra = " Septum and walls are sucking in around the Impella inlet."
+            if frame.heartmate3 is not None:
+                hm = frame.heartmate3
+                sept = septal_position(h)
+                extra += f" LVAD inflow cannula at the apex, septum {sept}, LVEDD about {lvedd_cm(h.lvedv):.1f} cm."
+                if hm.ramp is not None and hm.ramp.state == "running":
+                    extra += f" Ramp step {hm.ramp.step} of {hm.ramp.steps} at {hm.ramp.target_rpm:.0f} RPM."
             text = f"Echo: {av}, LV {size} and {function}.{extra}"
             return await self._say("result", ToolResult("info", owner, text.strip()))
         # circuit_check
@@ -331,6 +437,25 @@ class ToolBridge:
                     f"No ECMO. Impella P{i.p_level} at {i.flow_lpm:.1f} L/min, purge {i.purge_flow_ml_hr:.0f} mL/hr at {i.purge_pressure_mmhg:.0f} mmHg.",
                 ),
             )
+        if frame.heartmate3 is not None:
+            m = frame.heartmate3
+            text = (
+                f"LVAD: {m.speed_set_rpm:.0f} RPM, flow {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}, power {m.power_w:.1f} watts, "
+                f"{m.suction_events} suction events, driveline {'connected' if m.driveline_connected else 'DISCONNECTED'}, on {m.power_source}"
+                + (f" at {m.battery_pct:.0f}%" if m.power_source == "batteries" else "") + "."
+            )
+            if m.ramp is not None and m.ramp.interpretation:
+                text += f" Ramp result: {m.ramp.interpretation}"
+            return await self._say("result", ToolResult("info", owner, text))
+        if frame.iabp is not None:
+            b = frame.iabp
+            aug = "n/a" if b.diastolic_augmentation is None else f"{b.diastolic_augmentation:.0f}"
+            text = (
+                f"IABP: {'pumping' if b.pumping else 'standby'} 1:{b.ratio}, {b.trigger.upper() if b.trigger == 'ecg' else 'pressure'} trigger, "
+                f"augmentation {aug}, helium {b.helium_volume_ml:.0f} of {b.nominal_volume_ml:.0f} mL"
+                + (", GAS LOSS" if b.gas_loss else "") + (", TRIGGER LOST" if b.trigger_lost else "") + "."
+            )
+            return await self._say("result", ToolResult("info", owner, text))
         return await self._say("result", ToolResult("info", owner, "There is no extracorporeal circuit on this patient."))
 
     async def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
@@ -355,6 +480,20 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "description": "Bedside RN. Impella P-level, reposition the cannula, or reset (flush/replace) the purge.",
         "parameters": {"p_level": "integer 0-9", "reposition_cannula": "boolean", "reset_purge": "boolean", "confirmed": "boolean"},
     },
+    "adjust_iabp_settings": {
+        "description": "Bedside RN. IABP assist ratio, inflation/deflation timing offsets (ms around the dicrotic notch / systolic upstroke, negative = earlier, -100..100), standby or resume.",
+        "parameters": {
+            "ratio": "1:1|1:2|1:3",
+            "inflation_offset_ms": "integer -100..100",
+            "deflation_offset_ms": "integer -100..100",
+            "standby": "boolean (true = standby, false = resume pumping)",
+            "confirmed": "boolean",
+        },
+    },
+    "adjust_hm3_settings": {
+        "description": "Bedside RN. LVAD fixed speed (RPM) or start (true) / abort (false) the echo-guided speed ramp study.",
+        "parameters": {"target_rpm": "integer 3000-9000 (typical 4800-6200)", "perform_speed_ramp": "boolean", "confirmed": "boolean"},
+    },
     "administer_fluid_bolus": {
         "description": "Bedside RN. IV bolus.",
         "parameters": {"volume_ml": "number 50-1000", "fluid_type": "crystalloid|albumin|prbc", "confirmed": "boolean"},
@@ -364,7 +503,7 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|heparin", "rate": "number", "confirmed": "boolean"},
     },
     "request_diagnostic_update": {
-        "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit).",
+        "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP console).",
         "parameters": {"type": "abg|tee_status|circuit_check", "site": "right_radial|femoral (abg only)"},
     },
 }

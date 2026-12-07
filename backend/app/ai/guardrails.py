@@ -13,12 +13,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import AdministerBolus, Command, SetECMO, SetImpella, SetInfusion
+from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
 
 MAX_RPM_STEP = 1000.0
+MAX_LVAD_STEP = 200.0
+LVAD_TYPICAL = (4800.0, 6200.0)
 PCWP_FLUID_CAUTION = 22.0
 HIGH_DOSE = {  # above this the AI asks for confirmation ("that's a big dose")
     "norepinephrine": 0.5,
@@ -90,6 +92,29 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                     return Concern("confirm", "P0 with the pump in the ventricle lets blood flow backwards across it. Confirm P0?")
                 if abs(cmd.p_level - imp.p_level) >= 4:
                     return Concern("confirm", f"That is a big jump from P{imp.p_level} to P{cmd.p_level}. Confirm?")
+        case SetIABP():
+            b = frame.iabp if frame else None
+            if b is None:
+                return Concern("refuse", "There is no balloon pump in place.")
+            if cmd.pumping is True and b.gas_loss:
+                return Concern("refuse", "The console detected gas loss; that balloon cannot pump again. It needs to come out.")
+            if cmd.pumping is False and b.pumping and not has_alarm(frame, "iabp.helium_leak"):
+                return Concern("confirm", "In standby the balloon sits still in the aorta and can clot within minutes. Confirm standby?")
+        case SetHeartMate3():
+            m = frame.heartmate3 if frame else None
+            if m is None:
+                return Concern("refuse", "There is no LVAD on this patient.")
+            if cmd.speed_rpm is not None:
+                up = cmd.speed_rpm > m.speed_set_rpm
+                if up and (has_alarm(frame, "hm3.suction") or (m.ramp is not None and m.ramp.state == "stopped_suction" and m.flow_lpm < m.low_flow_alarm_lpm)):
+                    return Concern(
+                        "confirm",
+                        f"We are getting suction events at {m.speed_set_rpm:.0f}; more speed will suck the LV down further. Check volume and the RV first. Still go to {cmd.speed_rpm:.0f}?",
+                    )
+                if abs(cmd.speed_rpm - m.speed_set_rpm) > MAX_LVAD_STEP:
+                    return Concern("confirm", f"That is {abs(cmd.speed_rpm - m.speed_set_rpm):.0f} RPM in one step; we usually change LVAD speed 100 to 200 at a time. Confirm?")
+                if not LVAD_TYPICAL[0] <= cmd.speed_rpm <= LVAD_TYPICAL[1]:
+                    return Concern("confirm", f"{cmd.speed_rpm:.0f} RPM is outside the usual 4800 to 6200 range. Confirm?")
         case AdministerBolus():
             reasons = []
             if h is not None and h.pcwp > PCWP_FLUID_CAUTION:

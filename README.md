@@ -9,10 +9,14 @@ See [CLAUDE.md](CLAUDE.md) for the full architecture and clinical specification.
 - **Step 2:** deterministic 30 Hz room runner, Redis Pub/Sub, WebSocket telemetry and bedside commands;
   browser cockpit with bedside monitor, Impella, VA-ECMO, IABP and LVAD consoles.
 - **Vertical prototype:** live schematic echo (TEE ME long axis / PLAX), point-of-care blood gas,
-  ventilator FiO2/PEEP, V-AV conversion, and a preset bar with three one-click problem states.
+  ventilator FiO2/PEEP, V-AV conversion, and a preset bar with five one-click problem states
+  (VA-ECMO LV distension, Impella suction, Harlequin, IABP timing error & helium leak, HeartMate 3 low flow).
+- **All five MCS modalities:** VA/VV-ECMO, Impella CP/5.5, IABP and durable LVAD (see "IABP and LVAD" below).
 - **AI voice team:** AI Perfusionist + AI Bedside RN with closed-loop read-back, safety pushback,
   proactive escalation and a timestamped order/event transcript (see "AI voice team" below).
-- **Not started:** Step 3 multi-user RBAC, fluoroscopy and the debrief evaluator.
+- **Debrief:** session event log, deterministic latency metrics, rubric checklist and counterfactual replay
+  (`POST /api/sessions/{id}/debrief`), with an optional LLM narrative.
+- **Not started:** Step 3 multi-user RBAC and fluoroscopy.
 
 ## Run the tests
 
@@ -63,8 +67,8 @@ scenario and command log (`SimRunner.replay`).
 Two AI team members fill unstaffed roles: the **AI Perfusionist** (ECMO RPM, sweep, FdO2, clamping,
 circuit checks) and the **AI Bedside RN** (drips, boluses, Impella P-level / reposition / purge,
 blood gases, echo relay). Their tools (`tools.py`) are deterministic simulator calls:
-`adjust_ecmo_settings`, `adjust_impella_settings`, `administer_fluid_bolus`, `titrate_infusion`,
-`request_diagnostic_update`. Every call is reviewed against live telemetry (`guardrails.py`):
+`adjust_ecmo_settings`, `adjust_impella_settings`, `adjust_iabp_settings`, `adjust_hm3_settings`,
+`administer_fluid_bolus`, `titrate_infusion`, `request_diagnostic_update`. Every call is reviewed against live telemetry (`guardrails.py`):
 clear orders are read back and executed; ambiguous orders ("turn up the pressor", "give some
 fluid") get a question quoting current values; risky ones (clamping without a wean, a bolus with
 PCWP > 22 or a closed aortic valve, P-level up during suction, big jumps, high doses) wait for
@@ -106,11 +110,32 @@ and exits, and the offline mode is used.
 | `oxygenation.py` | O2/CO2 balance: lung shunt, VA mixing (Harlequin), VV recirculation, sweep-dependent CO2 clearance |
 | `devices/va_vv_ecmo.py` | Centrifugal pump H-Q curve, cannula and membrane losses, venous collapse, membrane clotting, recirculation |
 | `devices/impella.py` | CP / 5.5 H-Q curves by P-level, inlet suction, motor current, placement signal, purge system |
-| `devices/iabp.py` | Balloon volume displacement timed to the dicrotic notch, 1:1-1:3, timing offsets, helium leak |
-| `devices/heartmate3.py` | HM3 H-Q curve, artificial pulse, PI, power, suction response, graft twist, thrombosis |
+| `devices/iabp.py` | Balloon volume displacement timed to the dicrotic notch and systolic upstroke, 1:1-1:3, ECG/pressure trigger, augmentation volume, timing offsets, waveform landmarks, helium leak / gas loss |
+| `devices/heartmate3.py` | HM3 H-Q curve, artificial pulse, PI and PI events, power, suction response, graft twist, thrombosis, driveline/battery, speed ramp study |
 | `pharmacology.py` | Norepinephrine and dobutamine infusions with ~1 min onset, Emax effects on SVR, contractility, HR, venous tone |
 | `sim_runner.py` | 30 Hz deterministic room runner, command log/replay, WebSocket fan-out, Redis publishing |
 | `patients.py` | Synthetic patient presets (healthy, cardiogenic shock, LV failure, advanced HF, ARDS) |
 
 Device and patient constants are approximations chosen to give clinically plausible behaviour;
 they are not manufacturer data and need clinical review.
+
+## IABP and LVAD
+
+**IABP console:** assist ratio 1:1 / 1:2 / 1:3, ECG or pressure trigger, augmentation volume 10-100 %,
+inflation and deflation sliders (±100 ms around the dicrotic notch and the systolic upstroke) and
+I / D markers with the balloon-assisted interval shaded on the arterial trace. Readouts: unassisted
+systole, augmented diastole, assisted (BAEDP) and unassisted end-diastole, assisted systole, MAP,
+helium. Faults: helium leak (the console stops pumping on gas loss and cannot restart until the
+balloon is removed), ECG trigger loss (switch to pressure trigger), no pressure trigger without a
+pulse. The console never names a timing error; the timing ground truth is used only by the debrief.
+
+**LVAD console:** flow, speed, PI, power, flow and motor-power traces (artificial pulse every 2 s),
+speed / low speed limit / low-flow alarm programming behind a confirm step, driveline and controller
+panel (driveline, mains/batteries, battery %), and an echo-guided **speed ramp study** (4800 → 6200 rpm,
+200 rpm steps, 12 s each in the simulator) that records flow, PI, power, MAP, LVEDD, aortic valve
+opening and septal position, stops on suction and returns to the programmed speed. Alarms: driveline
+disconnected and low flow (red); suction, PI event, high power, low battery (yellow).
+
+Known model limits: the single-compartment aorta makes early deflation lose only part of the afterload
+reduction (no "U-shaped" dip recovery); an outflow graft twist is modelled with high, erratic power as
+CLAUDE.md asks, although a pure outflow obstruction usually lowers power in practice.

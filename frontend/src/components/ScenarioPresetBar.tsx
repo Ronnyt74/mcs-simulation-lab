@@ -49,6 +49,35 @@ const PRESETS: Preset[] = [
       return { resolved: up >= 92, detail: `SpO₂ R-radial ${up}% · femoral ${low}%` };
     },
   },
+  {
+    id: "preset_iabp_timing_helium",
+    label: "4 · IABP timing error & helium leak",
+    problem: "Post-cardiotomy shock at 1:1 with early inflation and late deflation; helium leak at T+03:00.",
+    fix: "Go 1:2, correct both landmarks on the waveform; after the leak remove the balloon and escalate.",
+    check: (r) => {
+      const b = r.iabp;
+      if (!b) return { resolved: false, detail: "balloon removed · escalate support" };
+      const timed = Math.abs(b.inflate_offset_ms) <= 30 && b.deflate_offset_ms >= -80 && b.deflate_offset_ms <= 30;
+      return {
+        resolved: timed && !b.gas_loss,
+        detail: b.gas_loss ? "GAS LOSS · remove the balloon" : `1:${b.ratio} · inflation ${b.inflate_offset_ms > 0 ? "+" : ""}${b.inflate_offset_ms} · deflation ${b.deflate_offset_ms > 0 ? "+" : ""}${b.deflate_offset_ms} ms`,
+      };
+    },
+  },
+  {
+    id: "preset_hm3_low_flow",
+    label: "5 · HeartMate 3 low-flow crisis",
+    problem: "Day-2 LVAD: rising CVP, flow → 1.9 L/min, PI ~1.2, suction events, hypotension.",
+    fix: "Echo + speed ramp: RV failure vs tamponade vs graft obstruction; support the RV, do not raise speed.",
+    check: (r) => {
+      const m = r.heartmate3;
+      const cvp = r.vitals?.cvp ?? 0;
+      return {
+        resolved: !!m && m.flow_lpm >= 3.5 && (r.vitals?.mean_arterial_pressure ?? 0) >= 65,
+        detail: m ? `flow ${m.flow_lpm.toFixed(1)} · PI ${m.pulsatility_index.toFixed(1)} · CVP ${cvp}${m.ramp ? ` · ramp ${m.ramp.state.replace("_", " ")}` : ""}` : "no LVAD",
+      };
+    },
+  },
 ];
 
 /** One-click physiological states for testing the build. Each click starts a fresh room. */

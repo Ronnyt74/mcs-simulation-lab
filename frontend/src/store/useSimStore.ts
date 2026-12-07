@@ -8,7 +8,9 @@ import type {
   BloodGas,
   Command,
   Drug,
+  Hm3Changes,
   HumanRole,
+  IabpChanges,
   ImpellaPosition,
   TelemetryFrame,
   TimelineEntry,
@@ -64,8 +66,9 @@ interface SimState {
   insertImpella: (model: "CP" | "5.5", pLevel?: number) => string | null;
   impellaPurge: (action: "flush" | "replace_cassette") => string | null;
   setPurgeDextrose: (percent: 5 | 10 | 20) => string | null;
-  setIabp: (changes: { pumping?: boolean; ratio?: 1 | 2 | 3; inflate_offset_ms?: number; deflate_offset_ms?: number }) => string | null;
-  setHeartMate3: (changes: { speed_rpm?: number; low_speed_limit_rpm?: number; artificial_pulse?: boolean }) => string | null;
+  setIabp: (changes: IabpChanges) => string | null;
+  insertIabp: (balloonMl?: 30 | 40 | 50) => string | null;
+  setHeartMate3: (changes: Hm3Changes) => string | null;
   removeDevice: (device: "iabp" | "impella") => string | null;
   drawAbg: (site: AbgSite) => string | null;
   setVentilator: (changes: { ventilator_fio2?: number; peep?: number }) => string | null;
@@ -115,6 +118,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   impellaPurge: (action) => get().send({ type: "set_impella_purge", action }),
   setPurgeDextrose: (percent) => get().send({ type: "set_impella_purge", dextrose_percent: percent }),
   setIabp: (changes) => get().send({ type: "set_iabp", ...changes }),
+  insertIabp: (balloonMl = 40) => get().send({ type: "insert_iabp", balloon_volume_ml: balloonMl, ratio: 1 }),
   setHeartMate3: (changes) => get().send({ type: "set_heartmate3", ...changes }),
   removeDevice: (device) => get().send({ type: "remove_device", device }),
   drawAbg: (site) => get().send({ type: "draw_abg", site }),

@@ -35,6 +35,7 @@ from app.models.commands import (
     Command,
     DrawABG,
     GiveVolume,
+    InsertIABP,
     InsertImpella,
     SetInfusion,
     InjectFault,
@@ -269,6 +270,7 @@ class MCSSimulation:
                 w["iabp_balloon_pressure"].append(round(self.iabp.balloon_pressure, 1))
             if self.hm3 is not None:
                 w["hm3_flow"].append(round(self.hm3.flow * ML_S_TO_LPM, 2))
+                w["hm3_power"].append(round(self.hm3.power, 2))
         self._step_count += 1
 
         if c.step(dt, f, ext):
@@ -315,6 +317,7 @@ class MCSSimulation:
             self.impella.end_beat(T)
         if self.hm3 is not None:
             self.hm3.end_beat(T)
+            self.hm3.ramp_tick(c.t, h)
         if self.ecmo is not None:
             self.ecmo.end_beat(lv_output_lpm)
         if self.iabp is not None:
@@ -340,7 +343,8 @@ class MCSSimulation:
         notch = a.notch_t if not closed else None
         self._acc = _BeatAccumulator()
         if self.iabp is not None:
-            self.iabp.on_beat_start(c.t, c.period, notch)
+            upstroke = a.notch_t - a.av_open_t if not closed else None
+            self.iabp.on_beat_start(c.t, c.period, notch, h.pulse_pressure, upstroke)
 
     def _update_lactate(self, systemic_flow_lpm: float, elapsed_s: float) -> None:
         g = self.gas
@@ -408,7 +412,7 @@ class MCSSimulation:
         self._reset_waveforms()
 
     def _reset_waveforms(self) -> None:
-        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow"]
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
     def oxygenation(self) -> Oxygenation:
@@ -491,6 +495,7 @@ class MCSSimulation:
             iabp_balloon_volume=list(w["iabp_balloon_volume"]) if self.iabp else None,
             iabp_balloon_pressure=list(w["iabp_balloon_pressure"]) if self.iabp else None,
             hm3_flow=list(w["hm3_flow"]) if self.hm3 else None,
+            hm3_power=list(w["hm3_power"]) if self.hm3 else None,
             lv_volume=list(w["lv_volume"]),
             rv_volume=list(w["rv_volume"]),
             rv_pressure=list(w["rv_pressure"]),
@@ -566,14 +571,41 @@ class MCSSimulation:
                 if self.iabp is None:
                     raise ValueError("No IABP attached")
                 if cmd.pumping is not None:
-                    self.iabp.pumping = cmd.pumping
+                    self.iabp.set_pumping(cmd.pumping)
                 if cmd.ratio is not None:
                     self.iabp.ratio = cmd.ratio
+                if cmd.trigger is not None:
+                    self.iabp.set_trigger(cmd.trigger)
+                if cmd.augmentation_pct is not None:
+                    self.iabp.set_augmentation(cmd.augmentation_pct)
                 self.iabp.set_timing(cmd.inflate_offset_ms, cmd.deflate_offset_ms)
+            case InsertIABP():
+                if self.iabp is not None:
+                    raise ValueError("An IABP is already in place")
+                if self.hm3 is not None:
+                    raise ValueError("Not with a durable LVAD in place")
+                self.attach_iabp(cmd.balloon_volume_ml, cmd.ratio)
             case SetHeartMate3():
                 if self.hm3 is None:
                     raise ValueError("No HeartMate 3 attached")
                 speed = cmd.speed_rpm if cmd.speed_rpm is not None else self.hm3.speed_set
+                if cmd.speed_ramp == "abort":
+                    self.hm3.abort_ramp()
+                if cmd.reconnect_driveline:
+                    self.hm3.driveline_connected = True
+                if cmd.power_source is not None:
+                    self.hm3.power_source = cmd.power_source
+                if cmd.low_flow_alarm_lpm is not None:
+                    self.hm3.low_flow_threshold = cmd.low_flow_alarm_lpm
+                if cmd.speed_ramp == "start":
+                    self.hm3.start_ramp(c.t)
+                    return
+                if cmd.speed_rpm is None and cmd.low_speed_limit_rpm is None:
+                    if cmd.artificial_pulse is not None:
+                        self.hm3.artificial_pulse = cmd.artificial_pulse
+                    return
+                if self.hm3.ramp is not None and self.hm3.ramp.state == "running":
+                    raise ValueError("Speed ramp running: abort it before changing the speed")
                 if cmd.low_speed_limit_rpm is not None:
                     low = cmd.low_speed_limit_rpm
                 elif cmd.speed_rpm is not None:
@@ -636,6 +668,10 @@ class MCSSimulation:
             self.ecmo.cannula_malposition = s > 0
         elif cmd.fault == "iabp_helium_leak" and self.iabp:
             self.iabp.helium_leak_ml_per_s = 2.0 * s
+        elif cmd.fault == "iabp_trigger_loss" and self.iabp:
+            self.iabp.ecg_lead_off = s > 0
+        elif cmd.fault == "hm3_driveline_disconnect" and self.hm3:
+            self.hm3.driveline_connected = s <= 0
         elif cmd.fault == "hm3_outflow_twist" and self.hm3:
             self.hm3.outflow_obstruction = s
         elif cmd.fault == "hm3_thrombosis" and self.hm3:

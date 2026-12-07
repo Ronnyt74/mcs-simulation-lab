@@ -16,7 +16,8 @@ import { useSimStore } from "@/store/useSimStore";
  *   when RV pressure exceeds LV pressure) and from Impella suction (septum pulled in).
  * - Aortic and mitral leaflets open with native aortic / mitral flow; a closed aortic valve with
  *   LV stasis and no LV device flow shows spontaneous echo contrast ("smoke").
- * - Impella catheter drawn across the aortic valve at the depth given by its position.
+ * - Impella catheter drawn across the aortic valve at the depth given by its position; a durable
+ *   LVAD inflow cannula at the apex (septum pulled in on LVAD suction as well).
  *
  * Geometry is schematic, not a measurement tool.
  */
@@ -192,7 +193,7 @@ export default function DynamicTeeViewport() {
       const hemo = st?.hemodynamics ?? null;
       const ventFlow = (imp?.flow_lpm ?? 0) + (hm3?.flow_lpm ?? 0);
       const showSmoke = !!hemo?.lv_stasis && ventFlow < 1.0;
-      const suction = !!imp?.suction;
+      const suction = !!imp?.suction || !!st?.alarms?.some((a) => a.code === "hm3.suction");
 
       // Septal bow: + = into the LV (RV pressure > LV pressure, or suction), - = into the RV.
       let bow = Math.max(-0.5, Math.min(1, (rvp - lvp) / 12));
@@ -338,6 +339,22 @@ export default function DynamicTeeViewport() {
       const mvMid = { x: (MV_POST.x + MV_ANT.x) / 2, y: (MV_POST.y + MV_ANT.y) / 2 - 0.012 };
       leaflet(MV_POST, norm({ x: mvMid.x - MV_POST.x, y: mvMid.y - MV_POST.y }), AXIS, mvOpen, 0.075);
       leaflet(MV_ANT, norm({ x: mvMid.x - MV_ANT.x, y: mvMid.y - MV_ANT.y }), norm({ x: AXIS.x + 0.3, y: AXIS.y }), mvOpen, 0.1);
+
+      // Durable LVAD: echogenic inflow cannula entering through the apex, pointing at the mitral valve.
+      if (hm3) {
+        const apex = add(BASE, AXIS, lv.length);
+        const tip = add(apex, AXIS, -0.07);
+        const tail = add(apex, AXIS, 0.05);
+        const n = { x: SEPTAL.x * 0.018, y: SEPTAL.y * 0.018 };
+        ctx.strokeStyle = "#f5f5f5";
+        ctx.lineWidth = Math.max(1.5, size * 0.006);
+        for (const k of [1, -1]) {
+          ctx.beginPath();
+          ctx.moveTo(...S(add(tail, n, k)));
+          ctx.lineTo(...S(add(tip, n, k)));
+          ctx.stroke();
+        }
+      }
 
       // Impella: echogenic double line from the aorta across the valve into the LV.
       if (imp) {

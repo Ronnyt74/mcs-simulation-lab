@@ -9,6 +9,7 @@ from app.models.commands import (
     DrawABG,
     GiveVolume,
     InjectFault,
+    InsertIABP,
     InsertImpella,
     RemoveDevice,
     SetECMO,
@@ -93,7 +94,13 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append(f"inflation {cmd.inflate_offset_ms:+.0f} ms")
             if cmd.deflate_offset_ms is not None:
                 parts.append(f"deflation {cmd.deflate_offset_ms:+.0f} ms")
+            if cmd.trigger is not None:
+                parts.append(f"{cmd.trigger.upper() if cmd.trigger == 'ecg' else 'pressure'} trigger")
+            if cmd.augmentation_pct is not None:
+                parts.append(f"augmentation {cmd.augmentation_pct}%")
             return "IABP: " + ", ".join(parts)
+        case InsertIABP():
+            return f"IABP {cmd.balloon_volume_ml} mL inserted, 1:{cmd.ratio}"
         case SetHeartMate3():
             parts = []
             if cmd.speed_rpm is not None:
@@ -102,6 +109,14 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append(f"low speed limit {cmd.low_speed_limit_rpm:.0f} RPM")
             if cmd.artificial_pulse is not None:
                 parts.append("artificial pulse " + ("on" if cmd.artificial_pulse else "off"))
+            if cmd.low_flow_alarm_lpm is not None:
+                parts.append(f"low-flow alarm {cmd.low_flow_alarm_lpm:g} L/min")
+            if cmd.speed_ramp is not None:
+                parts.append("speed ramp study started" if cmd.speed_ramp == "start" else "speed ramp aborted")
+            if cmd.reconnect_driveline:
+                parts.append("driveline reconnected")
+            if cmd.power_source is not None:
+                parts.append(f"on {cmd.power_source}")
             return "LVAD: " + ", ".join(parts)
         case RemoveDevice():
             return f"{'IABP' if cmd.device == 'iabp' else 'Impella'} removed"

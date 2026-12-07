@@ -101,6 +101,14 @@ export interface ImpellaStatus {
 export interface IABPStatus {
   pumping: boolean;
   ratio: number;
+  trigger: "ecg" | "pressure";
+  trigger_lost: boolean;
+  augmentation_pct: number;
+  /** Console detected helium loss and stopped pumping (latched until the balloon is removed). */
+  gas_loss: boolean;
+  /** Ground truth for debriefing; not shown on the console. */
+  retrograde_coronary_flow_risk: boolean;
+  dicrotic_notch: number | null;
   inflate_offset_ms: number;
   deflate_offset_ms: number;
   balloon_volume_ml: number;
@@ -115,6 +123,27 @@ export interface IABPStatus {
   unassisted_aortic_end_diastolic: number | null;
 }
 
+export interface HM3RampRow {
+  rpm: number;
+  flow_lpm: number;
+  pulsatility_index: number;
+  power_w: number;
+  map_mmhg: number;
+  lvedd_cm: number;
+  aortic_valve_open_ms: number;
+  septum: string;
+  suction: boolean;
+}
+
+export interface HM3Ramp {
+  state: "running" | "complete" | "stopped_suction" | "aborted";
+  step: number;
+  steps: number;
+  target_rpm: number | null;
+  rows: HM3RampRow[];
+  interpretation: string | null;
+}
+
 export interface HeartMate3Status {
   speed_set_rpm: number;
   speed_rpm: number;
@@ -124,6 +153,12 @@ export interface HeartMate3Status {
   suction_events: number;
   artificial_pulse: boolean;
   low_speed_limit_rpm: number;
+  low_flow_alarm_lpm: number;
+  pi_event: boolean;
+  driveline_connected: boolean;
+  power_source: "mains" | "batteries";
+  battery_pct: number;
+  ramp: HM3Ramp | null;
 }
 
 export interface Oxygenation {
@@ -149,6 +184,7 @@ export interface WaveformChunk {
   iabp_balloon_volume: number[] | null;
   iabp_balloon_pressure: number[] | null;
   hm3_flow: number[] | null;
+  hm3_power: number[] | null;
   lv_volume: number[];
   rv_volume: number[];
   rv_pressure: number[];
@@ -220,14 +256,34 @@ export type Command =
   | { type: "insert_impella"; model: "CP" | "5.5"; p_level: number }
   | { type: "set_impella"; p_level?: number; position?: "correct" | "inlet_against_wall" | "too_deep" | "in_aorta" }
   | { type: "set_impella_purge"; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 }
-  | { type: "set_iabp"; pumping?: boolean; ratio?: 1 | 2 | 3; inflate_offset_ms?: number; deflate_offset_ms?: number }
-  | { type: "set_heartmate3"; speed_rpm?: number; low_speed_limit_rpm?: number; artificial_pulse?: boolean }
+  | { type: "set_iabp" } & IabpChanges
+  | { type: "insert_iabp"; balloon_volume_ml: 30 | 40 | 50; ratio: 1 | 2 | 3 }
+  | { type: "set_heartmate3" } & Hm3Changes
   | { type: "remove_device"; device: "iabp" | "impella" }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }
   | { type: "inject_fault"; fault: string; severity?: number }
   | { type: "set_impella_purge"; purge_resistance?: number; purge_leak?: boolean };
+
+export interface IabpChanges {
+  pumping?: boolean;
+  ratio?: 1 | 2 | 3;
+  inflate_offset_ms?: number;
+  deflate_offset_ms?: number;
+  trigger?: "ecg" | "pressure";
+  augmentation_pct?: number;
+}
+
+export interface Hm3Changes {
+  speed_rpm?: number;
+  low_speed_limit_rpm?: number;
+  artificial_pulse?: boolean;
+  low_flow_alarm_lpm?: number;
+  speed_ramp?: "start" | "abort";
+  reconnect_driveline?: boolean;
+  power_source?: "mains" | "batteries";
+}
 
 export type ImpellaPosition = "correct" | "inlet_against_wall" | "too_deep" | "in_aorta";
 

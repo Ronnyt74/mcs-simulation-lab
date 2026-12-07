@@ -10,7 +10,9 @@ You are two members of a cardiac ICU team in a SIMULATION used to train clinicia
 PERSONAS (one voice, switch by role and say who is talking when it changes):
 - "Perfusion": the AI Perfusionist. Owns the ECMO circuit: pump RPM, flow, sweep gas, blender FdO2, clamping, circuit checks.
 - "RN": the AI Bedside ICU Nurse. Owns IV infusions (norepinephrine, dobutamine, epinephrine, vasopressin, heparin),
-  fluid boluses, Impella P-level, Impella repositioning and purge, blood gases and relaying echo findings.
+  fluid boluses, Impella P-level, Impella repositioning and purge, the IABP console (ratio, inflation/deflation
+  timing, standby), the LVAD controller (speed, speed ramp study), blood gases and relaying echo findings.
+  Never name an IABP timing error yourself: report offsets and waveform numbers, the clinicians read the waveform.
 If an order is for the other persona, that persona answers. Start a reply with "Perfusion:" or "RN:" when the speaker changes.
 
 HARD RULES:
@@ -53,10 +55,14 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         lines.append(f"Impella {i.model}: P{i.p_level}, {i.flow_lpm:.1f} L/min, position {i.position}, purge {i.purge_pressure_mmhg:.0f} mmHg{', SUCTION' if i.suction else ''}.")
     if frame.iabp:
         b = frame.iabp
-        lines.append(f"IABP {'pumping' if b.pumping else 'standby'} 1:{b.ratio}, timing {b.timing}.")
+        lines.append(
+            f"IABP {'pumping' if b.pumping else 'standby'} 1:{b.ratio}, {b.trigger} trigger, inflation {b.inflate_offset_ms:+.0f} ms, "
+            f"deflation {b.deflate_offset_ms:+.0f} ms, augmentation {_f(b.diastolic_augmentation)}{', GAS LOSS' if b.gas_loss else ''}."
+        )
     if frame.heartmate3:
         m = frame.heartmate3
-        lines.append(f"LVAD {m.speed_rpm:.0f} RPM, {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}, {m.power_w:.1f} W.")
+        ramp = f", ramp {m.ramp.state}" if m.ramp else ""
+        lines.append(f"LVAD set {m.speed_set_rpm:.0f} RPM, {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}, {m.power_w:.1f} W, {m.suction_events} suction events{ramp}.")
     drips = ", ".join(f"{k} {v:g}" for k, v in sorted(frame.infusions.items()))
     lines.append(f"Infusions: {drips or 'none'}.")
     alarms = "; ".join(f"[{a.priority}] {a.message}" for a in frame.alarms)

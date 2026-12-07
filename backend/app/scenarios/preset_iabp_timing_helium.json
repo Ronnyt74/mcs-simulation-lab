@@ -1,0 +1,23 @@
+{
+  "id": "preset_iabp_timing_helium",
+  "title": "Preset 4: IABP timing error & helium leak",
+  "description": "Post-cardiotomy shock on a 40 mL balloon at 1:1. Inflation is early (before the dicrotic notch) and deflation late (after the systolic upstroke): the LV is loaded instead of unloaded. Expected: switch to 1:2, read the arterial waveform, correct both landmarks. At T+03:00 the balloon leaks helium: the console stops pumping and the balloon must be removed and the team escalate.",
+  "learning_objectives": [
+    "Identify unassisted systole, dicrotic notch, diastolic augmentation, BAEDP and assisted systole on the arterial waveform",
+    "Recognise early inflation and late deflation and correct them at 1:2",
+    "Respond to a helium leak / gas loss: stop, remove the balloon, escalate support"
+  ],
+  "identity": {"synthetic_id": "SIM-PRE-104", "display_name": "Synthetic Patient November", "age_years": 67, "sex": "M", "weight_kg": 82},
+  "preset": "moderate_lv_failure",
+  "overrides": {"lv_ees": 0.55, "heart_rate": 92, "initial_lactate": 3.2},
+  "devices": {
+    "iabp": {"ratio": 1, "inflate_offset_ms": -90, "deflate_offset_ms": 90}
+  },
+  "events": [
+    {
+      "at_s": 180,
+      "note": "Balloon membrane leak (helium loss, blood in the gas line)",
+      "command": {"type": "inject_fault", "fault": "iabp_helium_leak", "severity": 0.5}
+    }
+  ]
+}

@@ -106,6 +106,12 @@ class ImpellaStatus(_Frozen):
 class IABPStatus(_Frozen):
     pumping: bool
     ratio: int
+    trigger: str = Field(default="ecg", description="'ecg' or 'pressure'.")
+    trigger_lost: bool = False
+    augmentation_pct: int = 100
+    gas_loss: bool = Field(default=False, description="Console detected helium loss and stopped pumping (latched until removal).")
+    retrograde_coronary_flow_risk: bool = Field(default=False, description="Ground truth for debriefing (early deflation); not shown on the console.")
+    dicrotic_notch: float | None = None
     inflate_offset_ms: float
     deflate_offset_ms: float
     balloon_volume_ml: float
@@ -119,6 +125,27 @@ class IABPStatus(_Frozen):
     unassisted_aortic_end_diastolic: float | None
 
 
+class HM3RampRow(_Frozen):
+    rpm: float
+    flow_lpm: float
+    pulsatility_index: float
+    power_w: float
+    map_mmhg: float
+    lvedd_cm: float = Field(description="Schematic LV end-diastolic diameter from LV volume (Teichholz).")
+    aortic_valve_open_ms: float
+    septum: str = Field(description="'midline', 'bowed into LV' or 'bowed into RV'.")
+    suction: bool = False
+
+
+class HM3Ramp(_Frozen):
+    state: str = Field(description="'running', 'complete', 'stopped_suction' or 'aborted'.")
+    step: int
+    steps: int
+    target_rpm: float | None = None
+    rows: list[HM3RampRow] = Field(default_factory=list)
+    interpretation: str | None = None
+
+
 class HeartMate3Status(_Frozen):
     speed_set_rpm: float
     speed_rpm: float
@@ -128,6 +155,12 @@ class HeartMate3Status(_Frozen):
     suction_events: int
     artificial_pulse: bool
     low_speed_limit_rpm: float
+    low_flow_alarm_lpm: float = 2.5
+    pi_event: bool = False
+    driveline_connected: bool = True
+    power_source: str = "mains"
+    battery_pct: float = 100.0
+    ramp: HM3Ramp | None = None
 
 
 class WaveformChunk(_Frozen):
@@ -144,6 +177,7 @@ class WaveformChunk(_Frozen):
     iabp_balloon_volume: list[float] | None = None
     iabp_balloon_pressure: list[float] | None = Field(default=None, description="Balloon shuttle-gas pressure, mmHg.")
     hm3_flow: list[float] | None = None
+    hm3_power: list[float] | None = None
     lv_volume: list[float] = Field(default_factory=list, description="LV volume, mL (drives the echo view).")
     rv_volume: list[float] = Field(default_factory=list, description="RV volume, mL.")
     rv_pressure: list[float] = Field(default_factory=list, description="RV pressure, mmHg.")

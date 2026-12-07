@@ -8,18 +8,20 @@ import type { IABPStatus } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 
 const ALARM_TITLES: Record<string, string> = {
-  "iabp.helium_leak": "Helium leak",
-  "iabp.timing": "Check timing",
+  "iabp.helium_leak": "Helium leak / gas loss",
+  "iabp.trigger_lost": "Trigger lost",
+  "iabp.timing": "Timing warning",
   "iabp.standby": "Standby",
 };
 
 const RATIOS = [1, 2, 3] as const;
+const OFFSET_LIMIT = 100; // console adjustment range around each landmark, ms
 const round = (x: number | null | undefined) => (x == null ? "--" : String(Math.round(x)));
 
 /**
  * Inflation/deflation timing. Offsets are relative to the ideal landmarks (dicrotic notch for
- * inflation, just before systolic upstroke for deflation); the console never says which error is
- * present, so trainees have to read it off the arterial waveform.
+ * inflation, systolic upstroke for deflation); the console never says which error is present,
+ * so trainees have to read it off the arterial waveform (I / D markers show when the balloon moves).
  */
 function TimingControls({ iabp }: { iabp: IABPStatus }) {
   const setIabp = useSimStore((s) => s.setIabp);
@@ -34,23 +36,27 @@ function TimingControls({ iabp }: { iabp: IABPStatus }) {
     }
   }, [iabp.inflate_offset_ms, iabp.deflate_offset_ms, dirty]);
 
-  const slider = (label: string, value: number, set: (v: number) => void, min: number, max: number) => (
-    <label className="grid grid-cols-[88px_1fr_64px] items-center gap-2 text-sm">
-      <span className="text-white/70">{label}</span>
+  const clamp = (v: number) => Math.max(-OFFSET_LIMIT, Math.min(OFFSET_LIMIT, v));
+  const slider = (label: string, landmark: string, value: number, set: (v: number) => void) => (
+    <label className="grid grid-cols-[96px_1fr_64px] items-center gap-2 text-sm">
+      <span className="leading-tight text-white/70">
+        {label}
+        <span className="block text-[10px] text-white/40">{landmark}</span>
+      </span>
       <input
         type="range"
         aria-label={`${label} timing offset`}
-        min={min}
-        max={max}
+        min={-OFFSET_LIMIT}
+        max={OFFSET_LIMIT}
         step={10}
-        value={value}
+        value={clamp(value)}
         onChange={(e) => {
           set(Number(e.target.value));
           setDirty(true);
         }}
         className="accent-cyan-400"
       />
-      <span className="text-right font-mono tabular-nums">
+      <span className={`text-right font-mono tabular-nums ${Math.abs(value) > OFFSET_LIMIT ? "text-yellow-300" : ""}`}>
         {value > 0 ? "+" : ""}
         {value} ms
       </span>
@@ -63,13 +69,13 @@ function TimingControls({ iabp }: { iabp: IABPStatus }) {
         <span>Timing</span>
         <span>earlier ← → later</span>
       </div>
-      {slider("Inflation", inflate, setInflate, -200, 200)}
-      {slider("Deflation", deflate, setDeflate, -350, 200)}
+      {slider("Inflation", "vs dicrotic notch", inflate, setInflate)}
+      {slider("Deflation", "vs systolic upstroke", deflate, setDeflate)}
       <div className="mt-2 flex gap-2">
         <button
           disabled={!dirty}
           onClick={() => {
-            setIabp({ inflate_offset_ms: inflate, deflate_offset_ms: deflate });
+            setIabp({ inflate_offset_ms: clamp(inflate), deflate_offset_ms: clamp(deflate) });
             setDirty(false);
           }}
           className="flex-1 rounded bg-cyan-600 py-1.5 text-sm font-semibold disabled:opacity-40"
@@ -89,6 +95,32 @@ function TimingControls({ iabp }: { iabp: IABPStatus }) {
         </button>
       </div>
     </div>
+  );
+}
+
+function AugmentationControl({ iabp }: { iabp: IABPStatus }) {
+  const setIabp = useSimStore((s) => s.setIabp);
+  const [value, setValue] = useState(iabp.augmentation_pct);
+  useEffect(() => setValue(iabp.augmentation_pct), [iabp.augmentation_pct]);
+  return (
+    <label className="block">
+      <div className="mb-1 flex justify-between text-[10px] font-semibold uppercase tracking-wider text-white/50">
+        <span>Augmentation volume</span>
+        <span className="font-mono text-white/80">{value}%</span>
+      </div>
+      <input
+        type="range"
+        aria-label="Augmentation volume"
+        min={10}
+        max={100}
+        step={10}
+        value={value}
+        onChange={(e) => setValue(Number(e.target.value))}
+        onPointerUp={() => value !== iabp.augmentation_pct && setIabp({ augmentation_pct: value })}
+        onKeyUp={() => value !== iabp.augmentation_pct && setIabp({ augmentation_pct: value })}
+        className="w-full accent-cyan-400"
+      />
+    </label>
   );
 }
 
@@ -112,67 +144,145 @@ function RemoveBalloon() {
   );
 }
 
+function Segmented<T extends string | number>({
+  label,
+  options,
+  value,
+  onPick,
+  render,
+}: {
+  label: string;
+  options: readonly T[];
+  value: T;
+  onPick: (v: T) => void;
+  render: (v: T) => string;
+}) {
+  return (
+    <div>
+      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">{label}</div>
+      <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map((o) => (
+          <button
+            key={String(o)}
+            onClick={() => o !== value && onPick(o)}
+            aria-pressed={o === value}
+            className={`rounded py-1 font-mono text-sm font-bold ${o === value ? "bg-cyan-500 text-black" : "bg-white/10 hover:bg-white/20"}`}
+          >
+            {render(o)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function IabpConsole() {
   const iabp = useSimStore((s) => s.readouts?.iabp);
-  const hr = useSimStore((s) => s.readouts?.vitals?.heart_rate);
   const map = useSimStore((s) => s.readouts?.vitals?.mean_arterial_pressure);
   const setIabp = useSimStore((s) => s.setIabp);
+  const insertIabp = useSimStore((s) => s.insertIabp);
+  const connected = useSimStore((s) => s.status === "open");
   const lastReply = useSimStore((s) => s.lastReply);
-  if (!iabp) return null;
+
+  if (!iabp) {
+    return (
+      <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
+        <header className="border-b border-white/10 px-3 py-2 text-sm font-bold tracking-wide">Intra-aortic balloon pump</header>
+        <div className="flex flex-col items-start gap-3 p-4 text-sm">
+          <p className="text-white/70">No balloon in place.</p>
+          <button disabled={!connected} onClick={() => insertIabp(40)} className="rounded bg-cyan-700 px-3 py-1.5 font-semibold disabled:opacity-40">
+            Insert 40 mL balloon (1:1)
+          </button>
+          {lastReply && <p className={`text-xs ${lastReply.ok ? "text-emerald-400" : "text-red-400"}`}>{lastReply.text}</p>}
+        </div>
+      </section>
+    );
+  }
 
   const heliumLow = iabp.helium_volume_ml < 0.9 * iabp.nominal_volume_ml;
+  const chip = iabp.gas_loss
+    ? { text: "GAS LOSS · STOPPED", cls: "bg-red-600" }
+    : iabp.pumping
+      ? { text: `PUMPING 1:${iabp.ratio}`, cls: "bg-emerald-700" }
+      : { text: "STANDBY", cls: "bg-yellow-400 text-black" };
   return (
     <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
       <header className="flex items-center justify-between border-b border-white/10 px-3 py-2">
         <span className="text-sm font-bold tracking-wide">Intra-aortic balloon pump · {iabp.nominal_volume_ml} mL</span>
-        <span className={`rounded px-2 py-0.5 text-xs font-bold ${iabp.pumping ? "bg-emerald-700" : "bg-yellow-400 text-black"}`}>
-          {iabp.pumping ? `PUMPING 1:${iabp.ratio}` : "STANDBY"}
-        </span>
+        <span className={`rounded px-2 py-0.5 text-xs font-bold ${chip.cls}`}>{chip.text}</span>
       </header>
       <ConsoleAlarmBanner source="iabp" titles={ALARM_TITLES} />
-      <div className="grid grid-cols-[1fr_150px]">
+      <div className="grid grid-cols-[1fr_158px]">
         <div className="divide-y divide-white/10">
-          <ScrollingTrace title="ECG · trigger" traces={[{ channel: "ecg", color: "#22ff55", label: "II" }]} unit="mV" range={[-0.7, 1.5]} hideScale className="h-16" />
-          <ScrollingTrace title="Arterial pressure" traces={[{ channel: "abp", color: "#ff4d4d", label: "mmHg" }]} unit="mmHg" autoStep={20} minSpan={60} className="h-32" />
-          <ScrollingTrace title="Balloon pressure" traces={[{ channel: "balloon", color: "#22d3ee", label: "mmHg" }]} unit="mmHg" autoStep={20} minSpan={80} className="h-28" />
+          <ScrollingTrace
+            title={`Trigger · ${iabp.trigger === "ecg" ? "ECG" : "pressure"}`}
+            traces={[{ channel: "ecg", color: "#22ff55", label: "II" }]}
+            unit="mV"
+            range={[-0.7, 1.5]}
+            hideScale
+            className="h-14"
+          />
+          <ScrollingTrace
+            title="Arterial pressure"
+            traces={[{ channel: "abp", color: "#ff4d4d", label: "mmHg" }]}
+            unit="mmHg"
+            autoStep={20}
+            minSpan={60}
+            className="h-36"
+            markers={{
+              channel: "bvol",
+              threshold: 2,
+              rise: { color: "#22d3ee", label: "I" },
+              fall: { color: "#fbbf24", label: "D" },
+              shade: "rgba(34, 211, 238, 0.10)",
+            }}
+          />
+          <ScrollingTrace title="Balloon pressure" traces={[{ channel: "balloon", color: "#22d3ee", label: "mmHg" }]} unit="mmHg" autoStep={20} minSpan={80} className="h-24" />
+          <div className="flex gap-4 px-3 py-1 text-[10px] text-white/50">
+            <span><b className="text-cyan-300">I</b> inflation</span>
+            <span><b className="text-amber-300">D</b> deflation</span>
+            <span><span className="inline-block h-2 w-3 bg-cyan-400/20 align-middle" /> balloon-assisted interval</span>
+          </div>
         </div>
         <div className="space-y-1.5 border-l border-white/10 p-2">
-          <Readout label="Augmentation" value={round(iabp.diastolic_augmentation)} unit="mmHg" tone="text-cyan-300" />
-          <Readout label="Systole" value={`${round(iabp.unassisted_systole)} / ${round(iabp.assisted_systole)}`} sub="unassisted / assisted" size="text-xl" />
-          <Readout label="End-diastole" value={`${round(iabp.unassisted_aortic_end_diastolic)} / ${round(iabp.assisted_aortic_end_diastolic)}`} sub="patient / balloon-assisted" size="text-xl" />
-          <Readout label="HR · MAP" value={`${round(hr)} · ${round(map)}`} size="text-xl" />
+          <Readout label="Unassisted systole" value={round(iabp.unassisted_systole)} unit="mmHg" size="text-xl" />
+          <Readout label="Augmented diastole" value={round(iabp.diastolic_augmentation)} unit="mmHg" tone="text-cyan-300" size="text-xl" />
+          <Readout
+            label="Assisted end-diastole"
+            value={round(iabp.assisted_aortic_end_diastolic)}
+            unit="mmHg"
+            sub={`unassisted ${round(iabp.unassisted_aortic_end_diastolic)}`}
+            size="text-xl"
+          />
+          <Readout label="Assisted systole" value={round(iabp.assisted_systole)} unit="mmHg" size="text-xl" />
+          <Readout label="MAP" value={round(map)} unit="mmHg" size="text-xl" />
           <Readout
             label="Helium"
             value={iabp.helium_volume_ml.toFixed(0)}
             unit={`/ ${iabp.nominal_volume_ml} mL`}
             tone={heliumLow ? "text-red-400" : "text-white"}
-            size="text-xl"
+            size="text-lg"
           />
         </div>
       </div>
-      <div className="grid gap-3 border-t border-white/10 p-3 md:grid-cols-[180px_1fr]">
+      <div className="grid gap-3 border-t border-white/10 p-3 md:grid-cols-[190px_1fr]">
         <div className="space-y-2">
           <button
+            disabled={iabp.gas_loss}
             onClick={() => setIabp({ pumping: !iabp.pumping })}
-            className={`w-full rounded py-2 text-sm font-bold ${iabp.pumping ? "bg-yellow-400 text-black hover:bg-yellow-300" : "bg-emerald-600 hover:bg-emerald-500"}`}
+            className={`w-full rounded py-2 text-sm font-bold disabled:opacity-40 ${iabp.pumping ? "bg-yellow-400 text-black hover:bg-yellow-300" : "bg-emerald-600 hover:bg-emerald-500"}`}
           >
             {iabp.pumping ? "Standby" : "Start pumping"}
           </button>
-          <div>
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">Assist ratio</div>
-            <div className="grid grid-cols-3 gap-1">
-              {RATIOS.map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setIabp({ ratio: r })}
-                  className={`rounded py-1 font-mono text-sm font-bold ${iabp.ratio === r ? "bg-cyan-500 text-black" : "bg-white/10 hover:bg-white/20"}`}
-                >
-                  1:{r}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="text-[11px] text-white/50">Trigger: ECG</div>
+          <Segmented label="Assist ratio" options={RATIOS} value={iabp.ratio as 1 | 2 | 3} onPick={(r) => setIabp({ ratio: r })} render={(r) => `1:${r}`} />
+          <Segmented
+            label="Trigger"
+            options={["ecg", "pressure"] as const}
+            value={iabp.trigger}
+            onPick={(t) => setIabp({ trigger: t })}
+            render={(t) => (t === "ecg" ? "ECG" : "Pressure")}
+          />
+          <AugmentationControl iabp={iabp} />
         </div>
         <div className="space-y-2">
           <TimingControls iabp={iabp} />

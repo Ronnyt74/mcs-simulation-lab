@@ -66,6 +66,8 @@ class ImpellaConfig(_Model):
 class IABPConfig(_Model):
     ratio: int = Field(default=1, ge=1, le=3)
     balloon_volume_ml: float = 40.0
+    inflate_offset_ms: float = Field(default=0.0, ge=-250, le=250, description="Starting timing error (instructor).")
+    deflate_offset_ms: float = Field(default=0.0, ge=-400, le=250)
 
 
 class HeartMate3Config(_Model):
@@ -149,6 +151,7 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         sim.attach_impella(d.impella.model, p_level=d.impella.p_level)
     if d.iabp:
         sim.attach_iabp(d.iabp.balloon_volume_ml, d.iabp.ratio)
+        sim.iabp.set_timing(d.iabp.inflate_offset_ms, d.iabp.deflate_offset_ms)  # type: ignore[union-attr]
     if d.heartmate3:
         sim.attach_heartmate3(d.heartmate3.speed_rpm)
     runner = ScenarioRunner(scenario, sim)

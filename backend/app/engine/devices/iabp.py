@@ -15,8 +15,18 @@ physics rather than from drawn waveforms:
   reduction (and retrograde coronary flow risk).
 * Late deflation: balloon still inflated as the LV ejects -> higher assisted
   systolic pressure and afterload.
-* Helium leak: loss of shuttle gas drops the augmentation plateau and raises a
-  high-priority alarm.
+* Helium leak / blood in the gas line: loss of shuttle gas drops the augmentation
+  plateau and raises a high-priority alarm; once the console detects gas loss it
+  stops pumping (no augmentation) and will not resume until the balloon is removed.
+* Trigger: ECG (R wave) or arterial pressure upstroke. ECG trigger is lost when the
+  lead is off; pressure trigger is lost when the arterial pulse pressure is too
+  small to detect (e.g. a non-pulsatile patient on full VA-ECMO). No trigger, no
+  inflation, red "trigger lost" alarm.
+* Augmentation volume (10-100 %) sets how much helium is shuttled per inflation.
+
+Arterial waveform landmarks reported per beat: unassisted systole, dicrotic notch,
+diastolic augmentation peak, balloon-assisted aortic end-diastolic pressure (BAEDP)
+and assisted systole.
 
 Balloon (shuttle gas) pressure for the console trace is derived from the same state:
 when inflated the thin balloon wall transmits aortic pressure (plateau), the fast
@@ -26,14 +36,19 @@ filled balloon (helium leak) shows a lower plateau.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from app.models.telemetry import Alarm, AlarmPriority, IABPStatus
 
-DEFLATION_LEAD_S = 0.09  # target: balloon fully deflated just before systole
+DEFLATION_LEAD_S = 0.07  # deflation starts this long before the systolic upstroke (~3 time constants)
 BALLOON_BASELINE_MMHG = -5.0  # deflated, slight vacuum on the shuttle gas
 SHUTTLE_OVERSHOOT_MMHG_S_PER_ML = 0.05  # inflation overshoot / deflation undershoot per mL/s
 SHUTTLE_LAG_S = 0.03  # gas transit lag: the overshoot peaks as the balloon reaches full volume
+GAS_LOSS_ALARM_FRACTION = 0.9  # helium below this fraction of nominal: leak alarm
+GAS_LOSS_STOP_FRACTION = 0.8  # console stops pumping (gas loss detected)
+PRESSURE_TRIGGER_MIN_PP = 8.0  # mmHg: below this the pressure trigger cannot find the upstroke
+OFFSET_LIMIT_MS = 100.0  # console timing adjustment range around each landmark
 
 
 @dataclass
@@ -43,6 +58,8 @@ class _BeatRecord:
     systolic: float
     end_diastolic: float
     diastolic_peak: float
+    notch: float | None = None
+    final: bool = False  # end-diastolic value settled (measured at the next beat's upstroke)
 
 
 class IABP:
@@ -52,6 +69,16 @@ class IABP:
         self.helium_leak_ml_per_s = 0.0
         self.ratio = ratio
         self.pumping = True
+        self.trigger = "ecg"  # "ecg" | "pressure"
+        self.augmentation_pct = 100
+        self.ecg_lead_off = False  # fault: ECG trigger signal lost
+        self.trigger_lost = False
+        self.gas_loss = False  # latched once the console detects helium loss
+        self._last_pulse_pressure: float | None = None
+        self._notch_p: float | None = None
+        self._prev_t_in_beat = 0.0
+        self._upstroke_seen = False
+        self._pre_min = float("inf")
         self.inflate_offset_s = 0.0  # relative to the dicrotic notch (negative = early)
         self.deflate_offset_s = 0.0  # relative to ideal deflation (positive = late)
         self.volume = 0.0
@@ -60,6 +87,7 @@ class IABP:
         self.tau = 0.025  # inflation/deflation time constant, s
         self._windows: list[tuple[float, float]] = []
         self._notch_phase = 0.30  # last measured aortic valve closure time within the beat
+        self._upstroke_phase = 0.06  # last measured aortic valve opening (systolic upstroke) within the beat
         self._beat_counter = 0
         self.records: list[_BeatRecord] = []
         # Within-beat tracking
@@ -76,17 +104,49 @@ class IABP:
         if deflate_offset_ms is not None:
             self.deflate_offset_s = deflate_offset_ms / 1000.0
 
-    def on_beat_start(self, t_now: float, period: float, measured_notch_phase: float | None) -> None:
-        """Schedule this beat's inflation window using the previous beat's dicrotic notch."""
+    def set_pumping(self, pumping: bool) -> None:
+        if pumping and self.gas_loss:
+            raise ValueError("Gas loss detected: the balloon cannot pump; remove or replace it")
+        self.pumping = pumping
+
+    def set_trigger(self, trigger: str) -> None:
+        if trigger not in ("ecg", "pressure"):
+            raise ValueError(trigger)
+        self.trigger = trigger
+
+    def set_augmentation(self, pct: int) -> None:
+        self.augmentation_pct = max(10, min(100, int(pct)))
+
+    def _trigger_available(self) -> bool:
+        if self.trigger == "ecg":
+            return not self.ecg_lead_off
+        pp = self._last_pulse_pressure
+        return pp is None or pp >= PRESSURE_TRIGGER_MIN_PP
+
+    def on_beat_start(
+        self,
+        t_now: float,
+        period: float,
+        measured_notch_phase: float | None,
+        pulse_pressure: float | None = None,
+        measured_upstroke_phase: float | None = None,
+    ) -> None:
+        """Schedule this beat's inflation window from the previous beat's landmarks: inflate at the
+        dicrotic notch, deflate so the balloon is empty just before the next systolic upstroke."""
         if measured_notch_phase is not None:
             self._notch_phase = measured_notch_phase
+        if measured_upstroke_phase is not None:
+            self._upstroke_phase = measured_upstroke_phase
+        if pulse_pressure is not None:
+            self._last_pulse_pressure = pulse_pressure
         self._beat_counter += 1
         self._windows = [w for w in self._windows if w[1] > t_now]
         self._inflated_this_beat = False
-        if self.pumping and self._beat_counter % self.ratio == 0:
+        self.trigger_lost = self.pumping and not self._trigger_available()
+        if self.pumping and not self.trigger_lost and self._beat_counter % self.ratio == 0:
             self._inflated_this_beat = True
             inflate_at = t_now + self._notch_phase + self.inflate_offset_s
-            deflate_at = t_now + period - DEFLATION_LEAD_S + self.deflate_offset_s
+            deflate_at = t_now + period + self._upstroke_phase - DEFLATION_LEAD_S + self.deflate_offset_s
             if deflate_at > inflate_at:
                 self._windows.append((inflate_at, deflate_at))
 
@@ -110,10 +170,14 @@ class IABP:
     # -------------------------------------------------------------- physics
     def update(self, t: float, dt: float) -> float:
         """Advance balloon volume; returns displacement volume (mL) in the aorta."""
-        if self.helium_leak_ml_per_s > 0.0:
+        if self.helium_leak_ml_per_s > 0.0 and self.pumping:
             self.helium_volume = max(0.0, self.helium_volume - self.helium_leak_ml_per_s * dt)
+        if self.helium_volume < GAS_LOSS_STOP_FRACTION * self.nominal_volume and not self.gas_loss:
+            self.gas_loss = True  # console detects gas loss: stops pumping, balloon deflated
+            self.pumping = False
+            self._windows = []
         inflate = self.pumping and any(a <= t < b for a, b in self._windows)
-        target = self.helium_volume if inflate else 0.0
+        target = min(self.helium_volume, self.nominal_volume * self.augmentation_pct / 100.0) if inflate else 0.0
         dv = (target - self.volume) * min(1.0, dt / self.tau)
         self.volume += dv
         dvdt = dv / dt if dt > 0 else 0.0
@@ -127,20 +191,43 @@ class IABP:
             + (1.0 - fill) * BALLOON_BASELINE_MMHG
             + SHUTTLE_OVERSHOOT_MMHG_S_PER_ML * self._dvdt
         )
+        # End-diastole of the previous beat = lowest pressure before this beat's upstroke
+        # (the balloon deflates into this window, so BAEDP is read here, not at the ECG R wave).
+        if not self._upstroke_seen:
+            if aortic_valve_open:
+                self._upstroke_seen = True
+                self._finalise_previous()
+            else:
+                self._pre_min = min(self._pre_min, p_aortic)
+        if self._prev_t_in_beat < self._notch_phase <= t_in_beat:
+            self._notch_p = p_aortic
+        self._prev_t_in_beat = t_in_beat
         if aortic_valve_open or t_in_beat < self._notch_phase:
             self._sys_peak = max(self._sys_peak, p_aortic)
         else:
             self._dia_peak = max(self._dia_peak, p_aortic)
         self._last_p = p_aortic
 
+    def _finalise_previous(self) -> None:
+        if self.records and not self.records[-1].final:
+            prev = self.records[-1]
+            prev.end_diastolic = min(prev.end_diastolic, self._pre_min)
+            prev.final = True
+
     def end_beat(self) -> None:
+        if not self._upstroke_seen:
+            self._finalise_previous()  # valve never opened: settle on what we have
+        self._upstroke_seen = False
+        self._pre_min = float("inf")
         rec = _BeatRecord(
             assisted_diastole=self._inflated_this_beat,
             assisted_systole=self._assisted_systole,
             systolic=self._sys_peak,
             end_diastolic=self._last_p,
             diastolic_peak=self._dia_peak,
+            notch=self._notch_p,
         )
+        self._notch_p = None
         self.records = (self.records + [rec])[-12:]
         self._assisted_systole = self._inflated_this_beat
         self._sys_peak = float("-inf")
@@ -155,11 +242,21 @@ class IABP:
     # ------------------------------------------------------------ reporting
     def _latest(self, pred: str, value: bool) -> _BeatRecord | None:
         for rec in reversed(self.records):
-            if getattr(rec, pred) is value:
+            if rec.final and getattr(rec, pred) is value:
                 return rec
         return None
 
     def metrics(self) -> dict[str, float | None]:
+        if not self.pumping:
+            u_sys = self._latest("assisted_systole", False)
+            return {
+                "diastolic_augmentation": None,
+                "assisted_systole": None,
+                "unassisted_systole": u_sys.systolic if u_sys else None,
+                "assisted_aortic_end_diastolic": None,
+                "unassisted_aortic_end_diastolic": self.records[-1].end_diastolic if self.records else None,
+                "dicrotic_notch": self.records[-1].notch if self.records else None,
+            }
         aug = self._latest("assisted_diastole", True)
         a_sys = self._latest("assisted_systole", True)
         u_sys = self._latest("assisted_systole", False)
@@ -170,16 +267,21 @@ class IABP:
             "unassisted_systole": u_sys.systolic if u_sys else None,
             "assisted_aortic_end_diastolic": aug.end_diastolic if aug else None,
             "unassisted_aortic_end_diastolic": u_dia.end_diastolic if u_dia else None,
+            "dicrotic_notch": u_dia.notch if u_dia and u_dia.notch is not None else (self.records[-1].notch if self.records else None),
         }
 
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
-        if self.helium_volume < 0.9 * self.nominal_volume:
-            out.append(Alarm(code="iabp.helium_leak", message="Helium leak / loss of shuttle gas: stop pumping, remove or replace balloon, escalate.", priority=AlarmPriority.HIGH, source="iabp"))
+        if self.helium_volume < GAS_LOSS_ALARM_FRACTION * self.nominal_volume or self.gas_loss:
+            msg = "Helium leak / gas loss (check tubing for blood): pumping stopped, remove or replace the balloon, escalate." if self.gas_loss else "Helium leak / loss of shuttle gas: stop pumping, remove or replace balloon, escalate."
+            out.append(Alarm(code="iabp.helium_leak", message=msg, priority=AlarmPriority.HIGH, source="iabp"))
+        if self.trigger_lost:
+            src = "ECG signal lost (lead off)" if self.trigger == "ecg" else "no detectable arterial pulse"
+            out.append(Alarm(code="iabp.trigger_lost", message=f"Trigger lost: {src}. Balloon not inflating; check leads or change trigger source.", priority=AlarmPriority.HIGH, source="iabp"))
         if self.pumping and self.timing_assessment != "correct":
             # Consoles cannot name the timing error; trainees must read it off the waveform.
             out.append(Alarm(code="iabp.timing", message="Check IABP timing against the arterial waveform.", priority=AlarmPriority.ADVISORY, source="iabp"))
-        if not self.pumping:
+        if not self.pumping and not self.gas_loss:
             out.append(Alarm(code="iabp.standby", message="IABP in standby: balloon immobile, thrombosis risk.", priority=AlarmPriority.ADVISORY, source="iabp"))
         return out
 
@@ -192,6 +294,12 @@ class IABP:
         return IABPStatus(
             pumping=self.pumping,
             ratio=self.ratio,
+            trigger=self.trigger,
+            trigger_lost=self.trigger_lost,
+            augmentation_pct=self.augmentation_pct,
+            gas_loss=self.gas_loss,
+            retrograde_coronary_flow_risk=self.retrograde_coronary_flow_risk,
+            dicrotic_notch=r(m["dicrotic_notch"]),
             inflate_offset_ms=round(self.inflate_offset_s * 1000.0, 0),
             deflate_offset_ms=round(self.deflate_offset_s * 1000.0, 0),
             balloon_volume_ml=round(self.volume, 1),

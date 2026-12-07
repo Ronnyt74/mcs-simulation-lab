@@ -16,7 +16,7 @@ from app.models.telemetry import BloodGas, TelemetryFrame
 from app.models.timeline import AI_NURSE, Actor, Channel, EntryKind
 
 from .orders import Cancel, Clarify, Confirm, ToolIntent, interpret
-from .tools import TOOL_OWNER, ToolBridge, ToolResult
+from .tools import TOOL_OWNER, ToolBridge, ToolResult, diagnostic_owner
 
 
 class LocalRoomPort:
@@ -50,11 +50,10 @@ class Reply:
         return cls(r.actor, r.status, r.speech)
 
 
-def _owner(intent: ToolIntent) -> Actor:
-    key = intent.tool
-    if key == "request_diagnostic_update":
-        key = f"{key}:{intent.args['type']}"
-    return TOOL_OWNER[key]
+def _owner(intent: ToolIntent, frame: TelemetryFrame | None = None) -> Actor:
+    if intent.tool == "request_diagnostic_update":
+        return diagnostic_owner(intent.args["type"], frame)
+    return TOOL_OWNER[intent.tool]
 
 
 class CareTeamAgent:
@@ -80,7 +79,7 @@ class CareTeamAgent:
                 await self.port.log("clarify", intent.actor, intent.text, "ai")
                 replies.append(Reply(intent.actor, "needs_confirmation", intent.text))
             else:
-                owner = _owner(intent)
+                owner = _owner(intent, self.port.frame())
                 if parsed.addressed is not None and parsed.addressed is not owner and self.port.ai_covers(parsed.addressed):
                     handoff = f"That one's for the {'RN' if owner is AI_NURSE else 'perfusionist'}."
                     await self.port.log("speech", parsed.addressed, handoff, "ai")

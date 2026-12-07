@@ -21,6 +21,10 @@ ISHLT_SUCTION = "ISHLT MCS guideline: suction from under-filling or malposition 
 ISHLT_HM3 = "ISHLT LVAD guideline: low flow/PI with suction calls for volume assessment and echo; rising power with falling flow suggests pump thrombosis needing anticoagulation review and escalation."
 AHA_SHOCK = "AHA/ACC scientific statement on cardiogenic shock: early haemodynamic assessment, lactate trending and timely escalation of MCS."
 IABP_TIMING = "IABP timing: inflate at the dicrotic notch, deflate just before systole; verify on the arterial waveform at 1:2."
+IABP_LEAK = "IABP safety: a helium leak or blood in the gas line means balloon rupture; stop pumping, remove the balloon promptly (gas embolism and entrapment risk) and escalate haemodynamic support."
+AHA_IABP = "AHA/SCAI cardiogenic shock: a malfunctioning or removed balloon in a patient who still needs support calls for escalation (inotropes or a higher-support device)."
+ISHLT_RAMP = "2023 ISHLT MCS guideline: an echo-guided speed ramp study helps evaluate suspected pump malfunction or outflow obstruction and optimise speed (LV size, septal position, aortic valve opening)."
+ISHLT_RV = "2023 ISHLT MCS guideline: early RV failure after LVAD implant is treated with inotropes, RV afterload reduction and careful volume management; avoid raising pump speed into suction."
 CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
 
 REFERENCES = [
@@ -237,16 +241,123 @@ def _no_p_up_in_suction(log: dict) -> Result:
 
 
 def _helium(log: dict) -> Result:
+    """The console stops pumping by itself on gas loss; the team must remove the balloon."""
     b = _breach(log, "iabp_helium_leak")
     if b is None:
         return "pass", ["No helium leak occurred."]
-    fix = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] and (
-        a["command_type"] == "remove_device" or (a["command_type"] == "set_iabp" and a["command"].get("pumping") is False))), None)
-    if fix is None:
-        return "missed", [f"{b['onset']} helium leak; balloon never stopped or removed."]
-    dt = fix["t_s"] - b["onset_s"]
-    return ("pass" if dt <= 60 else "partial"), [f"{b['onset']} helium leak.", _act_line(fix) + f" after {fmt_duration(dt)}."]
+    after = [a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01]
+    removal = next((a for a in after if a["command_type"] == "remove_device" and a["command"].get("device") == "iabp"), None)
+    standby = next((a for a in after if a["command_type"] == "set_iabp" and a["command"].get("pumping") is False), None)
+    if removal is None:
+        if standby is not None:
+            return "partial", [f"{b['onset']} helium leak.", _act_line(standby) + "; balloon left in place."]
+        return "missed", [f"{b['onset']} helium leak; balloon never removed."]
+    dt = removal["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 60 else "partial"), [f"{b['onset']} helium leak.", _act_line(removal) + f" after {fmt_duration(dt)}."]
 
+
+def _ratio_check(log: dict, m: dict) -> Result:
+    b = _breach(log, "iabp_timing_error")
+    if b is None:
+        return "pass", ["No timing error occurred."]
+    a = next((a for a in log["actions"] if a["command_type"] == "set_iabp" and a["command"].get("ratio") == 2 and a["t_s"] >= b["onset_s"] - 0.01), None)
+    if a is None:
+        return "missed", [f"{b['onset']} timing error; never switched to 1:2 to compare assisted and unassisted beats."]
+    dt = a["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 120 else "partial"), [f"{b['onset']} timing error.", _act_line(a) + f" after {fmt_duration(dt)}."]
+
+
+def _timing_fixed(log: dict, m: dict) -> Result:
+    t = m["time_to_iabp_timing_correction"]
+    if not t["applicable"]:
+        return "pass", ["No timing error occurred."]
+    b = _breach(log, "iabp_timing_error")
+    ev = [f"{fmt_t(t['onset_s'])} inflation/deflation off the landmarks (worst offset {b['worst'] if b else '?'} ms)."]
+    fixes = [_act_line(a) for a in log["actions"] if a["command_type"] == "set_iabp" and
+             ("inflate_offset_ms" in a["delta"] or "deflate_offset_ms" in a["delta"])][:3]
+    if t["seconds"] is None:
+        return "missed", ev + fixes + ["Timing still wrong at the end of the drill."]
+    ev += fixes + [f"Waveform correct at {fmt_t(t['action_s'])} ({fmt_duration(t['seconds'])})."]
+    return ("pass" if t["seconds"] <= 180 else "partial" if t["seconds"] <= 420 else "missed"), ev
+
+
+def _escalate_after_leak(log: dict, m: dict) -> Result:
+    b = _breach(log, "iabp_helium_leak")
+    if b is None:
+        return "pass", ["No helium leak occurred."]
+
+    def esc(a: dict) -> bool:
+        if a["command_type"] in ("insert_impella", "insert_iabp"):
+            return True
+        if a["command_type"] == "set_infusion":
+            f, t = (a["delta"].get("rate") or {}).get("from"), (a["delta"].get("rate") or {}).get("to")
+            return t is not None and (f or 0) < t
+        return False
+    a = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and esc(a)), None)
+    calls = [c for c in log["communications"] if c["t_s"] >= b["onset_s"] and c["kind"] == "order"
+             and any(w in c["text"].lower() for w in ("impella", "escalat", "call", "shock team", "surgeon", "cath"))]
+    if a is not None:
+        dt = a["t_s"] - b["onset_s"]
+        return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} balloon lost.", _act_line(a) + f" after {fmt_duration(dt)}."]
+    if calls:
+        return "partial", [f"{b['onset']} balloon lost.", f"{calls[0]['t']} \"{calls[0]['text']}\" (verbal escalation, no support change)."]
+    return "missed", [f"{b['onset']} balloon lost; support never escalated."]
+
+
+def _ramp_done(log: dict, m: dict) -> Result:
+    b = _breach(log, "hm3_low_flow", "hm3_suction")
+    if b is None:
+        return "pass", ["Low-flow state never occurred."]
+    r = next((d for d in log["diagnostics"] if d["type"] == "ramp" and d["t_s"] >= b["onset_s"] - 0.01), None)
+    if r is None:
+        return "missed", [f"{b['onset']} {b['label']}; no speed ramp study."]
+    dt = r["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 300 else "partial"), [f"{b['onset']} {b['label']}.", f"{r['t']} speed ramp started by {r['actor'].get('name', '?')} ({fmt_duration(dt)} after onset)."]
+
+
+def _no_speed_up(log: dict, m: dict) -> Result:
+    eps = [b for b in log["breaches"] if b["key"] in ("hm3_low_flow", "hm3_suction")]
+    bad = [a for a in log["actions"] if a["command_type"] == "set_heartmate3" and not a["command"].get("speed_ramp")
+           and (a["delta"].get("speed_rpm", {}).get("to") or 0) > (a["delta"].get("speed_rpm", {}).get("from") or 1e9)
+           and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+    if not bad:
+        return "pass", ["Pump speed never raised while preload-limited."]
+    return "missed", [_act_line(a) + " while the pump was preload-limited." for a in bad]
+
+
+def _rv_support(log: dict, m: dict) -> Result:
+    b = _breach(log, "hm3_low_flow", "hm3_suction", "map_low")
+    if b is None:
+        return "pass", ["No low-output state occurred."]
+    after = [a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and (a.get("actor") or {}).get("kind") != "system"]
+    ino = next((a for a in after if a["command_type"] == "set_infusion" and a["command"].get("drug") in ("dobutamine", "epinephrine")
+                and ((a["delta"].get("rate") or {}).get("to") or 0) > ((a["delta"].get("rate") or {}).get("from") or 0)), None)
+    other = next((a for a in after if a["command_type"] in ("administer_bolus",) or
+                  (a["command_type"] == "set_heartmate3" and (a["delta"].get("speed_rpm", {}).get("to") or 1e9) < (a["delta"].get("speed_rpm", {}).get("from") or 0))), None)
+    if ino is not None:
+        dt = ino["t_s"] - b["onset_s"]
+        return ("pass" if dt <= 300 else "partial"), [f"{b['onset']} {b['label']}.", _act_line(ino) + f" after {fmt_duration(dt)}."]
+    if other is not None:
+        return "partial", [f"{b['onset']} {b['label']}.", _act_line(other) + " (no inotropic RV support)."]
+    return "missed", [f"{b['onset']} {b['label']}; no RV support, volume or speed reduction."]
+
+
+IABP_PRESET = [
+    RubricItem("iabp_ratio", "Switch to 1:2 to read assisted vs unassisted beats", IABP_TIMING, "nursing", "Hemodynamic Recognition", _ratio_check),
+    RubricItem("iabp_timing_fix", "Correct early inflation / late deflation within 3 min", IABP_TIMING, "nursing", "Device & Circuit Management", _timing_fixed),
+    RubricItem("iabp_leak", "Remove the balloon within 60 s of a helium leak", IABP_LEAK, "physician", "Safety & Complications Avoidance", lambda log, m: _helium(log)),
+    RubricItem("iabp_escalate", "Escalate support after losing the balloon", AHA_IABP, "physician", "Device & Circuit Management", _escalate_after_leak),
+]
+HM3_PRESET = [
+    RubricItem("hm3_assess", "Echo / gas within 3 min of low flow", ISHLT_HM3, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "abg"), ("hm3_low_flow", "hm3_suction", "map_low"), 180, "Low flow")),
+    RubricItem("hm3_ramp", "Echo-guided speed ramp to tell RV failure / tamponade from graft obstruction", ISHLT_RAMP, "physician",
+               "Hemodynamic Recognition", _ramp_done),
+    RubricItem("hm3_no_speed_up", "Do not raise pump speed while preload-limited", ISHLT_RV, "nursing", "Safety & Complications Avoidance", _no_speed_up),
+    RubricItem("hm3_rv_support", "Support the RV (inotrope) and correct preload", ISHLT_RV, "physician", "Device & Circuit Management", _rv_support),
+    RubricItem("hm3_resolved", "Low-flow state resolved", ISHLT_HM3, "physician", "Device & Circuit Management",
+               _resolved(("hm3_low_flow",), "Low flow")),
+]
 
 SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
     "ecpella_shock": LV_DISTENSION,
@@ -260,6 +371,8 @@ SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
     "iabp_timing": IABP,
     "hm3_low_flow": HM3,
     "hm3_pump_thrombosis": HM3,
+    "preset_iabp_timing_helium": IABP_PRESET,
+    "preset_hm3_low_flow": HM3_PRESET,
 }
 
 # Gold-standard action used for the "what-if" replay when a problem was handled late or not at all.
@@ -273,6 +386,11 @@ GOLD: dict[str, tuple[tuple[str, ...], str | None, Callable[[dict], list[dict]],
                            {"type": "administer_bolus", "fluid": "crystalloid", "ml": 500}], "total_flow", True),
     "harlequin": (("harlequin_hypoxemia",), None,
                   lambda s: [{"type": "set_patient", "ventilator_fio2": 1.0, "peep": 12}], "spo2", True),
+    "iabp_timing": (("iabp_timing_error",), "time_to_iabp_timing_correction",
+                    lambda s: [{"type": "set_iabp", "inflate_offset_ms": 0, "deflate_offset_ms": 0}], "pcwp", False),
+    "hm3_rv": (("hm3_low_flow", "hm3_suction"), "time_to_suction_correction",
+               lambda s: [{"type": "set_infusion", "drug": "epinephrine", "rate": max(0.05, (s.get("epi") or 0) + 0.05)},
+                          {"type": "set_heartmate3", "speed_rpm": max(4800, (s.get("hm3_speed") or 5400) - 200)}], "total_flow", True),
     "hypotension": (("map_low",), None,
                     lambda s: [{"type": "set_infusion", "drug": "norepinephrine", "rate": max(0.1, (s.get("norepi") or 0) + 0.1)}], "map", True),
 }
@@ -280,6 +398,8 @@ SCENARIO_GOLD = {
     "ecpella_shock": "lv", "cs_va_ecmo_lv_distension": "lv", "preset_va_ecmo_lv_distension": "lv",
     "ecpella_suction": "suction", "preset_impella_suction": "suction",
     "harlequin_lv_recovery": "harlequin", "preset_harlequin": "harlequin",
+    "iabp_timing": "iabp_timing", "preset_iabp_timing_helium": "iabp_timing",
+    "hm3_low_flow": "hm3_rv", "preset_hm3_low_flow": "hm3_rv",
 }
 
 

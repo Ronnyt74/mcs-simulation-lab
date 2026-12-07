@@ -243,6 +243,39 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             return (await bridge.adjust_impella_settings(p_level, reposition_cannula, reset_purge, confirmed)).for_llm()
 
         @function_tool()
+        async def adjust_iabp_settings(
+            self,
+            ratio: str | None = None,
+            inflation_offset_ms: int | None = None,
+            deflation_offset_ms: int | None = None,
+            standby: bool | None = None,
+            confirmed: bool = False,
+        ) -> str:
+            """RN. IABP console: assist ratio, inflation/deflation timing offsets, standby or resume.
+
+            Args:
+                ratio: "1:1", "1:2" or "1:3"
+                inflation_offset_ms: inflation offset from the dicrotic notch, -100..100 ms (negative = earlier)
+                deflation_offset_ms: deflation offset from the systolic upstroke, -100..100 ms (negative = earlier)
+                standby: true for standby, false to resume pumping
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            if ratio is not None and ratio not in ("1:1", "1:2", "1:3"):
+                return "NOT executed. Ask which ratio: 1:1, 1:2 or 1:3."
+            return (await bridge.adjust_iabp_settings(ratio, inflation_offset_ms, deflation_offset_ms, standby, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def adjust_hm3_settings(self, target_rpm: int | None = None, perform_speed_ramp: bool | None = None, confirmed: bool = False) -> str:
+            """RN. LVAD controller: set a new fixed speed, or start/abort the echo-guided speed ramp study.
+
+            Args:
+                target_rpm: new fixed speed in RPM (typical 4800-6200)
+                perform_speed_ramp: true to start the ramp study, false to abort a running ramp
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            return (await bridge.adjust_hm3_settings(target_rpm, perform_speed_ramp, confirmed)).for_llm()
+
+        @function_tool()
         async def administer_fluid_bolus(self, volume_ml: float, fluid_type: str = "crystalloid", confirmed: bool = False) -> str:
             """RN. Give an IV bolus.
 
@@ -273,7 +306,7 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
         @function_tool()
         async def request_diagnostic_update(self, type: str, site: str = "right_radial") -> str:  # noqa: A002
             """Get a diagnostic: abg (RN draws an arterial blood gas), tee_status (current echo findings)
-            or circuit_check (Perfusion reads out circuit pressures and saturations).
+            or circuit_check (Perfusion reads out the ECMO circuit; without ECMO the RN reads the LVAD or IABP console).
 
             Args:
                 type: abg, tee_status or circuit_check

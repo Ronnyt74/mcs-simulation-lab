@@ -86,6 +86,14 @@ def _delta_p(f: TelemetryFrame) -> float | None:
     return f.ecmo.transmembrane_pressure if f.ecmo and f.ecmo.transmembrane_pressure > 50 else None
 
 
+def _iabp_timing(f: TelemetryFrame) -> float | None:
+    # Ground truth (the console never names the error); value = worst offset magnitude, ms.
+    i = f.iabp
+    if i is None or not i.pumping or i.timing == "correct":
+        return None
+    return max(abs(i.inflate_offset_ms), abs(i.deflate_offset_ms))
+
+
 def _alarm(code: str, value: Callable[[TelemetryFrame], float]) -> Callable[[TelemetryFrame], float | None]:
     return lambda f: value(f) if any(a.code == code for a in f.alarms) else None
 
@@ -99,6 +107,8 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("delta_p_high", "Membrane delta-P > 50 mmHg", _delta_p, "max"),
     BreachDef("iabp_helium_leak", "IABP helium leak", _alarm("iabp.helium_leak", lambda f: f.iabp.helium_volume_ml if f.iabp else 0.0), "min"),
     BreachDef("hm3_low_flow", "LVAD low flow", _alarm("hm3.low_flow", lambda f: f.heartmate3.flow_lpm if f.heartmate3 else 0.0), "min"),
+    BreachDef("hm3_suction", "LVAD suction", _alarm("hm3.suction", lambda f: f.heartmate3.flow_lpm if f.heartmate3 else 0.0), "min"),
+    BreachDef("iabp_timing_error", "IABP timing error", _iabp_timing, "max"),
 )
 BREACH_LABEL = {b.key: b.label for b in BREACHES}
 
@@ -140,7 +150,11 @@ def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
         ("set_iabp", "ratio"): lambda: f.iabp.ratio,
         ("set_iabp", "inflate_offset_ms"): lambda: f.iabp.inflate_offset_ms,
         ("set_iabp", "deflate_offset_ms"): lambda: f.iabp.deflate_offset_ms,
+        ("set_iabp", "trigger"): lambda: f.iabp.trigger,
+        ("set_iabp", "augmentation_pct"): lambda: f.iabp.augmentation_pct,
         ("set_heartmate3", "speed_rpm"): lambda: f.heartmate3.speed_set_rpm,
+        ("set_heartmate3", "low_speed_limit_rpm"): lambda: f.heartmate3.low_speed_limit_rpm,
+        ("set_heartmate3", "low_flow_alarm_lpm"): lambda: f.heartmate3.low_flow_alarm_lpm,
         ("set_patient", "ventilator_fio2"): lambda: f.ventilator.fio2,
         ("set_patient", "peep"): lambda: f.ventilator.peep,
     }
@@ -166,7 +180,7 @@ def parameter_delta(cmd: dict, before: TelemetryFrame | None) -> dict[str, dict[
 
 
 # ------------------------------------------------------------------ recorder
-DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("No ECMO.", "circuit"))
+DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Ramp:", "ramp"))
 
 
 class SessionEventLogger:
@@ -202,6 +216,8 @@ class SessionEventLogger:
         self._pending_response.append(rec)
         if command["type"] == "draw_abg":
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "abg", "actor": actor, "site": command.get("site")})
+        if command["type"] == "set_heartmate3" and command.get("speed_ramp") == "start":
+            self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "ramp", "actor": actor})
 
     def on_timeline(self, entry: TimelineEntry) -> None:
         t = entry.tick / 30.0
@@ -290,7 +306,8 @@ class SessionEventLogger:
 
 # ------------------------------------------------------------------ metrics
 CRITICAL_KEYS = ("map_low", "aortic_valve_closed", "impella_suction", "harlequin_hypoxemia", "iabp_helium_leak",
-                 "hm3_low_flow", "delta_p_high", "pcwp_high")
+                 "hm3_low_flow", "hm3_suction", "delta_p_high", "pcwp_high")
+INOTROPES = ("dobutamine", "epinephrine")
 
 
 def _first(items: list[dict], after: float, pred: Callable[[dict], bool]) -> dict | None:
@@ -324,7 +341,14 @@ def is_venting_action(a: dict) -> bool:
 
 
 def is_suction_correction(a: dict) -> bool:
+    """Impella: lower P-level / reposition; LVAD: lower speed or support the RV; either: volume."""
     c = a["command_type"]
+    if c == "set_heartmate3":
+        f, t = _delta(a, "speed_rpm")
+        return t is not None and f is not None and t < f
+    if c == "set_infusion":
+        f, t = _delta(a, "rate")
+        return a["command"].get("drug") in INOTROPES and t is not None and (f or 0) < t
     if c == "set_impella":
         f, t = _delta(a, "p_level")
         return (t is not None and f is not None and t < f) or a["command"].get("position") == "correct"
@@ -360,7 +384,7 @@ def compute_metrics(log: dict, classify_order: Callable[[str], list[str] | None]
     diag = _first(log["diagnostics"], onset_any or 0.0, lambda d: True) if onset_any is not None else None
     onset_lv = _onset(log, "aortic_valve_closed", "pcwp_high")
     vent = _first(human_actions, onset_lv or 0.0, is_venting_action) if onset_lv is not None else None
-    onset_suction = _onset(log, "impella_suction")
+    onset_suction = _onset(log, "impella_suction", "hm3_suction")
     corr = _first(human_actions, onset_suction or 0.0, is_suction_correction) if onset_suction is not None else None
 
     orders = [c for c in log["communications"] if c["kind"] == "order" and c["actor"]["kind"] == "human" and not _ACK.match(c["text"])]
@@ -373,10 +397,20 @@ def compute_metrics(log: dict, classify_order: Callable[[str], list[str] | None]
     callouts = [c for c in log["communications"] if c["kind"] == "callout"]
     pushbacks = [c for c in log["communications"] if c["kind"] == "clarify" and c["actor"]["kind"] == "ai"]
 
+    timing = [b for b in log["breaches"] if b["key"] == "iabp_timing_error"]
+    t_fix = None
+    if timing:
+        first = min(timing, key=lambda b: b["onset_s"])
+        t_fix = {"applicable": True, "onset_s": first["onset_s"], "action_s": first["resolved_s"],
+                 "seconds": None if first["resolved_s"] is None else round(first["resolved_s"] - first["onset_s"], 1)}
+    onset_leak = _onset(log, "iabp_helium_leak")
+    removal = _first(human_actions, onset_leak or 0.0, lambda a: a["command_type"] == "remove_device" and a["command"].get("device") == "iabp") if onset_leak is not None else None
     return {
+        "time_to_iabp_timing_correction": {**(t_fix or _latency(None, None)), "label": "IABP timing error to corrected waveform"},
+        "time_to_helium_response": {**_latency(onset_leak, removal), "label": "Helium leak to balloon removal"},
         "time_to_first_diagnostic": {**_latency(onset_any, diag), "label": "Alarm to first diagnostic (ABG / echo)"},
         "time_to_lv_venting": {**_latency(onset_lv, vent), "label": "LV distension to venting / unloading"},
-        "time_to_suction_correction": {**_latency(onset_suction, corr), "label": "Suction to preload / P-level correction"},
+        "time_to_suction_correction": {**_latency(onset_suction, corr), "label": "Suction to preload / P-level / speed correction"},
         "closed_loop_compliance": {
             "rate": None if compliance is None else round(compliance, 3),
             "explicit_orders": sum(explicit),

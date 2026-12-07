@@ -1,0 +1,20 @@
+{
+  "id": "preset_hm3_low_flow",
+  "title": "Preset 5: HeartMate 3 low-flow crisis",
+  "description": "Day 2 after durable LVAD implant. CVP is rising, pump flow falls towards 1.9 L/min with PI about 1.2, suction events and hypotension. The team must use echo and a speed ramp study to tell acute RV failure / tamponade (small LV, suction at low speed) from outflow graft obstruction (dilated LV that does not decompress with speed, high power), then treat the cause.",
+  "learning_objectives": [
+    "Interpret LVAD speed, flow, PI and power together with CVP and the echo",
+    "Run and interpret an echo-guided speed ramp study",
+    "Treat a preload-limited pump: do not raise the speed; support the RV, reduce RV afterload, judicious volume, escalate"
+  ],
+  "identity": {"synthetic_id": "SIM-PRE-105", "display_name": "Synthetic Patient Oscar", "age_years": 59, "sex": "M", "weight_kg": 88},
+  "preset": "advanced_heart_failure",
+  "overrides": {"rv_ees": 0.2, "pvr": 0.2, "extra_volume_ml": 800, "initial_lactate": 2.6},
+  "devices": {
+    "heartmate3": {"speed_rpm": 5400}
+  },
+  "events": [
+    {"at_s": 20, "note": "RV contractility falls, pulmonary vascular resistance rises", "command": {"type": "set_patient", "rv_contractility": 0.08, "pvr": 0.45}},
+    {"at_s": 60, "note": "Acute RV failure", "command": {"type": "set_patient", "rv_contractility": 0.06, "pvr": 0.55}}
+  ]
+}

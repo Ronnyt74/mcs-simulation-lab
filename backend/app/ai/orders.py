@@ -271,6 +271,70 @@ def _impella(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     return ToolIntent("adjust_impella_settings", args)
 
 
+def _offset(clause: str, word: str, current: float) -> float | None:
+    """'inflation earlier by 40', 'deflate later 20', 'inflation to minus 30', 'deflation 0'."""
+    m = re.search(rf"\b{word}\w*\b(.*?)(?=\b(?:inflat|deflat)\w*\b|$)", clause)
+    if not m:
+        return None
+    seg = m.group(1)
+    n = re.search(r"(minus|-)?\s*(\d+)", seg)
+    if n is None:
+        return None
+    v = float(n.group(2))
+    if re.search(r"\bearl(y|ier)\b", seg):
+        return current - v
+    if re.search(r"\blater?\b", seg):
+        return current + v
+    return -v if n.group(1) else v
+
+
+def _iabp(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    if not re.search(r"\b(iabp|balloon|inflat\w*|deflat\w*|augmentation|standby)\b|\b1\s*(?::|to)\s*[123]\b", clause):
+        return None
+    b = frame.iabp if frame else None
+    if b is None:
+        return Clarify(AI_NURSE, "There is no balloon pump in place.")
+    args: dict[str, Any] = {}
+    r = re.search(r"\b1\s*(?::|to)\s*([123])\b", clause)
+    if r:
+        args["ratio"] = f"1:{r.group(1)}"
+    if re.search(r"\b(standby|pause|stop pumping|hold the balloon)\b", clause):
+        args["standby"] = True
+    elif re.search(r"\b(resume|start pumping|back on)\b", clause):
+        args["standby"] = False
+    inf = _offset(clause, "inflat", b.inflate_offset_ms)
+    if inf is not None:
+        args["inflation_offset_ms"] = int(round(inf))
+    dfl = _offset(clause, "deflat", b.deflate_offset_ms)
+    if dfl is not None:
+        args["deflation_offset_ms"] = int(round(dfl))
+    if not args:
+        return Clarify(
+            AI_NURSE,
+            f"What change on the balloon? We're {'pumping' if b.pumping else 'in standby'} 1:{b.ratio}, inflation {b.inflate_offset_ms:+.0f}, deflation {b.deflate_offset_ms:+.0f} ms.",
+        )
+    return ToolIntent("adjust_iabp_settings", args)
+
+
+def _lvad(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    m = frame.heartmate3 if frame else None
+    lvad_words = re.search(r"\b(lvad|heartmate|hm ?3|vad|ramp)\b", clause)
+    bare_speed = m is not None and (frame is None or frame.ecmo is None) and re.search(r"\b(speed|rpm)\b", clause)
+    if not lvad_words and not bare_speed:
+        return None
+    if m is None:
+        return Clarify(AI_NURSE, "There is no LVAD on this patient.")
+    if re.search(r"\bramp\b", clause):
+        stop = re.search(r"\b(abort|stop|cancel|end)\b", clause)
+        return ToolIntent("adjust_hm3_settings", {"perform_speed_ramp": not stop})
+    target, how = _target(clause, m.speed_set_rpm)
+    if target is not None and target >= 1000:
+        return ToolIntent("adjust_hm3_settings", {"target_rpm": int(round(target))})
+    if re.search(r"\b(check|read|numbers|status)\b", clause):
+        return ToolIntent("request_diagnostic_update", {"type": "circuit_check"})
+    return Clarify(AI_NURSE, f"LVAD is at {m.speed_set_rpm:.0f} RPM, {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}; to which speed?")
+
+
 def _diagnostic(clause: str) -> Intent | None:
     if re.search(r"\b(abg|blood gas|art(erial)? gas|gas|vbg)\b", clause) and not re.search(r"\bsweep\b", clause):
         site = "femoral" if re.search(r"\bfem(oral)?\b|lower body|groin", clause) else "right_radial"
@@ -298,6 +362,8 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
     for clause in split_clauses(t):
         intent = (
             _diagnostic(clause)
+            or _iabp(clause, frame)
+            or _lvad(clause, frame)
             or _impella(clause, frame)
             or _ecmo(clause, frame, out.addressed)
             or _infusion(clause, frame)

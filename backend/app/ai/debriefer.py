@@ -54,7 +54,9 @@ CF_DELAY_S = 30.0
 CF_WINDOW_S = 300.0
 LLM_SCORE_TOLERANCE = 5.0
 STATUS_VALUE = {"pass": 1.0, "partial": 0.5, "missed": 0.0}
-LATENCY_TARGETS = {"time_to_first_diagnostic": 120.0, "time_to_lv_venting": 180.0, "time_to_suction_correction": 120.0}
+LATENCY_TARGETS = {"time_to_first_diagnostic": 120.0, "time_to_lv_venting": 180.0, "time_to_suction_correction": 120.0,
+                   "time_to_iabp_timing_correction": 180.0, "time_to_helium_response": 60.0}
+DEVICE_LATENCIES = ("time_to_iabp_timing_correction", "time_to_helium_response")
 ROLE_OF = {"attending": "physician", "fellow": "physician", "perfusionist": "perfusionist", "app": "nursing", "nurse": "nursing",
            "ai_perfusionist": "perfusionist", "ai_nurse": "nursing"}
 ROLE_TITLE = {"physician": "Physicians (attending / fellow)", "perfusionist": "Perfusionist", "nursing": "ICU nurses / APPs"}
@@ -128,7 +130,8 @@ def simulate_counterfactual(session: dict, metrics: dict) -> Counterfactual | No
                 pass
         if tick == t_int:
             f = runner.last_frame
-            state = {"impella_p": f.impella.p_level if f.impella else None, "norepi": f.infusions.get("norepinephrine")}
+            state = {"impella_p": f.impella.p_level if f.impella else None, "norepi": f.infusions.get("norepinephrine"),
+                     "epi": f.infusions.get("epinephrine"), "hm3_speed": f.heartmate3.speed_set_rpm if f.heartmate3 else None}
             for cmd in build(state):
                 try:
                     runner.apply(_command_adapter.validate_python(cmd))
@@ -177,6 +180,11 @@ def _latency_badges(metrics: dict) -> list[LatencyBadge]:
         out.append(LatencyBadge(key=key, label=m["label"], seconds=m["seconds"], applicable=m["applicable"],
                                 display=fmt_duration(m["seconds"]) if m["applicable"] else "not triggered",
                                 target_s=LATENCY_TARGETS[key]))
+    for key in DEVICE_LATENCIES:  # device-specific badges only when the problem occurred
+        m = metrics.get(key)
+        if m and m["applicable"]:
+            out.append(LatencyBadge(key=key, label=m["label"], seconds=m["seconds"], applicable=True,
+                                    display=fmt_duration(m["seconds"]), target_s=LATENCY_TARGETS[key]))
     c = metrics["closed_loop_compliance"]
     out.append(LatencyBadge(key="closed_loop_compliance", label=c["label"], seconds=None, applicable=c["verbal_orders"] > 0,
                             display=f"{round(c['rate'] * 100)}% ({c['explicit_orders']}/{c['verbal_orders']})" if c["rate"] is not None else "no verbal orders"))

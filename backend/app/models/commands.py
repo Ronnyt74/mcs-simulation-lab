@@ -53,11 +53,25 @@ class InsertImpella(_Cmd):
 
 
 class SetIABP(_Cmd):
+    """Console timing offsets are relative to the ideal landmarks (dicrotic notch for inflation,
+    just before the systolic upstroke for deflation); negative = earlier. The console range is
+    +/-100 ms; the wider schema range lets instructors script gross errors."""
+
     type: Literal["set_iabp"] = "set_iabp"
     pumping: bool | None = None
     ratio: Literal[1, 2, 3] | None = None
     inflate_offset_ms: float | None = Field(default=None, ge=-250, le=250)
     deflate_offset_ms: float | None = Field(default=None, ge=-400, le=250)
+    trigger: Literal["ecg", "pressure"] | None = None
+    augmentation_pct: int | None = Field(default=None, ge=10, le=100, description="Augmentation (balloon fill) volume, %.")
+
+
+class InsertIABP(_Cmd):
+    """Place an intra-aortic balloon (e.g. LV unloading or afterload reduction during a drill)."""
+
+    type: Literal["insert_iabp"] = "insert_iabp"
+    balloon_volume_ml: Literal[30, 40, 50] = 40
+    ratio: Literal[1, 2, 3] = 1
 
 
 class SetHeartMate3(_Cmd):
@@ -65,6 +79,10 @@ class SetHeartMate3(_Cmd):
     speed_rpm: float | None = Field(default=None, ge=3000, le=9000)
     low_speed_limit_rpm: float | None = Field(default=None, ge=3000, le=9000)
     artificial_pulse: bool | None = None
+    low_flow_alarm_lpm: float | None = Field(default=None, ge=1.0, le=4.0, description="Low-flow hazard threshold, L/min.")
+    speed_ramp: Literal["start", "abort"] | None = Field(default=None, description="Run (or abort) an echo-guided speed ramp study.")
+    reconnect_driveline: bool | None = None
+    power_source: Literal["batteries", "mains"] | None = None
 
 
 class RemoveDevice(_Cmd):
@@ -140,7 +158,9 @@ class InjectFault(_Cmd):
         "ecmo_membrane_clot",
         "vv_cannula_malposition",
         "iabp_helium_leak",
+        "iabp_trigger_loss",
         "hm3_outflow_twist",
+        "hm3_driveline_disconnect",
         "hm3_thrombosis",
     ]
     severity: float = Field(default=1.0, ge=0, le=1)
@@ -152,6 +172,7 @@ Command = Annotated[
     | SetImpellaPurge
     | InsertImpella
     | SetIABP
+    | InsertIABP
     | SetHeartMate3
     | RemoveDevice
     | GiveVolume
