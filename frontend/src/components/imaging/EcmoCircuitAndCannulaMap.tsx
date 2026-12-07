@@ -8,8 +8,9 @@ import type { CannulaOut, ECMOCircuitMap, ECMOStatus } from "@/lib/telemetry";
 /**
  * Unified ECMO patient & circuit schematic. Left pane: anatomical map with the cannulae at their sites
  * (size, tip, flow badges), vessels coloured by oxygen saturation, the aortic mixing zone on femoral VA
- * and recirculation arrows on VV. Right pane: the circuit in order (drainage line, pump, oxygenator,
- * return line) with its pressures and flags. Cannula tips, the DPC, the drainage line, the pump and
+ * and recirculation arrows on VV. Right pane: a pictorial circuit drawing (tubing loop, centrifugal pump,
+ * oxygenator with sweep gas and heater-exchanger, pressure and sampling ports, bridge, clamps, flow probe)
+ * with live values and pre/post blood colour, or the same circuit as a list of values. Cannula tips, the DPC, the drainage line, the pump and
  * the oxygenator open bedside actions. Docked under the ECMO console; "Expand" goes full screen.
  * Generic naming only (no manufacturer names).
  */
@@ -399,6 +400,171 @@ function CircuitPane({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitM
   );
 }
 
+// ------------------------------------------------------------------ right pane: pictorial circuit
+function Port({ x, y, label, value, tone = "#e4e4e7", side = "right" }: { x: number; y: number; label: string; value: string; tone?: string; side?: "left" | "right" }) {
+  const w = Math.max(label.length, value.length) * 5.6 + 12;
+  const bx = side === "right" ? x + 12 : x - 12 - w;
+  return (
+    <g>
+      {/* pressure transducer on a stopcock */}
+      <line x1={x} y1={y} x2={side === "right" ? x + 12 : x - 12} y2={y} stroke="#a1a1aa" strokeWidth={1.5} />
+      <circle cx={x} cy={y} r={4.5} fill="#27272a" stroke="#d4d4d8" strokeWidth={1.2} />
+      <rect x={bx} y={y - 13} width={w} height={26} rx={4} fill="#09090b" stroke={tone} strokeOpacity={0.7} />
+      <text x={bx + 6} y={y - 2} fontSize={8} fill="#a1a1aa" fontFamily="ui-monospace, monospace">{label}</text>
+      <text x={bx + 6} y={y + 9} fontSize={10} fill={tone} fontFamily="ui-monospace, monospace" fontWeight={700}>{value}</text>
+    </g>
+  );
+}
+
+function SamplePort({ x, y, label }: { x: number; y: number; label: string }) {
+  return (
+    <g>
+      <path d={`M${x} ${y} l0 -10`} stroke="#a1a1aa" strokeWidth={1.5} />
+      <path d={`M${x - 5} ${y - 10} h10 l-2 -6 h-6 z`} fill="#3b82f6" stroke="#bfdbfe" strokeWidth={0.8} />
+      <text x={x} y={y - 20} fontSize={7} fill="#93c5fd" textAnchor="middle">{label}</text>
+    </g>
+  );
+}
+
+function Clamp({ x, y, closed, vertical }: { x: number; y: number; closed: boolean; vertical?: boolean }) {
+  const c = closed ? "#ef4444" : "#71717a";
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${vertical ? 90 : 0})`}>
+      <path d={closed ? "M-7 -9 L0 -2 L7 -9 M-7 9 L0 2 L7 9" : "M-7 -12 L0 -6 L7 -12 M-7 12 L0 6 L7 12"} stroke={c} strokeWidth={2.2} fill="none" strokeLinecap="round" />
+    </g>
+  );
+}
+
+function CircuitDrawing({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitMap; onPop: (k: PopKind, e: React.MouseEvent) => void }) {
+  const n = map.nodes;
+  const pre = so2Color(n.venous_so2);
+  const post = so2Color(n.post_so2 ?? n.venous_so2);
+  const flowing = n.pump_flow_lpm > 0.2 && !ecmo.clamped;
+  const spinDur = n.pump_rpm > 0 ? Math.max(0.15, 600 / n.pump_rpm) : 0;
+  const tube = 7;
+  const dash = flowing ? { strokeDasharray: "2 14", animate: true } : { strokeDasharray: undefined, animate: false };
+  // Flowing "cells" overlay on a tube path.
+  const Cells = ({ path, dur }: { path: string; dur: string }) =>
+    dash.animate ? (
+      <path d={path} stroke="#fafafa" strokeOpacity={0.35} strokeWidth={2} fill="none" strokeDasharray="2 14" strokeLinecap="round">
+        <animate attributeName="stroke-dashoffset" values="32;0" dur={dur} repeatCount="indefinite" />
+      </path>
+    ) : null;
+  const DRAIN = "M18 470 L250 470 Q262 470 262 458 L262 418";
+  const PUMP_OUT = "M262 372 L262 352 Q262 340 250 340 L232 340";
+  const RETURN = "M120 120 L120 70 Q120 58 108 58 L18 58";
+  const ox = { x: 120, y: 150, w: 112, h: 190 };
+  return (
+    <svg viewBox="0 0 360 520" className="h-full max-h-[640px] w-full" role="img" aria-label="ECMO circuit schematic">
+      <defs>
+        <linearGradient id="ecm-oxy" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor={pre} />
+          <stop offset="100%" stopColor={post} />
+        </linearGradient>
+        <pattern id="ecm-fibres" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#000" strokeOpacity={0.25} strokeWidth={2} />
+        </pattern>
+      </defs>
+      <text x={8} y={20} fontSize={9} fill="#a1a1aa">from / to patient</text>
+      <text x={6} y={40} fontSize={8} fill="#fca5a5">◀ return</text>
+      <text x={6} y={490} fontSize={8} fill="#93c5fd">drainage ▶</text>
+
+      {/* bridge between the lines, normally clamped */}
+      <path d="M56 58 L56 470" stroke="#52525b" strokeWidth={4} strokeDasharray="6 4" fill="none" />
+      <Clamp x={56} y={264} closed vertical />
+      <text x={8} y={250} fontSize={7.5} fill="#a1a1aa">bridge</text>
+      <text x={8} y={290} fontSize={7.5} fill="#a1a1aa">clamped</text>
+
+      {/* drainage line */}
+      <g className="cursor-pointer" onClick={(e) => onPop("venous", e)} role="button" aria-label="Drainage line">
+        <path d={DRAIN} stroke="transparent" strokeWidth={18} fill="none" />
+        <path d={DRAIN} stroke={pre} strokeWidth={tube} fill="none" strokeLinecap="round">
+          {n.chatter && <animateTransform attributeName="transform" type="translate" values="0 0;0 1.5;0 -1.5;0 0" dur="0.25s" repeatCount="indefinite" />}
+        </path>
+        <Cells path={DRAIN} dur="1.2s" />
+      </g>
+      <Clamp x={32} y={470} closed={ecmo.clamped} />
+      <Port x={110} y={470} label="P ven" value={`${fmt(n.venous_p)} mmHg`} tone={n.chatter ? "#f87171" : "#93c5fd"} />
+      {n.chatter && <text x={120} y={500} fontSize={8} fill="#f87171" fontWeight={700}>LINE CHATTER</text>}
+      <SamplePort x={180} y={470} label="pre-pump" />
+
+      {/* centrifugal pump */}
+      <g className="cursor-pointer" onClick={(e) => onPop("pump", e)} role="button" aria-label="Centrifugal pump">
+        <circle cx={262} cy={395} r={24} fill="#18181b" stroke={n.air || n.cavitation ? "#ef4444" : "#a1a1aa"} strokeWidth={2.5} />
+        <circle cx={262} cy={395} r={16} fill={pre} opacity={0.85} />
+        <g>
+          {[0, 60, 120, 180, 240, 300].map((a) => (
+            <path key={a} d="M262 395 q6 -6 3 -14" stroke="#e4e4e7" strokeWidth={2} fill="none" transform={`rotate(${a} 262 395)`} />
+          ))}
+          {spinDur > 0 && !n.air && <animateTransform attributeName="transform" type="rotate" from="0 262 395" to="360 262 395" dur={`${spinDur}s`} repeatCount="indefinite" />}
+        </g>
+        {n.air && [0, 1, 2].map((i) => <circle key={i} cx={254 + i * 7} cy={388 + (i % 2) * 8} r={3} fill="#fafafa" />)}
+        <rect x={290} y={375} width={68} height={40} rx={4} fill="#09090b" stroke="#38bdf8" strokeOpacity={0.6} />
+        <text x={295} y={390} fontSize={9.5} fill="#e0f2fe" fontFamily="ui-monospace, monospace" fontWeight={700}>{fmt(n.pump_rpm)} rpm</text>
+        <text x={295} y={406} fontSize={9.5} fill="#e0f2fe" fontFamily="ui-monospace, monospace">{fmt(n.pump_flow_lpm, 2)} L/min</text>
+        {(n.air || n.cavitation) && <text x={262} y={436} fontSize={8} fill="#f87171" textAnchor="middle" fontWeight={700}>{n.air ? "AIR IN PUMP" : "CAVITATION"}</text>}
+      </g>
+      <text x={234} y={392} fontSize={7.5} fill="#71717a" textAnchor="end">centrifugal</text>
+      <text x={234} y={402} fontSize={7.5} fill="#71717a" textAnchor="end">pump</text>
+
+      {/* pump -> oxygenator */}
+      <path d={PUMP_OUT} stroke={pre} strokeWidth={tube} fill="none" strokeLinecap="round" />
+      <Cells path={PUMP_OUT} dur="0.6s" />
+      <Port x={250} y={340} label="P int" value={`${fmt(n.p_int)} mmHg`} tone="#e4e4e7" side="right" />
+
+      {/* oxygenator with heater-exchanger and sweep gas */}
+      <g className="cursor-pointer" onClick={(e) => onPop("oxygenator", e)} role="button" aria-label="Oxygenator">
+        <rect x={ox.x} y={ox.y} width={ox.w} height={ox.h} rx={14} fill="url(#ecm-oxy)" stroke={n.clot ? "#ef4444" : "#d4d4d8"} strokeWidth={n.clot ? 3 : 1.5} strokeDasharray={n.exchange_remaining_s > 0 ? "6 4" : undefined} />
+        <rect x={ox.x} y={ox.y} width={ox.w} height={ox.h} rx={14} fill="url(#ecm-fibres)" />
+        {n.clot && [[150, 290], [175, 305], [200, 280], [160, 315], [190, 318]].map(([cx, cy], i) => <circle key={i} cx={cx} cy={cy} r={4} fill="#1c1917" opacity={0.85} />)}
+        <text x={ox.x + ox.w / 2} y={ox.y + 92} fontSize={10} fill="#fafafa" textAnchor="middle" fontWeight={700}>OXYGENATOR</text>
+        <rect x={ox.x + 26} y={ox.y + 100} width={60} height={20} rx={4} fill={n.delta_p > 50 ? "#dc2626" : "#18181b"} stroke="#fafafa" strokeOpacity={0.4} />
+        <text x={ox.x + ox.w / 2} y={ox.y + 114} fontSize={10} fill="#fafafa" textAnchor="middle" fontFamily="ui-monospace, monospace" fontWeight={700}>ΔP {fmt(n.delta_p)}</text>
+        {n.exchange_remaining_s > 0 && <text x={ox.x + ox.w / 2} y={ox.y + 140} fontSize={9} fill="#fde047" textAnchor="middle" fontWeight={700}>EXCHANGE {fmt(n.exchange_remaining_s)} s</text>}
+        {n.clot && <text x={ox.x + ox.w / 2} y={ox.y + 140} fontSize={9} fill="#fecaca" textAnchor="middle" fontWeight={700}>CLOT / FIBRIN</text>}
+      </g>
+      {/* heater-exchanger water lines */}
+      <path d={`M${ox.x} ${ox.y + 150} h-30`} stroke="#60a5fa" strokeWidth={3} />
+      <path d={`M${ox.x} ${ox.y + 165} h-30`} stroke="#fb923c" strokeWidth={3} />
+      <text x={ox.x - 4} y={ox.y + 180} fontSize={7} fill="#a1a1aa" textAnchor="end">heater-</text>
+      <text x={ox.x - 4} y={ox.y + 189} fontSize={7} fill="#a1a1aa" textAnchor="end">exchanger</text>
+      {/* sweep gas */}
+      <path d={`M${ox.x + ox.w} ${ox.y + 30} h40`} stroke="#a3e635" strokeWidth={2.5} strokeDasharray="4 3">
+        {ecmo.sweep_lpm > 0 && <animate attributeName="stroke-dashoffset" values="0;14" dur="0.8s" repeatCount="indefinite" />}
+      </path>
+      <text x={ox.x + ox.w + 6} y={ox.y + 22} fontSize={8} fill="#bef264">sweep gas in</text>
+      <text x={ox.x + ox.w + 6} y={ox.y + 46} fontSize={8.5} fill="#ecfccb" fontFamily="ui-monospace, monospace">{fmt(ecmo.sweep_lpm, 1)} L/min · FdO₂ {fmt(ecmo.fio2, 2)}</text>
+      <path d={`M${ox.x + ox.w} ${ox.y + ox.h - 60} h40`} stroke="#a3e635" strokeOpacity={0.5} strokeWidth={2.5} strokeDasharray="4 3" />
+      <text x={ox.x + ox.w + 6} y={ox.y + ox.h - 66} fontSize={8} fill="#a3e635" fillOpacity={0.7}>gas exhaust ▶</text>
+
+      {/* oxygenator -> return line */}
+      <g className="cursor-pointer" onClick={(e) => onPop("tip-return", e)} role="button" aria-label="Return line">
+        <path d={`M176 150 L176 120 L120 120`} stroke={post} strokeWidth={tube} fill="none" strokeLinecap="round" />
+        <path d={RETURN} stroke="transparent" strokeWidth={18} fill="none" />
+        <path d={RETURN} stroke={post} strokeWidth={tube} fill="none" strokeLinecap="round" />
+        <Cells path={`M176 150 L176 120 L120 120 L120 70 Q120 58 108 58 L18 58`} dur="1.2s" />
+      </g>
+      <Port x={176} y={132} label="P post / P art" value={`${fmt(n.p_post)} mmHg`} tone="#fca5a5" side="right" />
+      <SamplePort x={150} y={120} label="post-oxy" />
+      {/* flow probe */}
+      <rect x={76} y={48} width={22} height={20} rx={3} fill="#27272a" stroke="#a1a1aa" />
+      <text x={87} y={44} fontSize={7.5} fill="#a1a1aa" textAnchor="middle">flow probe</text>
+      <text x={87} y={82} fontSize={9} fill="#fafafa" textAnchor="middle" fontFamily="ui-monospace, monospace">{fmt(n.pump_flow_lpm, 1)}</text>
+      <Clamp x={32} y={58} closed={ecmo.clamped} />
+
+      {/* saturations pre / post */}
+      <g fontFamily="ui-monospace, monospace">
+        <rect x={244} y={212} width={110} height={46} rx={5} fill="#09090b" stroke="#52525b" />
+        <text x={252} y={228} fontSize={9} fill="#a1a1aa">S pre O₂</text>
+        <text x={346} y={228} fontSize={10} fill={pre} textAnchor="end" fontWeight={700}>{pct(n.venous_so2)}</text>
+        <text x={252} y={248} fontSize={9} fill="#a1a1aa">S post O₂</text>
+        <text x={346} y={248} fontSize={10} fill={post} textAnchor="end" fontWeight={700}>{pct(n.post_so2)}</text>
+      </g>
+      {ecmo.clamped && <text x={180} y={510} fontSize={10} fill="#f87171" textAnchor="middle" fontWeight={700}>LINES CLAMPED</text>}
+    </svg>
+  );
+}
+
 // ------------------------------------------------------------------ popovers
 function Btn({ children, onClick, tone = "default", disabled }: { children: ReactNode; onClick: () => void; tone?: "default" | "danger"; disabled?: boolean }) {
   const cls = tone === "danger" ? "border-red-500/70 bg-red-900/50 hover:bg-red-800/60" : "border-white/20 bg-white/5 hover:bg-white/15";
@@ -587,6 +753,7 @@ export default function EcmoCircuitAndCannulaMap() {
   const ecmo = useSimStore((s) => s.readouts?.ecmo ?? null);
   const [expanded, setExpanded] = useState(false);
   const [pop, setPop] = useState<Pop | null>(null);
+  const [circuitView, setCircuitView] = useState<"drawing" | "values">("drawing");
   const wrap = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -644,7 +811,31 @@ export default function EcmoCircuitAndCannulaMap() {
           <div className={`rounded-lg bg-black/40 p-1 ${expanded ? "h-[80vh]" : ""}`}>
             <AnatomyPane ecmo={ecmo} map={map} onPop={openPop} />
           </div>
-          <CircuitPane ecmo={ecmo} map={map} onPop={openPop} />
+          <div className="min-w-0">
+            <div className="mb-1 flex gap-1 text-xs" role="tablist" aria-label="Circuit view">
+              {(["drawing", "values"] as const).map((v) => (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={circuitView === v}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCircuitView(v);
+                  }}
+                  className={`rounded px-2 py-1 ${circuitView === v ? "bg-white/15 text-white" : "text-white/55 hover:bg-white/10"}`}
+                >
+                  {v === "drawing" ? "Circuit drawing" : "Values"}
+                </button>
+              ))}
+            </div>
+            {circuitView === "drawing" ? (
+              <div className={`rounded-lg bg-black/40 p-1 ${expanded ? "h-[76vh]" : ""}`}>
+                <CircuitDrawing ecmo={ecmo} map={map} onPop={openPop} />
+              </div>
+            ) : (
+              <CircuitPane ecmo={ecmo} map={map} onPop={openPop} />
+            )}
+          </div>
         </div>
         {pop && (
           <div
