@@ -275,5 +275,19 @@ def test_end_drill_and_debrief_endpoints(client: TestClient, tmp_path) -> None: 
     assert client.get("/api/sessions/../etc").status_code == 404
 
 
+def test_tee_on_demand_is_logged_and_stop_scenario_saves_nothing(client: TestClient, tmp_path) -> None:  # noqa: ANN001
+    with client.websocket_connect("/ws/room/stop1?scenario=preset_va_ecmo_lv_distension") as ws:
+        for _ in range(15):
+            ws.receive_text()
+        tee = client.post("/api/rooms/stop1/tee", json={"actor": DR.model_dump()}).json()
+        assert tee["kind"] == "result" and tee["text"].startswith("Echo:")
+        runner = app.state.rooms.rooms["stop1"]
+        assert any(d.get("type") == "tee" for d in runner.events.diagnostics)
+        assert client.post("/api/rooms/stop1/stop").json() == {"stopped": True}
+    assert "stop1" not in app.state.rooms.rooms
+    assert not list(tmp_path.glob("session_*.json"))
+    assert client.post("/api/rooms/stop1/stop").json() == {"stopped": False}
+
+
 def test_debriefer_module_documents_keys() -> None:
     assert "ANTHROPIC_API_KEY" in debriefer.__doc__ and "GEMINI_API_KEY" in debriefer.__doc__

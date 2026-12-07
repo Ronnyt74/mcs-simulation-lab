@@ -428,6 +428,32 @@ def _sessions() -> SessionStore:
     return store
 
 
+@app.post("/api/rooms/{room_id}/stop")
+async def stop_scenario(room_id: str) -> dict:
+    """Stop the running scenario for everyone in the room without saving a debrief session."""
+    manager: RoomManager = app.state.rooms
+    async with manager._lock:
+        room = manager.rooms.pop(room_id, None)
+        manager.care_teams.pop(room_id, None)
+    if room is None:
+        return {"stopped": False}
+    await room.log("system", SYSTEM_ACTOR_REF, "Scenario stopped (no debrief).", "ui")
+    await room.stop()
+    return {"stopped": True}
+
+
+class TeeRequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    actor: Actor
+
+
+@app.post("/api/rooms/{room_id}/tee")
+async def request_tee(room_id: str, body: TeeRequestIn) -> TimelineEntry:
+    """Bring up the echo on demand. Logged as an echo diagnostic so the debrief can time it."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    return await room.log("result", body.actor, "Echo: TEE requested, images on screen.", "ui")
+
+
 @app.post("/api/rooms/{room_id}/end")
 async def end_drill(room_id: str) -> dict:
     """End the drill: stop the room, save its session log. The next join to this room id starts a fresh run."""

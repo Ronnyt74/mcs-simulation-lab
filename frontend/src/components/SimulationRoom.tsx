@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BedsideMonitor from "@/components/monitors/BedsideMonitor";
 import BedsideInfusionsPanel from "@/components/consoles/BedsideInfusionsPanel";
 import EcmoConsole from "@/components/consoles/EcmoConsole";
@@ -19,12 +19,61 @@ import { useShallow } from "zustand/react/shallow";
 import { useSimStore } from "@/store/useSimStore";
 
 /**
+ * Wrapper: once the scenario is stopped (by this user, or by anyone in the room) the live room is
+ * unmounted, which closes the telemetry socket, and an idle panel offers a restart or another scenario.
+ */
+export default function SimulationRoom({ roomId, scenario }: { roomId: string; scenario?: string }) {
+  const [stopped, setStopped] = useState(false);
+  if (stopped) {
+    return (
+      <div className="mx-auto mt-16 max-w-xl rounded-xl border border-white/15 bg-zinc-900/80 p-8 text-center">
+        <h2 className="text-xl font-semibold">Scenario stopped</h2>
+        <p className="mt-2 text-sm text-white/60">
+          The simulation is no longer running. Pick a scenario from the menu at the top, or restart this one from the beginning.
+        </p>
+        <button
+          onClick={() => window.location.reload()}
+          className="mt-5 rounded-lg border border-sky-400/60 bg-sky-950/60 px-4 py-2 font-semibold text-sky-100 hover:bg-sky-900/70"
+        >
+          Restart this scenario
+        </button>
+      </div>
+    );
+  }
+  return <ActiveRoom roomId={roomId} scenario={scenario} onStopped={() => setStopped(true)} />;
+}
+
+/** Stops the running scenario for the whole room, without a debrief. */
+function StopScenarioButton({ roomId, onStopped }: { roomId: string; onStopped: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const stop = async () => {
+    if (!window.confirm("Stop this scenario for everyone in the room? No debrief is saved. Use End Drill & Generate Debrief if you want one.")) return;
+    setBusy(true);
+    try {
+      await fetch(`/api/rooms/${encodeURIComponent(roomId)}/stop`, { method: "POST" });
+    } finally {
+      setBusy(false);
+      onStopped();
+    }
+  };
+  return (
+    <button
+      onClick={stop}
+      disabled={busy}
+      className="rounded-lg border border-white/30 bg-zinc-800 px-4 py-2 font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
+    >
+      {busy ? "Stopping…" : "■ Stop scenario"}
+    </button>
+  );
+}
+
+/**
  * CICU cockpit: labs drawer and end-drill buttons and the preset bar on top; bedside monitor and bedside controls on the left; echo
  * and the consoles for the devices in place on the right. The Impella console also appears (as an
  * escalation option) for ECMO and IABP patients. The voice comms bar (AI Perfusionist / AI Bedside RN,
  * push-to-talk, transcript) is docked at the bottom.
  */
-export default function SimulationRoom({ roomId, scenario }: { roomId: string; scenario?: string }) {
+function ActiveRoom({ roomId, scenario, onStopped }: { roomId: string; scenario?: string; onStopped: () => void }) {
   useTelemetrySocket(roomId, scenario);
   const has = useSimStore(
     useShallow((s) => ({
@@ -43,6 +92,30 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
   const showImpella = has.impella || has.ecmo || has.iabp || hadIabp;
   const [labsOpen, setLabsOpen] = useState(false);
   const labsPending = useSimStore((s) => s.labs.filter((l) => l.status === "pending").length);
+  // TEE is on demand: hidden until requested here or by a spoken echo request (an "Echo:" result).
+  const [teeOpen, setTeeOpen] = useState(false);
+  const me = useSimStore((s) => s.me);
+  const timeline = useSimStore((s) => s.timeline);
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    const maxSeq = timeline.length ? timeline[timeline.length - 1].seq : 0;
+    if (seen.current === null) {
+      seen.current = maxSeq; // history loaded on join does not reopen anything
+      return;
+    }
+    const fresh = timeline.filter((e) => e.seq > (seen.current ?? 0));
+    seen.current = Math.max(seen.current, maxSeq);
+    if (fresh.some((e) => e.kind === "result" && e.text.startsWith("Echo:"))) setTeeOpen(true);
+    if (fresh.some((e) => e.kind === "system" && e.text.startsWith("Scenario stopped"))) onStopped();
+  }, [timeline, onStopped]);
+  const requestTee = () => {
+    setTeeOpen(true);
+    void fetch(`/api/rooms/${encodeURIComponent(roomId)}/tee`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actor: me }),
+    }).catch(() => {});
+  };
   return (
     <>
       <div className="mb-2 flex items-center justify-end gap-2">
@@ -53,6 +126,15 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
         >
           Labs &amp; DO₂{labsPending > 0 ? ` · ${labsPending} pending` : ""}
         </button>
+        {!teeOpen && (
+          <button
+            onClick={requestTee}
+            className="rounded-lg border border-violet-400/60 bg-violet-950/60 px-4 py-2 font-semibold text-violet-100 hover:bg-violet-900/70"
+          >
+            Request TEE
+          </button>
+        )}
+        <StopScenarioButton roomId={roomId} onStopped={onStopped} />
         <EndDrillButton roomId={roomId} />
       </div>
       <LabsAndOxygenationDrawer open={labsOpen} onClose={() => setLabsOpen(false)} />
@@ -64,7 +146,21 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
           <VentilatorPanel />
         </section>
         <section aria-label="Imaging and device consoles" className="min-w-0 space-y-4">
-          <DynamicTeeViewport />
+          {teeOpen && (
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs text-white/50">
+                <span>TEE on demand</span>
+                <button
+                  onClick={() => setTeeOpen(false)}
+                  aria-label="Close TEE"
+                  className="rounded border border-white/30 px-2 py-0.5 text-white hover:bg-white/10"
+                >
+                  Close TEE ✕
+                </button>
+              </div>
+              <DynamicTeeViewport />
+            </div>
+          )}
           {has.hm3 && <HeartMate3Console />}
           {(has.iabp || hadIabp) && <IabpConsole />}
           {showImpella && <ImpellaConsole />}
