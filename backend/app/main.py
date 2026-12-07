@@ -6,6 +6,18 @@
   receives a ``welcome`` message, then ``tick`` messages (``SimTick``). Clients send
   ``{"request_id": "...", "command": {...}}`` and get an ``ack`` or ``error``.
   The runner pauses when the last client leaves and resumes on the next join.
+  Commands may carry an ``actor`` (timeline attribution); clients may also send
+  ``{"request_id": "...", "transcript": {...}}`` lines. Timeline entries arrive as
+  ``{"type": "timeline"}`` messages (the welcome carries recent history).
+
+AI care team / voice (see ``app/ai``):
+
+* ``POST /api/rooms/{room_id}/orders``: spoken/typed order to the AI Perfusionist /
+  AI Bedside RN, handled by the offline deterministic agent (no API key needed).
+* ``POST /api/rooms/{room_id}/commands`` and ``/timeline``: used by the LiveKit voice
+  worker to act and log as an AI team member.
+* ``GET /api/rooms/{room_id}/timeline``, ``GET|PUT /api/rooms/{room_id}/ai-roles``.
+* ``POST /api/livekit/token`` and ``GET /api/voice/config``.
 
 Role-based permissions on commands arrive in Step 3.
 """
@@ -17,14 +29,19 @@ import contextlib
 import json
 import logging
 import os
+import secrets
 from collections.abc import AsyncIterator
+from typing import Literal
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from pydantic import ValidationError
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from app.ai.agent_core import CareTeamAgent, LocalRoomPort
+from app.ai.livekit_token import livekit_config, livekit_room_name, llm_provider, make_participant_token
 from app.engine.sim_runner import TICK_HZ, NullPublisher, Publisher, RedisPublisher, SimRunner
-from app.models.commands import ClientMessage
+from app.models.commands import ClientMessage, Command
 from app.models.telemetry import CommandAck, CommandError, RoomWelcome
+from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
 from app.scenarios.loader import list_scenarios, load_scenario
 
 log = logging.getLogger(__name__)
@@ -36,7 +53,22 @@ class RoomManager:
     def __init__(self, publisher: Publisher) -> None:
         self.publisher = publisher
         self.rooms: dict[str, SimRunner] = {}
+        self.care_teams: dict[str, CareTeamAgent] = {}
+        self._order_locks: dict[str, asyncio.Lock] = {}
         self._lock = asyncio.Lock()
+
+    def get(self, room_id: str) -> SimRunner:
+        room = self.rooms.get(room_id)
+        if room is None:
+            raise HTTPException(404, f"Room '{room_id}' is not running; join it first")
+        return room
+
+    def care_team(self, room_id: str) -> tuple[CareTeamAgent, asyncio.Lock]:
+        room = self.get(room_id)
+        agent = self.care_teams.get(room_id)
+        if agent is None or agent.port.room is not room:
+            agent = self.care_teams[room_id] = CareTeamAgent(LocalRoomPort(room))
+        return agent, self._order_locks.setdefault(room_id, asyncio.Lock())
 
     async def join(self, room_id: str, scenario_id: str) -> SimRunner:
         async with self._lock:
@@ -107,6 +139,7 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
             scenario_title=room.scenario.title,
             tick_hz=TICK_HZ,
             tick=room.tick_index,
+            timeline=room.timeline[-200:],
         ).model_dump_json(),
     )
     room.start()
@@ -121,9 +154,16 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
             raw = await websocket.receive_text()
             request_id = _peek_request_id(raw)
             try:
+                if _is_transcript(raw):
+                    line = ClientTranscript.model_validate_json(raw)
+                    t = line.transcript
+                    entry = await room.log(t.kind, t.actor, t.text, t.channel)
+                    reply = CommandAck(request_id=line.request_id, command_type="transcript", applied_at_tick=entry.tick)
+                    room.offer(queue, reply.model_dump_json())
+                    continue
                 msg = ClientMessage.model_validate_json(raw)
                 request_id = msg.request_id
-                tick = await room.submit(msg.command)
+                tick = await room.submit(msg.command, msg.actor, "ui")
                 result = room.sim.last_abg if msg.command.type == "draw_abg" else None
                 reply = CommandAck(request_id=request_id, command_type=msg.command.type, applied_at_tick=tick, result=result)
             except ValidationError as exc:
@@ -139,6 +179,145 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
             await send_task
         room.unsubscribe(queue)
         await manager.leave(room)
+
+
+def _is_transcript(raw: str) -> bool:
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and "transcript" in data and "command" not in data
+
+
+# ---------------------------------------------------------------- AI care team / voice
+class OrderIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=500)
+    actor: Actor
+    channel: Literal["text", "voice"] = "text"
+
+
+class OrderReply(BaseModel):
+    actor: Actor
+    status: str
+    speech: str
+
+
+class OrderOut(BaseModel):
+    replies: list[OrderReply]
+
+
+class CommandIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    command: Command
+    actor: Actor
+    channel: Literal["voice", "text", "ui", "ai"] = "voice"
+
+
+class AiRoles(BaseModel):
+    ai_perfusionist: bool = True
+    ai_nurse: bool = True
+
+
+TokenRole = Literal["attending", "fellow", "perfusionist", "app", "nurse"]
+
+
+class TokenRequest(BaseModel):
+    room_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    role: TokenRole
+    name: str = Field(default="", max_length=60)
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _lower(cls, v: object) -> object:
+        return v.lower() if isinstance(v, str) else v
+
+
+@app.post("/api/rooms/{room_id}/orders")
+async def post_order(room_id: str, order: OrderIn) -> OrderOut:
+    """A spoken (browser speech recognition) or typed order to the AI care team."""
+    if order.actor.kind != "human":
+        raise HTTPException(422, "Orders come from human team members")
+    agent, lock = app.state.rooms.care_team(room_id)
+    async with lock:
+        replies = await agent.handle(order.text, order.actor, order.channel)
+    return OrderOut(replies=[OrderReply(actor=r.actor, status=r.status, speech=r.speech) for r in replies])
+
+
+@app.post("/api/rooms/{room_id}/commands")
+async def post_command(room_id: str, body: CommandIn) -> CommandAck:
+    """Apply a command on behalf of a team member (used by the LiveKit voice worker)."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    try:
+        tick = await room.submit(body.command, body.actor, body.channel)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    result = room.sim.last_abg if body.command.type == "draw_abg" else None
+    return CommandAck(request_id=None, command_type=body.command.type, applied_at_tick=tick, result=result)
+
+
+@app.post("/api/rooms/{room_id}/timeline")
+async def post_timeline(room_id: str, line: TranscriptIn) -> TimelineEntry:
+    room: SimRunner = app.state.rooms.get(room_id)
+    return await room.log(line.kind, line.actor, line.text, line.channel)
+
+
+@app.get("/api/rooms/{room_id}/timeline")
+def get_timeline(room_id: str, since_seq: int = 0) -> list[TimelineEntry]:
+    room: SimRunner = app.state.rooms.get(room_id)
+    return [e for e in room.timeline if e.seq > since_seq]
+
+
+@app.get("/api/rooms/{room_id}")
+def get_room(room_id: str) -> dict:
+    room: SimRunner = app.state.rooms.get(room_id)
+    return {"room_id": room_id, "scenario_id": room.scenario.id, "tick": room.tick_index, "running": room.running}
+
+
+@app.get("/api/rooms/{room_id}/ai-roles")
+def get_ai_roles(room_id: str) -> AiRoles:
+    room: SimRunner = app.state.rooms.get(room_id)
+    return AiRoles(ai_perfusionist="ai_perfusionist" in room.ai_roles, ai_nurse="ai_nurse" in room.ai_roles)
+
+
+@app.put("/api/rooms/{room_id}/ai-roles")
+async def put_ai_roles(room_id: str, roles: AiRoles) -> AiRoles:
+    """Which clinical roles the AI covers (a role staffed by a person is switched off)."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    room.ai_roles = {r for r, on in roles.model_dump().items() if on}
+    return roles
+
+
+@app.get("/api/voice/config")
+def voice_config() -> dict:
+    cfg = livekit_config()
+    return {
+        "mode": "livekit" if cfg else "offline",
+        "livekit_url": cfg.url if cfg else None,
+        "llm_provider": llm_provider(),
+        "ai_roles": ["ai_perfusionist", "ai_nurse"],
+    }
+
+
+@app.post("/api/livekit/token")
+def livekit_token(body: TokenRequest) -> dict:
+    """Join token for ``room_{room_id}``. Without LiveKit keys returns ``mode: offline``
+    (the browser then uses its own speech recognition and the offline AI agent)."""
+    cfg = livekit_config()
+    if cfg is None:
+        return {"mode": "offline", "reason": "LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET not set"}
+    identity = f"{body.role}-{secrets.token_hex(4)}"
+    name = body.name.strip() or body.role.capitalize()
+    room = livekit_room_name(body.room_id)
+    token = make_participant_token(
+        cfg,
+        identity=identity,
+        name=name,
+        room=room,
+        metadata={"role": body.role, "name": name, "room_id": body.room_id},
+        dispatch_metadata={"room_id": body.room_id},
+    )
+    return {"mode": "livekit", "url": cfg.url, "token": token, "room": room, "identity": identity}
 
 
 def _peek_request_id(raw: str) -> str | None:

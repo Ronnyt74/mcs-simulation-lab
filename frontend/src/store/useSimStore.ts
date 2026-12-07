@@ -1,7 +1,28 @@
 "use client";
 
 import { create } from "zustand";
-import type { AbgSite, Alarm, BloodGas, Command, Drug, ImpellaPosition, TelemetryFrame } from "@/lib/telemetry";
+import type {
+  AbgSite,
+  Actor,
+  Alarm,
+  BloodGas,
+  Command,
+  Drug,
+  HumanRole,
+  ImpellaPosition,
+  TelemetryFrame,
+  TimelineEntry,
+} from "@/lib/telemetry";
+
+const TIMELINE_KEEP = 500;
+
+export const ROLE_LABEL: Record<Exclude<HumanRole, "instructor">, string> = {
+  attending: "Attending",
+  fellow: "Fellow",
+  perfusionist: "Perfusionist",
+  app: "APP",
+  nurse: "Nurse",
+};
 
 /** Discrete readouts only. Waveform samples live in `waveforms` (src/lib/waveformBuffer.ts). */
 export type Readouts = Omit<TelemetryFrame, "waveforms">;
@@ -24,6 +45,11 @@ interface SimState {
   muted: boolean;
   /** Blood gases drawn in this room, newest first. */
   bloodGases: BloodGas[];
+  /** Closed-loop order / event timeline for this room (oldest first). */
+  timeline: TimelineEntry[];
+  /** Who is at this browser (timeline attribution, LiveKit identity). */
+  me: Actor;
+  setMe: (name: string, role: Exclude<HumanRole, "instructor">) => void;
   /** Installed by useTelemetrySocket; returns the request id, or null if not connected. */
   sender: ((cmd: Command) => string | null) | null;
 
@@ -54,6 +80,8 @@ interface SimState {
   _setSender: (fn: SimState["sender"]) => void;
   _addBloodGas: (g: BloodGas) => void;
   _clearRoomData: () => void;
+  _setTimeline: (entries: TimelineEntry[]) => void;
+  _addTimeline: (entry: TimelineEntry) => void;
 }
 
 export const useSimStore = create<SimState>()((set, get) => ({
@@ -65,11 +93,20 @@ export const useSimStore = create<SimState>()((set, get) => ({
   lastReply: null,
   muted: false,
   bloodGases: [],
+  timeline: [],
+  me: { name: "Attending", role: "attending", kind: "human" },
+  setMe: (name, role) => {
+    const me: Actor = { name: name.trim().slice(0, 60) || ROLE_LABEL[role], role, kind: "human" };
+    set({ me });
+    try {
+      localStorage.setItem("mcs.me", JSON.stringify(me));
+    } catch {}
+  },
   sender: null,
 
   send: (cmd) => get().sender?.(cmd) ?? null,
   giveBolus: (ml = 500) => get().send({ type: "administer_bolus", fluid: "crystalloid", ml }),
-  setInfusion: (drug, rate) => get().send({ type: "set_infusion", drug, rate_mcg_kg_min: rate }),
+  setInfusion: (drug, rate) => get().send({ type: "set_infusion", drug, rate }),
   setEcmo: (changes) => get().send({ type: "set_ecmo", ...changes }),
   setEcmoClamp: (clamped) => get().send({ type: "set_ecmo", clamped }),
   setImpellaPLevel: (pLevel) => get().send({ type: "set_impella", p_level: pLevel }),
@@ -95,7 +132,26 @@ export const useSimStore = create<SimState>()((set, get) => ({
     })),
   _setSender: (sender) => set({ sender }),
   _addBloodGas: (g) => set((s) => ({ bloodGases: [g, ...s.bloodGases].slice(0, 20) })),
-  _clearRoomData: () => set({ bloodGases: [] }),
+  _clearRoomData: () => set({ bloodGases: [], timeline: [] }),
+  _setTimeline: (timeline) => set({ timeline: timeline.slice(-TIMELINE_KEEP) }),
+  _addTimeline: (entry) =>
+    set((s) => {
+      const last = s.timeline[s.timeline.length - 1];
+      if (last && entry.seq <= last.seq) return s; // duplicate after reconnect
+      return { timeline: [...s.timeline, entry].slice(-TIMELINE_KEEP) };
+    }),
 }));
+
+/** Restore the saved name/role (call once on the client). */
+export function restoreMe(): void {
+  try {
+    const raw = localStorage.getItem("mcs.me");
+    if (!raw) return;
+    const me = JSON.parse(raw) as Actor;
+    if (me && typeof me.name === "string" && me.role in ROLE_LABEL) {
+      useSimStore.setState({ me: { name: me.name, role: me.role, kind: "human" } });
+    }
+  } catch {}
+}
 
 export const selectHighAlarms = (alarms: Alarm[] | undefined) => (alarms ?? []).filter((a) => a.priority === "high");

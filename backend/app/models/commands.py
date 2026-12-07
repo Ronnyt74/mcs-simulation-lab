@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class _Cmd(BaseModel):
@@ -88,11 +88,27 @@ class AdministerBolus(_Cmd):
 
 
 class SetInfusion(_Cmd):
-    """Start, titrate or stop (rate 0) a vasoactive infusion."""
+    """Start, titrate or stop (rate 0) an infusion.
+
+    ``rate`` is in the drug's own unit: mcg/kg/min (norepinephrine 0-1, dobutamine 0-20,
+    epinephrine 0-0.5), units/min (vasopressin 0-0.1) or units/kg/hr (heparin 0-40).
+    ``rate_mcg_kg_min`` is the older name, still accepted.
+    """
 
     type: Literal["set_infusion"] = "set_infusion"
-    drug: Literal["norepinephrine", "dobutamine"]
-    rate_mcg_kg_min: float = Field(ge=0, le=20)
+    drug: Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin"]
+    rate: float | None = Field(default=None, ge=0, le=40)
+    rate_mcg_kg_min: float | None = Field(default=None, ge=0, le=20)
+
+    @model_validator(mode="after")
+    def _one_rate(self) -> "SetInfusion":
+        if (self.rate is None) == (self.rate_mcg_kg_min is None):
+            raise ValueError("give exactly one of rate or rate_mcg_kg_min")
+        return self
+
+    @property
+    def dose(self) -> float:
+        return self.rate if self.rate is not None else self.rate_mcg_kg_min  # type: ignore[return-value]
 
 
 class SetPatient(_Cmd):
@@ -154,3 +170,9 @@ class ClientMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: str | None = Field(default=None, max_length=64)
     command: Command
+    actor: "Actor | None" = Field(default=None, description="Who gave the order (timeline attribution).")
+
+
+from app.models.timeline import Actor  # noqa: E402  (after Command to avoid a cycle)
+
+ClientMessage.model_rebuild()

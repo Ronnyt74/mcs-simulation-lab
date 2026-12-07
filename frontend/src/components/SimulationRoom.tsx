@@ -10,6 +10,7 @@ import VentilatorPanel from "@/components/consoles/VentilatorPanel";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import AbgDrawer from "@/components/labs/AbgDrawer";
 import ScenarioPresetBar from "@/components/ScenarioPresetBar";
+import VoiceCommsBar from "@/components/comms/VoiceCommsBar";
 import { useTelemetrySocket } from "@/hooks/useTelemetrySocket";
 import { useShallow } from "zustand/react/shallow";
 import { useSimStore } from "@/store/useSimStore";
@@ -17,7 +18,8 @@ import { useSimStore } from "@/store/useSimStore";
 /**
  * CICU cockpit: preset bar on top; bedside monitor, labs and bedside controls on the left; echo
  * and the consoles for the devices in place on the right. The Impella console also appears (as an
- * escalation option) for ECMO and IABP patients.
+ * escalation option) for ECMO and IABP patients. The voice comms bar (AI Perfusionist / AI Bedside RN,
+ * push-to-talk, transcript) is docked at the bottom.
  */
 export default function SimulationRoom({ roomId, scenario }: { roomId: string; scenario?: string }) {
   useTelemetrySocket(roomId, scenario);
@@ -48,6 +50,9 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
           {has.ecmo && <EcmoConsole />}
         </section>
       </div>
+      {/* room for the docked comms bar + transcript */}
+      <div className="h-72" aria-hidden />
+      <VoiceCommsBar roomId={roomId} />
     </>
   );
 }

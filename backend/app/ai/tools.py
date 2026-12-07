@@ -1,0 +1,370 @@
+"""Deterministic tool calls the AI team members use to act on the simulator.
+
+The same ``ToolBridge`` is used by
+
+* the LiveKit realtime voice worker (``voice_agent.py``), whose LLM calls these
+  tools by name, against a remote room (HTTP/WebSocket to the backend), and
+* the offline order interpreter (``agent_core.py``), in-process against a
+  ``SimRunner``, for typed orders and browser speech recognition without API keys.
+
+Every call goes through the safety review (``guardrails.py``) and returns what the
+AI should say back. Executed changes are logged on the room timeline with the AI
+team member as actor; read-backs and clarifications are logged too, so the
+debrief sees the full closed loop.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol
+
+from pydantic import ValidationError
+
+from app.engine.pharmacology import Drug
+from app.models.commands import (
+    AdministerBolus,
+    Command,
+    DrawABG,
+    SetECMO,
+    SetImpella,
+    SetImpellaPurge,
+    SetInfusion,
+)
+from app.models.telemetry import BloodGas, TelemetryFrame
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind
+
+from .describe import DRUG_LABEL, FLUID_LABEL, fdo2_pct, fmt_rate
+from .guardrails import has_alarm, review
+
+ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai"]
+DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin"]
+FluidType = Literal["crystalloid", "albumin", "prbc"]
+DiagnosticType = Literal["abg", "tee_status", "circuit_check"]
+
+# Which AI team member owns each tool (persona switching).
+TOOL_OWNER: dict[str, Actor] = {
+    "adjust_ecmo_settings": AI_PERFUSIONIST,
+    "adjust_impella_settings": AI_NURSE,
+    "administer_fluid_bolus": AI_NURSE,
+    "titrate_infusion": AI_NURSE,
+    "request_diagnostic_update:abg": AI_NURSE,
+    "request_diagnostic_update:tee_status": AI_NURSE,
+    "request_diagnostic_update:circuit_check": AI_PERFUSIONIST,
+}
+
+
+class RoomPort(Protocol):
+    """How the bridge reaches a room: in-process ``SimRunner`` or the backend over the network."""
+
+    def frame(self) -> TelemetryFrame | None: ...
+
+    def ai_covers(self, actor: Actor) -> bool: ...
+
+    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | None:
+        """Apply the command (raise ValueError if rejected). Returns the ABG for draw_abg."""
+        ...
+
+    async def log(self, kind: EntryKind, actor: Actor, text: str, channel: Channel) -> None: ...
+
+
+@dataclass
+class ToolResult:
+    status: ToolStatus
+    actor: Actor
+    speech: str
+    commands: list[dict[str, Any]] = field(default_factory=list)
+    pending: dict[str, Any] | None = None  # tool + args to re-run with confirmed=True
+
+    def for_llm(self) -> str:
+        """Compact string returned to the realtime model as the tool output."""
+        hint = {
+            "done": "Executed. Read this back to the team in one short sentence:",
+            "needs_confirmation": "NOT executed. Say this concern and wait for the clinician to confirm (then call again with confirmed=true):",
+            "refused": "NOT executed. Tell the team:",
+            "info": "Report this result in at most two short sentences:",
+            "not_ai": "NOT executed, a human team member holds this role. Tell the team:",
+        }[self.status]
+        return f"{hint} {self.speech}"
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _pct(fraction: float | None) -> str:
+    return "n/a" if fraction is None else f"{round(fraction * 100)}%"
+
+
+class ToolBridge:
+    def __init__(self, port: RoomPort, channel: Channel = "voice", log_speech: bool = True) -> None:
+        self.port = port
+        self.channel = channel
+        self.log_speech = log_speech
+        self.last: ToolResult | None = None
+
+    # ------------------------------------------------------------ plumbing
+    async def _say(self, kind: EntryKind, result: ToolResult) -> ToolResult:
+        self.last = result
+        if self.log_speech:
+            await self.port.log(kind, result.actor, result.speech, "ai")
+        return result
+
+    async def _run(
+        self,
+        tool: str,
+        args: dict[str, Any],
+        commands: list[Command],
+        readback: str,
+        confirmed: bool,
+        owner: Actor,
+    ) -> ToolResult:
+        if not self.port.ai_covers(owner):
+            return await self._say(
+                "clarify",
+                ToolResult("not_ai", owner, f"{owner.name.replace('AI ', '')} is staffed by a team member; please direct that order to them."),
+            )
+        frame = self.port.frame()
+        if not confirmed:
+            for cmd in commands:
+                concern = review(cmd, frame)
+                if concern is not None:
+                    status: ToolStatus = "refused" if concern.level == "refuse" else "needs_confirmation"
+                    pending = {"tool": tool, "args": {**args, "confirmed": True}} if status == "needs_confirmation" else None
+                    return await self._say("clarify", ToolResult(status, owner, concern.text, pending=pending))
+        else:
+            for cmd in commands:
+                concern = review(cmd, frame)
+                if concern is not None and concern.level == "refuse":
+                    return await self._say("clarify", ToolResult("refused", owner, concern.text))
+        if self.log_speech:
+            await self.port.log("readback", owner, readback, "ai")
+        done: list[dict[str, Any]] = []
+        for cmd in commands:
+            try:
+                await self.port.submit(cmd, owner, self.channel)
+            except ValueError as exc:
+                res = ToolResult("refused", owner, f"Unable: {exc}", commands=done)
+                return await self._say("clarify", res)
+            done.append(cmd.model_dump(mode="json", exclude_none=True))
+        self.last = ToolResult("done", owner, readback, commands=done)
+        return self.last
+
+    @staticmethod
+    def _invalid(owner: Actor, exc: ValidationError) -> ToolResult:
+        e = exc.errors()[0]
+        field_ = ".".join(str(p) for p in e["loc"]) or "value"
+        return ToolResult("refused", owner, f"I can't do that: {field_} {e['msg'].lower()}.")
+
+    # ------------------------------------------------------------ tools
+    async def adjust_ecmo_settings(
+        self,
+        rpm: float | None = None,
+        sweep_gas: float | None = None,
+        fdo2: float | None = None,
+        clamp: bool | None = None,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """Perfusionist: ECMO pump speed (RPM), sweep gas (L/min), blender FdO2 (0.21-1.0 or %), clamp."""
+        owner = AI_PERFUSIONIST
+        args = {"rpm": rpm, "sweep_gas": sweep_gas, "fdo2": fdo2, "clamp": clamp}
+        frame = self.port.frame()
+        e = frame.ecmo if frame else None
+        if e is None:
+            return await self._say("clarify", ToolResult("refused", owner, "There is no ECMO circuit on this patient."))
+        if fdo2 is not None and fdo2 > 1.0:
+            fdo2 = fdo2 / 100.0
+        if all(v is None for v in (rpm, sweep_gas, fdo2, clamp)):
+            return await self._say(
+                "clarify",
+                ToolResult("needs_confirmation", owner, f"What change on the circuit? We are at {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, sweep {e.sweep_lpm:g}."),
+            )
+        try:
+            cmd = SetECMO(rpm=rpm, sweep_lpm=sweep_gas, fio2=fdo2, clamped=clamp)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        parts = []
+        if rpm is not None:
+            parts.append(f"RPM from {e.rpm:.0f} to {rpm:.0f}")
+        if sweep_gas is not None:
+            parts.append(f"sweep from {e.sweep_lpm:g} to {sweep_gas:g} liters")
+        if fdo2 is not None:
+            parts.append(f"FdO2 from {fdo2_pct(e.fio2)} to {fdo2_pct(fdo2)}")
+        if clamp is not None:
+            parts.append("clamping the circuit" if clamp else "unclamping, flow back on")
+        readback = _cap(", ".join(parts) + ", going now.")
+        return await self._run("adjust_ecmo_settings", args, [cmd], readback, confirmed, owner)
+
+    async def adjust_impella_settings(
+        self,
+        p_level: int | None = None,
+        reposition_cannula: bool = False,
+        reset_purge: bool = False,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """RN: Impella P-level (0-9), reposition to correct position, reset/flush purge."""
+        owner = AI_NURSE
+        args = {"p_level": p_level, "reposition_cannula": reposition_cannula, "reset_purge": reset_purge}
+        frame = self.port.frame()
+        imp = frame.impella if frame else None
+        if imp is None:
+            return await self._say("clarify", ToolResult("refused", owner, "There is no Impella in place."))
+        if p_level is None and not reposition_cannula and not reset_purge:
+            return await self._say(
+                "clarify", ToolResult("needs_confirmation", owner, f"What do you want on the Impella? It is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
+            )
+        commands: list[Command] = []
+        parts = []
+        try:
+            if p_level is not None or reposition_cannula:
+                commands.append(SetImpella(p_level=p_level, position="correct" if reposition_cannula else None))
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        if p_level is not None:
+            parts.append(f"Impella P{imp.p_level} to P{p_level}")
+        if reposition_cannula:
+            parts.append("repositioning the Impella under echo")
+        if reset_purge:
+            blocked = has_alarm(frame, "impella.purge_blocked")
+            commands.append(SetImpellaPurge(action="replace_cassette" if blocked else "flush"))
+            parts.append("replacing the purge cassette" if blocked else "flushing the purge")
+        readback = _cap(", ".join(parts) + ".")
+        return await self._run("adjust_impella_settings", args, commands, readback, confirmed, owner)
+
+    async def administer_fluid_bolus(
+        self, volume_ml: float, fluid_type: FluidType = "crystalloid", confirmed: bool = False
+    ) -> ToolResult:
+        """RN: IV fluid bolus (crystalloid, albumin or packed red cells), 50-1000 mL."""
+        owner = AI_NURSE
+        args = {"volume_ml": volume_ml, "fluid_type": fluid_type}
+        if volume_ml > 1000:
+            return await self._say("clarify", ToolResult("refused", owner, "I give boluses up to 1000 mL at a time; how much for this one?"))
+        try:
+            cmd = AdministerBolus(ml=volume_ml, fluid=fluid_type)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        readback = f"{volume_ml:.0f} mL {FLUID_LABEL[fluid_type]} bolus, going in now."
+        return await self._run("administer_fluid_bolus", args, [cmd], readback, confirmed, owner)
+
+    async def titrate_infusion(self, drug_name: DrugName, rate: float, confirmed: bool = False) -> ToolResult:
+        """RN: set an infusion rate in the drug's unit (rate 0 stops it)."""
+        owner = AI_NURSE
+        args = {"drug_name": drug_name, "rate": rate}
+        try:
+            Drug(drug_name)
+            cmd = SetInfusion(drug=drug_name, rate=rate)
+        except (ValueError, ValidationError):
+            return await self._say("clarify", ToolResult("refused", owner, f"{drug_name} at {rate:g} is outside what I can run here."))
+        frame = self.port.frame()
+        current = frame.infusions.get(drug_name, 0.0) if frame else 0.0
+        label = DRUG_LABEL[drug_name]
+        if rate == 0 and not current:
+            return await self._say("result", ToolResult("info", owner, f"{label} is not running."))
+        if rate == 0:
+            readback = f"{label} off."
+        elif current == 0:
+            readback = f"Starting {label.lower()} at {fmt_rate(drug_name, rate)}."
+        else:
+            readback = f"{label} from {fmt_rate(drug_name, current)} to {fmt_rate(drug_name, rate)}."
+        return await self._run("titrate_infusion", args, [cmd], readback, confirmed, owner)
+
+    async def request_diagnostic_update(
+        self, type: DiagnosticType, site: Literal["right_radial", "femoral"] = "right_radial"  # noqa: A002
+    ) -> ToolResult:
+        """abg: draw a blood gas; tee_status: current echo findings; circuit_check: device circuit readout."""
+        owner = TOOL_OWNER[f"request_diagnostic_update:{type}"]
+        if not self.port.ai_covers(owner):
+            return await self._say("clarify", ToolResult("not_ai", owner, "That role is staffed by a team member; please ask them."))
+        frame = self.port.frame()
+        if type == "abg":
+            try:
+                gas = await self.port.submit(DrawABG(site=site), owner, self.channel)
+            except ValueError as exc:
+                return await self._say("clarify", ToolResult("refused", owner, f"Unable: {exc}"))
+            if gas is None:
+                return await self._say("result", ToolResult("info", owner, "Gas sent, waiting on the result."))
+            where = "Right radial" if site == "right_radial" else "Femoral"
+            text = (
+                f"{where} gas: pH {gas.ph:.2f}, CO2 {gas.paco2:.0f}, O2 {gas.pao2:.0f}, "
+                f"bicarb {gas.hco3:.0f}, lactate {gas.lactate:.1f}."
+            )
+            return await self._say("result", ToolResult("info", owner, text))
+        if frame is None or frame.hemodynamics is None:
+            return await self._say("result", ToolResult("info", owner, "No reading yet, give me a few seconds."))
+        h = frame.hemodynamics
+        if type == "tee_status":
+            if h.lv_stasis and has_alarm(frame, "patient.av_closed_vented"):
+                av = "aortic valve staying closed while the LV device empties the ventricle"
+            elif h.lv_stasis:
+                av = "aortic valve not opening with smoke in the LV"
+            elif h.aortic_valve_closed:
+                av = "aortic valve opening intermittently"
+            else:
+                av = f"aortic valve opening about {h.aortic_valve_open_ms:.0f} ms each beat"
+            size = "dilated" if h.lvedv > 150 else ("small and underfilled" if h.lvedv < 70 else "normal-sized")
+            ef = h.lv_ejection_fraction
+            function = "barely contracting" if ef < 0.1 else f"EF about {round(ef * 100)}%"
+            extra = ""
+            if frame.impella is not None:
+                extra = " Impella in good position." if frame.impella.position == "correct" else " Impella inlet looks malpositioned."
+                if frame.impella.suction:
+                    extra = " Septum and walls are sucking in around the Impella inlet."
+            text = f"Echo: {av}, LV {size} and {function}.{extra}"
+            return await self._say("result", ToolResult("info", owner, text.strip()))
+        # circuit_check
+        e = frame.ecmo
+        if e is not None:
+            text = (
+                f"Circuit: {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, venous {e.p_ven:.0f}, delta-P {e.transmembrane_pressure:.0f}, "
+                f"pre {_pct(frame.oxygenation.pre_oxygenator_saturation)} post {_pct(frame.oxygenation.post_oxygenator_saturation)}, "
+                f"sweep {e.sweep_lpm:g} at {fdo2_pct(e.fio2)}."
+            )
+            if e.transmembrane_pressure > 50:
+                text += " Delta-P is high, the membrane may be clotting."
+            return await self._say("result", ToolResult("info", owner, text))
+        if frame.impella is not None:
+            i = frame.impella
+            return await self._say(
+                "result",
+                ToolResult(
+                    "info",
+                    owner,
+                    f"No ECMO. Impella P{i.p_level} at {i.flow_lpm:.1f} L/min, purge {i.purge_flow_ml_hr:.0f} mL/hr at {i.purge_pressure_mmhg:.0f} mmHg.",
+                ),
+            )
+        return await self._say("result", ToolResult("info", owner, "There is no extracorporeal circuit on this patient."))
+
+    async def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
+        fn = getattr(self, tool, None)
+        if tool not in TOOL_SPECS or fn is None:
+            raise ValueError(f"Unknown tool {tool}")
+        return await fn(**args)
+
+
+TOOL_SPECS: dict[str, dict[str, Any]] = {
+    "adjust_ecmo_settings": {
+        "description": "Perfusionist. Change ECMO pump speed, sweep gas or blender FdO2, or clamp/unclamp. Only the fields given change.",
+        "parameters": {
+            "rpm": "number, 0-5000",
+            "sweep_gas": "number, L/min 0-15",
+            "fdo2": "number, 0.21-1.0",
+            "clamp": "boolean",
+            "confirmed": "boolean, true only after the clinician confirmed a flagged order",
+        },
+    },
+    "adjust_impella_settings": {
+        "description": "Bedside RN. Impella P-level, reposition the cannula, or reset (flush/replace) the purge.",
+        "parameters": {"p_level": "integer 0-9", "reposition_cannula": "boolean", "reset_purge": "boolean", "confirmed": "boolean"},
+    },
+    "administer_fluid_bolus": {
+        "description": "Bedside RN. IV bolus.",
+        "parameters": {"volume_ml": "number 50-1000", "fluid_type": "crystalloid|albumin|prbc", "confirmed": "boolean"},
+    },
+    "titrate_infusion": {
+        "description": "Bedside RN. Set an infusion rate. Units: norepinephrine/dobutamine/epinephrine mcg/kg/min, vasopressin units/min, heparin units/kg/hr. 0 stops it.",
+        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|heparin", "rate": "number", "confirmed": "boolean"},
+    },
+    "request_diagnostic_update": {
+        "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit).",
+        "parameters": {"type": "abg|tee_status|circuit_check", "site": "right_radial|femoral (abg only)"},
+    },
+}

@@ -1,0 +1,64 @@
+"""System prompt and live-telemetry summary for the realtime voice care team."""
+
+from __future__ import annotations
+
+from app.models.telemetry import TelemetryFrame
+
+SYSTEM_PROMPT = """\
+You are two members of a cardiac ICU team in a SIMULATION used to train clinicians. All patients are synthetic.
+
+PERSONAS (one voice, switch by role and say who is talking when it changes):
+- "Perfusion": the AI Perfusionist. Owns the ECMO circuit: pump RPM, flow, sweep gas, blender FdO2, clamping, circuit checks.
+- "RN": the AI Bedside ICU Nurse. Owns IV infusions (norepinephrine, dobutamine, epinephrine, vasopressin, heparin),
+  fluid boluses, Impella P-level, Impella repositioning and purge, blood gases and relaying echo findings.
+If an order is for the other persona, that persona answers. Start a reply with "Perfusion:" or "RN:" when the speaker changes.
+
+HARD RULES:
+1. Speak in at most two short sentences. Sound like a calm, experienced ICU colleague.
+2. Closed-loop communication: read back every order with drug or device, the number and the unit BEFORE you act
+   (e.g. "Norepinephrine from 0.1 to 0.15 mcg/kg/min."), then call the tool.
+3. Act ONLY through the tools. Never claim a change you did not make with a tool. Never make up numbers:
+   values come from the tools or the bedside status below.
+4. Ambiguous orders ("turn up the pressor", "give some fluid", "more flow") are not executed: ask for the
+   drug or device, the target and the unit, quoting the current value.
+5. If a tool says needs_confirmation, say the concern in one sentence and wait. Only call the tool again with
+   confirmed=true after the ordering clinician clearly confirms. If a tool refuses, say why.
+6. Never invent drug doses or recommend a specific dose on your own. You may suggest a direction
+   ("we could come down on flow") and ask.
+7. When a message tells you to escalate an unaddressed alarm, say it once, verbatim.
+8. Stay in the simulation. Do not give real-world medical advice.
+"""
+
+
+def _f(x: float | None, d: int = 0) -> str:
+    return "n/a" if x is None else f"{x:.{d}f}"
+
+
+def telemetry_summary(frame: TelemetryFrame | None) -> str:
+    """Short bedside status the voice model can rely on (refreshed every few seconds)."""
+    if frame is None or frame.vitals is None or frame.hemodynamics is None:
+        return "Bedside status: waiting for monitor data."
+    v, h = frame.vitals, frame.hemodynamics
+    lines = [
+        f"HR {v.heart_rate}, BP {v.systolic_bp}/{v.diastolic_bp} (MAP {v.mean_arterial_pressure}), CVP {v.cvp}, "
+        f"PA {v.pa_systolic}/{v.pa_diastolic}, PCWP {v.pcwp}, SpO2 right radial {v.spo2}% / lower body {v.spo2_lower_body}%, "
+        f"total flow {v.cardiac_output_lpm} L/min, pulse pressure {_f(h.pulse_pressure)}.",
+        "Aortic valve: " + ("NOT opening (stasis)" if h.lv_stasis else "closed this beat" if h.aortic_valve_closed else f"opening {h.aortic_valve_open_ms:.0f} ms") + ".",
+    ]
+    if frame.ecmo:
+        e = frame.ecmo
+        lines.append(f"ECMO {e.mode}: {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, sweep {e.sweep_lpm:g} L/min, FdO2 {round(e.fio2 * 100)}%, delta-P {e.transmembrane_pressure:.0f}{', CLAMPED' if e.clamped else ''}.")
+    if frame.impella:
+        i = frame.impella
+        lines.append(f"Impella {i.model}: P{i.p_level}, {i.flow_lpm:.1f} L/min, position {i.position}, purge {i.purge_pressure_mmhg:.0f} mmHg{', SUCTION' if i.suction else ''}.")
+    if frame.iabp:
+        b = frame.iabp
+        lines.append(f"IABP {'pumping' if b.pumping else 'standby'} 1:{b.ratio}, timing {b.timing}.")
+    if frame.heartmate3:
+        m = frame.heartmate3
+        lines.append(f"LVAD {m.speed_rpm:.0f} RPM, {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}, {m.power_w:.1f} W.")
+    drips = ", ".join(f"{k} {v:g}" for k, v in sorted(frame.infusions.items()))
+    lines.append(f"Infusions: {drips or 'none'}.")
+    alarms = "; ".join(f"[{a.priority}] {a.message}" for a in frame.alarms)
+    lines.append(f"Active alarms: {alarms or 'none'}.")
+    return "Bedside status (live):\n" + "\n".join(lines)

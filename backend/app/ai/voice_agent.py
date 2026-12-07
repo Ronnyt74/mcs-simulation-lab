@@ -1,5 +1,398 @@
-"""LiveKit realtime voice role-play agent (Step 3).
+"""LiveKit realtime voice worker: AI Perfusionist + AI Bedside ICU Nurse.
 
-Will fill unstaffed clinical roles. Guardrails: never invent drug doses and never
-override engine physics; all patient state is read from the simulation.
+Run as its own process (docker-compose service ``voice-worker``)::
+
+    python -m app.ai.voice_agent start      # production worker
+    python -m app.ai.voice_agent dev        # hot-reload dev worker
+
+How it fits together
+
+* A browser asks the backend for ``POST /api/livekit/token``; the token joins LiveKit
+  room ``room_{room_id}`` and dispatches this worker (agent name ``mcs-care-team``)
+  into it.
+* The worker joins with a realtime speech-to-speech model: OpenAI Realtime when
+  ``OPENAI_API_KEY`` is set, otherwise Gemini Live with ``GEMINI_API_KEY``.
+* Telemetry: subscribes to Redis ``mcs:room:{room_id}:tick`` and ``:timeline`` when
+  ``REDIS_URL`` is set, otherwise follows the backend WebSocket. A short bedside
+  summary refreshes the model's instructions every few seconds, and a
+  ``get_bedside_status`` tool returns it on demand.
+* Actions: the model's tool calls go through ``ToolBridge`` (guardrails, read-back,
+  persona ownership) and reach the simulator via ``POST /api/rooms/{room_id}/commands``
+  with the AI team member as actor, so they appear on the room timeline and every
+  monitor in the room updates on the next 30 Hz tick.
+* Escalation: the backend raises callouts for alarms ignored > 20 s; the worker
+  speaks each one verbatim.
+* Transcripts: final user transcripts and the AI's spoken replies are logged on the
+  room timeline (``POST /api/rooms/{room_id}/timeline``) for the debrief.
+
+Without LiveKit or model keys the worker logs what is missing and exits 0; rooms
+then use the offline agent (``agent_core.py``) through the browser's speech
+recognition and typed orders.
 """
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import sys
+from typing import Any
+
+from app.models.commands import Command
+from app.models.telemetry import BloodGas, CommandAck, TelemetryFrame
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind, TimelineEntry
+
+from .livekit_token import AGENT_NAME_DEFAULT, livekit_config, llm_provider
+from .prompts import SYSTEM_PROMPT, telemetry_summary
+from .tools import ToolBridge
+
+log = logging.getLogger("mcs.voice")
+
+BACKEND_HTTP_URL = os.environ.get("BACKEND_HTTP_URL", "http://localhost:8000").rstrip("/")
+STATUS_REFRESH_S = 8.0
+ROLES_REFRESH_S = 5.0
+HUMAN_ROLES = {"attending", "fellow", "perfusionist", "app", "nurse", "instructor"}
+
+
+def missing_config() -> list[str]:
+    missing = [k for k in ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET") if not os.environ.get(k)]
+    if llm_provider() is None:
+        missing.append("OPENAI_API_KEY or GEMINI_API_KEY")
+    return missing
+
+
+def room_id_from(job_metadata: str | None, livekit_room: str) -> str:
+    with contextlib.suppress(ValueError, TypeError, AttributeError):
+        rid = json.loads(job_metadata or "{}").get("room_id")
+        if rid:
+            return str(rid)
+    return livekit_room.removeprefix("room_")
+
+
+def speaker_actor(attributes: dict[str, str], name: str) -> Actor:
+    role = attributes.get("role", "attending")
+    return Actor(name=(name or role.capitalize())[:60], role=role if role in HUMAN_ROLES else "attending", kind="human")
+
+
+# ------------------------------------------------------------------ remote room port
+class RemoteRoomPort:
+    """``RoomPort`` over the network: telemetry in from Redis/WebSocket, actions out over HTTP."""
+
+    def __init__(self, room_id: str, http: Any, backend_url: str = BACKEND_HTTP_URL) -> None:
+        self.room_id = room_id
+        self.http = http  # aiohttp.ClientSession
+        self.base = f"{backend_url}/api/rooms/{room_id}"
+        self.backend_url = backend_url
+        self.latest: TelemetryFrame | None = None
+        self.roles = {"ai_perfusionist": True, "ai_nurse": True}
+        self.timeline_listeners: list[Any] = []
+
+    # RoomPort
+    def frame(self) -> TelemetryFrame | None:
+        return self.latest
+
+    def ai_covers(self, actor: Actor) -> bool:
+        return self.roles.get(actor.role, False)
+
+    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | None:
+        body = {"command": command.model_dump(mode="json", exclude_none=True), "actor": actor.model_dump(), "channel": channel}
+        async with self.http.post(f"{self.base}/commands", json=body) as resp:
+            data = await resp.json()
+            if resp.status >= 400:
+                raise ValueError(data.get("detail", f"HTTP {resp.status}"))
+        return CommandAck.model_validate(data).result
+
+    async def log(self, kind: EntryKind, actor: Actor, text: str, channel: Channel) -> None:
+        body = {"kind": kind, "text": text[:500], "actor": actor.model_dump(), "channel": channel}
+        try:
+            async with self.http.post(f"{self.base}/timeline", json=body) as resp:
+                await resp.read()
+        except Exception as exc:  # noqa: BLE001 - transcript logging must not kill the call
+            log.warning("timeline log failed: %s", exc)
+
+    # inbound
+    def _on_message(self, raw: str | bytes) -> None:
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return
+        kind = data.get("type")
+        if kind == "tick":
+            self.latest = TelemetryFrame.model_validate(data["frame"])
+        elif kind == "timeline":
+            entry = TimelineEntry.model_validate(data["entry"])
+            for cb in self.timeline_listeners:
+                cb(entry)
+
+    async def follow(self) -> None:
+        url = os.environ.get("REDIS_URL")
+        if url:
+            await self._follow_redis(url)
+        else:
+            await self._follow_ws()
+
+    async def _follow_redis(self, url: str) -> None:
+        import redis.asyncio as aioredis
+
+        client = aioredis.from_url(url)
+        pubsub = client.pubsub()
+        await pubsub.subscribe(f"mcs:room:{self.room_id}:tick", f"mcs:room:{self.room_id}:timeline")
+        log.info("following room %s via Redis", self.room_id)
+        try:
+            async for msg in pubsub.listen():
+                if msg.get("type") == "message":
+                    self._on_message(msg["data"])
+        finally:
+            with contextlib.suppress(Exception):
+                await pubsub.aclose()
+                await client.aclose()
+
+    async def _follow_ws(self) -> None:
+        ws_url = self.backend_url.replace("http", "ws", 1) + f"/ws/room/{self.room_id}"
+        while True:
+            # Only attach once a person has created the room (so the scenario is theirs).
+            async with self.http.get(self.base) as resp:
+                if resp.status != 200:
+                    await asyncio.sleep(2.0)
+                    continue
+            try:
+                async with self.http.ws_connect(ws_url, heartbeat=20) as ws:
+                    log.info("following room %s via WebSocket", self.room_id)
+                    async for msg in ws:
+                        self._on_message(msg.data)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("telemetry socket dropped (%s); reconnecting", exc)
+            await asyncio.sleep(2.0)
+
+    async def poll_roles(self) -> None:
+        while True:
+            with contextlib.suppress(Exception):
+                async with self.http.get(f"{self.base}/ai-roles") as resp:
+                    if resp.status == 200:
+                        self.roles = await resp.json()
+            await asyncio.sleep(ROLES_REFRESH_S)
+
+
+# ------------------------------------------------------------------ LiveKit glue
+def build_realtime_model() -> Any:
+    provider = llm_provider()
+    if provider == "openai":
+        from livekit.plugins.openai import realtime
+
+        return realtime.RealtimeModel(
+            model=os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime"),
+            voice=os.environ.get("OPENAI_REALTIME_VOICE", "marin"),
+            temperature=0.6,
+        )
+    if provider == "gemini":
+        from livekit.plugins.google import realtime as grealtime
+
+        key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        kwargs: dict[str, Any] = {"api_key": key, "voice": os.environ.get("GEMINI_VOICE", "Puck"), "temperature": 0.6}
+        if os.environ.get("GEMINI_LIVE_MODEL"):
+            kwargs["model"] = os.environ["GEMINI_LIVE_MODEL"]
+        return grealtime.RealtimeModel(**kwargs)
+    raise RuntimeError("Set OPENAI_API_KEY or GEMINI_API_KEY for the realtime voice model")
+
+
+def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
+    from livekit.agents import Agent, function_tool
+
+    class CareTeamVoiceAgent(Agent):
+        def __init__(self) -> None:
+            super().__init__(instructions=SYSTEM_PROMPT + "\n" + telemetry_summary(port.frame()))
+
+        @function_tool()
+        async def adjust_ecmo_settings(
+            self,
+            rpm: float | None = None,
+            sweep_gas: float | None = None,
+            fdo2: float | None = None,
+            clamp: bool | None = None,
+            confirmed: bool = False,
+        ) -> str:
+            """Perfusion. Change ECMO pump speed (RPM 0-5000), sweep gas (L/min 0-15), blender FdO2 (0.21-1.0) or clamp/unclamp.
+
+            Args:
+                rpm: new pump speed in RPM; omit to leave unchanged
+                sweep_gas: new sweep gas flow in L/min
+                fdo2: blender oxygen fraction 0.21-1.0
+                clamp: true to clamp the circuit, false to unclamp
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            return (await bridge.adjust_ecmo_settings(rpm, sweep_gas, fdo2, clamp, confirmed)).for_llm()
+
+        @function_tool()
+        async def adjust_impella_settings(
+            self,
+            p_level: int | None = None,
+            reposition_cannula: bool = False,
+            reset_purge: bool = False,
+            confirmed: bool = False,
+        ) -> str:
+            """RN. Impella: set P-level (0-9), reposition the cannula under echo, or reset (flush / replace) the purge.
+
+            Args:
+                p_level: new P-level 0-9
+                reposition_cannula: true to correct a malpositioned pump
+                reset_purge: true to flush the purge, or replace the cassette if blocked
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            return (await bridge.adjust_impella_settings(p_level, reposition_cannula, reset_purge, confirmed)).for_llm()
+
+        @function_tool()
+        async def administer_fluid_bolus(self, volume_ml: float, fluid_type: str = "crystalloid", confirmed: bool = False) -> str:
+            """RN. Give an IV bolus.
+
+            Args:
+                volume_ml: volume in mL, 50-1000
+                fluid_type: crystalloid, albumin or prbc
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            if fluid_type not in ("crystalloid", "albumin", "prbc"):
+                return "NOT executed. Ask which fluid: crystalloid, albumin or packed red cells."
+            return (await bridge.administer_fluid_bolus(volume_ml, fluid_type, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def titrate_infusion(self, drug_name: str, rate: float, confirmed: bool = False) -> str:
+            """RN. Set an infusion rate; 0 stops it. Units: norepinephrine, dobutamine and epinephrine in mcg/kg/min;
+            vasopressin in units/min; heparin in units/kg/hr.
+
+            Args:
+                drug_name: norepinephrine, dobutamine, epinephrine, vasopressin or heparin
+                rate: the new rate in the drug's unit
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            drug = drug_name.strip().lower()
+            if drug not in ("norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin"):
+                return f"NOT executed. {drug_name} is not available; ask which drug."
+            return (await bridge.titrate_infusion(drug, rate, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def request_diagnostic_update(self, type: str, site: str = "right_radial") -> str:  # noqa: A002
+            """Get a diagnostic: abg (RN draws an arterial blood gas), tee_status (current echo findings)
+            or circuit_check (Perfusion reads out circuit pressures and saturations).
+
+            Args:
+                type: abg, tee_status or circuit_check
+                site: right_radial or femoral, for abg only
+            """
+            if type not in ("abg", "tee_status", "circuit_check"):
+                return "NOT executed. Ask whether they want an ABG, echo status or a circuit check."
+            site_ = "femoral" if site.startswith("fem") else "right_radial"
+            return (await bridge.request_diagnostic_update(type, site_)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def get_bedside_status(self) -> str:
+            """Current vitals, device settings, infusions and alarms from the bedside monitor."""
+            return telemetry_summary(port.frame())
+
+    return CareTeamVoiceAgent()
+
+
+async def entrypoint(ctx: Any) -> None:  # livekit.agents.JobContext
+    import aiohttp
+    from livekit import rtc
+    from livekit.agents import AgentSession, ConversationItemAddedEvent, UserInputTranscribedEvent
+
+    room_id = room_id_from(getattr(ctx.job, "metadata", None), ctx.room.name)
+    await ctx.connect()
+    http = aiohttp.ClientSession()
+    port = RemoteRoomPort(room_id, http)
+    # The model speaks its own read-backs; the bridge logs only tool results, and the
+    # worker logs what was actually said (below), so nothing is recorded twice.
+    bridge = ToolBridge(port, channel="voice", log_speech=False)
+    tasks = [asyncio.create_task(port.follow()), asyncio.create_task(port.poll_roles())]
+
+    session = AgentSession(llm=build_realtime_model())
+    agent = build_agent(bridge, port)
+
+    @session.on("user_input_transcribed")
+    def _on_user(ev: UserInputTranscribedEvent) -> None:
+        if not ev.is_final or not ev.transcript.strip():
+            return
+        p = ctx.room.remote_participants.get(ev.speaker_id or "") if ev.speaker_id else None
+        if p is None and ctx.room.remote_participants:
+            p = next(iter(ctx.room.remote_participants.values()))
+        actor = speaker_actor(dict(p.attributes) if p else {}, p.name if p else "")
+        asyncio.create_task(port.log("order", actor, ev.transcript.strip(), "voice"))
+
+    @session.on("conversation_item_added")
+    def _on_item(ev: ConversationItemAddedEvent) -> None:
+        item = ev.item
+        if getattr(item, "role", None) != "assistant":
+            return
+        text = (getattr(item, "text_content", None) or "").strip()
+        if not text:
+            return
+        last = bridge.last
+        actor = last.actor if last else (AI_PERFUSIONIST if text.lower().startswith("perfusion") else AI_NURSE)
+        kind: EntryKind = "readback" if last and last.status == "done" else "clarify" if last else "speech"
+        if last and last.status == "info":
+            kind = "result"
+        bridge.last = None
+        asyncio.create_task(port.log(kind, actor, text, "ai"))
+
+    def _on_timeline(entry: TimelineEntry) -> None:
+        if entry.kind == "callout" and entry.actor.kind == "ai":
+            session.generate_reply(instructions=f"Escalate now. As {entry.actor.name}, say exactly: \"{entry.text}\"")
+
+    port.timeline_listeners.append(_on_timeline)
+
+    @ctx.room.on("active_speakers_changed")
+    def _follow_speaker(speakers: list[rtc.Participant]) -> None:
+        # One realtime session serves the whole team: listen to whoever is talking (PTT).
+        for sp in speakers:
+            if isinstance(sp, rtc.RemoteParticipant) and sp.kind != rtc.ParticipantKind.PARTICIPANT_KIND_AGENT:
+                with contextlib.suppress(Exception):
+                    session.room_io.set_participant(sp.identity)
+                break
+
+    async def refresh_status() -> None:
+        while True:
+            await asyncio.sleep(STATUS_REFRESH_S)
+            with contextlib.suppress(Exception):
+                await agent.update_instructions(SYSTEM_PROMPT + "\n" + telemetry_summary(port.frame()))
+
+    tasks.append(asyncio.create_task(refresh_status()))
+
+    async def cleanup() -> None:
+        for t in tasks:
+            t.cancel()
+        await http.close()
+
+    ctx.add_shutdown_callback(cleanup)
+    await session.start(agent, room=ctx.room)
+    await session.generate_reply(instructions="In one short sentence, say Perfusion and RN are at the bedside and ready.")
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    missing = missing_config()
+    if missing:
+        log.warning(
+            "Voice worker not started, missing: %s. Rooms use the offline AI care team "
+            "(typed orders and browser speech recognition) until these are set.",
+            ", ".join(missing),
+        )
+        return 0
+    from livekit.agents import WorkerOptions, cli
+
+    cfg = livekit_config()
+    assert cfg is not None
+    cli.run_app(
+        WorkerOptions(
+            entrypoint_fnc=entrypoint,
+            agent_name=os.environ.get("LIVEKIT_AGENT_NAME", AGENT_NAME_DEFAULT),
+            ws_url=cfg.url,
+            api_key=cfg.api_key,
+            api_secret=cfg.api_secret,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

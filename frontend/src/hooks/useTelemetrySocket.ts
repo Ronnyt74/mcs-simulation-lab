@@ -33,7 +33,7 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
         store._setSender((cmd: Command) => {
           if (!ws || ws.readyState !== WebSocket.OPEN) return null;
           const requestId = `${Date.now().toString(36)}-${++seq}`;
-          ws.send(JSON.stringify({ request_id: requestId, command: cmd }));
+          ws.send(JSON.stringify({ request_id: requestId, command: cmd, actor: useSimStore.getState().me }));
           return requestId;
         });
       };
@@ -73,6 +73,10 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
             waveforms.reset();
             store._clearRoomData();
             store._setWelcome(msg.room_id, msg.scenario_title);
+            store._setTimeline(msg.timeline ?? []);
+            break;
+          case "timeline":
+            store._addTimeline(msg.entry);
             break;
           case "ack":
             store._setReply(msg.request_id, { ok: true, text: `${msg.command_type} applied`, at: Date.now() });

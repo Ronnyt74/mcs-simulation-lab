@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Literal
 
+from app.models.timeline import TimelineEntry
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -199,7 +200,7 @@ class TelemetryFrame(_Frozen):
     iabp: IABPStatus | None = None
     heartmate3: HeartMate3Status | None = None
     ventilator: Ventilator | None = None
-    infusions: dict[str, float] = Field(default_factory=dict, description="Running infusions, mcg/kg/min.")
+    infusions: dict[str, float] = Field(default_factory=dict, description="Running infusions in each drug's unit (see SetInfusion).")
     alarms: list[Alarm]
     waveforms: WaveformChunk
 
@@ -221,6 +222,7 @@ class RoomWelcome(_Frozen):
     scenario_title: str
     tick_hz: float
     tick: int
+    timeline: list[TimelineEntry] = Field(default_factory=list, description="Recent closed-loop timeline for late joiners.")
 
 
 class CommandAck(_Frozen):

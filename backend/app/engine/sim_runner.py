@@ -9,6 +9,10 @@
   room's WebSocket subscribers, and publishes it to Redis Pub/Sub
   (``mcs:room:{room_id}:tick``) for other backend instances / recorders. Applied
   commands go to ``mcs:room:{room_id}:events``.
+* Every order, read-back, executed command, proactive AI callout and scenario event
+  is kept on the room's closed-loop *timeline* (debrief source), fanned out to the
+  room's clients as ``{"type": "timeline"}`` messages and published to
+  ``mcs:room:{room_id}:timeline``.
 """
 
 from __future__ import annotations
@@ -23,8 +27,11 @@ from typing import Protocol
 
 from pydantic import TypeAdapter
 
+from app.ai.describe import describe
+from app.ai.escalation import AlarmEscalator
 from app.models.commands import Command
 from app.models.telemetry import SimTick
+from app.models.timeline import SYSTEM_ACTOR, Actor, Channel, EntryKind, TimelineEntry, TimelineMessage
 from app.scenarios.loader import ScenarioRunner, build_simulation, load_scenario
 
 log = logging.getLogger(__name__)
@@ -32,6 +39,7 @@ log = logging.getLogger(__name__)
 TICK_HZ = 30
 TICK_S = 1.0 / TICK_HZ
 SUBSCRIBER_QUEUE_SIZE = 90  # ~3 s of ticks; slow clients drop the oldest
+TIMELINE_MAX = 2000
 
 _command_adapter: TypeAdapter[Command] = TypeAdapter(Command)  # type: ignore[arg-type]
 
@@ -42,6 +50,10 @@ def tick_channel(room_id: str) -> str:
 
 def events_channel(room_id: str) -> str:
     return f"mcs:room:{room_id}:events"
+
+
+def timeline_channel(room_id: str) -> str:
+    return f"mcs:room:{room_id}:timeline"
 
 
 class Publisher(Protocol):
@@ -87,6 +99,7 @@ class RedisPublisher:
 class LoggedCommand:
     tick: int
     command: Command
+    actor: Actor | None = None
 
 
 class SimRunner:
@@ -95,28 +108,83 @@ class SimRunner:
         self.scenario = load_scenario(scenario_id)
         self.scenario_runner: ScenarioRunner = build_simulation(self.scenario)
         self.scenario_runner.sim.clear_waveforms()
+        self.last_frame = self.sim.frame()  # latest telemetry, read by the in-process AI team
         self.publisher: Publisher = publisher or NullPublisher()
         self.tick_index = 0
         self.command_log: list[LoggedCommand] = []
         self._subscribers: set[asyncio.Queue[str]] = set()
         self._task: asyncio.Task[None] | None = None
+        self.timeline: list[TimelineEntry] = []
+        self._seq = 0
+        self._unpublished: list[str] = []
+        self.escalator = AlarmEscalator()
+        self.ai_roles: set[str] = {"ai_perfusionist", "ai_nurse"}  # roles the AI covers (unstaffed)
+        self._events_logged = 0
 
     @property
     def sim(self):  # noqa: ANN201 - MCSSimulation
         return self.scenario_runner.sim
 
     # ------------------------------------------------------------ deterministic core
-    def apply(self, command: Command) -> int:
+    def apply(self, command: Command, actor: Actor | None = None, channel: Channel = "ui") -> int:
         """Apply a command before the next tick. Raises ValueError if it cannot be applied."""
         self.sim.apply_command(command)
-        self.command_log.append(LoggedCommand(self.tick_index, command))
+        self.command_log.append(LoggedCommand(self.tick_index, command, actor))
+        self.escalator.note_command(command)
+        self.record(
+            "action",
+            actor or SYSTEM_ACTOR,
+            describe(command),
+            channel,
+            command=_command_adapter.dump_python(command, mode="json"),
+        )
         return self.tick_index
+
+    def record(
+        self, kind: EntryKind, actor: Actor, text: str, channel: Channel = "ui", command: dict | None = None
+    ) -> TimelineEntry:
+        """Append a timeline entry and push it to the room's clients (Redis on the next flush)."""
+        self._seq += 1
+        entry = TimelineEntry(
+            seq=self._seq,
+            tick=self.tick_index,
+            sim_time_s=round(self.tick_index * TICK_S, 2),
+            kind=kind,
+            actor=actor,
+            text=text,
+            channel=channel,
+            command=command,
+        )
+        self.timeline.append(entry)
+        if len(self.timeline) > TIMELINE_MAX:
+            del self.timeline[: len(self.timeline) - TIMELINE_MAX]
+        message = TimelineMessage(room_id=self.room_id, entry=entry).model_dump_json()
+        self._fan_out(message)
+        self._unpublished.append(message)
+        return entry
+
+    async def flush_timeline(self) -> None:
+        pending, self._unpublished = self._unpublished, []
+        for message in pending:
+            await self.publisher.publish(timeline_channel(self.room_id), message)
+
+    def ai_covers(self, actor: Actor) -> bool:
+        return actor.role in self.ai_roles
 
     def tick(self) -> SimTick:
         self.tick_index += 1
         target = self.tick_index * TICK_S
         self.scenario_runner.run(target - self.scenario_runner.elapsed)
-        return SimTick(room_id=self.room_id, tick=self.tick_index, frame=self.sim.frame())
+        fired = self.scenario_runner.fired
+        while self._events_logged < len(fired):
+            ev = fired[self._events_logged]
+            self._events_logged += 1
+            self.record("scenario", SYSTEM_ACTOR, ev.note, "scenario", _command_adapter.dump_python(ev.command, mode="json"))
+        frame = self.sim.frame()
+        self.last_frame = frame
+        for callout in self.escalator.observe(frame, self.ai_covers):
+            self.record("callout", callout.actor, callout.text, "ai")
+        return SimTick(room_id=self.room_id, tick=self.tick_index, frame=frame)
 
     @classmethod
     def replay(cls, room_id: str, scenario_id: str, log_: list[LoggedCommand], ticks: int) -> "SimRunner":
@@ -125,7 +193,8 @@ class SimRunner:
         pending = list(log_)
         for _ in range(ticks):
             while pending and pending[0].tick == runner.tick_index:
-                runner.apply(pending.pop(0).command)
+                logged = pending.pop(0)
+                runner.apply(logged.command, logged.actor)
             runner.tick()
         return runner
 
@@ -153,11 +222,17 @@ class SimRunner:
         for q in list(self._subscribers):
             self.offer(q, message)
 
-    async def submit(self, command: Command) -> int:
-        tick = self.apply(command)
+    async def submit(self, command: Command, actor: Actor | None = None, channel: Channel = "ui") -> int:
+        tick = self.apply(command, actor, channel)
         event = json.dumps({"tick": tick, "command": _command_adapter.dump_python(command, mode="json")})
         await self.publisher.publish(events_channel(self.room_id), event)
+        await self.flush_timeline()
         return tick
+
+    async def log(self, kind: EntryKind, actor: Actor, text: str, channel: Channel = "ui") -> TimelineEntry:
+        entry = self.record(kind, actor, text, channel)
+        await self.flush_timeline()
+        return entry
 
     # ------------------------------------------------------------ real-time loop
     async def run(self) -> None:
@@ -166,6 +241,8 @@ class SimRunner:
             message = self.tick().model_dump_json()
             self._fan_out(message)
             await self.publisher.publish(tick_channel(self.room_id), message)
+            if self._unpublished:
+                await self.flush_timeline()
             next_at += TICK_S
             delay = next_at - time.monotonic()
             if delay < -1.0:  # fell far behind (e.g. debugger pause): resync instead of bursting

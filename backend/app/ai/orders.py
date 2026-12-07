@@ -1,0 +1,311 @@
+"""Offline, deterministic interpreter for spoken or typed bedside orders.
+
+Turns phrases such as "norepi up to 0.15", "perfusion, RPM 3800 and sweep 4",
+"give 500 of albumin" or "send a femoral gas" into tool calls. It needs no API key,
+which makes it the fallback for rooms without LiveKit/OpenAI/Gemini and the test
+harness for the tool layer. Ambiguous orders ("turn up the pressor", "give some
+fluid") come back as a clarifying question that quotes the current values, never
+as a guessed action.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.models.telemetry import TelemetryFrame
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor
+
+from .describe import DRUG_LABEL, fmt_rate
+
+PRBC_UNIT_ML = 300.0
+
+
+@dataclass(frozen=True)
+class ToolIntent:
+    tool: str
+    args: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Clarify:
+    actor: Actor
+    text: str
+
+
+@dataclass(frozen=True)
+class Confirm:
+    pass
+
+
+@dataclass(frozen=True)
+class Cancel:
+    pass
+
+
+Intent = ToolIntent | Clarify | Confirm | Cancel
+
+
+@dataclass
+class Interpretation:
+    intents: list[Intent] = field(default_factory=list)
+    addressed: Actor | None = None
+
+
+NUM = r"(\d+(?:\.\d+)?|\.\d+)"
+_WORDS = {
+    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
+    "seven": "7", "eight": "8", "nine": "9", "ten": "10", "a half": "0.5", "half": "0.5",
+}
+DRUGS: dict[str, str] = {
+    "norepinephrine": r"nor-?epinephrine|norepi|nor epi|levophed|levo|noradrenaline|norad",
+    "dobutamine": r"dobutamine|dobut|dobu|dobutrex",
+    "epinephrine": r"(?<!nor)(?<!nor-)(?<!nor )epinephrine|(?<!nor)(?<!nor-)(?<!nor )\bepi\b|adrenaline",
+    "vasopressin": r"vasopressin|\bvaso\b",
+    "heparin": r"heparin|\bhep\b",
+}
+GENERIC_PRESSOR = r"\b(pressors?|vasopressors?|inotropes?|drips?|the pressure med)\b"
+UP = r"\b(up|increase|increasing|higher|bump|titrate up|go up|turn up|raise|more)\b"
+DOWN = r"\b(down|decrease|decreasing|lower|wean|reduce|titrate down|go down|turn down|less)\b"
+STOP = r"\b(stop|off|discontinue|d/?c|hold|pause)\b"
+VERB_SPLIT = (
+    r"give|start|increase|decrease|turn|go|send|draw|get|check|bump|wean|stop|set|put|bolus|flush|"
+    r"reposition|clamp|unclamp|titrate|hang|run|drop|bring|come|lower|raise|reset|replace|pull"
+)
+CONFIRM = re.compile(r"^(yes|yeah|yep|confirm(ed)?|affirmative|do it|go ahead|proceed|correct|that'?s correct|i confirm)\b")
+CANCEL = re.compile(r"^(no|nope|negative|cancel|hold off|don'?t|never ?mind|scratch that)\b")
+ADDRESS = re.compile(r"^(?:hey\s+)?(perfusion(?:ist)?|perf|pump|nurse|rn|bedside)\b[,:]?\s*")
+
+
+def normalise(text: str) -> str:
+    t = text.lower().strip()
+    t = t.replace("’", "'")
+    for w, d in _WORDS.items():
+        t = re.sub(rf"\b{w}\b", d, t)
+    t = re.sub(r"\bpoint\s*((?:\d\b\s*)+)", lambda m: "." + re.sub(r"\s+", "", m.group(1)) + " ", t)
+    t = re.sub(r"(\d)\s+\.(\d)", r"\1.\2", t)
+    t = re.sub(r"\bp\s*-\s*(\d)", r"p\1", t)
+    t = re.sub(r"(\d),(\d{3})\b", r"\1\2", t)
+    return t
+
+
+def split_clauses(text: str) -> list[str]:
+    parts = re.split(rf"(?<!\d)\.(?!\d)\s*|\.(?=\s)\s*|[;!?]\s*|\s*,?\s*\band then\b\s*|\s*,?\s*\bthen\b\s*|\s*,?\s+and\s+(?=(?:{VERB_SPLIT})\b)|,\s+(?=(?:{VERB_SPLIT})\b)", text)
+    return [p.strip(" ,") for p in parts if p and p.strip(" ,")]
+
+
+def _num(s: str) -> float | None:
+    m = re.search(NUM, s)
+    return float(m.group(1)) if m else None
+
+
+def _target(clause: str, current: float, *, after: str = "") -> tuple[float | None, str]:
+    """(target value, how) for 'to N' / 'by N' / bare N phrasing; how in {'abs','up','down','none'}."""
+    tail = clause.split(after, 1)[1] if after and after in clause else clause
+    by = re.search(rf"\bby\s+{NUM}", tail)
+    to = re.search(rf"\b(?:to|at|of)\s+{NUM}", tail)
+    if by:
+        d = float(by.group(1))
+        if re.search(DOWN, clause):
+            return current - d, "down"
+        return current + d, "up"
+    if to:
+        return float(to.group(1)), "abs"
+    n = _num(tail)
+    if n is not None:
+        return n, "abs"
+    if re.search(UP, clause):
+        return None, "up"
+    if re.search(DOWN, clause):
+        return None, "down"
+    return None, "none"
+
+
+# ------------------------------------------------------------------ clause parsers
+def _infusion(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    drug = next((d for d, pat in DRUGS.items() if re.search(pat, clause)), None)
+    running = frame.infusions if frame else {}
+    if drug is None:
+        if re.search(GENERIC_PRESSOR, clause):
+            now = ", ".join(f"{DRUG_LABEL[d].lower()} {fmt_rate(d, r)}" for d, r in running.items() if d != "heparin")
+            return Clarify(AI_NURSE, f"Which drip and to what rate exactly? Currently running {now or 'no pressors or inotropes'}.")
+        return None
+    current = running.get(drug, 0.0)
+    label = DRUG_LABEL[drug]
+    if re.search(STOP, clause) and _num(clause) is None:
+        return ToolIntent("titrate_infusion", {"drug_name": drug, "rate": 0.0})
+    pat = DRUGS[drug]
+    m = re.search(pat, clause)
+    rest = clause[m.end():] if m else clause
+    before = clause[: m.start()] if m else ""
+    rate, how = _target(rest if _num(rest) is not None else clause, current)
+    if rate is None and _num(before) is not None:
+        rate, how = _num(before), "abs"
+    if rate is None:
+        if how in ("up", "down"):
+            return Clarify(AI_NURSE, f"{label} is at {fmt_rate(drug, current)}; {how} to what rate?")
+        if current:
+            return Clarify(AI_NURSE, f"{label} is running at {fmt_rate(drug, current)}; what rate do you want?")
+        return Clarify(AI_NURSE, f"Starting {label.lower()}, at what rate in {fmt_rate(drug, 0).split(' ', 1)[1]}?")
+    return ToolIntent("titrate_infusion", {"drug_name": drug, "rate": round(max(0.0, rate), 3)})
+
+
+_FLUID_WORDS = r"\b(bolus|fluids?|saline|ns|lr|lactated ringer'?s?|ringers?|crystalloid|albumin|prbcs?|blood|red cells|units? of|volume|plasma-?lyte)\b"
+
+
+def _fluid(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    if not re.search(_FLUID_WORDS, clause):
+        return None
+    if re.search(r"\bvolume\b", clause) and re.search(r"\b(ecmo|circuit|pump)\b", clause):
+        return None
+    if re.search(r"\b(albumin)\b", clause):
+        fluid = "albumin"
+    elif re.search(r"\b(prbcs?|blood|red cells|units? of)\b", clause):
+        fluid = "prbc"
+    else:
+        fluid = "crystalloid"
+    ml = None
+    m = re.search(rf"{NUM}\s*(ml|cc|mls|milliliters?|millilitres?)\b", clause)
+    if m:
+        ml = float(m.group(1))
+    elif (m := re.search(rf"{NUM}\s*(l|liters?|litres?)\b", clause)) is not None:
+        ml = float(m.group(1)) * 1000
+    elif fluid == "prbc" and (m := re.search(rf"{NUM}\s*units?\b", clause)) is not None:
+        ml = float(m.group(1)) * PRBC_UNIT_ML
+    elif (n := _num(clause)) is not None and n >= 50:
+        ml = n
+    if ml is None:
+        h = frame.hemodynamics if frame else None
+        ctx = f" CVP is {h.cvp:.0f} and PCWP {h.pcwp:.0f}." if h else ""
+        return Clarify(AI_NURSE, f"How much and which fluid?{ctx}")
+    return ToolIntent("administer_fluid_bolus", {"volume_ml": ml, "fluid_type": fluid})
+
+
+_ECMO_WORDS = r"\b(ecmo|circuit|rpm|rpms|revs|sweep|fdo2|fd o2|fio2|blender|membrane|oxygenator|clamp|unclamp|the pump)\b"
+
+
+def _ecmo(clause: str, frame: TelemetryFrame | None, addressed: Actor | None) -> Intent | None:
+    perf = addressed is AI_PERFUSIONIST
+    mentions_flow = re.search(r"\bflow\b", clause) and not re.search(r"\bimpella|p-?level\b", clause)
+    if not (re.search(_ECMO_WORDS, clause) or (perf and (mentions_flow or re.search(r"\b(speed|fio2|o2)\b", clause)))):
+        return None
+    if re.search(r"\b(vent|ventilator|peep)\b", clause) and not re.search(r"\b(ecmo|circuit|blender|sweep)\b", clause):
+        return Clarify(AI_NURSE, "Ventilator settings are on the vent panel; I can change the ECMO blender or drips.")
+    e = frame.ecmo if frame else None
+    if e is None:
+        return Clarify(AI_PERFUSIONIST, "There is no ECMO circuit on this patient.")
+    if re.search(r"\bunclamp|clamps? off|off the clamp|remove the clamp", clause):
+        return ToolIntent("adjust_ecmo_settings", {"clamp": False})
+    if re.search(r"\bclamp", clause):
+        return ToolIntent("adjust_ecmo_settings", {"clamp": True})
+    args: dict[str, Any] = {}
+    if re.search(r"\bsweep\b", clause):
+        seg = clause.split("sweep", 1)[1]
+        v, how = _target(seg if _num(seg) is not None else clause, e.sweep_lpm)
+        if v is None:
+            return Clarify(AI_PERFUSIONIST, f"Sweep is {e.sweep_lpm:g} liters; {'to what' if how == 'none' else how + ' to what'}?")
+        args["sweep_gas"] = round(max(0.0, v), 1)
+    if re.search(r"\b(fdo2|fd o2|blender|fio2)\b", clause):
+        seg = clause[list(re.finditer(r"\b(?:fdo2|fd o2|blender|fio2)\b", clause))[-1].end():]
+        v = _num(seg)
+        if re.search(r"\bfio2\b", clause) and not re.search(r"\b(ecmo|circuit|blender|sweep|membrane)\b", clause) and not perf:
+            return Clarify(AI_PERFUSIONIST, "Do you mean the ECMO blender FdO2 or the ventilator FiO2?")
+        if v is None:
+            return Clarify(AI_PERFUSIONIST, f"FdO2 is {round(e.fio2 * 100)}%; to what?")
+        args["fdo2"] = v / 100 if v > 1 else v
+    if re.search(r"\b(rpm|rpms|revs|speed)\b", clause) or (mentions_flow and "sweep" not in clause):
+        flow_target = re.search(rf"(?:flow\s+(?:to|of|at)\s+){NUM}|{NUM}\s*(?:l|liters?|litres?)\b(?:\s*(?:/|per)\s*min)?", clause)
+        rpm_target = re.search(rf"{NUM}\s*(?:rpm|revs)|(?:rpm|revs|speed)\s+(?:to\s+|at\s+|by\s+)?{NUM}", clause)
+        if rpm_target and "sweep" not in clause.split(rpm_target.group(0))[0][-12:]:
+            v, how = _target(clause, e.rpm)
+            raw = float(rpm_target.group(1) or rpm_target.group(2))
+            if how in ("up", "down") and raw < 1500:
+                args["rpm"] = round(v) if v is not None else None
+            else:
+                args["rpm"] = round(raw)
+        elif flow_target and e.flow_lpm > 0.3 and "sweep" not in clause:
+            target = float(flow_target.group(1) or flow_target.group(2))
+            if target > 8:
+                return Clarify(AI_PERFUSIONIST, f"{target:g} liters is more than this circuit gives; what flow did you want?")
+            rpm = round(e.rpm * target / e.flow_lpm / 50) * 50
+            args["rpm"] = max(0, min(5000, rpm))
+        elif "rpm" in args or args:
+            pass
+        else:
+            how = "up" if re.search(UP, clause) else "down" if re.search(DOWN, clause) else "to"
+            return Clarify(AI_PERFUSIONIST, f"We're at {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min; {how} to what RPM or flow?")
+    if not args:
+        if re.search(r"\b(check|look|numbers|pressures|how)\b", clause):
+            return ToolIntent("request_diagnostic_update", {"type": "circuit_check"})
+        return Clarify(AI_PERFUSIONIST, f"What change on the circuit? We're at {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, sweep {e.sweep_lpm:g}.")
+    return ToolIntent("adjust_ecmo_settings", args)
+
+
+def _impella(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    mentions = re.search(r"\b(impella|p-?level|purge|cassette)\b|\bp\d\b", clause)
+    if not mentions:
+        return None
+    imp = frame.impella if frame else None
+    if imp is None:
+        return Clarify(AI_NURSE, "There is no Impella in place.")
+    args: dict[str, Any] = {}
+    if re.search(r"\bpurge|cassette\b", clause):
+        args["reset_purge"] = True
+    if re.search(r"\b(reposition|re-position|pull (it )?back|advance|fix the position)\b", clause):
+        args["reposition_cannula"] = True
+    m = re.search(r"\bp-?level\s*(?:to|of|at)?\s*(\d)\b|\bp(\d)\b|\bto\s+p\s*(\d)\b", clause)
+    if m:
+        args["p_level"] = int(next(g for g in m.groups() if g is not None))
+    elif re.search(r"\b(level|p-?level|impella)\b", clause) and not args:
+        by = re.search(r"\bby\s+(\d)\b", clause)
+        step = int(by.group(1)) if by else None
+        if re.search(UP, clause) and step:
+            args["p_level"] = min(9, imp.p_level + step)
+        elif re.search(DOWN, clause) and step:
+            args["p_level"] = max(0, imp.p_level - step)
+        elif re.search(UP + "|" + DOWN, clause):
+            return Clarify(AI_NURSE, f"Impella is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min; to which P-level?")
+    if not args:
+        return Clarify(AI_NURSE, f"What do you want on the Impella? It's at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
+    return ToolIntent("adjust_impella_settings", args)
+
+
+def _diagnostic(clause: str) -> Intent | None:
+    if re.search(r"\b(abg|blood gas|art(erial)? gas|gas|vbg)\b", clause) and not re.search(r"\bsweep\b", clause):
+        site = "femoral" if re.search(r"\bfem(oral)?\b|lower body|groin", clause) else "right_radial"
+        return ToolIntent("request_diagnostic_update", {"type": "abg", "site": site})
+    if re.search(r"\b(tee|tte|echo|valve opening|av opening|aortic valve|look at the (heart|lv))\b", clause):
+        return ToolIntent("request_diagnostic_update", {"type": "tee_status"})
+    if re.search(r"\b(circuit check|check the circuit|pre and post|pre-?post|circuit pressures|delta-?p)\b", clause):
+        return ToolIntent("request_diagnostic_update", {"type": "circuit_check"})
+    return None
+
+
+def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
+    t = normalise(text)
+    out = Interpretation()
+    m = ADDRESS.match(t)
+    if m:
+        out.addressed = AI_PERFUSIONIST if m.group(1).startswith(("perf", "pump")) else AI_NURSE
+        t = t[m.end():]
+    if CONFIRM.match(t):
+        out.intents.append(Confirm())
+        return out
+    if CANCEL.match(t):
+        out.intents.append(Cancel())
+        return out
+    for clause in split_clauses(t):
+        intent = (
+            _diagnostic(clause)
+            or _impella(clause, frame)
+            or _ecmo(clause, frame, out.addressed)
+            or _infusion(clause, frame)
+            or _fluid(clause, frame)
+        )
+        if intent is not None:
+            out.intents.append(intent)
+    if not out.intents:
+        who = out.addressed or AI_NURSE
+        out.intents.append(Clarify(who, "Say again? I need the drug or device, the setting and the number."))
+    return out

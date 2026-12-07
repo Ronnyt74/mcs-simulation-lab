@@ -1,5 +1,8 @@
 # Local orchestration. `docker compose up --build` starts Redis, the backend and the frontend.
 # Open http://localhost:3000 for the bedside monitor (room "demo", scenario ecpella_shock).
+# Voice: copy .env.example to .env and fill in the LiveKit + OpenAI/Gemini keys. Without
+# them the voice-worker exits straight away and the AI team works offline (typed orders,
+# browser speech recognition).
 services:
   redis:
     image: redis:7-alpine
@@ -15,6 +18,12 @@ services:
     build: ./backend
     environment:
       REDIS_URL: redis://redis:6379/0
+      # Signs LiveKit join tokens (POST /api/livekit/token); empty = offline voice.
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "8000:8000"
     depends_on:
@@ -31,3 +40,23 @@ services:
       - "3000:3000"
     depends_on:
       - backend
+
+  voice-worker:
+    # LiveKit Agent: AI Perfusionist + AI Bedside RN with a realtime voice model.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.voice
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      BACKEND_HTTP_URL: http://backend:8000
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    restart: on-failure
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started

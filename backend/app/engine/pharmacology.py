@@ -11,6 +11,11 @@ returns the patient to baseline.
   inotropy.
 * Dobutamine (0-20 mcg/kg/min): beta-1 inotropy (LV and RV Ees up), chronotropy,
   mild beta-2 vasodilation (SVR down).
+* Epinephrine (0-0.5 mcg/kg/min): strong beta-1 inotropy and chronotropy at low dose,
+  alpha-1 vasoconstriction rising with dose.
+* Vasopressin (0-0.1 units/min): V1 vasoconstriction only (SVR up), no inotropy.
+* Heparin (0-40 units/kg/hr): tracked for the order log and debrief; no haemodynamic
+  effect (no coagulation model yet).
 
 Emax and EC50 values are teaching approximations, not pharmacokinetic data.
 """
@@ -29,9 +34,25 @@ ONSET_TAU_S = 45.0
 class Drug(StrEnum):
     NOREPINEPHRINE = "norepinephrine"
     DOBUTAMINE = "dobutamine"
+    EPINEPHRINE = "epinephrine"
+    VASOPRESSIN = "vasopressin"
+    HEPARIN = "heparin"
 
 
-MAX_DOSE = {Drug.NOREPINEPHRINE: 1.0, Drug.DOBUTAMINE: 20.0}  # mcg/kg/min
+MAX_DOSE = {
+    Drug.NOREPINEPHRINE: 1.0,
+    Drug.DOBUTAMINE: 20.0,
+    Drug.EPINEPHRINE: 0.5,
+    Drug.VASOPRESSIN: 0.1,
+    Drug.HEPARIN: 40.0,
+}
+UNITS = {
+    Drug.NOREPINEPHRINE: "mcg/kg/min",
+    Drug.DOBUTAMINE: "mcg/kg/min",
+    Drug.EPINEPHRINE: "mcg/kg/min",
+    Drug.VASOPRESSIN: "units/min",
+    Drug.HEPARIN: "units/kg/hr",
+}
 
 
 def _emax(dose: float, emax: float, ec50: float) -> float:
@@ -50,7 +71,7 @@ class Pharmacology:
 
     def set_rate(self, drug: Drug, rate: float) -> None:
         if not 0.0 <= rate <= MAX_DOSE[drug]:
-            raise ValueError(f"{drug} rate must be 0-{MAX_DOSE[drug]} mcg/kg/min")
+            raise ValueError(f"{drug} rate must be 0-{MAX_DOSE[drug]} {UNITS[drug]}")
         self.infusions[drug].rate = rate
 
     def advance(self, dt: float) -> None:
@@ -60,16 +81,22 @@ class Pharmacology:
 
     @property
     def active(self) -> bool:
-        return any(i.rate > 0 or i.effect > 1e-4 for i in self.infusions.values())
+        return any((i.rate > 0 or i.effect > 1e-4) for d, i in self.infusions.items() if d is not Drug.HEPARIN)
 
     def apply(self, base: CirculationParams) -> CirculationParams:
         ne = self.infusions[Drug.NOREPINEPHRINE].effect
         dobu = self.infusions[Drug.DOBUTAMINE].effect
-        svr_mult = (1.0 + _emax(ne, 1.2, 0.15)) * (1.0 - _emax(dobu, 0.20, 8.0))
-        lv_ees_mult = 1.0 + _emax(ne, 0.25, 0.2) + _emax(dobu, 0.9, 7.0)
-        rv_ees_mult = 1.0 + _emax(ne, 0.20, 0.2) + _emax(dobu, 0.8, 7.0)
-        hr_add = _emax(dobu, 25.0, 10.0)
-        venous_v0_drop = _emax(ne, 350.0, 0.2)
+        epi = self.infusions[Drug.EPINEPHRINE].effect
+        avp = self.infusions[Drug.VASOPRESSIN].effect
+        # Epinephrine: beta effects saturate early, alpha effects need higher doses.
+        svr_mult = (
+            (1.0 + _emax(ne, 1.2, 0.15) + _emax(epi, 1.0, 0.25) + _emax(avp, 0.8, 0.03))
+            * (1.0 - _emax(dobu, 0.20, 8.0))
+        )
+        lv_ees_mult = 1.0 + _emax(ne, 0.25, 0.2) + _emax(dobu, 0.9, 7.0) + _emax(epi, 0.9, 0.05)
+        rv_ees_mult = 1.0 + _emax(ne, 0.20, 0.2) + _emax(dobu, 0.8, 7.0) + _emax(epi, 0.8, 0.05)
+        hr_add = _emax(dobu, 25.0, 10.0) + _emax(epi, 30.0, 0.1)
+        venous_v0_drop = _emax(ne, 350.0, 0.2) + _emax(epi, 200.0, 0.2)
         return replace(
             base,
             svr=base.svr * svr_mult,

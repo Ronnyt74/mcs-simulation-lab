@@ -172,17 +172,49 @@ export interface TelemetryFrame {
   waveforms: WaveformChunk;
 }
 
+export type HumanRole = "attending" | "fellow" | "perfusionist" | "app" | "nurse" | "instructor";
+export type AiRole = "ai_perfusionist" | "ai_nurse";
+
+export interface Actor {
+  name: string;
+  role: HumanRole | AiRole | "system";
+  kind: "human" | "ai" | "system";
+}
+
+export type TimelineKind = "order" | "readback" | "clarify" | "action" | "callout" | "result" | "speech" | "scenario" | "system";
+
+/** One line of the closed-loop order / event timeline (feeds the debrief). */
+export interface TimelineEntry {
+  seq: number;
+  tick: number;
+  sim_time_s: number;
+  kind: TimelineKind;
+  actor: Actor;
+  text: string;
+  channel: "voice" | "text" | "ui" | "ai" | "scenario" | "monitor";
+  command: Record<string, unknown> | null;
+}
+
 export type ServerMessage =
-  | { type: "welcome"; room_id: string; scenario_id: string; scenario_title: string; tick_hz: number; tick: number }
+  | {
+      type: "welcome";
+      room_id: string;
+      scenario_id: string;
+      scenario_title: string;
+      tick_hz: number;
+      tick: number;
+      timeline?: TimelineEntry[];
+    }
+  | { type: "timeline"; room_id: string; entry: TimelineEntry }
   | { type: "tick"; room_id: string; tick: number; frame: TelemetryFrame }
   | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | null }
   | { type: "error"; request_id: string | null; detail: string };
 
-export type Drug = "norepinephrine" | "dobutamine";
+export type Drug = "norepinephrine" | "dobutamine" | "epinephrine" | "vasopressin" | "heparin";
 
 export type Command =
   | { type: "administer_bolus"; fluid: "crystalloid" | "prbc" | "albumin"; ml: number }
-  | { type: "set_infusion"; drug: Drug; rate_mcg_kg_min: number }
+  | { type: "set_infusion"; drug: Drug; rate: number }
   | { type: "set_ecmo"; rpm?: number; sweep_lpm?: number; fio2?: number; clamped?: boolean; venous_return_fraction?: number }
   | { type: "draw_abg"; site: AbgSite }
   | { type: "insert_impella"; model: "CP" | "5.5"; p_level: number }
@@ -199,10 +231,15 @@ export type Command =
 
 export type ImpellaPosition = "correct" | "inlet_against_wall" | "too_deep" | "in_aorta";
 
-export const DRUG_LIMITS: Record<Drug, { max: number; step: number; label: string }> = {
-  norepinephrine: { max: 1, step: 0.01, label: "Norepinephrine" },
-  dobutamine: { max: 20, step: 0.5, label: "Dobutamine" },
+export const DRUG_LIMITS: Record<Drug, { max: number; step: number; label: string; unit: string }> = {
+  norepinephrine: { max: 1, step: 0.01, label: "Norepinephrine", unit: "mcg/kg/min" },
+  epinephrine: { max: 0.5, step: 0.01, label: "Epinephrine", unit: "mcg/kg/min" },
+  vasopressin: { max: 0.1, step: 0.01, label: "Vasopressin", unit: "units/min" },
+  dobutamine: { max: 20, step: 0.5, label: "Dobutamine", unit: "mcg/kg/min" },
+  heparin: { max: 40, step: 1, label: "Heparin", unit: "units/kg/hr" },
 };
+
+export const DRUGS = Object.keys(DRUG_LIMITS) as Drug[];
 
 export function backendWsUrl(roomId: string, scenario?: string): string {
   const base =

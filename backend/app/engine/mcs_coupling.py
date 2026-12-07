@@ -596,7 +596,7 @@ class MCSSimulation:
                 if cmd.fluid == "crystalloid":
                     self._crystalloid_excess_ml += cmd.ml * (1.0 - CRYSTALLOID_RETAINED_FRACTION)
             case SetInfusion():
-                self.drugs.set_rate(Drug(cmd.drug), cmd.rate_mcg_kg_min)
+                self.drugs.set_rate(Drug(cmd.drug), cmd.dose)
             case SetPatient():
                 p = self.baseline_params
                 changes: dict[str, object] = {}

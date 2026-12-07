@@ -1,0 +1,120 @@
+"""Safety review of an order before an AI team member carries it out.
+
+The AI perfusionist / RN behave like experienced staff: a clear, safe order is read
+back and done; an order that looks dangerous in the *current* physiology is read
+back with the concern and held until the ordering clinician confirms it; an order
+outside the device/drug limits is refused. Rules use only live telemetry, so the
+AI never invents values.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+from app.engine.pharmacology import MAX_DOSE, Drug
+from app.models.commands import AdministerBolus, Command, SetECMO, SetImpella, SetInfusion
+from app.models.telemetry import TelemetryFrame
+
+from .describe import DRUG_LABEL, fmt_rate
+
+MAX_RPM_STEP = 1000.0
+PCWP_FLUID_CAUTION = 22.0
+HIGH_DOSE = {  # above this the AI asks for confirmation ("that's a big dose")
+    "norepinephrine": 0.5,
+    "dobutamine": 10.0,
+    "epinephrine": 0.3,
+    "vasopressin": 0.04,
+    "heparin": 25.0,
+}
+MAX_STEP = {  # single titration step that warrants a double-check
+    "norepinephrine": 0.2,
+    "dobutamine": 5.0,
+    "epinephrine": 0.1,
+    "vasopressin": 0.04,
+    "heparin": 40.0,
+}
+
+
+@dataclass(frozen=True)
+class Concern:
+    level: Literal["confirm", "refuse"]
+    text: str
+
+
+def has_alarm(frame: TelemetryFrame | None, code: str) -> bool:
+    return frame is not None and any(a.code == code for a in frame.alarms)
+
+
+def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noqa: C901
+    h = frame.hemodynamics if frame else None
+    match cmd:
+        case SetECMO():
+            e = frame.ecmo if frame else None
+            if e is None:
+                return Concern("refuse", "There is no ECMO circuit on this patient.")
+            if cmd.clamped:
+                native = f"native output is {h.native_cardiac_output:.1f} L/min" if h else "no wean trial documented"
+                return Concern(
+                    "confirm",
+                    f"Clamping takes ECMO flow to zero and {native}; we have not done a wean trial. Confirm you want me to clamp now?",
+                )
+            if cmd.rpm is not None:
+                if cmd.rpm == 0:
+                    return Concern("confirm", "Zero RPM on a VA circuit will cause retrograde flow unless clamped. Confirm?")
+                if abs(cmd.rpm - e.rpm) > MAX_RPM_STEP:
+                    return Concern(
+                        "confirm",
+                        f"That is a {abs(cmd.rpm - e.rpm):.0f} RPM jump from {e.rpm:.0f}; I would normally go in steps of 500. Confirm the full change?",
+                    )
+                if cmd.rpm > e.rpm and h is not None and h.lv_stasis and e.mode == "VA":
+                    return Concern(
+                        "confirm",
+                        "The aortic valve is already not opening; more VA flow adds LV afterload and distension. Confirm, or should we vent the LV first?",
+                    )
+            if cmd.sweep_lpm is not None and cmd.sweep_lpm == 0 and e.flow_lpm > 0.5:
+                return Concern("confirm", "Sweep off means no gas exchange across the membrane. Confirm sweep to zero?")
+            if cmd.fio2 is not None and cmd.fio2 < 0.3 and e.mode != "VA":
+                return Concern("confirm", f"FdO2 {round(cmd.fio2 * 100)}% gives almost no oxygen transfer on VV. Confirm?")
+        case SetImpella():
+            imp = frame.impella if frame else None
+            if imp is None:
+                return Concern("refuse", "There is no Impella in place.")
+            if cmd.p_level is not None:
+                if cmd.p_level > imp.p_level and imp.suction:
+                    return Concern(
+                        "confirm",
+                        f"We are in suction at P{imp.p_level}; going up will make it worse. I suggest lower P-level and check volume and position. Still go to P{cmd.p_level}?",
+                    )
+                if cmd.p_level == 0:
+                    return Concern("confirm", "P0 with the pump in the ventricle lets blood flow backwards across it. Confirm P0?")
+                if abs(cmd.p_level - imp.p_level) >= 4:
+                    return Concern("confirm", f"That is a big jump from P{imp.p_level} to P{cmd.p_level}. Confirm?")
+        case AdministerBolus():
+            reasons = []
+            if h is not None and h.pcwp > PCWP_FLUID_CAUTION:
+                reasons.append(f"PCWP is {h.pcwp:.0f}")
+            if h is not None and h.lv_stasis:
+                reasons.append("the aortic valve is not opening")
+            if has_alarm(frame, "patient.spo2_low"):
+                reasons.append("saturations are low")
+            if reasons and not has_alarm(frame, "impella.suction") and not has_alarm(frame, "ecmo.low_venous_pressure"):
+                return Concern(
+                    "confirm",
+                    f"Heads up, {' and '.join(reasons)}; fluid may worsen pulmonary oedema. Confirm the {cmd.ml:.0f} mL bolus?",
+                )
+        case SetInfusion():
+            drug = cmd.drug
+            dose = cmd.dose
+            limit = MAX_DOSE[Drug(drug)]
+            if dose > limit:
+                return Concern("refuse", f"{DRUG_LABEL[drug]} max in this simulator is {fmt_rate(drug, limit)}; I can't run {fmt_rate(drug, dose)}.")
+            current = frame.infusions.get(drug, 0.0) if frame else 0.0
+            if dose > HIGH_DOSE[drug] and dose > current:
+                return Concern("confirm", f"{fmt_rate(drug, dose)} of {DRUG_LABEL[drug].lower()} is a high dose. Confirm?")
+            if dose - current > MAX_STEP[drug]:
+                return Concern(
+                    "confirm",
+                    f"That is a big step, from {fmt_rate(drug, current)} to {fmt_rate(drug, dose)}. Confirm?",
+                )
+    return None
