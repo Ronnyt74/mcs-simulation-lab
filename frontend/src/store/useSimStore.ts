@@ -6,12 +6,15 @@ import type {
   Actor,
   Alarm,
   BloodGas,
+  BloodProduct,
   Command,
   Drug,
   Hm3Changes,
   HumanRole,
   IabpChanges,
   ImpellaPosition,
+  LabPanel,
+  LabReport,
   TelemetryFrame,
   TimelineEntry,
 } from "@/lib/telemetry";
@@ -47,6 +50,7 @@ interface SimState {
   muted: boolean;
   /** Blood gases drawn in this room, newest first. */
   bloodGases: BloodGas[];
+  labs: LabReport[];
   /** Closed-loop order / event timeline for this room (oldest first). */
   timeline: TimelineEntry[];
   /** Who is at this browser (timeline attribution, LiveKit identity). */
@@ -71,6 +75,8 @@ interface SimState {
   setHeartMate3: (changes: Hm3Changes) => string | null;
   removeDevice: (device: "iabp" | "impella") => string | null;
   drawAbg: (site: AbgSite) => string | null;
+  orderLab: (panel: LabPanel, stat?: boolean) => string | null;
+  transfuse: (product: BloodProduct, units?: number) => string | null;
   setVentilator: (changes: { ventilator_fio2?: number; peep?: number }) => string | null;
   setVav: (fraction: number) => string | null;
   toggleMute: () => void;
@@ -82,6 +88,8 @@ interface SimState {
   _setReply: (requestId: string | null, reply: CommandReply) => void;
   _setSender: (fn: SimState["sender"]) => void;
   _addBloodGas: (g: BloodGas) => void;
+  _upsertLab: (r: LabReport) => void;
+  _setLabs: (labs: LabReport[]) => void;
   _clearRoomData: () => void;
   _setTimeline: (entries: TimelineEntry[]) => void;
   _addTimeline: (entry: TimelineEntry) => void;
@@ -96,6 +104,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   lastReply: null,
   muted: false,
   bloodGases: [],
+  labs: [],
   timeline: [],
   me: { name: "Attending", role: "attending", kind: "human" },
   setMe: (name, role) => {
@@ -122,6 +131,8 @@ export const useSimStore = create<SimState>()((set, get) => ({
   setHeartMate3: (changes) => get().send({ type: "set_heartmate3", ...changes }),
   removeDevice: (device) => get().send({ type: "remove_device", device }),
   drawAbg: (site) => get().send({ type: "draw_abg", site }),
+  orderLab: (panel, stat = false) => get().send({ type: "order_lab_panel", panel, stat }),
+  transfuse: (product, units = 1) => get().send({ type: "transfuse_blood_product", product, units }),
   setVentilator: (changes) => get().send({ type: "set_patient", ...changes }),
   setVav: (fraction) => get().send({ type: "set_ecmo", venous_return_fraction: fraction }),
   toggleMute: () => set((s) => ({ muted: !s.muted })),
@@ -136,7 +147,9 @@ export const useSimStore = create<SimState>()((set, get) => ({
     })),
   _setSender: (sender) => set({ sender }),
   _addBloodGas: (g) => set((s) => ({ bloodGases: [g, ...s.bloodGases].slice(0, 20) })),
-  _clearRoomData: () => set({ bloodGases: [], timeline: [] }),
+  _upsertLab: (r) => set((s) => ({ labs: [r, ...s.labs.filter((x) => x.id !== r.id)].sort((a, b) => b.id - a.id).slice(0, 60) })),
+  _setLabs: (labs) => set({ labs: [...labs].sort((a, b) => b.id - a.id).slice(0, 60) }),
+  _clearRoomData: () => set({ bloodGases: [], labs: [], timeline: [] }),
   _setTimeline: (timeline) => set({ timeline: timeline.slice(-TIMELINE_KEEP) }),
   _addTimeline: (entry) =>
     set((s) => {

@@ -41,7 +41,7 @@ import sys
 from typing import Any
 
 from app.models.commands import Command
-from app.models.telemetry import BloodGas, CommandAck, TelemetryFrame
+from app.models.telemetry import BloodGas, CommandAck, LabReportOut, TelemetryFrame
 from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind, TimelineEntry
 
 from .livekit_token import AGENT_NAME_DEFAULT, livekit_config, llm_provider
@@ -96,7 +96,7 @@ class RemoteRoomPort:
     def ai_covers(self, actor: Actor) -> bool:
         return self.roles.get(actor.role, False)
 
-    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | None:
+    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | LabReportOut | None:
         body = {"command": command.model_dump(mode="json", exclude_none=True), "actor": actor.model_dump(), "channel": channel}
         async with self.http.post(f"{self.base}/commands", json=body) as resp:
             data = await resp.json()
@@ -291,15 +291,15 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
         @function_tool()
         async def titrate_infusion(self, drug_name: str, rate: float, confirmed: bool = False) -> str:
             """RN. Set an infusion rate; 0 stops it. Units: norepinephrine, dobutamine and epinephrine in mcg/kg/min;
-            vasopressin in units/min; heparin in units/kg/hr.
+            vasopressin in units/min; heparin in units/kg/hr; bivalirudin in mg/kg/hr.
 
             Args:
-                drug_name: norepinephrine, dobutamine, epinephrine, vasopressin or heparin
+                drug_name: norepinephrine, dobutamine, epinephrine, vasopressin, heparin or bivalirudin
                 rate: the new rate in the drug's unit
                 confirmed: true only after the clinician confirmed a flagged order
             """
             drug = drug_name.strip().lower()
-            if drug not in ("norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin"):
+            if drug not in ("norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin"):
                 return f"NOT executed. {drug_name} is not available; ask which drug."
             return (await bridge.titrate_infusion(drug, rate, confirmed)).for_llm()  # type: ignore[arg-type]
 
@@ -316,6 +316,36 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
                 return "NOT executed. Ask whether they want an ABG, echo status or a circuit check."
             site_ = "femoral" if site.startswith("fem") else "right_radial"
             return (await bridge.request_diagnostic_update(type, site_)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def order_lab_panel(self, panel: str, stat: bool = False) -> str:
+            """Send a lab panel. Gases and the DO2/VO2 calculation are point-of-care (read back at once);
+            CBC, coags and the hemolysis/chemistry panel take 1-2 minutes unless stat.
+
+            Args:
+                panel: abg_radial, abg_left_radial, abg_femoral, vbg (PA / mixed venous gas), ecmo_circuit_gas
+                    (pre/post-oxygenator), oxygen_transport (DO2I, VO2I, O2 extraction), cbc, coags_act
+                    (ACT, aPTT, anti-Xa, INR, fibrinogen) or hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K)
+                stat: true for a stat / point-of-care run
+            """
+            allowed = ("abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas", "oxygen_transport",
+                       "cbc", "coags_act", "hemolysis_bmp")
+            if panel not in allowed:
+                return "NOT executed. Ask which labs: gas, PA gas, circuit gases, DO2 calculation, CBC, coags or hemolysis panel."
+            return (await bridge.order_lab_panel(panel, stat)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def transfuse_blood_product(self, product: str, units: int = 1, confirmed: bool = False) -> str:
+            """RN. Transfuse blood products.
+
+            Args:
+                product: prbc, platelets, ffp or cryo
+                units: 1-4 (cryo = pooled doses)
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            if product not in ("prbc", "platelets", "ffp", "cryo"):
+                return "NOT executed. Ask which product: packed red cells, platelets, FFP or cryo."
+            return (await bridge.transfuse_blood_product(product, units, confirmed)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
         async def get_bedside_status(self) -> str:

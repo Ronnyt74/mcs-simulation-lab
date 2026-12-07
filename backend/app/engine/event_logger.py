@@ -94,6 +94,18 @@ def _iabp_timing(f: TelemetryFrame) -> float | None:
     return max(abs(i.inflate_offset_ms), abs(i.deflate_offset_ms))
 
 
+def _do2_critical(f: TelemetryFrame) -> float | None:
+    return f.labs.do2i if f.labs and f.labs.do2i < 280 else None
+
+
+def _hemolysis(f: TelemetryFrame) -> float | None:
+    return f.labs.pfhb if f.labs and f.labs.pfhb > 40 else None
+
+
+def _anemia(f: TelemetryFrame) -> float | None:
+    return f.labs.hgb if f.labs and f.labs.hgb < 8.0 else None
+
+
 def _alarm(code: str, value: Callable[[TelemetryFrame], float]) -> Callable[[TelemetryFrame], float | None]:
     return lambda f: value(f) if any(a.code == code for a in f.alarms) else None
 
@@ -109,6 +121,9 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("hm3_low_flow", "LVAD low flow", _alarm("hm3.low_flow", lambda f: f.heartmate3.flow_lpm if f.heartmate3 else 0.0), "min"),
     BreachDef("hm3_suction", "LVAD suction", _alarm("hm3.suction", lambda f: f.heartmate3.flow_lpm if f.heartmate3 else 0.0), "min"),
     BreachDef("iabp_timing_error", "IABP timing error", _iabp_timing, "max"),
+    BreachDef("do2_critical", "DO2I < 280 mL/min/m² (critical O2 delivery)", _do2_critical, "min"),
+    BreachDef("hemolysis", "Plasma-free Hb > 40 mg/dL (haemolysis)", _hemolysis, "max"),
+    BreachDef("anemia", "Hb < 8 g/dL", _anemia, "min"),
 )
 BREACH_LABEL = {b.key: b.label for b in BREACHES}
 
@@ -216,6 +231,10 @@ class SessionEventLogger:
         self._pending_response.append(rec)
         if command["type"] == "draw_abg":
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "abg", "actor": actor, "site": command.get("site")})
+        if command["type"] == "order_lab_panel":
+            panel = command.get("panel", "")
+            kind = "abg" if panel.startswith("abg") or panel == "vbg" else ("circuit" if panel == "ecmo_circuit_gas" else "labs")
+            self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": kind, "actor": actor, "panel": panel})
         if command["type"] == "set_heartmate3" and command.get("speed_ramp") == "start":
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "ramp", "actor": actor})
 
@@ -252,6 +271,8 @@ class SessionEventLogger:
                     "hr": frame.vitals.heart_rate,
                     "cvp": frame.vitals.cvp,
                     "pulse_pressure": frame.vitals.systolic_bp - frame.vitals.diastolic_bp,
+                    **({"do2i": frame.labs.do2i, "o2er": frame.labs.o2er, "lactate": frame.labs.lactate, "hgb": frame.labs.hgb,
+                        "pfhb": frame.labs.pfhb} if frame.labs else {}),
                 }
             )
         snap = None

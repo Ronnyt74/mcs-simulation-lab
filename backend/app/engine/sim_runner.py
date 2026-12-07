@@ -142,6 +142,7 @@ class SimRunner:
         self.session_id = f"{room_id}-{int(time.time())}"
         self.events = SessionEventLogger(self.session_id, room_id, self.scenario.id, self.scenario.title)
         self.ended = False
+        self._labs_announced: set[int] = set()
 
     @property
     def sim(self):  # noqa: ANN201 - MCSSimulation
@@ -206,12 +207,28 @@ class SimRunner:
                 self.record("scenario", SYSTEM_ACTOR, ev.note, "scenario", cmd)
             if ev.callout:
                 self.record("speech", callout_actor(ev.callout_role), ev.callout, "ai")
+        self._announce_lab_results()
         frame = self.sim.frame()
         self.last_frame = frame
         self.events.on_frame(self.tick_index * TICK_S, frame)
         for callout in self.escalator.observe(frame, self.ai_covers):
             self.record("callout", callout.actor, callout.text, "ai")
         return SimTick(room_id=self.room_id, tick=self.tick_index, frame=frame)
+
+    def _announce_lab_results(self) -> None:
+        """Central-lab results land on the timeline (read out by the AI RN when the RN role is AI-covered)."""
+        from app.ai.tools import lab_summary
+
+        sim = self.sim
+        now = sim.time
+        for r in sim.labs.reports:
+            if r.id in self._labs_announced or not r.resulted(now):
+                continue
+            self._labs_announced.add(r.id)
+            if r.result_at_s <= r.ordered_at_s + 1e-6:
+                continue  # point-of-care: reported to whoever drew it
+            actor = AI_NURSE if self.ai_covers(AI_NURSE) else SYSTEM_ACTOR
+            self.record("result", actor, lab_summary(sim.lab_report_out(r)), "ai" if actor is AI_NURSE else "scenario")
 
     def end_session(self) -> dict:
         """Freeze the drill and return its structured session log (with the replayable command log)."""

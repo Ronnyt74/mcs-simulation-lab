@@ -64,6 +64,7 @@ DRUGS: dict[str, str] = {
     "epinephrine": r"(?<!nor)(?<!nor-)(?<!nor )epinephrine|(?<!nor)(?<!nor-)(?<!nor )\bepi\b|adrenaline",
     "vasopressin": r"vasopressin|\bvaso\b",
     "heparin": r"heparin|\bhep\b",
+    "bivalirudin": r"bivalirudin|\bbival\b|\bbivi\b",
 }
 GENERIC_PRESSOR = r"\b(pressors?|vasopressors?|inotropes?|drips?|the pressure med)\b"
 UP = r"\b(up|increase|increasing|higher|bump|titrate up|go up|turn up|raise|more)\b"
@@ -335,6 +336,49 @@ def _lvad(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     return Clarify(AI_NURSE, f"LVAD is at {m.speed_set_rpm:.0f} RPM, {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}; to which speed?")
 
 
+def _labs(clause: str) -> Intent | None:
+    """Lab panels beyond the plain arterial gas."""
+    stat = bool(re.search(r"\bstat\b|point[- ]of[- ]care", clause))
+    panel = None
+    if re.search(r"\b(do2|vo2|oxygen delivery|o2 delivery|delivery and consumption|extraction)\b", clause):
+        panel = "oxygen_transport"
+    elif re.search(r"\b(pre ?(and|&|/) ?post (oxygenator )?gas(es)?|circuit gas(es)?|post[- ]oxygenator gas|oxygenator gas(es)?)\b", clause):
+        panel = "ecmo_circuit_gas"
+    elif re.search(r"\b(vbg|venous gas|mixed venous|pa gas|svo2)\b", clause):
+        panel = "vbg"
+    elif re.search(r"\bleft radial\b", clause):
+        panel = "abg_left_radial"
+    elif re.search(r"\b(hemolysis|haemolysis|ldh|free (hb|hemoglobin|haemoglobin)|pfhb|bmp|chem(istry|s)?|potassium|creatinine|lfts?)\b", clause):
+        panel = "hemolysis_bmp"
+    elif re.search(r"\b(coags?|coagulation|act|ptt|aptt|anti-?xa|inr|fibrinogen)\b", clause):
+        panel = "coags_act"
+    elif re.search(r"\b(cbc|blood count|h ?(and|&) ?h|hemoglobin|haemoglobin|hgb|platelets? count|plt count)\b", clause) and not re.search(r"\b(transfuse|give|hang|units?)\b", clause):
+        panel = "cbc"
+    if panel is None:
+        return None
+    return ToolIntent("order_lab_panel", {"panel": panel, "stat": stat})
+
+
+def _transfuse(clause: str) -> Intent | None:
+    if not re.search(r"\b(transfuse|transfusion|hang|units? of|platelets|ffp|fresh frozen|cryo(precipitate)?)\b", clause):
+        return None
+    if re.search(r"\b(platelets?|plts?)\b", clause):
+        product = "platelets"
+    elif re.search(r"\b(ffp|fresh frozen|plasma)\b", clause):
+        product = "ffp"
+    elif re.search(r"\bcryo", clause):
+        product = "cryo"
+    elif re.search(r"\b(prbcs?|blood|red cells|rbcs?|units?)\b", clause):
+        product = "prbc"
+    else:
+        return None
+    m = re.search(rf"{NUM}\s*(units?|bags?|doses?|pools?)\b", clause)
+    units = int(float(m.group(1))) if m else 1
+    if re.search(r"\bml\b", clause) and product == "prbc" and not m:
+        return None  # "500 ml of blood": a bolus, handled by _fluid
+    return ToolIntent("transfuse_blood_product", {"product": product, "units": max(1, min(units, 4))})
+
+
 def _diagnostic(clause: str) -> Intent | None:
     if re.search(r"\b(abg|blood gas|art(erial)? gas|gas|vbg)\b", clause) and not re.search(r"\bsweep\b", clause):
         site = "femoral" if re.search(r"\bfem(oral)?\b|lower body|groin", clause) else "right_radial"
@@ -361,7 +405,9 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
         return out
     for clause in split_clauses(t):
         intent = (
-            _diagnostic(clause)
+            _labs(clause)
+            or _transfuse(clause)
+            or _diagnostic(clause)
             or _iabp(clause, frame)
             or _lvad(clause, frame)
             or _impella(clause, frame)

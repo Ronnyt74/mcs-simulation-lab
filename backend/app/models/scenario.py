@@ -66,6 +66,9 @@ class PatientBaseline(_Strict):
     vent_peep_cmh2o: float = Field(ge=5, le=24)
     baseline_lactate_mmol: float = Field(ge=0.5, le=18)
     baseline_hco3_meq: float = Field(ge=8, le=32)
+    # Haematology (defaults: normal adult)
+    hemoglobin_g_dl: float = Field(default=12.0, ge=5, le=18, description="Starting haemoglobin; feeds O2 content, DO2 and lactate.")
+    platelets_k_ul: float = Field(default=220.0, ge=10, le=600, description="Starting platelet count, x10^3/uL.")
 
 
 # ------------------------------------------------------------------ devices
@@ -136,8 +139,9 @@ EventParameter = Literal[
     "impella_malpositioned", "impella_purge_pressure_mmhg",
     "iabp_helium_leak", "iabp_trigger_loss", "iabp_inflation_offset_ms", "iabp_deflation_offset_ms",
     "hm3_outflow_obstruction", "hm3_thrombosis", "hm3_driveline_disconnect",
+    "hit_onset",
 ]
-FLAG_PARAMETERS = {"impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect"}
+FLAG_PARAMETERS = {"impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
 SEVERITY_PARAMETERS = {"hm3_outflow_obstruction", "hm3_thrombosis"}
 DEVICE_OF_PARAMETER = {
     "ecmo_delta_p": "ecmo", "vv_recirculation_fraction": "vv_ecmo",
@@ -152,7 +156,8 @@ class ParameterChange(_Strict):
 
     operation ``set`` = new value; ``add`` = add value (e.g. blood_volume_ml -800 = haemorrhage);
     ``percent`` = relative change in % (e.g. rvef_percent -25 drops RVEF by a quarter).
-    Flags (impella_malpositioned, iabp_helium_leak, iabp_trigger_loss, hm3_driveline_disconnect)
+    Flags (impella_malpositioned, iabp_helium_leak, iabp_trigger_loss, hm3_driveline_disconnect, hit_onset = heparin-induced
+    thrombocytopenia: platelets fall ~60% over ~10 min)
     take true/false; hm3_outflow_obstruction / hm3_thrombosis take a 0-1 severity; native_rhythm
     takes a rhythm name; ecmo_delta_p is the target transmembrane pressure in mmHg.
     """
@@ -224,7 +229,7 @@ def _command_types() -> set[str]:
 
 COMMAND_TYPES = _command_types()
 BREACH_KEYS = {b.key for b in BREACHES}
-DIAGNOSTIC_KINDS = {"abg", "tee", "circuit", "ramp"}
+DIAGNOSTIC_KINDS = {"abg", "tee", "circuit", "ramp", "labs"}
 
 
 def _check_action(args: list, kw: dict) -> None:
@@ -257,7 +262,7 @@ RUBRIC_FUNCTIONS: dict[str, FunctionSpec] = {
         "match command fields, with __gte / __lte suffixes for numbers (p_level__gte=4).",
         1, 1, _check_action,
     ),
-    "diagnostic": FunctionSpec("diagnostic('abg') - a diagnostic was obtained: abg, tee (echo), circuit (ECMO/LVAD/IABP check) or ramp; no argument = any.", 0, 1, _check_diag),
+    "diagnostic": FunctionSpec("diagnostic('abg') - a diagnostic was obtained: abg (any blood gas), tee (echo), circuit (ECMO/LVAD/IABP check or circuit gases), ramp, or labs (CBC, coags, haemolysis panel, DO2 calculation); no argument = any.", 0, 1, _check_diag),
     "breach": FunctionSpec("breach('map_low') - this physiological breach has occurred.", 1, 1, _check_breach),
     "breach_open": FunctionSpec("breach_open('map_low') - this breach is ongoing right now.", 1, 1, _check_breach),
     "said": FunctionSpec("said('helium') - someone said this (case-insensitive) on the team channel.", 1, 1, _check_text),

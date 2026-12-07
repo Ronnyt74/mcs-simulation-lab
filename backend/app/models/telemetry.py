@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from app.models.timeline import TimelineEntry
 from pydantic import BaseModel, ConfigDict, Field
@@ -216,7 +216,7 @@ class Ventilator(_Frozen):
 class BloodGas(_Frozen):
     """Point-of-care arterial blood gas. On femoral VA-ECMO the sampling site matters."""
 
-    site: Literal["right_radial", "femoral"]
+    site: Literal["right_radial", "left_radial", "femoral"]
     sim_time_s: float
     ph: float
     paco2: float
@@ -225,6 +225,38 @@ class BloodGas(_Frozen):
     hco3: float
     base_excess: float
     lactate: float
+
+
+class LabsLive(_Frozen):
+    """Lab-engine ground truth, every tick. The learner UI shows only ordered results
+    (``resulted_count`` tells it when to fetch /api/rooms/{id}/labs); the debrief and the
+    instructor use the live values."""
+
+    resulted_count: int
+    pending_count: int
+    do2i: float = Field(description="Indexed O2 delivery, mL/min/m2 (critical < 280)")
+    vo2i: float
+    o2er: float = Field(description="O2 extraction ratio, % (critical > 50)")
+    q_total: float
+    hgb: float
+    pfhb: float = Field(description="Plasma-free haemoglobin, mg/dL")
+    platelets: float
+    anti_xa: float
+    act: float
+    potassium: float
+    creatinine: float
+    lactate: float
+
+
+class LabReportOut(_Frozen):
+    id: int
+    panel: str
+    label: str
+    ordered_at_s: float
+    result_at_s: float
+    stat: bool
+    status: Literal["pending", "resulted"]
+    values: dict[str, Any] | None = Field(default=None, description="Sampled at the draw; withheld until resulted.")
 
 
 class TelemetryFrame(_Frozen):
@@ -241,6 +273,7 @@ class TelemetryFrame(_Frozen):
     infusions: dict[str, float] = Field(default_factory=dict, description="Running infusions in each drug's unit (see SetInfusion).")
     alarms: list[Alarm]
     waveforms: WaveformChunk
+    labs: LabsLive | None = None
 
 
 # ----------------------------------------------------------------- WebSocket messages
@@ -268,7 +301,7 @@ class CommandAck(_Frozen):
     request_id: str | None
     command_type: str
     applied_at_tick: int
-    result: BloodGas | None = Field(default=None, description="Set for draw_abg: the sampled blood gas.")
+    result: BloodGas | LabReportOut | None = Field(default=None, description="draw_abg: the sampled blood gas; order_lab_panel: the lab report (values once resulted).")
 
 
 class CommandError(_Frozen):

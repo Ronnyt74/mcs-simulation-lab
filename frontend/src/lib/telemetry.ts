@@ -54,7 +54,7 @@ export interface Ventilator {
   plateau_pressure?: number | null;
 }
 
-export type AbgSite = "right_radial" | "femoral";
+export type AbgSite = "right_radial" | "left_radial" | "femoral";
 
 export interface BloodGas {
   site: AbgSite;
@@ -195,6 +195,49 @@ export interface WaveformChunk {
   mitral_flow: number[];
 }
 
+/** Lab-engine ground truth (instructor / debrief). Learners see only ordered results. */
+export interface LabsLive {
+  resulted_count: number;
+  pending_count: number;
+  do2i: number;
+  vo2i: number;
+  o2er: number;
+  q_total: number;
+  hgb: number;
+  pfhb: number;
+  platelets: number;
+  anti_xa: number;
+  act: number;
+  potassium: number;
+  creatinine: number;
+  lactate: number;
+}
+
+export type LabPanel =
+  | "abg_radial"
+  | "abg_left_radial"
+  | "abg_femoral"
+  | "vbg"
+  | "ecmo_circuit_gas"
+  | "oxygen_transport"
+  | "cbc"
+  | "coags_act"
+  | "hemolysis_bmp";
+
+export type BloodProduct = "prbc" | "platelets" | "ffp" | "cryo";
+
+export interface LabReport {
+  id: number;
+  panel: LabPanel;
+  label: string;
+  ordered_at_s: number;
+  result_at_s: number;
+  stat: boolean;
+  status: "pending" | "resulted";
+  /** Sampled at the draw; null until resulted. Keys depend on the panel. */
+  values: Record<string, number | string | null | Record<string, number | string>> | null;
+}
+
 export interface TelemetryFrame {
   sim_time_s: number;
   beat_index: number;
@@ -209,6 +252,7 @@ export interface TelemetryFrame {
   infusions: Record<string, number>;
   alarms: Alarm[];
   waveforms: WaveformChunk;
+  labs?: LabsLive | null;
 }
 
 export type HumanRole = "attending" | "fellow" | "perfusionist" | "app" | "nurse" | "instructor";
@@ -246,16 +290,18 @@ export type ServerMessage =
     }
   | { type: "timeline"; room_id: string; entry: TimelineEntry }
   | { type: "tick"; room_id: string; tick: number; frame: TelemetryFrame }
-  | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | null }
+  | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | LabReport | null }
   | { type: "error"; request_id: string | null; detail: string };
 
-export type Drug = "norepinephrine" | "dobutamine" | "epinephrine" | "vasopressin" | "heparin";
+export type Drug = "norepinephrine" | "dobutamine" | "epinephrine" | "vasopressin" | "heparin" | "bivalirudin";
 
 export type Command =
   | { type: "administer_bolus"; fluid: "crystalloid" | "prbc" | "albumin"; ml: number }
   | { type: "set_infusion"; drug: Drug; rate: number }
   | { type: "set_ecmo"; rpm?: number; sweep_lpm?: number; fio2?: number; clamped?: boolean; venous_return_fraction?: number }
   | { type: "draw_abg"; site: AbgSite }
+  | { type: "order_lab_panel"; panel: LabPanel; stat?: boolean }
+  | { type: "transfuse_blood_product"; product: BloodProduct; units: number }
   | { type: "insert_impella"; model: "CP" | "5.5"; p_level: number }
   | { type: "set_impella"; p_level?: number; position?: "correct" | "inlet_against_wall" | "too_deep" | "in_aorta" }
   | { type: "set_impella_purge"; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 }
@@ -296,6 +342,7 @@ export const DRUG_LIMITS: Record<Drug, { max: number; step: number; label: strin
   vasopressin: { max: 0.1, step: 0.01, label: "Vasopressin", unit: "units/min" },
   dobutamine: { max: 20, step: 0.5, label: "Dobutamine", unit: "mcg/kg/min" },
   heparin: { max: 40, step: 1, label: "Heparin", unit: "units/kg/hr" },
+  bivalirudin: { max: 0.5, step: 0.01, label: "Bivalirudin", unit: "mg/kg/hr" },
 };
 
 export const DRUGS = Object.keys(DRUG_LIMITS) as Drug[];

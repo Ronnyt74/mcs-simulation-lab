@@ -19,7 +19,12 @@ from app.models.commands import (
     SetImpellaPurge,
     SetInfusion,
     SetPatient,
+    OrderLabPanel,
+    TransfuseBloodProduct,
 )
+from app.engine.labs_and_oxygenation import PANEL_LABEL
+
+PRODUCT_LABEL = {"prbc": "packed red cells", "platelets": "platelets", "ffp": "FFP", "cryo": "cryoprecipitate"}
 
 DRUG_LABEL = {
     "norepinephrine": "Norepinephrine",
@@ -27,6 +32,7 @@ DRUG_LABEL = {
     "epinephrine": "Epinephrine",
     "vasopressin": "Vasopressin",
     "heparin": "Heparin",
+    "bivalirudin": "Bivalirudin",
 }
 FLUID_LABEL = {"crystalloid": "crystalloid", "albumin": "5% albumin", "prbc": "packed red cells"}
 POSITION_LABEL = {
@@ -42,6 +48,8 @@ def fmt_rate(drug: str, rate: float) -> str:
     if drug == "vasopressin":
         num = f"{rate:.2f}".rstrip("0").rstrip(".") if rate else "0"
     elif drug in ("dobutamine", "heparin"):
+        num = f"{rate:g}"
+    elif drug == "bivalirudin":
         num = f"{rate:g}"
     else:
         num = f"{rate:.2f}".rstrip("0").rstrip(".") if rate else "0"
@@ -135,7 +143,12 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 return f"PEEP {cmd.peep:g} cmH2O"
             return "Patient change: " + ", ".join(fields)
         case DrawABG():
-            return f"ABG drawn ({'right radial' if cmd.site == 'right_radial' else 'femoral'})"
+            return f"ABG drawn ({cmd.site.replace('_', ' ')})"
+        case OrderLabPanel():
+            return f"Lab sent: {PANEL_LABEL[cmd.panel]}" + (" (stat)" if cmd.stat else "")
+        case TransfuseBloodProduct():
+            unit = "pooled dose" if cmd.product == "cryo" else "unit"
+            return f"Transfusing {cmd.units} {unit}{'s' if cmd.units > 1 else ''} of {PRODUCT_LABEL[cmd.product]}"
         case InjectFault():
             return f"Fault: {cmd.fault.replace('_', ' ')} (severity {cmd.severity:g})"
     return cmd.type  # pragma: no cover

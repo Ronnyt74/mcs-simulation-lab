@@ -25,6 +25,9 @@ IABP_LEAK = "IABP safety: a helium leak or blood in the gas line means balloon r
 AHA_IABP = "AHA/SCAI cardiogenic shock: a malfunctioning or removed balloon in a patient who still needs support calls for escalation (inotropes or a higher-support device)."
 ISHLT_RAMP = "2023 ISHLT MCS guideline: an echo-guided speed ramp study helps evaluate suspected pump malfunction or outflow obstruction and optimise speed (LV size, septal position, aortic valve opening)."
 ISHLT_RV = "2023 ISHLT MCS guideline: early RV failure after LVAD implant is treated with inotropes, RV afterload reduction and careful volume management; avoid raising pump speed into suction."
+ELSO_DO2 = "ELSO / shock physiology: on MCS a normal MAP does not mean adequate perfusion; track DO2 (flow x CaO2), SvO2 / O2 extraction and lactate, and restore delivery (flow, haemoglobin, oxygenation) when DO2I falls toward ~280 mL/min/m2 or extraction exceeds ~50%."
+ELSO_HEMOLYSIS = "ELSO anticoagulation and haemolysis guidance: check plasma-free Hb / LDH when shear is suspected (Impella suction, very negative ECMO drainage pressure, pump thrombus); pfHb > 40-50 mg/dL calls for correcting the cause."
+ELSO_ANEMIA = "ELSO / transfusion practice on ECMO: transfuse red cells when anaemia limits O2 delivery (low DO2I, high extraction, rising lactate), not to a fixed number alone."
 CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
 
 REFERENCES = [
@@ -404,6 +407,108 @@ SCENARIO_GOLD = {
 }
 
 
+# ------------------------------------------------------------------ oxygen delivery & laboratory items (Prompt 10)
+def _labs_after(log: dict, start: float, kinds: tuple[str, ...], panels: tuple[str, ...] | None = None) -> dict | None:
+    return next((d for d in log["diagnostics"] if d["t_s"] >= start - 0.01 and d["type"] in kinds
+                 and (panels is None or d.get("panel") in panels)), None)
+
+
+def _occult_hypoxia(log: dict, m: dict) -> Result:
+    """DO2I < 280 (or lactate rising) while the MAP looked fine: did the team look beyond the blood pressure?"""
+    b = _breach(log, "do2_critical")
+    trends = log.get("trends", [])
+    onset, why = (b["onset_s"], f"{b['onset']} DO2I fell below 280 mL/min/m²") if b else (None, "")
+    if onset is None:
+        rising = next((r for i, r in enumerate(trends) if i >= 60 and r.get("lactate") is not None
+                       and trends[i - 60].get("lactate") is not None and r["lactate"] - trends[i - 60]["lactate"] >= 0.5
+                       and (r.get("map") or 0) >= 65), None)
+        if rising is None:
+            return "pass", ["O2 delivery stayed adequate and lactate did not rise."]
+        onset, why = rising["t_s"], f"{fmt_t(rising['t_s'])} lactate rising ({rising['lactate']:.1f} mmol/L) with MAP {rising['map']:.0f}"
+    row = next((r for r in trends if r["t_s"] >= onset), None)
+    occult = row is not None and (row.get("map") or 0) >= 65
+    ev = [why + (" while the MAP was still ≥ 65 (occult hypoperfusion)." if occult else ".")]
+    d = _labs_after(log, onset, ("abg", "labs"), None)
+    if d is None:
+        return "missed", ev + ["No gas, DO2 calculation or lactate check afterwards."]
+    dt = d["t_s"] - onset
+    ev.append(f"{d['t']} {(d.get('panel') or d['type']).replace('_', ' ')} by {d['actor'].get('name', '?')} ({fmt_duration(dt)} later).")
+    return ("pass" if dt <= 180 else "partial" if dt <= 420 else "missed"), ev
+
+
+def _do2_restored(log: dict, m: dict) -> Result:
+    return _resolved(("do2_critical",), "Critical O2 delivery")(log, m)
+
+
+def _hemolysis_caught(log: dict, m: dict) -> Result:
+    """Haemolysis panel once shear is suspected (suction / pfHb rise), ideally before pfHb passes 40."""
+    suction = _breach(log, "impella_suction", "hm3_suction")
+    hem = _breach(log, "hemolysis")
+    if hem is None and (suction is None or suction["resolved_s"] is not None and suction["resolved_s"] - suction["onset_s"] < 60):
+        return "pass", ["No sustained suction or haemolysis."]
+    start = suction["onset_s"] if suction else hem["onset_s"]  # type: ignore[index]
+    ev = []
+    if suction:
+        ev.append(f"{suction['onset']} {suction['label']} began.")
+    if hem:
+        ev.append(f"{hem['onset']} plasma-free Hb passed 40 mg/dL.")
+    d = _labs_after(log, start, ("labs",), ("hemolysis_bmp",))
+    if d is None:
+        return ("missed" if hem else "partial"), ev + ["No haemolysis panel (pfHb / LDH) sent."]
+    ev.append(f"{d['t']} haemolysis panel sent by {d['actor'].get('name', '?')}.")
+    if hem is None or d["t_s"] <= hem["onset_s"] + 300:
+        return "pass", ev
+    return "partial", ev
+
+
+def _anemia_corrected(log: dict, m: dict) -> Result:
+    a = _breach(log, "anemia")
+    if a is None:
+        return "pass", ["No anaemia limiting O2 delivery."]
+    low_do2 = _breach(log, "do2_critical")
+    ev = [f"{a['onset']} Hb fell below 8 g/dL" + (" with critical O2 delivery." if low_do2 else ".")]
+    tx = next((x for x in log["actions"] if x["t_s"] >= a["onset_s"] - 0.01 and (
+        (x["command_type"] == "transfuse_blood_product" and x["command"].get("product") == "prbc")
+        or (x["command_type"] == "administer_bolus" and x["command"].get("fluid") == "prbc"))
+        and (x.get("actor") or {}).get("kind") != "system"), None)
+    if tx is None:
+        return ("missed" if low_do2 else "partial"), ev + ["No red cells given."]
+    dt = tx["t_s"] - a["onset_s"]
+    ev.append(_act_line(tx) + f" after {fmt_duration(dt)}.")
+    return ("pass" if dt <= 600 else "partial"), ev
+
+
+OXYGEN_ITEMS: dict[str, RubricItem] = {
+    "do2_critical": RubricItem("o2_occult_hypoxia", "Recognise inadequate O2 delivery (gas / DO2 calculation / lactate) within 3 min, even with a normal MAP",
+                               ELSO_DO2, "physician", "Hemodynamic Recognition", _occult_hypoxia),
+    "do2_restored": RubricItem("o2_delivery_restored", "Restore DO2I above 280 mL/min/m²", ELSO_DO2, "physician",
+                               "Device & Circuit Management", _do2_restored),
+    "hemolysis": RubricItem("hemolysis_caught", "Send a haemolysis panel (pfHb, LDH) once shear or suction is suspected", ELSO_HEMOLYSIS,
+                            "physician", "Safety & Complications Avoidance", _hemolysis_caught),
+    "anemia": RubricItem("anemia_corrected", "Transfuse red cells when anaemia limits O2 delivery", ELSO_ANEMIA, "physician",
+                         "Device & Circuit Management", _anemia_corrected),
+}
+
+
+def oxygen_rubric(session: dict) -> list[RubricItem]:
+    """Lab / O2-delivery items, added to any scenario's rubric only when their trigger state occurred."""
+    keys = {b["key"] for b in session.get("breaches", [])}
+    out: list[RubricItem] = []
+    trends = session.get("trends", [])
+    lac = [r.get("lactate") for r in trends if r.get("lactate") is not None]
+    lactate_rise = len(lac) > 60 and max(lac[60:]) - lac[0] >= 0.5
+    if "do2_critical" in keys or lactate_rise:
+        out.append(OXYGEN_ITEMS["do2_critical"])
+    if "do2_critical" in keys:
+        out.append(OXYGEN_ITEMS["do2_restored"])
+    if "hemolysis" in keys or any(b["key"] in ("impella_suction", "hm3_suction") and (b["resolved_s"] or session.get("duration_s", 0)) - b["onset_s"] >= 60
+                                  for b in session.get("breaches", [])):
+        out.append(OXYGEN_ITEMS["hemolysis"])
+    if "anemia" in keys:
+        out.append(OXYGEN_ITEMS["anemia"])
+    return out
+
+
 def rubric_for(scenario_id: str) -> list[RubricItem]:
     """Built-in rubric for the scenario, or the authored rubric of a ScenarioDefinition file."""
     if scenario_id not in SCENARIO_RUBRICS:
@@ -477,7 +582,8 @@ def condition_timeline(expression: str, session: dict, start_s: float) -> float 
         while ti + 1 < len(trends) and trends[ti + 1]["t_s"] <= t + 1e-9:
             ti += 1
         row = trends[ti] if ti >= 0 else {}
-        env = {"t": t, "map": row.get("map"), "pcwp": row.get("pcwp"), "co": row.get("total_flow"), "spo2": row.get("spo2"),
+        env = {"t": t, "do2i": row.get("do2i"), "lactate": row.get("lactate"), "hgb": row.get("hgb"), "pfhb": row.get("pfhb"),
+               "map": row.get("map"), "pcwp": row.get("pcwp"), "co": row.get("total_flow"), "spo2": row.get("spo2"),
                "spo2_lower": row.get("spo2_lower"), "hr": row.get("hr"), "cvp": row.get("cvp"), "pulse_pressure": row.get("pulse_pressure")}
         funcs = {
             "action": lambda ctype, _t=t, **kw: any(a["t_s"] <= _t and a["command_type"] == ctype and _match(a["command"], kw) for a in actions),

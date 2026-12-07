@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion
+from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, TransfuseBloodProduct
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
@@ -28,6 +28,7 @@ HIGH_DOSE = {  # above this the AI asks for confirmation ("that's a big dose")
     "epinephrine": 0.3,
     "vasopressin": 0.04,
     "heparin": 25.0,
+    "bivalirudin": 0.25,
 }
 MAX_STEP = {  # single titration step that warrants a double-check
     "norepinephrine": 0.2,
@@ -35,6 +36,7 @@ MAX_STEP = {  # single titration step that warrants a double-check
     "epinephrine": 0.1,
     "vasopressin": 0.04,
     "heparin": 40.0,
+    "bivalirudin": 0.5,
 }
 
 
@@ -142,4 +144,10 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                     "confirm",
                     f"That is a big step, from {fmt_rate(drug, current)} to {fmt_rate(drug, dose)}. Confirm?",
                 )
+        case TransfuseBloodProduct():
+            hgb = frame.labs.hgb if frame and frame.labs else None
+            if cmd.product == "prbc" and hgb is not None and hgb >= 10.0:
+                return Concern("confirm", f"Last hemoglobin is about {hgb:.0f}; transfusing above 10 is outside our usual threshold. Confirm the indication?")
+            if cmd.units > 2:
+                return Concern("confirm", f"{cmd.units} units at once: confirm, and do we need the massive transfusion protocol?")
     return None

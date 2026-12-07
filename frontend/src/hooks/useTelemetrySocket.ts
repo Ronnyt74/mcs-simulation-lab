@@ -22,6 +22,14 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let lastReadout = 0;
     let seq = 0;
+    let lastResulted = -1;
+    // Central-lab results arrive later: refetch the room's lab list whenever the resulted count changes.
+    const refreshLabs = async () => {
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/labs`);
+        if (res.ok) store._setLabs(await res.json());
+      } catch {}
+    };
 
     const connect = () => {
       store._setStatus("connecting");
@@ -64,6 +72,11 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
               },
               w.sample_rate_hz,
             );
+            const resulted = readouts.labs?.resulted_count ?? 0;
+            if (resulted !== lastResulted) {
+              lastResulted = resulted;
+              void refreshLabs();
+            }
             const now = performance.now();
             if (now - lastReadout >= READOUT_INTERVAL_MS) {
               lastReadout = now;
@@ -74,6 +87,7 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
           case "welcome":
             waveforms.reset();
             store._clearRoomData();
+            lastResulted = -1;
             store._setWelcome(msg.room_id, msg.scenario_title);
             store._setTimeline(msg.timeline ?? []);
             break;
@@ -82,7 +96,8 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
             break;
           case "ack":
             store._setReply(msg.request_id, { ok: true, text: `${msg.command_type} applied`, at: Date.now() });
-            if (msg.result) store._addBloodGas(msg.result);
+            if (msg.result && "panel" in msg.result) store._upsertLab(msg.result);
+            else if (msg.result) store._addBloodGas(msg.result);
             break;
           case "error":
             store._setReply(msg.request_id, { ok: false, text: msg.detail, at: Date.now() });

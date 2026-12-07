@@ -28,7 +28,8 @@ from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
 from app.engine.devices.va_vv_ecmo import ECMOCircuit, ECMOCircuitParams, ECMOMode
 from app.engine.pharmacology import Drug, Pharmacology
-from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, saturation
+from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
+from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
 from app.models.commands import (
     AdministerBolus,
@@ -39,6 +40,7 @@ from app.models.commands import (
     InsertImpella,
     SetInfusion,
     InjectFault,
+    OrderLabPanel,
     SetECMO,
     RemoveDevice,
     SetHeartMate3,
@@ -46,12 +48,15 @@ from app.models.commands import (
     SetImpella,
     SetImpellaPurge,
     SetPatient,
+    TransfuseBloodProduct,
 )
 from app.models.telemetry import (
     Alarm,
     AlarmPriority,
     BloodGas,
     Hemodynamics,
+    LabReportOut,
+    LabsLive,
     Oxygenation,
     TelemetryFrame,
     Ventilator,
@@ -68,6 +73,10 @@ CRYSTALLOID_REDISTRIBUTION_TAU_S = 600.0
 LACTATE_BASELINE = 1.0  # mmol/L
 LACTATE_RISE_TAU_S = 300.0
 LACTATE_CLEAR_TAU_S = 900.0
+LACTATE_CLEAR_TAU_HYPOTENSIVE_S = 1800.0  # hepatic clearance slows while MAP < 65
+# Transcapillary refill after haemorrhage: a share of the lost volume returns as cell-free plasma.
+REFILL_FRACTION = 0.3
+REFILL_TAU_S = 900.0
 
 
 def steady_state_lactate(o2_extraction: float) -> float:
@@ -154,6 +163,11 @@ class MCSSimulation:
         self.lactate: float | None = None  # mmol/L, set at the first completed beat
         self.hco3_base = 24.0  # mEq/L at baseline lactate (lower = pre-existing metabolic acidosis)
         self.last_abg: BloodGas | None = None
+        self.labs = LabEngine(hemoglobin=self.gas.params.hemoglobin)
+        self.last_lab: LabReport | None = None
+        self._refill_pending_ml = 0.0
+        self.time_origin = 0.0  # sim time of scenario T+00:00 (after warm-up); lab/gas times are shown from here
+        self._pre_bleed_volume_ml = 0.0
         self.ecmo: ECMOCircuit | None = None
         self.impella: Impella | None = None
         self.iabp: IABP | None = None
@@ -357,6 +371,7 @@ class MCSSimulation:
             elapsed_s=T,
         )
         self._update_lactate(h.total_systemic_flow, T)
+        self.labs.update(self, T)
 
         self._update_drugs_and_fluids(T)
         notch = a.notch_t if not closed else None
@@ -374,21 +389,40 @@ class MCSSimulation:
         target = steady_state_lactate(g.params.vo2_ml_min / do2)
         if self.lactate is None:
             self.lactate = LACTATE_BASELINE
-        tau = LACTATE_RISE_TAU_S if target > self.lactate else LACTATE_CLEAR_TAU_S
+        if target > self.lactate:
+            tau = LACTATE_RISE_TAU_S
+        else:
+            h = self.hemodynamics
+            tau = LACTATE_CLEAR_TAU_HYPOTENSIVE_S if h is not None and h.mean_arterial_pressure < 65 else LACTATE_CLEAR_TAU_S
         self.lactate += (target - self.lactate) * (1.0 - math.exp(-elapsed_s / tau))
+
+    def acid_base(self) -> tuple[float, float]:
+        """(arterial pH, HCO3-): lactic acid consumes bicarbonate; PaCO2 from gas exchange."""
+        lactate = self.lactate if self.lactate is not None else LACTATE_BASELINE
+        hco3 = max(6.0, self.hco3_base - 0.9 * (lactate - LACTATE_BASELINE))
+        paco2 = max(self.gas.paco2, 5.0)
+        return 6.1 + math.log10(hco3 / (0.0307 * paco2)), hco3
+
+    def site_po2(self, site: str) -> float:
+        g = self.gas
+        if site == "right_radial":
+            return g.po2_upper
+        if site == "left_radial":
+            # Left subclavian sits in the arch mixing zone on femoral VA-ECMO: half native, half circuit blood.
+            hb = g.params.hemoglobin
+            return po2_from_content(0.5 * (content(g.po2_upper, hb) + content(g.po2_lower, hb)), hb)
+        return g.po2_lower
 
     def blood_gas(self, site: str = "right_radial") -> BloodGas:
         """Arterial blood gas from the current state. Lactic acid consumes bicarbonate."""
-        g = self.gas
         lactate = self.lactate if self.lactate is not None else LACTATE_BASELINE
-        hco3 = max(6.0, self.hco3_base - 0.9 * (lactate - LACTATE_BASELINE))
-        paco2 = max(g.paco2, 5.0)
-        ph = 6.1 + math.log10(hco3 / (0.0307 * paco2))
+        ph, hco3 = self.acid_base()
+        paco2 = max(self.gas.paco2, 5.0)
         be = 0.93 * (hco3 - 24.4 + 14.8 * (ph - 7.4))
-        pao2 = g.po2_upper if site == "right_radial" else g.po2_lower
+        pao2 = self.site_po2(site)
         return BloodGas(
             site=site,  # type: ignore[arg-type]
-            sim_time_s=round(self.time, 1),
+            sim_time_s=round(self.time - self.time_origin, 1),
             ph=round(ph, 2),
             paco2=round(paco2, 0),
             pao2=round(pao2, 0),
@@ -406,6 +440,13 @@ class MCSSimulation:
             leave = self._crystalloid_excess_ml * (1.0 - math.exp(-elapsed_s / CRYSTALLOID_REDISTRIBUTION_TAU_S))
             self._crystalloid_excess_ml -= leave
             self.circ.add_volume(-leave)
+        if self._refill_pending_ml > 0.5:
+            back = self._refill_pending_ml * (1.0 - math.exp(-elapsed_s / REFILL_TAU_S))
+            self._refill_pending_ml -= back
+            # Refill is driven by the volume deficit: it stops once fluids have restored the pre-bleed volume.
+            back = min(back, max(0.0, self._pre_bleed_volume_ml - self.circ.total_volume))
+            if back > 0.0:
+                self.circ.add_volume(back)
 
     def _set_baseline(self, **changes: object) -> None:
         self.baseline_params = replace(self.baseline_params, **changes)  # type: ignore[arg-type]
@@ -545,7 +586,25 @@ class MCSSimulation:
             infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
             alarms=self.alarms(),
             waveforms=chunk,
+            labs=self.labs_live(),
         )
+
+    def lab_report_out(self, report: LabReport) -> LabReportOut:
+        done = report.resulted(self.time)
+        o = self.time_origin
+        return LabReportOut(id=report.id, panel=report.panel, label=report.label, ordered_at_s=round(report.ordered_at_s - o, 1),
+                            result_at_s=round(report.result_at_s - o, 1), stat=report.stat, status="resulted" if done else "pending",
+                            values=report.values if done else None)
+
+    def lab_reports(self) -> list[LabReportOut]:
+        return [self.lab_report_out(r) for r in self.labs.reports]
+
+    def labs_live(self) -> LabsLive | None:
+        live = self.labs.live()
+        if live is None:
+            return None
+        return LabsLive(resulted_count=self.labs.resulted_count(self.time), pending_count=len(self.labs.reports) - self.labs.resulted_count(self.time),
+                        lactate=round(self.lactate or LACTATE_BASELINE, 1), **live)
 
     # -------------------------------------------------------------- commands
     def apply_command(self, cmd: Command) -> None:
@@ -646,9 +705,15 @@ class MCSSimulation:
                     raise ValueError(f"No {cmd.device} in place")
                 self.remove_device(cmd.device)
             case GiveVolume():
+                if cmd.ml < 0:
+                    if self._refill_pending_ml <= 0.5:
+                        self._pre_bleed_volume_ml = c.total_volume
+                    self._refill_pending_ml += REFILL_FRACTION * -cmd.ml
                 c.add_volume(cmd.ml)
+                self.labs.on_volume_change(cmd.ml, "blood" if cmd.ml < 0 else "free", c.total_volume)
             case AdministerBolus():
                 c.add_volume(cmd.ml)
+                self.labs.on_volume_change(cmd.ml, "prbc" if cmd.fluid == "prbc" else "free", c.total_volume)
                 if cmd.fluid == "crystalloid":
                     self._crystalloid_excess_ml += cmd.ml * (1.0 - CRYSTALLOID_RETAINED_FRACTION)
             case SetInfusion():
@@ -683,6 +748,13 @@ class MCSSimulation:
                     r.alveolar_ventilation_lpm = cmd.alveolar_ventilation_lpm
             case DrawABG():
                 self.last_abg = self.blood_gas(cmd.site)
+            case OrderLabPanel():
+                self.last_lab = self.labs.order(self, cmd.panel, cmd.stat)
+            case TransfuseBloodProduct():
+                ml = PRODUCT_ML[cmd.product] * cmd.units
+                c.add_volume(ml)
+                self.labs.on_volume_change(ml, cmd.product, c.total_volume)
+                self.labs.transfused[cmd.product] += cmd.units
             case InjectFault():
                 self._inject_fault(cmd)
 
@@ -704,5 +776,10 @@ class MCSSimulation:
             self.hm3.outflow_obstruction = s
         elif cmd.fault == "hm3_thrombosis" and self.hm3:
             self.hm3.thrombus_burden = s
+        elif cmd.fault == "hit":
+            if s > 0:
+                self.labs.start_hit()
+            else:
+                self.labs.hit = False
         else:
             raise ValueError(f"Fault {cmd.fault} needs its device attached")

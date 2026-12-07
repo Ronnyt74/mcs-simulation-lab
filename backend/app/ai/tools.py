@@ -25,14 +25,17 @@ from app.models.commands import (
     AdministerBolus,
     Command,
     DrawABG,
+    OrderLabPanel,
     SetECMO,
     SetHeartMate3,
     SetIABP,
     SetImpella,
     SetImpellaPurge,
     SetInfusion,
+    TransfuseBloodProduct,
 )
-from app.models.telemetry import BloodGas, TelemetryFrame
+from app.engine.labs_and_oxygenation import PANEL_LABEL, TURNAROUND_S
+from app.models.telemetry import BloodGas, LabReportOut, TelemetryFrame
 from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
@@ -41,7 +44,9 @@ from .describe import DRUG_LABEL, FLUID_LABEL, fdo2_pct, fmt_rate
 from .guardrails import has_alarm, review
 
 ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai"]
-DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin"]
+DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin"]
+LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport"]
+BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
 FluidType = Literal["crystalloid", "albumin", "prbc"]
 DiagnosticType = Literal["abg", "tee_status", "circuit_check"]
 IabpRatio = Literal["1:1", "1:2", "1:3"]
@@ -59,6 +64,9 @@ TOOL_OWNER: dict[str, Actor] = {
     "request_diagnostic_update:abg": AI_NURSE,
     "request_diagnostic_update:tee_status": AI_NURSE,
     "request_diagnostic_update:circuit_check": AI_PERFUSIONIST,
+    "order_lab_panel": AI_NURSE,
+    "order_lab_panel:ecmo_circuit_gas": AI_PERFUSIONIST,
+    "transfuse_blood_product": AI_NURSE,
 }
 
 
@@ -76,8 +84,8 @@ class RoomPort(Protocol):
 
     def ai_covers(self, actor: Actor) -> bool: ...
 
-    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | None:
-        """Apply the command (raise ValueError if rejected). Returns the ABG for draw_abg."""
+    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | LabReportOut | None:
+        """Apply the command (raise ValueError if rejected). Returns the ABG for draw_abg, the report for order_lab_panel."""
         ...
 
     async def log(self, kind: EntryKind, actor: Actor, text: str, channel: Channel) -> None: ...
@@ -458,11 +466,71 @@ class ToolBridge:
             return await self._say("result", ToolResult("info", owner, text))
         return await self._say("result", ToolResult("info", owner, "There is no extracorporeal circuit on this patient."))
 
+    async def order_lab_panel(self, panel: LabPanelName, stat: bool = False) -> ToolResult:
+        """RN (Perfusion for circuit gases): send a lab panel; point-of-care results are read back at once."""
+        owner = TOOL_OWNER.get(f"order_lab_panel:{panel}", TOOL_OWNER["order_lab_panel"])
+        if not self.port.ai_covers(owner):
+            return await self._say("clarify", ToolResult("not_ai", owner, "That role is staffed by a team member; please ask them."))
+        try:
+            cmd = OrderLabPanel(panel=panel, stat=stat)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        try:
+            report = await self.port.submit(cmd, owner, self.channel)
+        except ValueError as exc:
+            return await self._say("clarify", ToolResult("refused", owner, f"Unable: {exc}"))
+        if not isinstance(report, LabReportOut):
+            return await self._say("result", ToolResult("info", owner, f"{PANEL_LABEL[panel]} sent."))
+        if report.status == "pending":
+            mins = max(1, round(TURNAROUND_S.get(panel, 60) / 60))
+            text = f"{report.label} sent to the lab, results in about {mins} minute{'s' if mins > 1 else ''}."
+            return await self._say("result", ToolResult("info", owner, text, commands=[cmd.model_dump(mode='json')]))
+        return await self._say("result", ToolResult("info", owner, lab_summary(report), commands=[cmd.model_dump(mode='json')]))
+
+    async def transfuse_blood_product(self, product: BloodProduct, units: int = 1, confirmed: bool = False) -> ToolResult:
+        """RN: hang blood products (checked against the order; pRBC with a normal Hb needs confirmation)."""
+        owner = TOOL_OWNER["transfuse_blood_product"]
+        args = {"product": product, "units": units}
+        try:
+            cmd = TransfuseBloodProduct(product=product, units=units)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        name = {"prbc": "packed red cells", "platelets": "platelets", "ffp": "FFP", "cryo": "cryo"}[product]
+        unit = "pooled dose" if product == "cryo" else "unit"
+        readback = f"{units} {unit}{'s' if units > 1 else ''} of {name}, checked and hanging now."
+        return await self._run("transfuse_blood_product", args, [cmd], readback, confirmed, owner)
+
     async def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
         fn = getattr(self, tool, None)
         if tool not in TOOL_SPECS or fn is None:
             raise ValueError(f"Unknown tool {tool}")
         return await fn(**args)
+
+
+def lab_summary(r: LabReportOut) -> str:
+    """One spoken sentence for a resulted lab report."""
+    v = r.values or {}
+    p = r.panel
+    if p.startswith("abg"):
+        return (f"{r.label}: pH {v['ph']:.2f}, CO2 {v['paco2']:.0f}, O2 {v['pao2']:.0f}, bicarb {v['hco3']:.0f}, "
+                f"lactate {v['lactate']:.1f}, hemoglobin {v['hgb']:.1f}, potassium {v['k']:.1f}.")
+    if p == "vbg":
+        return f"PA gas: venous sat {round(v['so2'] * 100)}%, PvO2 {v['po2']:.0f}, pH {v['ph']:.2f}, lactate {v['lactate']:.1f}."
+    if p == "ecmo_circuit_gas":
+        return (f"Circuit gases: pre-oxygenator PO2 {v['pre_po2']:.0f}, sat {round(v['pre_so2'] * 100)}%; post PO2 {v['post_po2']:.0f}, "
+                f"PCO2 {v['post_pco2']:.0f}; oxygen transfer about {v['o2_transfer_ml_min']:.0f} mL per minute, delta-P {v['delta_p']:.0f}.")
+    if p == "oxygen_transport":
+        return (f"DO2 index about {v['do2i']:.0f}, VO2 index {v['vo2i']:.0f}, extraction {v['o2er']:.0f}%, "
+                f"total flow {v['q_total']:.1f} L/min, hemoglobin {v['hgb']:.1f}.")
+    if p == "cbc":
+        return f"CBC: hemoglobin {v['hgb']:.1f}, hematocrit {v['hct']:.0f}, platelets {v['platelets']:.0f}."
+    if p == "coags_act":
+        return (f"Coags: ACT {v['act']:.0f}, aPTT {v['aptt']:.0f}, anti-Xa {v['anti_xa']:.2f}, INR {v['inr']:.1f}, "
+                f"fibrinogen {v['fibrinogen']:.0f}.")
+    if p == "hemolysis_bmp":
+        return (f"Hemolysis labs: plasma-free hemoglobin {v['pfhb']:.0f}, LDH {v['ldh']:.0f}, bilirubin {v['bilirubin']:.1f}, "
+                f"creatinine {v['creatinine']:.1f}, potassium {v['k']:.1f}, AST {v['ast']:.0f}, ALT {v['alt']:.0f}.")
+    return f"{r.label} resulted."
 
 
 TOOL_SPECS: dict[str, dict[str, Any]] = {
@@ -499,8 +567,16 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"volume_ml": "number 50-1000", "fluid_type": "crystalloid|albumin|prbc", "confirmed": "boolean"},
     },
     "titrate_infusion": {
-        "description": "Bedside RN. Set an infusion rate. Units: norepinephrine/dobutamine/epinephrine mcg/kg/min, vasopressin units/min, heparin units/kg/hr. 0 stops it.",
-        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|heparin", "rate": "number", "confirmed": "boolean"},
+        "description": "Bedside RN. Set an infusion rate. Units: norepinephrine/dobutamine/epinephrine mcg/kg/min, vasopressin units/min, heparin units/kg/hr, bivalirudin mg/kg/hr. 0 stops it.",
+        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|heparin|bivalirudin", "rate": "number", "confirmed": "boolean"},
+    },
+    "order_lab_panel": {
+        "description": "RN (Perfusion for circuit gases). Send labs: abg_radial, abg_left_radial, abg_femoral, vbg (PA gas), ecmo_circuit_gas (pre/post oxygenator), oxygen_transport (DO2/VO2 calculation), cbc, coags_act (ACT, aPTT, anti-Xa, INR, fibrinogen), hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K). Gases are point-of-care; the rest take 1-2 min unless stat.",
+        "parameters": {"panel": "abg_radial|abg_left_radial|abg_femoral|vbg|ecmo_circuit_gas|oxygen_transport|cbc|coags_act|hemolysis_bmp", "stat": "boolean"},
+    },
+    "transfuse_blood_product": {
+        "description": "RN. Transfuse blood products: prbc (1 unit ~ +1 g/dL Hb), platelets, ffp, cryo (pooled dose).",
+        "parameters": {"product": "prbc|platelets|ffp|cryo", "units": "integer 1-4", "confirmed": "boolean"},
     },
     "request_diagnostic_update": {
         "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP console).",

@@ -50,6 +50,7 @@ class PatientOverrides(_Model):
     peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
     recruitable_shunt_fraction: float | None = Field(default=None, ge=0, le=1)
     initial_lactate: float | None = Field(default=None, ge=0, le=25, description="mmol/L at scenario start (prior shock).")
+    hemoglobin: float | None = Field(default=None, ge=4, le=18, description="g/dL at scenario start.")
 
 
 class ECMOConfig(_Model):
@@ -151,7 +152,10 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     if o.recruitable_shunt_fraction is not None:
         resp = replace(resp, recruitable_shunt_fraction=o.recruitable_shunt_fraction)
 
+    if o.hemoglobin is not None:
+        resp = replace(resp, hemoglobin=o.hemoglobin)
     sim = MCSSimulation(circ, resp)
+    sim.labs.configure(scenario.identity.weight_kg, scenario.identity.sex, o.hemoglobin)
     sim.circ.add_volume(o.extra_volume_ml if o.extra_volume_ml is not None else preset.extra_volume_ml)
     d = scenario.devices
     if d.ecmo:
@@ -179,6 +183,7 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     if o.initial_lactate is not None:
         sim.lactate = max(o.initial_lactate, sim.lactate or 0.0)
     runner.t0 = sim.time
+    sim.time_origin = sim.time
     return runner
 
 

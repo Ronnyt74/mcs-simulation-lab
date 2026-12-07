@@ -251,6 +251,8 @@ def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
     sim.gas.params.compliance_ml_cmh2o = b.lung_compliance_ml_cmh2o
     sim.gas.params.tidal_volume_ml = round(6.0 * defn.synthetic_patient.weight_kg * 0.9, 0)  # ~6 mL/kg PBW
     sim.hco3_base = b.baseline_hco3_meq + 0.9 * (b.baseline_lactate_mmol - LACTATE_BASELINE)
+    sim.gas.params.hemoglobin = b.hemoglobin_g_dl
+    sim.labs.configure(defn.synthetic_patient.weight_kg, defn.synthetic_patient.sex, b.hemoglobin_g_dl, b.platelets_k_ul)
     d = defn.initial_devices
     if d.va_ecmo and sim.ecmo:
         sim.ecmo.return_site = d.va_ecmo.cannulation_site
@@ -277,6 +279,10 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
         )
     if sim.ecmo:
         env.update(ecmo_flow=sim.ecmo.flow_lpm, ecmo_delta_p=sim.ecmo.transmembrane_pressure, recirculation=sim.ecmo.recirculation)
+    if sim.labs.transport is not None:
+        lab = sim.labs
+        env.update(do2i=lab.transport.do2i, o2er=lab.transport.o2er, hgb=lab.hemoglobin, pfhb=lab.pfhb,
+                   platelets=lab.platelets, anti_xa=lab.anti_xa)
     if sim.impella:
         st = sim.impella.status()
         env.update(impella_flow=st.flow_lpm, impella_suction=st.suction)
@@ -446,6 +452,8 @@ class DefinitionRuntime:
                 return [InjectFault(fault="hm3_outflow_twist", severity=float(ch.value))]  # type: ignore[arg-type]
             case "hm3_thrombosis":
                 return [InjectFault(fault="hm3_thrombosis", severity=float(ch.value))]  # type: ignore[arg-type]
+            case "hit_onset":
+                return [InjectFault(fault="hit", severity=1.0 if ch.value else 0.0)]
             case "hm3_driveline_disconnect":
                 if ch.value:
                     return [InjectFault(fault="hm3_driveline_disconnect", severity=1.0)]

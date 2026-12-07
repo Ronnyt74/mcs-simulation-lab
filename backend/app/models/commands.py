@@ -109,12 +109,13 @@ class SetInfusion(_Cmd):
     """Start, titrate or stop (rate 0) an infusion.
 
     ``rate`` is in the drug's own unit: mcg/kg/min (norepinephrine 0-1, dobutamine 0-20,
-    epinephrine 0-0.5), units/min (vasopressin 0-0.1) or units/kg/hr (heparin 0-40).
+    epinephrine 0-0.5), units/min (vasopressin 0-0.1), units/kg/hr (heparin 0-40) or mg/kg/hr
+    (bivalirudin 0-0.5).
     ``rate_mcg_kg_min`` is the older name, still accepted.
     """
 
     type: Literal["set_infusion"] = "set_infusion"
-    drug: Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin"]
+    drug: Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin"]
     rate: float | None = Field(default=None, ge=0, le=40)
     rate_mcg_kg_min: float | None = Field(default=None, ge=0, le=20)
 
@@ -153,6 +154,28 @@ class DrawABG(_Cmd):
     site: Literal["right_radial", "femoral"] = "right_radial"
 
 
+class OrderLabPanel(_Cmd):
+    """Send a lab panel. Values are sampled at the draw. Gases and the DO2/VO2 calculation are
+    point-of-care (immediate); CBC, coags and the haemolysis/chemistry panel come back from the
+    central lab after a delay unless ordered stat."""
+
+    type: Literal["order_lab_panel"] = "order_lab_panel"
+    panel: Literal[
+        "abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas",
+        "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp",
+    ]
+    stat: bool = False
+
+
+class TransfuseBloodProduct(_Cmd):
+    """Blood products. Per unit: pRBC 300 mL (~+1 g/dL Hb), apheresis platelets 250 mL (~+30 k/uL),
+    FFP 250 mL (factors, fibrinogen), cryoprecipitate one 100 mL pooled dose (~1.5 g fibrinogen)."""
+
+    type: Literal["transfuse_blood_product"] = "transfuse_blood_product"
+    product: Literal["prbc", "platelets", "ffp", "cryo"]
+    units: int = Field(default=1, ge=1, le=4)
+
+
 class InjectFault(_Cmd):
     type: Literal["inject_fault"] = "inject_fault"
     fault: Literal[
@@ -163,6 +186,7 @@ class InjectFault(_Cmd):
         "hm3_outflow_twist",
         "hm3_driveline_disconnect",
         "hm3_thrombosis",
+        "hit",
     ]
     severity: float = Field(default=1.0, ge=0, le=1)
 
@@ -181,6 +205,8 @@ Command = Annotated[
     | SetInfusion
     | SetPatient
     | DrawABG
+    | OrderLabPanel
+    | TransfuseBloodProduct
     | InjectFault,
     Field(discriminator="type"),
 ]

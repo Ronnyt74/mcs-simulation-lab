@@ -59,6 +59,12 @@ TELEMETRY_VARIABLES: dict[str, str] = {
     "ecmo_flow": "ECMO blood flow, L/min (None without ECMO)",
     "ecmo_delta_p": "oxygenator transmembrane pressure, mmHg",
     "recirculation": "VV-ECMO recirculation fraction, 0-1",
+    "do2i": "indexed O2 delivery, mL/min/m2 (critical < 280)",
+    "o2er": "O2 extraction ratio, %",
+    "hgb": "haemoglobin, g/dL",
+    "pfhb": "plasma-free haemoglobin, mg/dL",
+    "platelets": "platelet count, x10^3/uL",
+    "anti_xa": "anti-Xa level, IU/mL",
     "impella_flow": "Impella flow, L/min",
     "impella_suction": "true during an Impella suction event",
     "hm3_flow": "HeartMate 3 estimated flow, L/min",
@@ -69,6 +75,10 @@ TELEMETRY_VARIABLES: dict[str, str] = {
 
 # Variables a rubric success_condition can use: the session log keeps a 1 Hz trend of these.
 TREND_VARIABLES: dict[str, str] = {
+    "do2i": "indexed O2 delivery, mL/min/m2",
+    "lactate": "arterial lactate, mmol/L",
+    "hgb": "haemoglobin, g/dL",
+    "pfhb": "plasma-free haemoglobin, mg/dL",
     "t": "seconds since scenario start",
     "map": "mean arterial pressure, mmHg",
     "pcwp": "PCWP, mmHg",

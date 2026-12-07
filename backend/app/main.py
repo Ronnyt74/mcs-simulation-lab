@@ -55,7 +55,7 @@ from app.ai.livekit_token import livekit_config, livekit_room_name, llm_provider
 from app.engine.sim_runner import TICK_HZ, NullPublisher, Publisher, RedisPublisher, SimRunner
 from app.models.commands import ClientMessage, Command
 from app.models.debrief import DebriefReport
-from app.models.telemetry import CommandAck, CommandError, RoomWelcome
+from app.models.telemetry import BloodGas, CommandAck, CommandError, LabReportOut, RoomWelcome
 from app.models.timeline import SYSTEM_ACTOR as SYSTEM_ACTOR_REF
 from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
 from app.engine.scenario_loader import scenario_catalog
@@ -187,7 +187,7 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
                 msg = ClientMessage.model_validate_json(raw)
                 request_id = msg.request_id
                 tick = await room.submit(msg.command, msg.actor, "ui")
-                result = room.sim.last_abg if msg.command.type == "draw_abg" else None
+                result = _command_result(room, msg.command.type)
                 reply = CommandAck(request_id=request_id, command_type=msg.command.type, applied_at_tick=tick, result=result)
             except ValidationError as exc:
                 reply = CommandError(request_id=request_id, detail=_short_validation_error(exc))
@@ -275,8 +275,23 @@ async def post_command(room_id: str, body: CommandIn) -> CommandAck:
         tick = await room.submit(body.command, body.actor, body.channel)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
-    result = room.sim.last_abg if body.command.type == "draw_abg" else None
+    result = _command_result(room, body.command.type)
     return CommandAck(request_id=None, command_type=body.command.type, applied_at_tick=tick, result=result)
+
+
+def _command_result(room: SimRunner, command_type: str) -> BloodGas | LabReportOut | None:
+    if command_type == "draw_abg":
+        return room.sim.last_abg
+    if command_type == "order_lab_panel" and room.sim.last_lab is not None:
+        return room.sim.lab_report_out(room.sim.last_lab)
+    return None
+
+
+@app.get("/api/rooms/{room_id}/labs")
+def get_labs(room_id: str) -> list[LabReportOut]:
+    """Every lab ordered in the room, newest first; values appear once resulted."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    return list(reversed(room.sim.lab_reports()))
 
 
 @app.post("/api/rooms/{room_id}/timeline")

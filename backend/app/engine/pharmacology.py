@@ -37,6 +37,7 @@ class Drug(StrEnum):
     EPINEPHRINE = "epinephrine"
     VASOPRESSIN = "vasopressin"
     HEPARIN = "heparin"
+    BIVALIRUDIN = "bivalirudin"
 
 
 MAX_DOSE = {
@@ -45,6 +46,7 @@ MAX_DOSE = {
     Drug.EPINEPHRINE: 0.5,
     Drug.VASOPRESSIN: 0.1,
     Drug.HEPARIN: 40.0,
+    Drug.BIVALIRUDIN: 0.5,
 }
 UNITS = {
     Drug.NOREPINEPHRINE: "mcg/kg/min",
@@ -52,6 +54,7 @@ UNITS = {
     Drug.EPINEPHRINE: "mcg/kg/min",
     Drug.VASOPRESSIN: "units/min",
     Drug.HEPARIN: "units/kg/hr",
+    Drug.BIVALIRUDIN: "mg/kg/hr",
 }
 
 
@@ -81,7 +84,7 @@ class Pharmacology:
 
     @property
     def active(self) -> bool:
-        return any((i.rate > 0 or i.effect > 1e-4) for d, i in self.infusions.items() if d is not Drug.HEPARIN)
+        return any((i.rate > 0 or i.effect > 1e-4) for d, i in self.infusions.items() if d not in (Drug.HEPARIN, Drug.BIVALIRUDIN))
 
     def apply(self, base: CirculationParams) -> CirculationParams:
         ne = self.infusions[Drug.NOREPINEPHRINE].effect
