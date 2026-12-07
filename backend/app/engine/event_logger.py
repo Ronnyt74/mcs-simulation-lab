@@ -249,6 +249,9 @@ class SessionEventLogger:
                     "total_flow": frame.vitals.cardiac_output_lpm,
                     "spo2": frame.vitals.spo2,
                     "spo2_lower": round(o.spo2_lower_body * 100),
+                    "hr": frame.vitals.heart_rate,
+                    "cvp": frame.vitals.cvp,
+                    "pulse_pressure": frame.vitals.systolic_bp - frame.vitals.diastolic_bp,
                 }
             )
         snap = None

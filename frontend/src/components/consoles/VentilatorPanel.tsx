@@ -41,6 +41,7 @@ export default function VentilatorPanel() {
         <span className="text-lg font-semibold">Ventilator</span>
         <span className="font-mono text-sm text-white/60">
           FiO₂ {Math.round(vent.fio2 * 100)}% · PEEP {vent.peep}
+          {vent.plateau_pressure != null ? ` · Pplat ${Math.round(vent.plateau_pressure)}` : ""}
         </span>
       </header>
       <VentilatorForm key={`${vent.fio2}-${vent.peep}`} fio2={vent.fio2} peep={vent.peep} />

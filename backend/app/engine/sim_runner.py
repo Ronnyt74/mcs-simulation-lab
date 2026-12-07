@@ -32,7 +32,16 @@ from app.ai.escalation import AlarmEscalator
 from app.engine.event_logger import SessionEventLogger
 from app.models.commands import Command
 from app.models.telemetry import SimTick
-from app.models.timeline import SYSTEM_ACTOR, Actor, Channel, EntryKind, TimelineEntry, TimelineMessage
+from app.models.timeline import (
+    AI_NURSE,
+    AI_PERFUSIONIST,
+    SYSTEM_ACTOR,
+    Actor,
+    Channel,
+    EntryKind,
+    TimelineEntry,
+    TimelineMessage,
+)
 from app.scenarios.loader import ScenarioRunner, build_simulation, load_scenario
 
 log = logging.getLogger(__name__)
@@ -55,6 +64,15 @@ def events_channel(room_id: str) -> str:
 
 def timeline_channel(room_id: str) -> str:
     return f"mcs:room:{room_id}:timeline"
+
+
+def callout_actor(role: str | None) -> Actor:
+    """Who voices a scenario callout: AI RN / perfusionist, or an AI-voiced physician handoff."""
+    if role == "perfusionist":
+        return AI_PERFUSIONIST
+    if role in ("attending", "fellow", "app"):
+        return Actor(name=f"AI {role.capitalize() if role != 'app' else 'APP'} (handoff)", role="system", kind="ai")
+    return AI_NURSE
 
 
 class Publisher(Protocol):
@@ -183,7 +201,11 @@ class SimRunner:
         while self._events_logged < len(fired):
             ev = fired[self._events_logged]
             self._events_logged += 1
-            self.record("scenario", SYSTEM_ACTOR, ev.note, "scenario", _command_adapter.dump_python(ev.command, mode="json"))
+            if ev.command is not None or not ev.callout:
+                cmd = _command_adapter.dump_python(ev.command, mode="json") if ev.command is not None else None
+                self.record("scenario", SYSTEM_ACTOR, ev.note, "scenario", cmd)
+            if ev.callout:
+                self.record("speech", callout_actor(ev.callout_role), ev.callout, "ai")
         frame = self.sim.frame()
         self.last_frame = frame
         self.events.on_frame(self.tick_index * TICK_S, frame)

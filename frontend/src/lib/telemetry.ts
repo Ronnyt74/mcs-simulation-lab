@@ -24,6 +24,7 @@ export interface Vitals {
   svo2: number;
   cardiac_output_lpm: number;
   lvef_percent: number;
+  rhythm?: "sinus" | "afib_rvr" | "vtach" | "complete_heart_block";
 }
 
 export interface Hemodynamics {
@@ -49,6 +50,8 @@ export interface Hemodynamics {
 export interface Ventilator {
   fio2: number;
   peep: number;
+  compliance_ml_cmh2o?: number;
+  plateau_pressure?: number | null;
 }
 
 export type AbgSite = "right_radial" | "femoral";

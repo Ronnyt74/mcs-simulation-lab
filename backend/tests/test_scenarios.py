@@ -17,9 +17,15 @@ def test_scenario_runs_and_fires_triggers(scenario_id: str) -> None:
     assert sc.identity.synthetic_id.startswith("SIM-")
     assert "Synthetic" in sc.identity.display_name
     runner = build_simulation(sc, warm_up=True)
-    last = max((e.at_s for e in sc.events), default=0.0)
-    runner.run(last + 5)
-    assert len(runner.fired) == len(sc.events)
+    if sc.definition is None:
+        last = max((e.at_s for e in sc.events), default=0.0)
+        runner.run(last + 5)
+        assert len(runner.fired) == len(sc.events)
+    else:  # ScenarioDefinition: handoff + every timed event (conditional ones depend on the run)
+        timed = [e for e in sc.definition.events if e.trigger_time_sec is not None and e.trigger_condition is None]
+        runner.run(max((e.trigger_time_sec or 0.0 for e in timed), default=0.0) + 5)
+        notes = {e.note for e in runner.fired}
+        assert "Handoff" in notes and {e.description for e in timed} <= notes
     frame = runner.sim.frame()
     assert frame.hemodynamics is not None
     assert 0 < frame.hemodynamics.mean_arterial_pressure < 200

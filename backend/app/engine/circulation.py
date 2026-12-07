@@ -64,9 +64,19 @@ class CirculationParams:
     r_bronchial: float = 30.0
     r_aortic_regurgitation: float | None = None  # None = competent valve
     pericardial_pressure: float = 0.0  # tamponade, mmHg
+    # Native rhythm. "afib_rvr" makes RR intervals irregular (deterministic jitter); the others
+    # change only the ECG morphology here (rate comes from heart_rate; no atria in this model, so
+    # loss of atrial kick is not represented).
+    rhythm: str = "sinus"  # sinus | afib_rvr | vtach | complete_heart_block
 
     def with_changes(self, **kwargs: object) -> "CirculationParams":
         return replace(self, **kwargs)  # type: ignore[arg-type]
+
+
+def afib_rr_factor(beat_index: int) -> float:
+    """Deterministic pseudo-random RR scaling in [0.75, 1.25] for atrial fibrillation (mean ~1)."""
+    x = (beat_index * 2654435761 + 97) % 4294967296
+    return 0.75 + 0.5 * x / 4294967296
 
 
 def activation(t_in_beat: float, period: float) -> float:
@@ -129,6 +139,7 @@ class LumpedCirculation:
         self.t_in_beat = 0.0
         self.beat_index = 0
         # IABP balloon displacement volume inside the systemic arterial compartment.
+        self.rr_factor = 1.0  # beat-to-beat RR scaling (atrial fibrillation)
         self.arterial_displacement = 0.0
         # Extra LV outflow impedance (mmHg*s/mL), e.g. an inflated IABP occluding the aorta in systole.
         self.outflow_impedance = 0.0
@@ -148,7 +159,7 @@ class LumpedCirculation:
 
     @property
     def period(self) -> float:
-        return 60.0 / self.params.heart_rate
+        return 60.0 / self.params.heart_rate * self.rr_factor
 
     @property
     def total_volume(self) -> float:
@@ -201,6 +212,7 @@ class LumpedCirculation:
         if self.t_in_beat >= self.period:
             self.t_in_beat -= self.period
             self.beat_index += 1
+            self.rr_factor = afib_rr_factor(self.beat_index) if self.params.rhythm == "afib_rvr" else 1.0
             return True
         return False
 

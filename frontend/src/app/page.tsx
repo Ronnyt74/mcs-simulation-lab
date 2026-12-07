@@ -1,11 +1,14 @@
-import ScenarioPicker from "@/components/ScenarioPicker";
+import ScenarioPicker, { type ScenarioSummary } from "@/components/ScenarioPicker";
 import SimulationRoom from "@/components/SimulationRoom";
 
-/** Scenario list from the backend (server-side fetch, so no CORS setup is needed). */
-async function loadScenarios(): Promise<{ id: string; title: string }[]> {
+/**
+ * Scenario catalogue from the backend (server-side fetch, so no CORS setup is needed). It is read
+ * from disk on every request, so scenarios saved by the generator CLI appear on the next page load.
+ */
+async function loadScenarios(): Promise<ScenarioSummary[]> {
   const base = process.env.BACKEND_HTTP_URL ?? "http://localhost:8000";
   try {
-    const res = await fetch(`${base}/scenarios`, { cache: "no-store" });
+    const res = await fetch(`${base}/api/scenarios`, { cache: "no-store" });
     return res.ok ? await res.json() : [];
   } catch {
     return [];

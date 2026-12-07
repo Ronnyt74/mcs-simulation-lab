@@ -43,6 +43,7 @@ class RubricItem:
     owner: str  # physician | perfusionist | nursing
     domain: str
     evaluate: Callable[[dict, dict], Result]
+    weight: float = 1.0
 
 
 def _breach(log: dict, *keys: str) -> dict | None:
@@ -404,4 +405,123 @@ SCENARIO_GOLD = {
 
 
 def rubric_for(scenario_id: str) -> list[RubricItem]:
+    """Built-in rubric for the scenario, or the authored rubric of a ScenarioDefinition file."""
+    if scenario_id not in SCENARIO_RUBRICS:
+        defn = _definition(scenario_id)
+        if defn is not None:
+            return definition_rubric(defn) + TEAM
     return SCENARIO_RUBRICS.get(scenario_id, GENERIC) + TEAM
+
+
+def _definition(scenario_id: str):  # noqa: ANN202 - ScenarioDefinition | None
+    from app.engine.scenario_loader import load_definition
+
+    try:
+        return load_definition(scenario_id)
+    except (ValueError, OSError):
+        return None
+
+
+# ------------------------------------------------------------------ authored rubrics (ScenarioDefinition)
+ROLE_OWNER = {"attending": "physician", "fellow": "physician", "team": "physician", "perfusionist": "perfusionist",
+              "nurse": "nursing", "app": "nursing"}
+AUTHORED_GUIDELINE = "Scenario author's critical action (graded on the session telemetry log)."
+
+
+def _default_domain(a) -> str:  # noqa: ANN001 - app.models.scenario.CriticalAction
+    if a.domain:
+        return a.domain
+    if a.mode == "avoid":
+        return "Safety & Complications Avoidance"
+    if a.target_role == "team" or "said(" in a.success_condition:
+        return "Crisis Resource Management & Closed-Loop Communication"
+    if "diagnostic(" in a.success_condition:
+        return "Hemodynamic Recognition"
+    return "Device & Circuit Management"
+
+
+def _match(cmd: dict, filters: dict) -> bool:
+    for key, want in filters.items():
+        field, _, op = key.partition("__")
+        have = cmd.get(field)
+        if have is None:
+            return False
+        if op == "gte":
+            ok = isinstance(have, (int, float)) and have >= want
+        elif op == "lte":
+            ok = isinstance(have, (int, float)) and have <= want
+        elif op in ("gt", "lt"):
+            ok = isinstance(have, (int, float)) and (have > want if op == "gt" else have < want)
+        else:
+            ok = have == want
+        if not ok:
+            return False
+    return True
+
+
+def condition_timeline(expression: str, session: dict, start_s: float) -> float | None:
+    """First session time >= start_s at which the success condition holds, or None."""
+    from app.engine.expressions import TREND_VARIABLES, compile_expression
+    from app.models.scenario import RUBRIC_FUNCTIONS
+
+    expr = compile_expression(expression, TREND_VARIABLES, RUBRIC_FUNCTIONS)
+    trends = session.get("trends", [])
+    actions = session.get("actions", [])
+    diags = session.get("diagnostics", [])
+    breaches = session.get("breaches", [])
+    comms = [c for c in session.get("communications", []) if (c.get("actor") or {}).get("kind") == "human"]
+    instants = sorted({start_s, *(x["t_s"] for x in (*trends, *actions, *diags, *comms) if x["t_s"] >= start_s),
+                       *(b["onset_s"] for b in breaches if b["onset_s"] >= start_s)})
+    ti = -1
+    for t in instants:
+        while ti + 1 < len(trends) and trends[ti + 1]["t_s"] <= t + 1e-9:
+            ti += 1
+        row = trends[ti] if ti >= 0 else {}
+        env = {"t": t, "map": row.get("map"), "pcwp": row.get("pcwp"), "co": row.get("total_flow"), "spo2": row.get("spo2"),
+               "spo2_lower": row.get("spo2_lower"), "hr": row.get("hr"), "cvp": row.get("cvp"), "pulse_pressure": row.get("pulse_pressure")}
+        funcs = {
+            "action": lambda ctype, _t=t, **kw: any(a["t_s"] <= _t and a["command_type"] == ctype and _match(a["command"], kw) for a in actions),
+            "diagnostic": lambda kind=None, _t=t: any(d["t_s"] <= _t and (kind is None or d["type"] == kind) for d in diags),
+            "breach": lambda key, _t=t: any(b["key"] == key and b["onset_s"] <= _t for b in breaches),
+            "breach_open": lambda key, _t=t: any(b["key"] == key and b["onset_s"] <= _t and (b["resolved_s"] is None or b["resolved_s"] > _t) for b in breaches),
+            "said": lambda text, _t=t: any(c["t_s"] <= _t and text.lower() in c["text"].lower() for c in comms),
+        }
+        if expr.evaluate(env, funcs):
+            return t
+    return None
+
+
+def _authored_evaluator(a, defn):  # noqa: ANN001, ANN202
+    anchor_note = None
+    if a.anchor_event_id:
+        anchor_note = next(e.description for e in defn.events if e.id == a.anchor_event_id)
+
+    def evaluate(log: dict, metrics: dict) -> Result:
+        start = 0.0
+        if anchor_note is not None:
+            ev = next((e for e in log.get("scenario_events", []) if e["note"].startswith(anchor_note)), None)
+            if ev is None:
+                return "pass", [f"{fmt_t(log['duration_s'])} Not required: the triggering event ({anchor_note}) did not occur in this run."]
+            start = ev["t_s"]
+        hit = condition_timeline(a.success_condition, log, start)
+        since = f" after {anchor_note}" if anchor_note else " from the start"
+        if a.mode == "avoid":
+            if hit is None:
+                return "pass", [f"{fmt_t(log['duration_s'])} Never met: {a.success_condition}."]
+            return "missed", [f"{fmt_t(hit)} Occurred: {a.success_condition} ({fmt_duration(hit - start)}{since})."]
+        if hit is None:
+            return "missed", [f"{fmt_t(log['duration_s'])} Not achieved by the end of the drill: {a.success_condition}."]
+        latency = hit - start
+        status = "pass" if latency <= a.max_latency_sec else "partial"
+        tail = "" if status == "pass" else f", target {fmt_duration(a.max_latency_sec)}"
+        return status, [f"{fmt_t(hit)} Achieved {fmt_duration(latency)}{since}{tail}: {a.success_condition}."]
+
+    return evaluate
+
+
+def definition_rubric(defn) -> list[RubricItem]:  # noqa: ANN001 - ScenarioDefinition
+    return [
+        RubricItem(a.id, a.description, AUTHORED_GUIDELINE, ROLE_OWNER[a.target_role], _default_domain(a),
+                   _authored_evaluator(a, defn), weight=a.weight_points)
+        for a in defn.rubric.critical_actions
+    ]

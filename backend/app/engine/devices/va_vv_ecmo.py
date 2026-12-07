@@ -62,6 +62,10 @@ class ECMOCircuit:
         self.params = params or ECMOCircuitParams()
         self.membrane_clot = 0.0  # 0 = clean membrane, 1 = heavily clotted
         self.cannula_malposition = False  # VV: drainage and return cannula tips too close
+        self.base_recirculation = 0.05  # VV: positional recirculation with well-placed cannulae
+        # VA arterial return: "femoral" (retrograde, Harlequin possible) or an upper-body return
+        # ("axillary" / "central") whose oxygenated blood reaches the arch vessels first.
+        self.return_site = "femoral"
         # Last computed values
         self.flow = 0.0
         self.inlet_pressure = 0.0
@@ -161,7 +165,7 @@ class ECMOCircuit:
         """VV only: fraction of drained blood that is freshly returned oxygenated blood."""
         if self.mode is not ECMOMode.VV or self.flow_lpm <= 0.0:
             return 0.0
-        base = 0.35 if self.cannula_malposition else 0.05
+        base = self.base_recirculation
         ratio = self.flow_lpm / max(native_cardiac_output_lpm, 0.5)
         return min(0.9, base + 1.2 * max(0.0, ratio - 0.8))
 
@@ -192,5 +196,6 @@ class ECMOCircuit:
             transmembrane_pressure=round(self.transmembrane_pressure, 1),
             oxygenator_efficiency=round(self.oxygenator_efficiency, 3),
             recirculation_fraction=round(self.recirculation, 3),
+            return_site=self.return_site,  # type: ignore[arg-type]
             venous_return_fraction=round(self.venous_return_fraction, 2),
         )

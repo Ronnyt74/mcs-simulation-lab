@@ -74,23 +74,36 @@ def steady_state_lactate(o2_extraction: float) -> float:
     return min(20.0, LACTATE_BASELINE + 40.0 * max(0.0, o2_extraction - 0.35) ** 1.5)
 
 
-def synthetic_ecg(t_in_beat: float, period: float) -> float:
-    """Lead II ECG (mV) synthesised from the cardiac cycle: QRS at ventricular activation onset."""
+def synthetic_ecg(t_in_beat: float, period: float, rhythm: str = "sinus", t: float = 0.0) -> float:
+    """Lead II ECG (mV) synthesised from the cardiac cycle: QRS at ventricular activation onset.
+
+    afib_rvr: no P waves, low-amplitude fibrillatory baseline. vtach: wide bizarre complexes, no P.
+    complete_heart_block: P waves march through at an independent atrial rate (75/min).
+    """
     qt = 0.40 * math.sqrt(period)
-    waves = (  # (centre time relative to QRS, width s, amplitude mV)
-        (-0.16, 0.025, 0.15),  # P
-        (-0.02, 0.008, -0.10),  # Q
-        (0.0, 0.010, 1.10),  # R
-        (0.022, 0.010, -0.25),  # S
-        (qt - 0.08, 0.045, 0.30),  # T
-    )
+    if rhythm == "vtach":
+        waves: tuple[tuple[float, float, float], ...] = ((0.0, 0.035, 1.4), (0.06, 0.04, -0.6), (qt - 0.05, 0.06, -0.45))
+    else:
+        waves = (  # (centre time relative to QRS, width s, amplitude mV)
+            (-0.02, 0.008, -0.10),  # Q
+            (0.0, 0.010, 1.10),  # R
+            (0.022, 0.010, -0.25),  # S
+            (qt - 0.08, 0.045, 0.30),  # T
+        )
+        if rhythm == "sinus":
+            waves = ((-0.16, 0.025, 0.15),) + waves  # P
     v = 0.0
     for centre, width, amp in waves:
         # Evaluate in the current beat and the next one so the P wave precedes the next QRS.
-        for t in (t_in_beat, t_in_beat - period):
-            x = (t - centre) / width
+        for tb in (t_in_beat, t_in_beat - period):
+            x = (tb - centre) / width
             if abs(x) < 6.0:
                 v += amp * math.exp(-0.5 * x * x)
+    if rhythm == "afib_rvr":
+        v += 0.05 * math.sin(2 * math.pi * 6.3 * t) + 0.03 * math.sin(2 * math.pi * 8.9 * t + 1.0)
+    elif rhythm == "complete_heart_block":
+        tp = (t % 0.8) - 0.4
+        v += 0.15 * math.exp(-0.5 * (tp / 0.025) ** 2)
     return v
 
 
@@ -139,6 +152,7 @@ class MCSSimulation:
         self.drugs = Pharmacology()
         self._crystalloid_excess_ml = 0.0
         self.lactate: float | None = None  # mmol/L, set at the first completed beat
+        self.hco3_base = 24.0  # mEq/L at baseline lactate (lower = pre-existing metabolic acidosis)
         self.last_abg: BloodGas | None = None
         self.ecmo: ECMOCircuit | None = None
         self.impella: Impella | None = None
@@ -164,12 +178,16 @@ class MCSSimulation:
         sweep_lpm: float = 3.0,
         fio2: float = 1.0,
         cannula_resistance_scale: float = 1.0,
+        return_site: str = "femoral",
     ) -> ECMOCircuit:
         """cannula_resistance_scale > 1 models smaller cannulae (less flow per RPM)."""
         params = ECMOCircuitParams()
         for name in ("r_drain", "k_drain", "r_return", "k_return"):
             setattr(params, name, getattr(params, name) * cannula_resistance_scale)
         self.ecmo = ECMOCircuit(ECMOMode(mode), rpm=rpm, sweep_lpm=sweep_lpm, fio2=fio2, params=params)
+        if return_site not in ("femoral", "axillary", "central"):
+            raise ValueError(f"Unknown ECMO return site {return_site}")
+        self.ecmo.return_site = return_site
         return self.ecmo
 
     def attach_impella(self, model: ImpellaModel | str = ImpellaModel.CP, p_level: int = 2) -> Impella:
@@ -252,7 +270,7 @@ class MCSSimulation:
 
         if self._step_count % self._steps_per_sample == 0:
             w = self._wave
-            w["ecg"].append(round(synthetic_ecg(c.t_in_beat, c.period), 3))
+            w["ecg"].append(round(synthetic_ecg(c.t_in_beat, c.period, c.params.rhythm, c.t), 3))
             w["abp"].append(round(p_art, 1))
             w["pap"].append(round(pr.pa, 1))
             w["cvp"].append(round(pr.sv, 1))
@@ -334,6 +352,7 @@ class MCSSimulation:
                 membrane_co2_clearance_lpm=ecmo.co2_clearance_lpm() if ecmo else 0.0,
                 recirculation=ecmo.recirculation if ecmo else 0.0,
                 vav_fraction=ecmo.venous_return_fraction if ecmo else 0.0,
+                upper_body_return=bool(ecmo and ecmo.return_site != "femoral"),
             ),
             elapsed_s=T,
         )
@@ -362,7 +381,7 @@ class MCSSimulation:
         """Arterial blood gas from the current state. Lactic acid consumes bicarbonate."""
         g = self.gas
         lactate = self.lactate if self.lactate is not None else LACTATE_BASELINE
-        hco3 = max(6.0, 24.0 - 0.9 * (lactate - LACTATE_BASELINE))
+        hco3 = max(6.0, self.hco3_base - 0.9 * (lactate - LACTATE_BASELINE))
         paco2 = max(g.paco2, 5.0)
         ph = 6.1 + math.log10(hco3 / (0.0307 * paco2))
         be = 0.93 * (hco3 - 24.4 + 14.8 * (ph - 7.4))
@@ -448,6 +467,7 @@ class MCSSimulation:
             svo2=round(100 * g.svo2),
             cardiac_output_lpm=round(h.total_systemic_flow, 1),
             lvef_percent=round(100 * h.lv_ejection_fraction),
+            rhythm=self.circ.params.rhythm,  # type: ignore[arg-type]
         )
 
     @property
@@ -517,7 +537,11 @@ class MCSSimulation:
             impella=self.impella.status() if self.impella else None,
             iabp=self.iabp.status() if self.iabp else None,
             heartmate3=self.hm3.status() if self.hm3 else None,
-            ventilator=Ventilator(fio2=round(g.params.fio2, 2), peep=round(g.params.peep, 1)),
+            ventilator=Ventilator(
+                fio2=round(g.params.fio2, 2), peep=round(g.params.peep, 1),
+                compliance_ml_cmh2o=round(g.params.compliance_ml_cmh2o, 1),
+                plateau_pressure=round(g.params.peep + g.params.tidal_volume_ml / g.params.compliance_ml_cmh2o, 1),
+            ),
             infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
             alarms=self.alarms(),
             waveforms=chunk,
@@ -644,6 +668,8 @@ class MCSSimulation:
                     changes["pvr"] = cmd.pvr
                 if cmd.pericardial_pressure is not None:
                     changes["pericardial_pressure"] = cmd.pericardial_pressure
+                if cmd.rhythm is not None:
+                    changes["rhythm"] = cmd.rhythm
                 if changes:
                     self._set_baseline(**changes)
                 r = self.gas.params
@@ -665,7 +691,9 @@ class MCSSimulation:
         if cmd.fault == "ecmo_membrane_clot" and self.ecmo:
             self.ecmo.membrane_clot = s
         elif cmd.fault == "vv_cannula_malposition" and self.ecmo:
+            # Graded: severity 1 = tips ~close together (35% positional recirculation), 0 = well placed.
             self.ecmo.cannula_malposition = s > 0
+            self.ecmo.base_recirculation = 0.05 + 0.30 * s
         elif cmd.fault == "iabp_helium_leak" and self.iabp:
             self.iabp.helium_leak_ml_per_s = 2.0 * s
         elif cmd.fault == "iabp_trigger_loss" and self.iabp:

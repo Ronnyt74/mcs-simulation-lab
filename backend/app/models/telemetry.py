@@ -81,6 +81,7 @@ class ECMOStatus(_Frozen):
     transmembrane_pressure: float
     oxygenator_efficiency: float
     recirculation_fraction: float
+    return_site: Literal["femoral", "axillary", "central"] = "femoral"
     venous_return_fraction: float = Field(default=0.0, description="V-AV: share of return flow sent to the right atrium (0 = plain VA).")
 
 
@@ -202,11 +203,14 @@ class Vitals(_Frozen):
     svo2: int = Field(description="Mixed venous saturation, %.")
     cardiac_output_lpm: float = Field(description="Total systemic flow (native + devices), L/min.")
     lvef_percent: int
+    rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block"] = "sinus"
 
 
 class Ventilator(_Frozen):
     fio2: float
     peep: float
+    compliance_ml_cmh2o: float = 50.0
+    plateau_pressure: float | None = Field(default=None, description="PEEP + tidal volume / compliance, cmH2O (volume control).")
 
 
 class BloodGas(_Frozen):

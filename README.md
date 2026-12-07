@@ -16,6 +16,8 @@ See [CLAUDE.md](CLAUDE.md) for the full architecture and clinical specification.
   proactive escalation and a timestamped order/event transcript (see "AI voice team" below).
 - **Debrief:** session event log, deterministic latency metrics, rubric checklist and counterfactual replay
   (`POST /api/sessions/{id}/debrief`), with an optional LLM narrative.
+- **Scenario authoring:** strict `ScenarioDefinition` schema, physics dry-run validator and an LLM
+  scenario generator CLI with Zero-PHI scrubbing (see "Authoring scenarios" below).
 - **Not started:** Step 3 multi-user RBAC and fluoroscopy.
 
 ## Run the tests
@@ -114,10 +116,57 @@ and exits, and the offline mode is used.
 | `devices/heartmate3.py` | HM3 H-Q curve, artificial pulse, PI and PI events, power, suction response, graft twist, thrombosis, driveline/battery, speed ramp study |
 | `pharmacology.py` | Norepinephrine and dobutamine infusions with ~1 min onset, Emax effects on SVR, contractility, HR, venous tone |
 | `sim_runner.py` | 30 Hz deterministic room runner, command log/replay, WebSocket fan-out, Redis publishing |
+| `scenario_loader.py` / `expressions.py` | ScenarioDefinition → engine mapping, timed/conditional scenario events, 60 s physics dry run, safe condition parser |
 | `patients.py` | Synthetic patient presets (healthy, cardiogenic shock, LV failure, advanced HF, ARDS) |
 
 Device and patient constants are approximations chosen to give clinically plausible behaviour;
 they are not manufacturer data and need clinical review.
+
+## Authoring scenarios
+
+Scenario files live in `backend/app/scenarios/*.json`. Two formats load side by side:
+
+* **`ScenarioDefinition`** (`backend/app/models/scenario.py`), the authoring format: synthetic
+  patient in clinical units (HR, LVEF/RVEF %, SVR/PVR in dyn·s·cm⁻⁵, total blood volume, rhythm,
+  lung compliance, shunt, FiO₂/PEEP, lactate, HCO₃), devices as set up at the bedside (VA-ECMO with
+  femoral / axillary / central return, VV-ECMO with recirculation, Impella with position and purge
+  pressure, IABP ratio and timing, HeartMate 3 speed and graft obstruction, drips), timed or
+  conditional events (`"trigger_condition": "map > 75"`) with parameter changes (`set` / `add` /
+  `percent`) and an optional AI nurse or perfusionist callout, the T+00:00 handoff read by the AI
+  nurse, and a rubric of critical actions whose `success_condition` is graded on the session log by
+  the debrief (`action('set_impella', p_level__gte=4)`, `diagnostic('abg')`, `breach('map_low')`,
+  `said('oxygenator')`, trend variables such as `spo2 < 90`). Conditions use a whitelist parser,
+  never `eval`. Example: `vv_ards_membrane_failure.json`.
+* The older engine-unit format (`preset` + `overrides` + `events` with raw commands), used by the
+  built-in scenarios.
+
+`backend/app/engine/scenario_loader.py` maps a definition onto engine parameters (EF to elastance via
+tables measured on this engine, 1 mmHg·s/mL = 1333 dyn·s·cm⁻⁵), fires its events while a room runs,
+and `validate_scenario_physics()` runs an accelerated 60 s headless dry run that rejects a scenario
+when the state goes non-finite, MAP ≤ 0, or SpO₂ is outside 20-100 % at T+00:05.
+
+**Generate a scenario from a vignette** (needs `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY`, in the repo `.env`):
+
+```bash
+python backend/scripts/generate_scenario.py \
+  --vignette "62M anterior STEMI, cardiogenic shock on femoral VA-ECMO, LV distending, PCWP 30" \
+  --difficulty senior_fellow          # junior_fellow | senior_fellow | multidisciplinary_crisis
+python backend/scripts/generate_scenario.py --file vignette.txt --difficulty multidisciplinary_crisis
+```
+
+The script removes likely PHI (names after titles, DOB and dates, MRN and other record numbers, phone,
+e-mail, ages over 89) before anything is sent and warns about it (`--strict-phi` refuses instead),
+asks the model for JSON matching `ScenarioDefinition.model_json_schema()`, validates the schema and
+the physics, sends any errors back for **one** self-correction pass, and saves
+`backend/app/scenarios/{scenario_id}.json`. `GET /api/scenarios` re-reads the folder on every call,
+so the new scenario appears in the header Scenario Selector on the next page load. Other flags:
+`--dry-run` (print, don't save), `--provider claude|gemini`, `--model`, `--overwrite`. Models default
+to `SCENARIO_CLAUDE_MODEL=claude-sonnet-5-5` and `SCENARIO_GEMINI_MODEL=gemini-2.5-pro`. Without a key
+the script exits with a message; the tests run the whole pipeline with a mocked LLM.
+
+Mapping limits: EF tables are measured at reference loading, so the monitor's EF then follows preload
+and afterload; lung compliance only sets the ventilator's plateau pressure; rhythms change the ECG and
+(atrial fibrillation) the RR intervals, but there are no atria, so loss of atrial kick is not modelled.
 
 ## IABP and LVAD
 

@@ -7,6 +7,7 @@ scripts vital signs: everything after t=0 comes from the physiology engine.
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.engine.mcs_coupling import MCSSimulation
 from app.engine.patients import PRESETS
 from app.models.commands import Command
+from app.models.scenario import ScenarioDefinition
 
 SCENARIO_DIR = Path(__file__).parent
 
@@ -84,7 +86,9 @@ class Devices(_Model):
 class ScenarioEvent(_Model):
     at_s: float = Field(ge=0)
     note: str
-    command: Command
+    command: Command | None = None
+    callout_role: str | None = Field(default=None, description="AI team member who announces the event (definition scenarios).")
+    callout: str | None = None
 
 
 class Scenario(_Model):
@@ -98,15 +102,26 @@ class Scenario(_Model):
     devices: Devices = Devices()
     warmup_s: float = 20.0
     events: list[ScenarioEvent] = []
+    definition: ScenarioDefinition | None = Field(
+        default=None, description="Set when compiled from a ScenarioDefinition file (conditional events, rubric)."
+    )
 
 
-def list_scenarios() -> list[str]:
-    return sorted(p.stem for p in SCENARIO_DIR.glob("*.json"))
+def list_scenarios(directory: Path = SCENARIO_DIR) -> list[str]:
+    return sorted(p.stem for p in directory.glob("*.json"))
 
 
-def load_scenario(scenario_id: str) -> Scenario:
-    path = SCENARIO_DIR / f"{scenario_id}.json"
-    return Scenario.model_validate_json(path.read_text())
+def load_scenario(scenario_id: str, directory: Path = SCENARIO_DIR) -> Scenario:
+    """Load either format: a ScenarioDefinition (has ``scenario_id``) is compiled to engine units."""
+    path = directory / f"{scenario_id}.json"
+    data = json.loads(path.read_text())
+    if isinstance(data, dict) and "scenario_id" in data:
+        from app.engine.scenario_loader import compile_definition, load_definition
+
+        defn = load_definition(scenario_id, directory)
+        assert defn is not None
+        return compile_definition(defn, scenario_id)
+    return Scenario.model_validate(data)
 
 
 def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunner":
@@ -154,6 +169,10 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         sim.iabp.set_timing(d.iabp.inflate_offset_ms, d.iabp.deflate_offset_ms)  # type: ignore[union-attr]
     if d.heartmate3:
         sim.attach_heartmate3(d.heartmate3.speed_rpm)
+    if scenario.definition is not None:
+        from app.engine.scenario_loader import prepare_simulation
+
+        prepare_simulation(sim, scenario.definition)
     runner = ScenarioRunner(scenario, sim)
     if warm_up:
         sim.run(scenario.warmup_s)
@@ -164,7 +183,11 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
 
 
 class ScenarioRunner:
-    """Advances a simulation and fires scenario triggers at their scheduled times."""
+    """Advances a simulation and fires scenario triggers at their scheduled times.
+
+    Definition scenarios also have conditional triggers (checked every 0.5 s of simulated
+    time) and a T+00:00 handoff callout; both go through ``fired`` like timed events.
+    """
 
     def __init__(self, scenario: Scenario, sim: MCSSimulation) -> None:
         self.scenario = scenario
@@ -172,6 +195,12 @@ class ScenarioRunner:
         self.t0 = sim.time
         self._pending = sorted(scenario.events, key=lambda e: e.at_s)
         self.fired: list[ScenarioEvent] = []
+        self.runtime = None
+        if scenario.definition is not None:
+            from app.engine.scenario_loader import DefinitionRuntime
+
+            self.runtime = DefinitionRuntime.create(scenario.definition)
+            self._briefed = False
 
     @property
     def elapsed(self) -> float:
@@ -179,9 +208,27 @@ class ScenarioRunner:
 
     def run(self, seconds: float) -> None:
         end = self.elapsed + seconds
-        while self._pending and self._pending[0].at_s <= end:
-            ev = self._pending.pop(0)
-            self.sim.run(max(0.0, ev.at_s - self.elapsed))
-            self.sim.apply_command(ev.command)
-            self.fired.append(ev)
+        if self.runtime is not None and not self._briefed:
+            self._briefed = True
+            self.fired.append(self.runtime.briefing())
+        tol = self.sim.dt
+        while True:
+            stops = []
+            if self._pending:
+                stops.append(self._pending[0].at_s)
+            if self.runtime is not None:
+                nxt = self.runtime.next_stop(self.elapsed)
+                if nxt is not None:
+                    stops.append(nxt)
+            stop = min(stops) if stops else None
+            if stop is None or stop > end + 1e-9:
+                break
+            self.sim.run(max(0.0, stop - self.elapsed))
+            while self._pending and self._pending[0].at_s <= self.elapsed + tol:
+                ev = self._pending.pop(0)
+                if ev.command is not None:
+                    self.sim.apply_command(ev.command)
+                self.fired.append(ev)
+            if self.runtime is not None:
+                self.fired.extend(self.runtime.due(self.sim, self.elapsed))
         self.sim.run(max(0.0, end - self.elapsed))

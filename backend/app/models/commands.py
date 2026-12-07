@@ -143,6 +143,7 @@ class SetPatient(_Cmd):
     ventilator_fio2: float | None = Field(default=None, ge=0.21, le=1.0)
     peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
     alveolar_ventilation_lpm: float | None = Field(default=None, ge=0, le=20)
+    rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block"] | None = None
 
 
 class DrawABG(_Cmd):

@@ -46,6 +46,10 @@ class RespiratoryParams:
     upper_body_flow_fraction: float = 0.35  # share of systemic flow to aortic arch branches + coronaries
     peep: float = 5.0  # cmH2O
     recruitable_shunt_fraction: float = 0.5  # share of the shunt that PEEP can recruit
+    # Respiratory-system compliance and set tidal volume: shown on the ventilator (plateau pressure);
+    # they do not change gas exchange in this model.
+    compliance_ml_cmh2o: float = 50.0
+    tidal_volume_ml: float = 420.0
 
     @property
     def effective_shunt(self) -> float:
@@ -88,6 +92,7 @@ class GasExchangeInputs:
     membrane_co2_clearance_lpm: float = 0.0
     recirculation: float = 0.0
     vav_fraction: float = 0.0  # V-AV: share of ECMO return sent to the right atrium
+    upper_body_return: bool = False  # VA return via axillary / central cannula (arch perfused first)
 
 
 @dataclass
@@ -156,7 +161,9 @@ class GasExchange:
                 q_art = q_ecmo * (1.0 - x.vav_fraction)
                 q_systemic = q_lv + q_art
                 q_upper = p.upper_body_flow_fraction * q_systemic
-                native_to_upper = min(q_lv, q_upper)
+                # Femoral return: native LV output reaches the arch first. Upper-body return: ECMO first.
+                native_to_upper = max(0.0, q_upper - q_art) if x.upper_body_return else min(q_lv, q_upper)
+                native_to_upper = min(native_to_upper, q_lv)
                 c_upper = (native_to_upper * c_pv + (q_upper - native_to_upper) * c_post) / max(q_upper, 1e-6)
                 q_lower = q_systemic - q_upper
                 native_to_lower = q_lv - native_to_upper

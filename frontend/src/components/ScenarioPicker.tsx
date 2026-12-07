@@ -2,11 +2,33 @@
 
 import { useRouter } from "next/navigation";
 
+export type ScenarioSummary = {
+  id: string;
+  title: string;
+  format?: "definition" | "legacy";
+  difficulty?: "junior_fellow" | "senior_fellow" | "multidisciplinary_crisis" | null;
+  estimated_duration_min?: number | null;
+  devices?: string[];
+};
+
+const DIFFICULTY: Record<string, string> = {
+  junior_fellow: "junior fellow",
+  senior_fellow: "senior fellow",
+  multidisciplinary_crisis: "team crisis",
+};
+
+function label(s: ScenarioSummary): string {
+  const extra = [s.difficulty ? DIFFICULTY[s.difficulty] : null, s.estimated_duration_min ? `${s.estimated_duration_min} min` : null]
+    .filter(Boolean)
+    .join(", ");
+  return extra ? `${s.title} (${extra})` : s.title;
+}
+
 /**
  * Starts a fresh room for the chosen scenario. Rooms keep the scenario they were created with,
  * so a new scenario always gets a new room id.
  */
-export default function ScenarioPicker({ scenarios, current }: { scenarios: { id: string; title: string }[]; current?: string }) {
+export default function ScenarioPicker({ scenarios, current }: { scenarios: ScenarioSummary[]; current?: string }) {
   const router = useRouter();
   if (scenarios.length === 0) return null;
   return (
@@ -25,7 +47,7 @@ export default function ScenarioPicker({ scenarios, current }: { scenarios: { id
         <option value="">Default (ECPELLA shock)</option>
         {scenarios.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.title}
+            {label(s)}
           </option>
         ))}
       </select>

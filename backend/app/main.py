@@ -1,6 +1,7 @@
 """FastAPI entrypoint and WebSocket room manager.
 
-* ``GET /health``, ``GET /scenarios``
+* ``GET /health``, ``GET /scenarios`` (id + title), ``GET /api/scenarios`` (Scenario
+  Selector catalogue: every valid .json in app/scenarios, including generated ones)
 * ``WS /ws/room/{room_id}?scenario=<id>``: the first client creates the room from
   the scenario (default ``ecpella_shock``) and starts its 30 Hz runner. Every client
   receives a ``welcome`` message, then ``tick`` messages (``SimTick``). Clients send
@@ -57,7 +58,8 @@ from app.models.debrief import DebriefReport
 from app.models.telemetry import CommandAck, CommandError, RoomWelcome
 from app.models.timeline import SYSTEM_ACTOR as SYSTEM_ACTOR_REF
 from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
-from app.scenarios.loader import list_scenarios, load_scenario
+from app.engine.scenario_loader import scenario_catalog
+from app.scenarios.loader import list_scenarios
 
 log = logging.getLogger(__name__)
 DEFAULT_SCENARIO = "ecpella_shock"
@@ -130,7 +132,13 @@ def health() -> dict[str, str]:
 
 @app.get("/scenarios")
 def scenarios() -> list[dict[str, str]]:
-    return [{"id": s, "title": load_scenario(s).title} for s in list_scenarios()]
+    return [{"id": s["id"], "title": s["title"]} for s in scenario_catalog() if s["valid"]]
+
+
+@app.get("/api/scenarios")
+def api_scenarios(include_invalid: bool = False) -> list[dict]:
+    """Scenario Selector catalogue, re-read from disk on every call so new files appear at once."""
+    return [s for s in scenario_catalog() if s["valid"] or include_invalid]
 
 
 @app.websocket("/ws/room/{room_id}")

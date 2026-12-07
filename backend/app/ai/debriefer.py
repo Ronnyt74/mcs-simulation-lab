@@ -200,11 +200,14 @@ def _latency_factor(m: dict) -> float:
     return 1.0 if s <= 60 else 0.8 if s <= 120 else 0.5 if s <= 300 else 0.3
 
 
-def _domain_scores(items: list[CriticalAction], domains_of: dict[str, str], metrics: dict) -> list[DomainScore]:
+def _domain_scores(items: list[CriticalAction], domains_of: dict[str, str], metrics: dict,
+                   weights: dict[str, float] | None = None) -> list[DomainScore]:
     scores = []
+    weights = weights or {}
     for d in DOMAINS:
         mine = [i for i in items if domains_of[i.id] == d]
-        avg = sum(STATUS_VALUE[i.status] for i in mine) / len(mine) if mine else None
+        total_w = sum(weights.get(i.id, 1.0) for i in mine)
+        avg = sum(weights.get(i.id, 1.0) * STATUS_VALUE[i.status] for i in mine) / total_w if mine else None
         why = [f"{i.action}: {i.status}" for i in mine]
         if d == "Hemodynamic Recognition":
             lf = _latency_factor(metrics["time_to_first_diagnostic"])
@@ -254,12 +257,13 @@ def _role_feedback(session: dict, items: list[CriticalAction], metrics: dict) ->
 def deterministic_report(session: dict, metrics: dict | None = None, counterfactual: Counterfactual | None = None) -> DebriefReport:
     metrics = metrics or compute_metrics(session, classify_order)
     rubric = rubric_for(session["scenario_id"])
-    items, domains_of = [], {}
+    items, domains_of, weights = [], {}, {}
     for r in rubric:
         status, evidence = r.evaluate(session, metrics)
         items.append(CriticalAction(id=r.id, action=r.action, status=status, evidence=evidence, guideline=r.guideline, owner=r.owner))  # type: ignore[arg-type]
         domains_of[r.id] = r.domain
-    domains = _domain_scores(items, domains_of, metrics)
+        weights[r.id] = r.weight
+    domains = _domain_scores(items, domains_of, metrics, weights)
     overall = round(sum(d.score for d in domains), 1)
     passed = sum(1 for i in items if i.status == "pass")
     worst = min(items, key=lambda i: STATUS_VALUE[i.status])
