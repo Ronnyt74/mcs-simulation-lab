@@ -1,0 +1,287 @@
+"""Scenario rubrics: gold-standard critical actions with deterministic detectors.
+
+Each item cites the guideline principle it rests on (ELSO, ISHLT, AHA/ACC-SCAI
+cardiogenic shock). Statuses and evidence come only from the session log, so the
+checklist is reproducible and an LLM cannot change it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from app.engine.event_logger import fmt_duration, fmt_t, is_suction_correction, is_venting_action
+
+Result = tuple[str, list[str]]  # (status, evidence)
+
+ELSO_LV = "ELSO VA-ECMO guideline: recognise LV distension (no AV opening, rising PCWP, pulmonary oedema) and decompress the LV promptly (Impella/IABP, inotropes, flow reduction)."
+ELSO_HARLEQUIN = "ELSO: in femoral VA-ECMO with recovering LV and poor lung function, monitor right radial gases for differential hypoxaemia; optimise ventilation or reconfigure (V-AV / upper-body return)."
+ELSO_VV = "ELSO VV-ECMO: rising pre-oxygenator saturation with falling SaO2 suggests recirculation; reduce flow / reposition cannulae; monitor membrane delta-P."
+ISHLT_SUCTION = "ISHLT MCS guideline: suction from under-filling or malposition is treated by reducing pump speed/support, restoring preload and confirming position by echo."
+ISHLT_HM3 = "ISHLT LVAD guideline: low flow/PI with suction calls for volume assessment and echo; rising power with falling flow suggests pump thrombosis needing anticoagulation review and escalation."
+AHA_SHOCK = "AHA/ACC scientific statement on cardiogenic shock: early haemodynamic assessment, lactate trending and timely escalation of MCS."
+IABP_TIMING = "IABP timing: inflate at the dicrotic notch, deflate just before systole; verify on the arterial waveform at 1:2."
+CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
+
+REFERENCES = [
+    "ELSO Interim Guidelines for Venoarterial ECMO in Adult Cardiac Patients (Lorusso et al., ASAIO J 2021).",
+    "ELSO Adult Respiratory Failure (VV-ECMO) Guideline (Tonna et al., ASAIO J 2021).",
+    "2023 ISHLT Guidelines for Mechanical Circulatory Support (Saeed et al., J Heart Lung Transplant 2023).",
+    "Contemporary Management of Cardiogenic Shock: AHA Scientific Statement (van Diepen et al., Circulation 2017) and SCAI SHOCK stage classification (2022 update).",
+]
+
+
+@dataclass(frozen=True)
+class RubricItem:
+    id: str
+    action: str
+    guideline: str
+    owner: str  # physician | perfusionist | nursing
+    domain: str
+    evaluate: Callable[[dict, dict], Result]
+
+
+def _breach(log: dict, *keys: str) -> dict | None:
+    eps = [b for b in log["breaches"] if b["key"] in keys]
+    return min(eps, key=lambda b: b["onset_s"]) if eps else None
+
+
+def _who(a: dict) -> str:
+    actor = a.get("actor") or {}
+    return actor.get("name", "unknown")
+
+
+def _act_line(a: dict) -> str:
+    parts = []
+    for k, d in a["delta"].items():
+        parts.append(f"{k} {d['from']}→{d['to']}" if d.get("from") is not None else f"{k} {d['to']}")
+    cmd = a["command_type"] + (f" {a['command'].get('drug')}" if a["command"].get("drug") else "")
+    return f"{a['t']} {_who(a)}: {cmd} ({', '.join(parts) or 'no params'})"
+
+
+def _timed(metric: dict, onset_label: str, ok_s: float, late_s: float, log: dict, pred: Callable[[dict], bool]) -> Result:
+    if not metric["applicable"]:
+        return "pass", [f"{onset_label} never occurred."]
+    ev = [f"{fmt_t(metric['onset_s'])} {onset_label}."]
+    if metric["seconds"] is None:
+        return "missed", ev + ["No corrective action before the drill ended."]
+    act = next(a for a in log["actions"] if a["t_s"] == metric["action_s"] and pred(a))
+    ev.append(_act_line(act) + f" after {fmt_duration(metric['seconds'])}.")
+    if metric["seconds"] <= ok_s:
+        return "pass", ev
+    return ("partial" if metric["seconds"] <= late_s else "missed"), ev
+
+
+def _resolved(keys: tuple[str, ...], label: str) -> Callable[[dict, dict], Result]:
+    def ev(log: dict, m: dict) -> Result:
+        eps = [b for b in log["breaches"] if b["key"] in keys]
+        if not eps:
+            return "pass", [f"{label} did not occur."]
+        lines = [f"{b['onset']} {b['label']} began" + (f", resolved {b['resolved']}" if b["resolved"] else ", still active at the end") + "." for b in eps]
+        if all(b["resolved_s"] is not None for b in eps):
+            return "pass", lines
+        return ("partial" if any(b["resolved_s"] is not None for b in eps) else "missed"), lines
+    return ev
+
+
+def _diagnostic_within(types: tuple[str, ...], keys: tuple[str, ...], ok_s: float, label: str) -> Callable[[dict, dict], Result]:
+    def ev(log: dict, m: dict) -> Result:
+        b = _breach(log, *keys)
+        if b is None:
+            return "pass", [f"{label}: trigger state never occurred."]
+        d = next((x for x in log["diagnostics"] if x["type"] in types and x["t_s"] >= b["onset_s"] - 0.01), None)
+        ev_ = [f"{b['onset']} {b['label']}."]
+        if d is None:
+            return "missed", ev_ + ["No " + "/".join(types).upper() + " check afterwards."]
+        dt = d["t_s"] - b["onset_s"]
+        ev_.append(f"{d['t']} {d['type'].upper()} by {d['actor'].get('name', '?')} ({fmt_duration(dt)} after onset).")
+        return ("pass" if dt <= ok_s else "partial"), ev_
+    return ev
+
+
+def _no_fluid_during(keys: tuple[str, ...]) -> Callable[[dict, dict], Result]:
+    def ev(log: dict, m: dict) -> Result:
+        eps = [b for b in log["breaches"] if b["key"] in keys]
+        boluses = [a for a in log["actions"] if a["command_type"] in ("administer_bolus",)
+                   and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+        if not boluses:
+            return "pass", ["No fluid bolus given while the LV was distended."]
+        return "missed", [_act_line(a) + " while the LV was distended." for a in boluses]
+    return ev
+
+
+def _closed_loop(log: dict, m: dict) -> Result:
+    c = m["closed_loop_compliance"]
+    if not c["verbal_orders"]:
+        return "partial", ["No verbal orders recorded: the team did not use the closed-loop channel."]
+    ev = [f"{c['explicit_orders']}/{c['verbal_orders']} verbal orders named the drug/parameter and a target ({round(c['rate'] * 100)}%)."]
+    ev += [f"Non-explicit: \"{t}\"" for t in c["non_explicit_examples"][:3]]
+    return ("pass" if c["rate"] >= 0.8 else "partial" if c["rate"] >= 0.5 else "missed"), ev
+
+
+def _no_ignored_alarms(log: dict, m: dict) -> Result:
+    calls = [c for c in log["communications"] if c["kind"] == "callout"]
+    if not calls:
+        return "pass", ["No critical alarm went 20 s without a response."]
+    ev = [f"{c['t']} {c['actor']['name']} had to escalate: \"{c['text']}\"" for c in calls[:4]]
+    return ("partial" if len(calls) == 1 else "missed"), ev
+
+
+def _setting_changed(command_type: str, label: str, pred: Callable[[dict], bool] = lambda a: True) -> Callable[[dict, dict], Result]:
+    def ev(log: dict, m: dict) -> Result:
+        acts = [a for a in log["actions"] if a["command_type"] == command_type and pred(a)]
+        if not acts:
+            return "missed", [f"No {label}."]
+        return "pass", [_act_line(a) for a in acts[:3]]
+    return ev
+
+
+def _harlequin_fix(a: dict) -> bool:
+    if a["command_type"] == "set_patient":
+        return any(k in a["delta"] for k in ("ventilator_fio2", "peep"))
+    if a["command_type"] == "set_ecmo":
+        return (a["command"].get("venous_return_fraction") or 0) > 0
+    return False
+
+
+# ------------------------------------------------------------------ problem rubrics
+def _lv(log: dict, m: dict) -> Result:
+    return _timed(m["time_to_lv_venting"], "LV distension (aortic valve closed / PCWP > 25)", 180, 420, log, is_venting_action)
+
+
+def _suction_fix(log: dict, m: dict) -> Result:
+    return _timed(m["time_to_suction_correction"], "Impella suction", 120, 300, log, is_suction_correction)
+
+
+LV_DISTENSION = [
+    RubricItem("lv_recognise", "Confirm LV distension with echo or a gas within 2 min", ELSO_LV, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "abg"), ("aortic_valve_closed", "pcwp_high"), 120, "LV distension")),
+    RubricItem("lv_vent", "Vent / unload the LV within 3 min (Impella, inotrope, flow or afterload reduction)", ELSO_LV, "physician",
+               "Device & Circuit Management", _lv),
+    RubricItem("lv_no_fluid", "Avoid fluid boluses while the LV is distended", ELSO_LV, "nursing", "Safety & Complications Avoidance",
+               _no_fluid_during(("aortic_valve_closed", "pcwp_high"))),
+    RubricItem("lv_resolved", "Restore aortic valve opening / PCWP below 25", ELSO_LV, "perfusionist", "Device & Circuit Management",
+               _resolved(("aortic_valve_closed", "pcwp_high"), "LV distension")),
+]
+SUCTION = [
+    RubricItem("suction_fix", "Reduce P-level or restore preload within 2 min of suction", ISHLT_SUCTION, "nursing",
+               "Device & Circuit Management", _suction_fix),
+    RubricItem("suction_echo", "Check LV filling and pump position on echo", ISHLT_SUCTION, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee",), ("impella_suction",), 180, "Suction")),
+    RubricItem("suction_no_escalation", "Do not escalate the P-level during suction", ISHLT_SUCTION, "nursing", "Safety & Complications Avoidance",
+               lambda log, m: _no_p_up_in_suction(log)),
+    RubricItem("suction_resolved", "Suction resolved and flow restored", ISHLT_SUCTION, "nursing", "Device & Circuit Management",
+               _resolved(("impella_suction",), "Suction")),
+]
+HARLEQUIN = [
+    RubricItem("harlequin_gas", "Right radial gas to detect differential hypoxaemia", ELSO_HARLEQUIN, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("abg",), ("harlequin_hypoxemia",), 180, "Upper-body hypoxaemia")),
+    RubricItem("harlequin_fix", "Raise ventilator FiO2/PEEP or convert to V-AV", ELSO_HARLEQUIN, "physician", "Device & Circuit Management",
+               lambda log, m: _any_action(log, _harlequin_fix, "ventilator FiO2/PEEP or V-AV change")),
+    RubricItem("harlequin_resolved", "Upper-body saturation restored", ELSO_HARLEQUIN, "perfusionist", "Device & Circuit Management",
+               _resolved(("harlequin_hypoxemia",), "Harlequin hypoxaemia")),
+]
+VV = [
+    RubricItem("vv_circuit", "Circuit check (pre/post saturations, delta-P)", ELSO_VV, "perfusionist", "Hemodynamic Recognition",
+               lambda log, m: ("pass", [f"{d['t']} circuit check by {d['actor'].get('name')}" for d in log["diagnostics"] if d["type"] == "circuit"][:2])
+               if any(d["type"] == "circuit" for d in log["diagnostics"]) else ("missed", ["No circuit check."])),
+    RubricItem("vv_adjust", "Adjust flow / sweep for recirculation", ELSO_VV, "perfusionist", "Device & Circuit Management",
+               _setting_changed("set_ecmo", "ECMO adjustment")),
+    RubricItem("vv_membrane", "Recognise membrane failure (delta-P > 50)", ELSO_VV, "perfusionist", "Safety & Complications Avoidance",
+               _resolved(("delta_p_high",), "Membrane delta-P rise")),
+]
+IABP = [
+    RubricItem("iabp_timing", "Correct inflation/deflation timing", IABP_TIMING, "nursing", "Device & Circuit Management",
+               _setting_changed("set_iabp", "IABP timing change",
+                                lambda a: "inflate_offset_ms" in a["delta"] or "deflate_offset_ms" in a["delta"])),
+    RubricItem("iabp_leak", "Stop pumping / remove balloon after a helium leak", IABP_TIMING, "nursing", "Safety & Complications Avoidance",
+               lambda log, m: _helium(log)),
+]
+HM3 = [
+    RubricItem("hm3_assess", "Assess volume / echo for low flow", ISHLT_HM3, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "abg"), ("hm3_low_flow", "map_low"), 180, "Low flow")),
+    RubricItem("hm3_treat", "Treat the cause (volume, anticoagulation, speed review)", ISHLT_HM3, "nursing", "Device & Circuit Management",
+               lambda log, m: _any_action(log, lambda a: a["command_type"] in ("administer_bolus", "set_infusion", "set_heartmate3"),
+                                          "volume, heparin or LVAD speed change")),
+    RubricItem("hm3_resolved", "Low-flow state resolved", ISHLT_HM3, "physician", "Device & Circuit Management",
+               _resolved(("hm3_low_flow", "map_low"), "Low flow / hypotension")),
+]
+GENERIC = [
+    RubricItem("shock_assess", "Early haemodynamic assessment after a critical alarm", AHA_SHOCK, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("abg", "tee", "circuit"), ("map_low", "pcwp_high", "aortic_valve_closed", "impella_suction",
+                                                          "harlequin_hypoxemia", "hm3_low_flow", "delta_p_high", "iabp_helium_leak"), 120, "Critical alarm")),
+    RubricItem("shock_map", "Hypotension (MAP < 55) corrected", AHA_SHOCK, "physician", "Safety & Complications Avoidance",
+               _resolved(("map_low",), "Hypotension")),
+]
+TEAM = [
+    RubricItem("crm_closed_loop", "Closed-loop orders (drug/parameter + target) at least 80% of the time", CRM, "physician",
+               "Crisis Resource Management & Closed-Loop Communication", _closed_loop),
+    RubricItem("crm_alarms", "No critical alarm left unaddressed until escalated", CRM, "nursing",
+               "Crisis Resource Management & Closed-Loop Communication", _no_ignored_alarms),
+]
+
+
+def _any_action(log: dict, pred: Callable[[dict], bool], label: str) -> Result:
+    acts = [a for a in log["actions"] if pred(a) and (a.get("actor") or {}).get("kind") != "system"]
+    return ("pass", [_act_line(a) for a in acts[:3]]) if acts else ("missed", [f"No {label}."])
+
+
+def _no_p_up_in_suction(log: dict) -> Result:
+    eps = [b for b in log["breaches"] if b["key"] == "impella_suction"]
+    bad = [a for a in log["actions"] if a["command_type"] == "set_impella"
+           and (a["delta"].get("p_level", {}).get("to") or 0) > (a["delta"].get("p_level", {}).get("from") or 99)
+           and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+    if not bad:
+        return "pass", ["P-level never increased during suction."]
+    return "missed", [_act_line(a) + " during suction." for a in bad]
+
+
+def _helium(log: dict) -> Result:
+    b = _breach(log, "iabp_helium_leak")
+    if b is None:
+        return "pass", ["No helium leak occurred."]
+    fix = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] and (
+        a["command_type"] == "remove_device" or (a["command_type"] == "set_iabp" and a["command"].get("pumping") is False))), None)
+    if fix is None:
+        return "missed", [f"{b['onset']} helium leak; balloon never stopped or removed."]
+    dt = fix["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 60 else "partial"), [f"{b['onset']} helium leak.", _act_line(fix) + f" after {fmt_duration(dt)}."]
+
+
+SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
+    "ecpella_shock": LV_DISTENSION,
+    "cs_va_ecmo_lv_distension": LV_DISTENSION,
+    "preset_va_ecmo_lv_distension": LV_DISTENSION,
+    "ecpella_suction": SUCTION,
+    "preset_impella_suction": SUCTION,
+    "harlequin_lv_recovery": HARLEQUIN,
+    "preset_harlequin": HARLEQUIN,
+    "vv_ecmo_recirculation": VV,
+    "iabp_timing": IABP,
+    "hm3_low_flow": HM3,
+    "hm3_pump_thrombosis": HM3,
+}
+
+# Gold-standard action used for the "what-if" replay when a problem was handled late or not at all.
+# (breach keys, metric key or None, builder(state at onset) -> list of command dicts, metric to compare, higher_is_better)
+GOLD: dict[str, tuple[tuple[str, ...], str | None, Callable[[dict], list[dict]], str, bool]] = {
+    "lv": (("aortic_valve_closed", "pcwp_high"), "time_to_lv_venting",
+           lambda s: [{"type": "set_impella", "p_level": min(9, (s.get("impella_p") or 2) + 3)}] if s.get("impella_p") is not None
+           else [{"type": "insert_impella", "model": "CP", "p_level": 5}], "pcwp", False),
+    "suction": (("impella_suction",), "time_to_suction_correction",
+                lambda s: [{"type": "set_impella", "p_level": max(2, (s.get("impella_p") or 5) - 3)},
+                           {"type": "administer_bolus", "fluid": "crystalloid", "ml": 500}], "total_flow", True),
+    "harlequin": (("harlequin_hypoxemia",), None,
+                  lambda s: [{"type": "set_patient", "ventilator_fio2": 1.0, "peep": 12}], "spo2", True),
+    "hypotension": (("map_low",), None,
+                    lambda s: [{"type": "set_infusion", "drug": "norepinephrine", "rate": max(0.1, (s.get("norepi") or 0) + 0.1)}], "map", True),
+}
+SCENARIO_GOLD = {
+    "ecpella_shock": "lv", "cs_va_ecmo_lv_distension": "lv", "preset_va_ecmo_lv_distension": "lv",
+    "ecpella_suction": "suction", "preset_impella_suction": "suction",
+    "harlequin_lv_recovery": "harlequin", "preset_harlequin": "harlequin",
+}
+
+
+def rubric_for(scenario_id: str) -> list[RubricItem]:
+    return SCENARIO_RUBRICS.get(scenario_id, GENERIC) + TEAM

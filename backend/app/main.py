@@ -19,6 +19,15 @@ AI care team / voice (see ``app/ai``):
 * ``GET /api/rooms/{room_id}/timeline``, ``GET|PUT /api/rooms/{room_id}/ai-roles``.
 * ``POST /api/livekit/token`` and ``GET /api/voice/config``.
 
+Debrief (see ``app/ai/debriefer.py``):
+
+* ``POST /api/rooms/{room_id}/end``: end the drill, freeze the room and save the
+  structured session log (``session_{session_id}.json`` in ``SESSIONS_DIR``).
+* ``GET /api/sessions``, ``GET /api/sessions/{session_id}``.
+* ``POST /api/sessions/{session_id}/debrief``: ``DebriefReport`` (LLM when
+  ``ANTHROPIC_API_KEY`` / ``GEMINI_API_KEY`` is set, otherwise deterministic).
+* ``GET /api/sessions/{session_id}/debrief.md`` and ``/xapi``: exports.
+
 Role-based permissions on commands arrive in Step 3.
 """
 
@@ -33,14 +42,20 @@ import secrets
 from collections.abc import AsyncIterator
 from typing import Literal
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.ai.agent_core import CareTeamAgent, LocalRoomPort
+from app.ai.debriefer import generate_debrief, to_markdown, to_xapi
 from app.ai.livekit_token import livekit_config, livekit_room_name, llm_provider, make_participant_token
 from app.engine.sim_runner import TICK_HZ, NullPublisher, Publisher, RedisPublisher, SimRunner
 from app.models.commands import ClientMessage, Command
+from app.models.debrief import DebriefReport
 from app.models.telemetry import CommandAck, CommandError, RoomWelcome
+from app.models.timeline import SYSTEM_ACTOR as SYSTEM_ACTOR_REF
 from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
 from app.scenarios.loader import list_scenarios, load_scenario
 
@@ -318,6 +333,135 @@ def livekit_token(body: TokenRequest) -> dict:
         dispatch_metadata={"room_id": body.room_id},
     )
     return {"mode": "livekit", "url": cfg.url, "token": token, "room": room, "identity": identity}
+
+
+# ---------------------------------------------------------------- debrief
+_SESSION_ID = r"^[A-Za-z0-9_-]{1,100}$"
+
+
+class SessionStore:
+    """Finished session logs and their debriefs: in memory, mirrored to SESSIONS_DIR as JSON."""
+
+    def __init__(self, directory: str | None = None) -> None:
+        self.dir = Path(directory or os.environ.get("SESSIONS_DIR", "sessions"))
+        self.sessions: dict[str, dict] = {}
+        self.reports: dict[str, DebriefReport] = {}
+
+    def _path(self, prefix: str, session_id: str) -> Path:
+        return self.dir / f"{prefix}_{session_id}.json"
+
+    def save(self, session: dict) -> None:
+        self.sessions[session["session_id"]] = session
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            self._path("session", session["session_id"]).write_text(json.dumps(session))
+        except OSError as exc:
+            log.warning("could not write session log: %s", exc)
+
+    def get(self, session_id: str) -> dict:
+        import re
+
+        if not re.match(_SESSION_ID, session_id):
+            raise HTTPException(404, "Unknown session")
+        if session_id not in self.sessions:
+            p = self._path("session", session_id)
+            if not p.exists():
+                raise HTTPException(404, "Unknown session")
+            self.sessions[session_id] = json.loads(p.read_text())
+        return self.sessions[session_id]
+
+    def save_report(self, report: DebriefReport) -> None:
+        self.reports[report.session_id] = report
+        try:
+            self._path("debrief", report.session_id).write_text(report.model_dump_json())
+        except OSError as exc:
+            log.warning("could not write debrief: %s", exc)
+
+    def report(self, session_id: str) -> DebriefReport | None:
+        if session_id in self.reports:
+            return self.reports[session_id]
+        p = self._path("debrief", session_id)
+        if p.exists():
+            self.reports[session_id] = DebriefReport.model_validate_json(p.read_text())
+            return self.reports[session_id]
+        return None
+
+    def list(self) -> list[dict]:
+        ids = set(self.sessions)
+        if self.dir.exists():
+            ids |= {p.stem.removeprefix("session_") for p in self.dir.glob("session_*.json")}
+        out = []
+        for sid in sorted(ids):
+            s = self.get(sid)
+            out.append({"session_id": sid, "room_id": s["room_id"], "scenario_id": s["scenario_id"],
+                        "scenario_title": s["scenario_title"], "duration_s": s["duration_s"]})
+        return out
+
+
+def _sessions() -> SessionStore:
+    store = getattr(app.state, "sessions", None)
+    if store is None:
+        store = app.state.sessions = SessionStore()
+    return store
+
+
+@app.post("/api/rooms/{room_id}/end")
+async def end_drill(room_id: str) -> dict:
+    """End the drill: stop the room, save its session log. The next join to this room id starts a fresh run."""
+    manager: RoomManager = app.state.rooms
+    room = manager.get(room_id)
+    session = room.end_session()
+    await room.log("system", SYSTEM_ACTOR_REF, "Drill ended: debrief generated from this point.", "ui")
+    await room.stop()
+    async with manager._lock:
+        manager.rooms.pop(room_id, None)
+        manager.care_teams.pop(room_id, None)
+    _sessions().save(session)
+    return {"session_id": session["session_id"], "duration_s": session["duration_s"]}
+
+
+@app.get("/api/sessions")
+def list_sessions() -> list[dict]:
+    return _sessions().list()
+
+
+@app.get("/api/sessions/{session_id}")
+def get_session(session_id: str) -> dict:
+    return _sessions().get(session_id)
+
+
+@app.post("/api/sessions/{session_id}/debrief")
+async def debrief(session_id: str, refresh: bool = False) -> DebriefReport:
+    store = _sessions()
+    session = store.get(session_id)
+    report = None if refresh else store.report(session_id)
+    if report is None:
+        report = await generate_debrief(session)
+        store.save_report(report)
+    return report
+
+
+async def _report(session_id: str) -> tuple[dict, DebriefReport]:
+    store = _sessions()
+    session = store.get(session_id)
+    report = store.report(session_id) or await debrief(session_id)
+    return session, report
+
+
+@app.get("/api/sessions/{session_id}/debrief.md", response_class=PlainTextResponse)
+async def debrief_markdown(session_id: str) -> PlainTextResponse:
+    session, report = await _report(session_id)
+    return PlainTextResponse(
+        to_markdown(report, session),
+        media_type="text/markdown; charset=utf-8",
+        headers={"content-disposition": f'attachment; filename="debrief_{session_id}.md"'},
+    )
+
+
+@app.get("/api/sessions/{session_id}/xapi")
+async def debrief_xapi(session_id: str) -> dict:
+    session, report = await _report(session_id)
+    return to_xapi(report, session)
 
 
 def _peek_request_id(raw: str) -> str | None:

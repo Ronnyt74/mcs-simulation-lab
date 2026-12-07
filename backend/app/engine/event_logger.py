@@ -1,0 +1,391 @@
+"""Structured session event recorder and deterministic time-to-action metrics.
+
+One ``SessionEventLogger`` lives in each room (``SimRunner.events``). It is fed by
+the room's deterministic tick loop, so a session log is reproducible from the
+scenario and the command log. It records
+
+* **threshold breaches**: onset and resolution (``T+MM:SS`` from session start)
+  of critical physiological states, debounced so beat-to-beat noise does not
+  open/close them;
+* **actions**: every console click or AI tool call that changed the simulator,
+  with who did it, the exact parameter delta and the haemodynamic response
+  60 s later;
+* **communication**: spoken / typed orders, AI read-backs, safety pushbacks,
+  results and escalation callouts;
+* **trends**: MAP, PCWP, total flow and SpO2 once per simulated second.
+
+``compute_metrics`` turns a finished log into the latency metrics the debrief
+uses before any LLM is involved.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from app.models.telemetry import TelemetryFrame
+from app.models.timeline import TimelineEntry
+
+RESPONSE_DELAY_S = 60.0
+TREND_PERIOD_S = 1.0
+OPEN_AFTER_S = 2.0   # condition must hold this long before a breach opens
+CLOSE_AFTER_S = 3.0  # ...and be absent this long before it resolves
+
+
+def fmt_t(seconds: float | None) -> str:
+    if seconds is None:
+        return "n/a"
+    s = max(0, int(round(seconds)))
+    return f"T+{s // 60:02d}:{s % 60:02d}"
+
+
+def fmt_duration(seconds: float | None) -> str:
+    if seconds is None:
+        return "not done"
+    s = max(0, int(round(seconds)))
+    return f"{s // 60:02d}m {s % 60:02d}s"
+
+
+# ------------------------------------------------------------------ breach definitions
+@dataclass(frozen=True)
+class BreachDef:
+    key: str
+    label: str
+    test: Callable[[TelemetryFrame], float | None]  # returns the tracked value when in breach, else None
+    worst: str  # "min" or "max"
+
+
+def _map_low(f: TelemetryFrame) -> float | None:
+    return float(f.vitals.mean_arterial_pressure) if f.vitals and f.vitals.mean_arterial_pressure < 55 else None
+
+
+def _pcwp_high(f: TelemetryFrame) -> float | None:
+    return f.hemodynamics.pcwp if f.hemodynamics and f.hemodynamics.pcwp > 25 else None
+
+
+def _av_closed(f: TelemetryFrame) -> float | None:
+    # Unvented closure only: once an Impella/LVAD empties the LV the engine downgrades it to an advisory.
+    h = f.hemodynamics
+    return h.pcwp if h and any(a.code == "patient.av_closed" for a in f.alarms) else None
+
+
+def _suction(f: TelemetryFrame) -> float | None:
+    return f.impella.flow_lpm if f.impella and f.impella.suction else None
+
+
+def _harlequin(f: TelemetryFrame) -> float | None:
+    o = f.oxygenation
+    if f.ecmo is None or f.ecmo.mode != "VA":
+        return None
+    up, low = o.spo2_right_radial, o.spo2_lower_body
+    return up * 100 if up < 0.90 and low - up >= 0.05 else None
+
+
+def _delta_p(f: TelemetryFrame) -> float | None:
+    return f.ecmo.transmembrane_pressure if f.ecmo and f.ecmo.transmembrane_pressure > 50 else None
+
+
+def _alarm(code: str, value: Callable[[TelemetryFrame], float]) -> Callable[[TelemetryFrame], float | None]:
+    return lambda f: value(f) if any(a.code == code for a in f.alarms) else None
+
+
+BREACHES: tuple[BreachDef, ...] = (
+    BreachDef("map_low", "MAP < 55 mmHg", _map_low, "min"),
+    BreachDef("pcwp_high", "PCWP > 25 mmHg", _pcwp_high, "max"),
+    BreachDef("aortic_valve_closed", "Aortic valve closed (LV stasis)", _av_closed, "max"),
+    BreachDef("impella_suction", "Impella suction", _suction, "min"),
+    BreachDef("harlequin_hypoxemia", "Harlequin (upper-body) hypoxaemia", _harlequin, "min"),
+    BreachDef("delta_p_high", "Membrane delta-P > 50 mmHg", _delta_p, "max"),
+    BreachDef("iabp_helium_leak", "IABP helium leak", _alarm("iabp.helium_leak", lambda f: f.iabp.helium_volume_ml if f.iabp else 0.0), "min"),
+    BreachDef("hm3_low_flow", "LVAD low flow", _alarm("hm3.low_flow", lambda f: f.heartmate3.flow_lpm if f.heartmate3 else 0.0), "min"),
+)
+BREACH_LABEL = {b.key: b.label for b in BREACHES}
+
+
+@dataclass
+class _Open:
+    candidate_since: float | None = None
+    onset: float | None = None
+    absent_since: float | None = None
+    worst: float | None = None
+    record: dict | None = None
+
+
+# ------------------------------------------------------------------ parameter deltas
+def _snapshot(f: TelemetryFrame | None) -> dict[str, float | None]:
+    if f is None or f.vitals is None:
+        return {"map": None, "pcwp": None, "total_flow": None, "spo2": None}
+    return {
+        "map": float(f.vitals.mean_arterial_pressure),
+        "pcwp": float(f.vitals.pcwp),
+        "total_flow": float(f.vitals.cardiac_output_lpm),
+        "spo2": float(f.vitals.spo2),
+    }
+
+
+def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
+    if f is None:
+        return None
+    t = cmd["type"]
+    paths = {
+        ("set_ecmo", "rpm"): lambda: f.ecmo.rpm,
+        ("set_ecmo", "sweep_lpm"): lambda: f.ecmo.sweep_lpm,
+        ("set_ecmo", "fio2"): lambda: f.ecmo.fio2,
+        ("set_ecmo", "clamped"): lambda: f.ecmo.clamped,
+        ("set_ecmo", "venous_return_fraction"): lambda: f.ecmo.venous_return_fraction,
+        ("set_impella", "p_level"): lambda: f.impella.p_level,
+        ("set_impella", "position"): lambda: f.impella.position,
+        ("set_iabp", "pumping"): lambda: f.iabp.pumping,
+        ("set_iabp", "ratio"): lambda: f.iabp.ratio,
+        ("set_iabp", "inflate_offset_ms"): lambda: f.iabp.inflate_offset_ms,
+        ("set_iabp", "deflate_offset_ms"): lambda: f.iabp.deflate_offset_ms,
+        ("set_heartmate3", "speed_rpm"): lambda: f.heartmate3.speed_set_rpm,
+        ("set_patient", "ventilator_fio2"): lambda: f.ventilator.fio2,
+        ("set_patient", "peep"): lambda: f.ventilator.peep,
+    }
+    if t == "set_infusion" and param in ("rate", "rate_mcg_kg_min"):
+        return f.infusions.get(cmd["drug"], 0.0)
+    getter = paths.get((t, param))
+    if getter is None:
+        return None
+    try:
+        return getter()
+    except AttributeError:  # device absent
+        return None
+
+
+def parameter_delta(cmd: dict, before: TelemetryFrame | None) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for k, v in cmd.items():
+        if k == "type" or v is None or (cmd["type"] == "set_infusion" and k == "drug"):
+            continue
+        name = "rate" if k == "rate_mcg_kg_min" else k
+        out[name] = {"from": _before(before, cmd, k), "to": v}
+    return out
+
+
+# ------------------------------------------------------------------ recorder
+DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("No ECMO.", "circuit"))
+
+
+class SessionEventLogger:
+    def __init__(self, session_id: str, room_id: str, scenario_id: str, scenario_title: str) -> None:
+        self.session_id = session_id
+        self.room_id = room_id
+        self.scenario_id = scenario_id
+        self.scenario_title = scenario_title
+        self.breaches: list[dict] = []
+        self.actions: list[dict] = []
+        self.communications: list[dict] = []
+        self.diagnostics: list[dict] = []
+        self.scenario_events: list[dict] = []
+        self.trends: list[dict] = []
+        self._open: dict[str, _Open] = {b.key: _Open() for b in BREACHES}
+        self._pending_response: list[dict] = []
+        self._next_trend = 0.0
+        self.last_t = 0.0
+
+    # --- inputs -------------------------------------------------------------
+    def on_action(self, t: float, command: dict, actor: dict | None, channel: str, before: TelemetryFrame | None) -> None:
+        rec = {
+            "t_s": round(t, 2),
+            "t": fmt_t(t),
+            "actor": actor,
+            "channel": channel,
+            "command_type": command["type"],
+            "command": {k: v for k, v in command.items() if v is not None},
+            "delta": parameter_delta(command, before),
+            "response": {"before": _snapshot(before), "after_60s": None, "at_s": round(t + RESPONSE_DELAY_S, 2)},
+        }
+        self.actions.append(rec)
+        self._pending_response.append(rec)
+        if command["type"] == "draw_abg":
+            self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "abg", "actor": actor, "site": command.get("site")})
+
+    def on_timeline(self, entry: TimelineEntry) -> None:
+        t = entry.tick / 30.0
+        if entry.kind == "scenario":
+            self.scenario_events.append({"t_s": round(t, 2), "t": fmt_t(t), "note": entry.text})
+            return
+        if entry.kind == "action":
+            return  # recorded via on_action with the parameter delta
+        self.communications.append(
+            {"t_s": round(t, 2), "t": fmt_t(t), "kind": entry.kind, "actor": entry.actor.model_dump(), "text": entry.text, "channel": entry.channel}
+        )
+        if entry.kind == "result":
+            for prefix, kind in DIAGNOSTIC_PREFIXES:
+                if entry.text.startswith(prefix):
+                    self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": kind, "actor": entry.actor.model_dump()})
+
+    def on_frame(self, t: float, frame: TelemetryFrame) -> None:
+        self.last_t = t
+        if frame.vitals is None:
+            return
+        if t >= self._next_trend:
+            self._next_trend = t + TREND_PERIOD_S
+            o = frame.oxygenation
+            self.trends.append(
+                {
+                    "t_s": round(t, 1),
+                    "map": frame.vitals.mean_arterial_pressure,
+                    "pcwp": frame.vitals.pcwp,
+                    "total_flow": frame.vitals.cardiac_output_lpm,
+                    "spo2": frame.vitals.spo2,
+                    "spo2_lower": round(o.spo2_lower_body * 100),
+                }
+            )
+        snap = None
+        while self._pending_response and self._pending_response[0]["response"]["at_s"] <= t:
+            snap = snap or _snapshot(frame)
+            self._pending_response.pop(0)["response"]["after_60s"] = snap
+        for b in BREACHES:
+            st = self._open[b.key]
+            value = b.test(frame)
+            if value is not None:
+                st.absent_since = None
+                if st.onset is None:
+                    if st.candidate_since is None:
+                        st.candidate_since = t
+                    if t - st.candidate_since >= OPEN_AFTER_S:
+                        st.onset = st.candidate_since
+                        st.worst = value
+                        st.record = {"key": b.key, "label": b.label, "onset_s": round(st.onset, 2), "onset": fmt_t(st.onset),
+                                     "resolved_s": None, "resolved": None, "duration_s": None, "worst": round(value, 1)}
+                        self.breaches.append(st.record)
+                else:
+                    st.worst = min(st.worst, value) if b.worst == "min" else max(st.worst, value)  # type: ignore[type-var]
+                    assert st.record is not None
+                    st.record["worst"] = round(st.worst, 1)
+            else:
+                st.candidate_since = None
+                if st.onset is not None:
+                    if st.absent_since is None:
+                        st.absent_since = t
+                    if t - st.absent_since >= CLOSE_AFTER_S:
+                        assert st.record is not None
+                        st.record.update(resolved_s=round(st.absent_since, 2), resolved=fmt_t(st.absent_since),
+                                         duration_s=round(st.absent_since - st.onset, 1))
+                        self._open[b.key] = _Open()
+
+    # --- output -------------------------------------------------------------
+    def finalize(self, t_end: float) -> dict:
+        for b in self.breaches:
+            if b["resolved_s"] is None:
+                b["duration_s"] = round(t_end - b["onset_s"], 1)
+        return {
+            "session_id": self.session_id,
+            "room_id": self.room_id,
+            "scenario_id": self.scenario_id,
+            "scenario_title": self.scenario_title,
+            "duration_s": round(t_end, 1),
+            "breaches": self.breaches,
+            "actions": self.actions,
+            "communications": self.communications,
+            "diagnostics": self.diagnostics,
+            "scenario_events": self.scenario_events,
+            "trends": self.trends,
+        }
+
+
+# ------------------------------------------------------------------ metrics
+CRITICAL_KEYS = ("map_low", "aortic_valve_closed", "impella_suction", "harlequin_hypoxemia", "iabp_helium_leak",
+                 "hm3_low_flow", "delta_p_high", "pcwp_high")
+
+
+def _first(items: list[dict], after: float, pred: Callable[[dict], bool]) -> dict | None:
+    return next((a for a in items if a["t_s"] >= after - 0.01 and pred(a)), None)
+
+
+def _delta(a: dict, param: str) -> tuple[Any, Any]:
+    d = a["delta"].get(param) or {}
+    return d.get("from"), d.get("to")
+
+
+def is_venting_action(a: dict) -> bool:
+    c = a["command_type"]
+    if c == "insert_impella":
+        return True
+    if c == "set_impella":
+        f, t = _delta(a, "p_level")
+        return t is not None and (f is None or t > f)
+    if c == "set_infusion":
+        f, t = _delta(a, "rate")
+        drug = a["command"].get("drug")
+        up = t is not None and (f or 0) < t
+        down = t is not None and f is not None and t < f
+        return (drug in ("dobutamine", "epinephrine") and up) or (drug in ("norepinephrine", "vasopressin") and down)
+    if c == "set_ecmo":
+        f, t = _delta(a, "rpm")
+        return t is not None and f is not None and t < f
+    if c == "set_iabp":
+        return a["command"].get("pumping") is True
+    return False
+
+
+def is_suction_correction(a: dict) -> bool:
+    c = a["command_type"]
+    if c == "set_impella":
+        f, t = _delta(a, "p_level")
+        return (t is not None and f is not None and t < f) or a["command"].get("position") == "correct"
+    if c in ("administer_bolus",):
+        return True
+    if c == "give_volume":
+        return a["command"].get("ml", 0) > 0
+    return False
+
+
+def _onset(log: dict, *keys: str) -> float | None:
+    times = [b["onset_s"] for b in log["breaches"] if b["key"] in keys]
+    return min(times) if times else None
+
+
+def _latency(onset: float | None, action: dict | None) -> dict:
+    if onset is None:
+        return {"applicable": False, "seconds": None, "onset_s": None, "action_s": None}
+    return {"applicable": True, "seconds": None if action is None else round(action["t_s"] - onset, 1), "onset_s": onset,
+            "action_s": None if action is None else action["t_s"]}
+
+
+_NUM = re.compile(r"\d")
+
+
+_ACK = re.compile(r"^\s*(yes|yeah|yep|confirm|confirmed|affirmative|do it|go ahead|proceed|correct|no|nope|negative|cancel|hold off|ok|okay|thanks?)\b", re.I)
+
+
+def compute_metrics(log: dict, classify_order: Callable[[str], list[str] | None] | None = None) -> dict:
+    actions = log["actions"]
+    human_actions = [a for a in actions if not a.get("actor") or a["actor"].get("kind") != "system"]
+    onset_any = _onset(log, *CRITICAL_KEYS)
+    diag = _first(log["diagnostics"], onset_any or 0.0, lambda d: True) if onset_any is not None else None
+    onset_lv = _onset(log, "aortic_valve_closed", "pcwp_high")
+    vent = _first(human_actions, onset_lv or 0.0, is_venting_action) if onset_lv is not None else None
+    onset_suction = _onset(log, "impella_suction")
+    corr = _first(human_actions, onset_suction or 0.0, is_suction_correction) if onset_suction is not None else None
+
+    orders = [c for c in log["communications"] if c["kind"] == "order" and c["actor"]["kind"] == "human" and not _ACK.match(c["text"])]
+    explicit = []
+    for o in orders:
+        kinds = classify_order(o["text"]) if classify_order else None
+        ok = (bool(kinds) and all(k == "tool" for k in kinds)) if kinds is not None else bool(_NUM.search(o["text"]))
+        explicit.append(ok)
+    compliance = (sum(explicit) / len(explicit)) if explicit else None
+    callouts = [c for c in log["communications"] if c["kind"] == "callout"]
+    pushbacks = [c for c in log["communications"] if c["kind"] == "clarify" and c["actor"]["kind"] == "ai"]
+
+    return {
+        "time_to_first_diagnostic": {**_latency(onset_any, diag), "label": "Alarm to first diagnostic (ABG / echo)"},
+        "time_to_lv_venting": {**_latency(onset_lv, vent), "label": "LV distension to venting / unloading"},
+        "time_to_suction_correction": {**_latency(onset_suction, corr), "label": "Suction to preload / P-level correction"},
+        "closed_loop_compliance": {
+            "rate": None if compliance is None else round(compliance, 3),
+            "explicit_orders": sum(explicit),
+            "verbal_orders": len(explicit),
+            "non_explicit_examples": [o["text"] for o, ok in zip(orders, explicit) if not ok][:5],
+            "label": "Orders with explicit drug/parameter + target",
+        },
+        "safety_pushbacks": len(pushbacks),
+        "escalation_callouts": len(callouts),
+        "breach_seconds": {b["key"]: b["duration_s"] for b in log["breaches"]},
+        "unresolved_breaches": [b["key"] for b in log["breaches"] if b["resolved_s"] is None],
+    }

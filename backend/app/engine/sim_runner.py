@@ -29,6 +29,7 @@ from pydantic import TypeAdapter
 
 from app.ai.describe import describe
 from app.ai.escalation import AlarmEscalator
+from app.engine.event_logger import SessionEventLogger
 from app.models.commands import Command
 from app.models.telemetry import SimTick
 from app.models.timeline import SYSTEM_ACTOR, Actor, Channel, EntryKind, TimelineEntry, TimelineMessage
@@ -120,6 +121,9 @@ class SimRunner:
         self.escalator = AlarmEscalator()
         self.ai_roles: set[str] = {"ai_perfusionist", "ai_nurse"}  # roles the AI covers (unstaffed)
         self._events_logged = 0
+        self.session_id = f"{room_id}-{int(time.time())}"
+        self.events = SessionEventLogger(self.session_id, room_id, self.scenario.id, self.scenario.title)
+        self.ended = False
 
     @property
     def sim(self):  # noqa: ANN201 - MCSSimulation
@@ -128,16 +132,15 @@ class SimRunner:
     # ------------------------------------------------------------ deterministic core
     def apply(self, command: Command, actor: Actor | None = None, channel: Channel = "ui") -> int:
         """Apply a command before the next tick. Raises ValueError if it cannot be applied."""
+        if self.ended:
+            raise ValueError("This drill has ended; start a new room for the next run")
         self.sim.apply_command(command)
         self.command_log.append(LoggedCommand(self.tick_index, command, actor))
         self.escalator.note_command(command)
-        self.record(
-            "action",
-            actor or SYSTEM_ACTOR,
-            describe(command),
-            channel,
-            command=_command_adapter.dump_python(command, mode="json"),
-        )
+        dumped = _command_adapter.dump_python(command, mode="json")
+        who = actor or SYSTEM_ACTOR
+        self.events.on_action(self.tick_index * TICK_S, dumped, who.model_dump(), channel, self.last_frame)
+        self.record("action", who, describe(command), channel, command=dumped)
         return self.tick_index
 
     def record(
@@ -156,6 +159,7 @@ class SimRunner:
             command=command,
         )
         self.timeline.append(entry)
+        self.events.on_timeline(entry)
         if len(self.timeline) > TIMELINE_MAX:
             del self.timeline[: len(self.timeline) - TIMELINE_MAX]
         message = TimelineMessage(room_id=self.room_id, entry=entry).model_dump_json()
@@ -182,9 +186,22 @@ class SimRunner:
             self.record("scenario", SYSTEM_ACTOR, ev.note, "scenario", _command_adapter.dump_python(ev.command, mode="json"))
         frame = self.sim.frame()
         self.last_frame = frame
+        self.events.on_frame(self.tick_index * TICK_S, frame)
         for callout in self.escalator.observe(frame, self.ai_covers):
             self.record("callout", callout.actor, callout.text, "ai")
         return SimTick(room_id=self.room_id, tick=self.tick_index, frame=frame)
+
+    def end_session(self) -> dict:
+        """Freeze the drill and return its structured session log (with the replayable command log)."""
+        self.ended = True
+        log = self.events.finalize(self.tick_index * TICK_S)
+        log["end_tick"] = self.tick_index
+        log["command_log"] = [
+            {"tick": c.tick, "command": _command_adapter.dump_python(c.command, mode="json"),
+             "actor": c.actor.model_dump() if c.actor else None}
+            for c in self.command_log
+        ]
+        return log
 
     @classmethod
     def replay(cls, room_id: str, scenario_id: str, log_: list[LoggedCommand], ticks: int) -> "SimRunner":

@@ -24,6 +24,11 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Debrief analyser (Claude); empty = Gemini if set, else deterministic debrief.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SESSIONS_DIR: /data/sessions
+    volumes:
+      - sessions:/data/sessions
     ports:
       - "8000:8000"
     depends_on:
@@ -60,3 +65,6 @@ services:
         condition: service_healthy
       backend:
         condition: service_started
+
+volumes:
+  sessions:

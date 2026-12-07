@@ -5,3 +5,35 @@ body {
   background: #0b0d10;
   color: #e5e7eb;
 }
+
+/* Debrief "Download PDF": print only the debrief, dark-on-white. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .debrief-overlay,
+  .debrief-overlay * {
+    visibility: visible;
+  }
+  .debrief-overlay {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100%;
+    overflow: visible !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  .debrief-print,
+  .debrief-print * {
+    color: #111 !important;
+    background-color: transparent !important;
+    border-color: #bbb !important;
+    box-shadow: none !important;
+  }
+  .debrief-print svg text {
+    fill: #333 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

@@ -11,6 +11,7 @@ import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import AbgDrawer from "@/components/labs/AbgDrawer";
 import ScenarioPresetBar from "@/components/ScenarioPresetBar";
 import VoiceCommsBar from "@/components/comms/VoiceCommsBar";
+import EndDrillButton from "@/components/debrief/EndDrillButton";
 import { useTelemetrySocket } from "@/hooks/useTelemetrySocket";
 import { useShallow } from "zustand/react/shallow";
 import { useSimStore } from "@/store/useSimStore";
@@ -34,6 +35,9 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
   const showImpella = has.impella || has.ecmo || has.iabp;
   return (
     <>
+      <div className="mb-2 flex justify-end">
+        <EndDrillButton roomId={roomId} />
+      </div>
       <ScenarioPresetBar currentScenario={scenario} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section aria-label="Bedside" className="min-w-0 space-y-4">
