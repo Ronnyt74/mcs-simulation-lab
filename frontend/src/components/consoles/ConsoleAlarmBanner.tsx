@@ -9,10 +9,13 @@ const EMPTY: Alarm[] = [];
 
 /**
  * Device console alarm banner: red for high-priority (critical) alarms, yellow for advisories,
- * with its own audio mute toggle. `titles` maps alarm codes to the console's banner wording.
+ * with its own audio mute toggle. The bedside monitor's "Mute alarms" (global) silences every console too.
+ * `titles` maps alarm codes to the console's banner wording.
  */
 export default function ConsoleAlarmBanner({ source, titles }: { source: string; titles: Record<string, string> }) {
-  const [muted, setMuted] = useState(false);
+  const [localMuted, setLocalMuted] = useState(false);
+  const globalMuted = useSimStore((s) => s.muted);
+  const muted = globalMuted || localMuted;
   const alarms = useSimStore((s) => s.readouts?.alarms ?? EMPTY).filter((a) => a.source === source);
   useAlarmTone(() => {
     const list = (useSimStore.getState().readouts?.alarms ?? EMPTY).filter((a) => a.source === source);
@@ -46,13 +49,14 @@ export default function ConsoleAlarmBanner({ source, titles }: { source: string;
         )}
       </div>
       <button
-        onClick={() => setMuted((m) => !m)}
+        onClick={() => setLocalMuted((m) => !m)}
         aria-pressed={muted}
+        title={globalMuted ? "All alarms are muted from the bedside monitor" : "Mute this console only"}
         className={`rounded border px-2 py-1 text-xs font-semibold ${
           top && !critical ? "border-black/40" : "border-white/40"
         }`}
       >
-        {muted ? "🔇 Audio off" : "🔊 Audio on"}
+        {globalMuted ? "🔇 All muted" : muted ? "🔇 Audio off" : "🔊 Audio on"}
       </button>
     </div>
   );

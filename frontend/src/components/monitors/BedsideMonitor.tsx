@@ -155,8 +155,9 @@ function AlarmBanner() {
         onClick={toggleMute}
         className="rounded border border-white/30 px-2 py-0.5 text-xs text-white hover:bg-white/10"
         aria-pressed={muted}
+        title="Silences the bedside monitor and every device console"
       >
-        {muted ? "🔇 Alarms muted" : "🔊 Mute alarms"}
+        {muted ? "🔇 All alarms muted" : "🔊 Mute all alarms"}
       </button>
     </div>
   );
