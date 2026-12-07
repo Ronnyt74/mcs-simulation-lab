@@ -24,7 +24,9 @@ from app.engine.pharmacology import Drug
 from app.models.commands import (
     AdministerBolus,
     Command,
+    AdjustCannula,
     DrawABG,
+    EcmoCircuitAction,
     OrderLabPanel,
     SetECMO,
     SetHeartMate3,
@@ -67,6 +69,9 @@ TOOL_OWNER: dict[str, Actor] = {
     "order_lab_panel": AI_NURSE,
     "order_lab_panel:ecmo_circuit_gas": AI_PERFUSIONIST,
     "transfuse_blood_product": AI_NURSE,
+    "inspect_ecmo_circuit": AI_PERFUSIONIST,
+    "adjust_cannula_position": AI_PERFUSIONIST,
+    "ecmo_circuit_procedure": AI_PERFUSIONIST,
 }
 
 
@@ -500,11 +505,71 @@ class ToolBridge:
         readback = f"{units} {unit}{'s' if units > 1 else ''} of {name}, checked and hanging now."
         return await self._run("transfuse_blood_product", args, [cmd], readback, confirmed, owner)
 
+    async def inspect_ecmo_circuit(self) -> ToolResult:
+        """Perfusion: cannula sizes, tip positions, circuit pressures and saturations, limb NIRS, mixing zone."""
+        owner = TOOL_OWNER["inspect_ecmo_circuit"]
+        if not self.port.ai_covers(owner):
+            return await self._say("clarify", ToolResult("not_ai", owner, "Perfusion is staffed by a team member; please ask them."))
+        frame = self.port.frame()
+        if frame is None or frame.ecmo is None or frame.ecmo.circuit is None:
+            return await self._say("result", ToolResult("info", owner, "There is no ECMO circuit on this patient."))
+        return await self._say("result", ToolResult("info", owner, circuit_summary(frame)))
+
+    async def adjust_cannula_position(
+        self, cannula: Literal["venous", "return", "dpc"], action: Literal["advance_2cm", "pullback_2cm", "flush_dpc"], confirmed: bool = False
+    ) -> ToolResult:
+        """Perfusion (with the physician under imaging): move a cannula 2 cm or flush the DPC."""
+        owner = TOOL_OWNER["adjust_cannula_position"]
+        args = {"cannula": cannula, "action": action}
+        try:
+            cmd = AdjustCannula(cannula=cannula, action=action)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        if action == "flush_dpc":
+            readback = "Flushing the distal perfusion cannula."
+        else:
+            which = "drainage" if cannula == "venous" else "return"
+            readback = f"{'Advancing' if action == 'advance_2cm' else 'Pulling back'} the {which} cannula 2 centimetres under echo."
+        return await self._run("adjust_cannula_position", args, [cmd], readback, confirmed, owner)
+
+    async def ecmo_circuit_procedure(self, action: Literal["exchange_oxygenator", "deair_circuit"], confirmed: bool = False) -> ToolResult:
+        """Perfusion: emergency oxygenator exchange or de-air the circuit."""
+        owner = TOOL_OWNER["ecmo_circuit_procedure"]
+        args = {"action": action}
+        cmd = EcmoCircuitAction(action=action)
+        readback = "Clamping and changing out the oxygenator, about 45 seconds off pump." if action == "exchange_oxygenator" else "Clamped, de-airing the circuit and restarting the pump."
+        return await self._run("ecmo_circuit_procedure", args, [cmd], readback, confirmed, owner)
+
     async def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
         fn = getattr(self, tool, None)
         if tool not in TOOL_SPECS or fn is None:
             raise ValueError(f"Unknown tool {tool}")
         return await fn(**args)
+
+
+def circuit_summary(frame: TelemetryFrame) -> str:
+    """Perfusionist's spoken circuit and cannula readout (starts with 'Cannulae:' for the debrief)."""
+    e = frame.ecmo
+    assert e is not None and e.circuit is not None
+    c, n = e.circuit.cannulae, e.circuit.nodes
+    parts = [f"Cannulae: {c.drainage.size_fr:.0f} French {c.drainage.site.lower()} drainage, tip at {c.drainage.tip}"
+             + (f" ({c.drainage.depth_offset_cm:+.0f} cm)" if c.drainage.depth_offset_cm else "")
+             + f"; {c.ret.size_fr:.0f} French {c.ret.site.lower()} return, tip at {c.ret.tip}"
+             + (f" ({c.ret.depth_offset_cm:+.0f} cm)" if c.ret.depth_offset_cm else "") + "."]
+    if c.tip_separation_cm is not None:
+        parts.append(f"Tips about {c.tip_separation_cm:.0f} cm apart, recirculation about {round(e.recirculation_fraction * 100)}%.")
+    if c.dpc is not None:
+        parts.append(f"Distal perfusion cannula {c.dpc.size_fr:.0f} French, {'patent' if c.dpc.patent else 'NOT flowing, clotted or kinked'}.")
+    if c.limb_nirs is not None:
+        parts.append(f"Cannulated leg NIRS {c.limb_nirs:.0f}%.")
+    parts.append(f"Flow {n.pump_flow_lpm:.1f} at {n.pump_rpm:.0f} RPM, venous pressure {n.venous_p:.0f}"
+                 + (" with line chatter" if n.chatter else "") + f", drainage cannula good for about {c.drainage_max_flow_lpm:.1f} litres.")
+    parts.append(f"Delta-P {n.delta_p:.0f}" + (", fibrin on the membrane" if n.clot else "") + ".")
+    if e.circuit.mixing is not None:
+        parts.append(f"Mixing zone in the {e.circuit.mixing.label.split(' (')[0].lower()}.")
+    if n.air:
+        parts.append("AIR IN THE CIRCUIT, pump de-primed.")
+    return " ".join(parts)
 
 
 def lab_summary(r: LabReportOut) -> str:
@@ -577,6 +642,18 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
     "transfuse_blood_product": {
         "description": "RN. Transfuse blood products: prbc (1 unit ~ +1 g/dL Hb), platelets, ffp, cryo (pooled dose).",
         "parameters": {"product": "prbc|platelets|ffp|cryo", "units": "integer 1-4", "confirmed": "boolean"},
+    },
+    "inspect_ecmo_circuit": {
+        "description": "Perfusionist. Read out cannula sizes, sites and tip positions, DPC and cannulated-limb NIRS, circuit pressures, delta-P and the aortic mixing zone.",
+        "parameters": {},
+    },
+    "adjust_cannula_position": {
+        "description": "Perfusionist with the physician under echo/fluoro. Move the venous (drainage) or return cannula 2 cm, or flush the distal perfusion cannula.",
+        "parameters": {"cannula": "venous|return|dpc", "action": "advance_2cm|pullback_2cm|flush_dpc", "confirmed": "boolean"},
+    },
+    "ecmo_circuit_procedure": {
+        "description": "Perfusionist. exchange_oxygenator (about 45 s off pump) or deair_circuit after an air lock.",
+        "parameters": {"action": "exchange_oxygenator|deair_circuit", "confirmed": "boolean"},
     },
     "request_diagnostic_update": {
         "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP console).",

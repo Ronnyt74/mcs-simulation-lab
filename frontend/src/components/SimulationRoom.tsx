@@ -9,6 +9,7 @@ import IabpConsole from "@/components/consoles/IabpConsole";
 import ImpellaConsole from "@/components/consoles/ImpellaConsole";
 import VentilatorPanel from "@/components/consoles/VentilatorPanel";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
+import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
 import LabsAndOxygenationDrawer from "@/components/diagnostics/LabsAndOxygenationDrawer";
 import ScenarioPresetBar from "@/components/ScenarioPresetBar";
 import VoiceCommsBar from "@/components/comms/VoiceCommsBar";
@@ -68,6 +69,7 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
           {(has.iabp || hadIabp) && <IabpConsole />}
           {showImpella && <ImpellaConsole />}
           {has.ecmo && <EcmoConsole />}
+          {has.ecmo && <EcmoCircuitAndCannulaMap />}
         </section>
       </div>
       {/* room for the docked comms bar + transcript */}

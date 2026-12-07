@@ -17,10 +17,10 @@ oxygenated blood back into the drainage cannula.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
-from app.models.telemetry import Alarm, AlarmPriority, ECMOStatus
+from app.models.telemetry import Alarm, AlarmPriority, ECMOCircuitMap, ECMOStatus
 
 ML_S_PER_LPM = 1000.0 / 60.0
 
@@ -43,6 +43,110 @@ class ECMOCircuitParams:
     collapse_width: float = 3.0
 
 
+# ------------------------------------------------------------------ cannulae
+# Cannula resistance scales with (reference size / size)^4 (Poiseuille for the linear term, 1/area^2 for
+# the inertial term). The reference sizes reproduce the original circuit calibration, so the default
+# cannula set leaves every existing scenario unchanged.
+REF_DRAIN_FR = 25.0
+REF_RETURN_FR = {"VA": 17.0, "VV": 21.0}
+CANNULA_DP_MAX = 140.0  # mmHg drop across the drainage cannula at which the vessel chatters onto it (flow ceiling)
+CHATTER_PVEN = -85.0  # mmHg: line chatter shown on the drainage line
+CAVITATION_PVEN = -150.0  # mmHg: cavitation risk at the pump inlet
+# VV tip-to-tip separation (cm): >= SEP_OK gives the baseline positional recirculation, SEP_MIN the worst.
+SEP_OK_CM = 10.0
+SEP_MIN_CM = 2.0
+VA_DRAIN_SHALLOW_CM = -4.0  # drainage tip pulled back this far into the infrahepatic IVC: wall suction
+EXCHANGE_DURATION_S = 45.0
+
+CONFIGURATIONS = ("VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Dual_Lumen")
+
+
+@dataclass
+class Cannula:
+    site: str
+    size_fr: float
+    tip: str
+    depth_offset_cm: float = 0.0  # from the intended tip position; + = advanced, - = pulled back
+
+
+@dataclass
+class DistalPerfusionCannula:
+    present: bool = True
+    size_fr: float = 7.0
+    patent: bool = True
+
+
+@dataclass
+class CannulaSet:
+    configuration: str
+    drainage: Cannula
+    ret: Cannula
+    dpc: DistalPerfusionCannula | None = None
+    tip_separation_cm: float = 12.0  # VV only: distance between drainage and return tips
+
+    @staticmethod
+    def default(mode: str, return_site: str = "femoral") -> "CannulaSet":
+        if mode == "VV":
+            return CannulaSet(
+                configuration="VV_Fem_Jugular",
+                drainage=Cannula("Right Femoral Vein", 25.0, "Intrahepatic IVC"),
+                ret=Cannula("Right Internal Jugular Vein", 21.0, "SVC/RA Junction"),
+                dpc=None,
+            )
+        if return_site == "femoral":
+            return CannulaSet(
+                configuration="VA_Femoral",
+                drainage=Cannula("Right Femoral Vein", 25.0, "IVC/RA Junction"),
+                ret=Cannula("Left Femoral Artery", 17.0, "Distal Abdominal Aorta"),
+                dpc=DistalPerfusionCannula(True, 7.0, True),
+            )
+        site = "Right Axillary Artery (graft)" if return_site == "axillary" else "Ascending Aorta"
+        tip = "Right Subclavian / Innominate" if return_site == "axillary" else "Ascending Aorta"
+        return CannulaSet(
+            configuration="VA_Central",
+            drainage=Cannula("Right Femoral Vein" if return_site == "axillary" else "Right Atrium", 25.0, "IVC/RA Junction" if return_site == "axillary" else "Right Atrium"),
+            ret=Cannula(site, 17.0, tip),
+            dpc=None,
+        )
+
+
+# Aortic watershed (femoral VA): cumulative share of systemic flow taken off by each branch, and the
+# branch's position along the aorta (0 = root, 1 = bifurcation).
+AORTIC_BRANCHES: tuple[tuple[str, float, float], ...] = (
+    ("Coronary arteries", 0.05, 0.06),
+    ("Innominate (right arm, right brain)", 0.17, 0.18),
+    ("Left carotid", 0.24, 0.26),
+    ("Left subclavian (left arm)", 0.31, 0.34),
+    ("Visceral arteries", 0.55, 0.55),
+    ("Renal arteries", 0.80, 0.80),
+    ("Legs", 1.0, 1.0),
+)
+
+
+def aortic_watershed(native_fraction: float) -> tuple[float, str, list[str]]:
+    """Mixing-zone position for femoral VA-ECMO from the native share of systemic flow."""
+    f = min(1.0, max(0.0, native_fraction))
+    prev_cum, prev_pos = 0.0, 0.0
+    pos = 1.0
+    for _, cum, p in AORTIC_BRANCHES:
+        if f <= cum:
+            pos = prev_pos + (p - prev_pos) * ((f - prev_cum) / max(cum - prev_cum, 1e-9))
+            break
+        prev_cum, prev_pos = cum, p
+    perfused = [name for name, cum, _ in AORTIC_BRANCHES if cum <= f + 1e-9]
+    if pos < 0.04:
+        label = "Aortic root (circuit blood reaches the coronaries)"
+    elif pos < 0.18:
+        label = "Ascending aorta"
+    elif pos < 0.34:
+        label = "Aortic arch"
+    elif pos < 0.55:
+        label = "Descending thoracic aorta"
+    else:
+        label = "Abdominal aorta"
+    return pos, label, perfused
+
+
 class ECMOCircuit:
     def __init__(
         self,
@@ -62,10 +166,15 @@ class ECMOCircuit:
         self.params = params or ECMOCircuitParams()
         self.membrane_clot = 0.0  # 0 = clean membrane, 1 = heavily clotted
         self.cannula_malposition = False  # VV: drainage and return cannula tips too close
-        self.base_recirculation = 0.05  # VV: positional recirculation with well-placed cannulae
         # VA arterial return: "femoral" (retrograde, Harlequin possible) or an upper-body return
         # ("axillary" / "central") whose oxygenated blood reaches the arch vessels first.
-        self.return_site = "femoral"
+        self._return_site = "femoral"
+        self.cannulae = CannulaSet.default(mode.value)
+        self.air_in_circuit = False
+        self.exchange_remaining_s = 0.0
+        self.capped = False  # flow held at the drainage cannula ceiling this step
+        self.mean_capped = 0.0
+        self.limb_nirs: float | None = None
         # Last computed values
         self.flow = 0.0
         self.inlet_pressure = 0.0
@@ -80,7 +189,91 @@ class ECMOCircuit:
         self.min_drainage_fraction = 1.0
         self.recirculation = 0.0
         self._acc = [0.0, 0.0, 0.0, 0.0, 0.0]
+        self._capped_t = 0.0
         self._min_drain = 1.0
+
+    # ------------------------------------------------------------ cannulae
+    @property
+    def return_site(self) -> str:
+        return self._return_site
+
+    @return_site.setter
+    def return_site(self, site: str) -> None:
+        self._return_site = site
+        if self.mode is ECMOMode.VA:
+            self.cannulae = CannulaSet.default("VA", site)
+
+    @property
+    def base_recirculation(self) -> float:
+        """VV positional recirculation from the tip-to-tip separation (0.05 well apart, 0.35 tips together)."""
+        sep = self.cannulae.tip_separation_cm
+        frac = min(1.0, max(0.0, (SEP_OK_CM - sep) / (SEP_OK_CM - SEP_MIN_CM)))
+        extra = 0.0
+        if self.cannulae.configuration == "VV_Dual_Lumen":
+            extra = 0.0 if abs(self.cannulae.drainage.depth_offset_cm) < 2.0 else 0.08 * abs(self.cannulae.drainage.depth_offset_cm) / 2.0
+            frac = 0.0
+        return min(0.35, 0.05 + 0.30 * frac + extra)
+
+    @base_recirculation.setter
+    def base_recirculation(self, value: float) -> None:
+        frac = min(1.0, max(0.0, (value - 0.05) / 0.30))
+        self.cannulae.tip_separation_cm = SEP_OK_CM - frac * (SEP_OK_CM - SEP_MIN_CM)
+        if frac > 0 and self.cannulae.tip_separation_cm < SEP_OK_CM:
+            self.cannulae.tip_separation_cm = round(self.cannulae.tip_separation_cm, 2)
+
+    def _drain_scale(self) -> float:
+        return (REF_DRAIN_FR / self.cannulae.drainage.size_fr) ** 4
+
+    def _return_scale(self) -> float:
+        return (REF_RETURN_FR[self.mode.value] / self.cannulae.ret.size_fr) ** 4
+
+    @property
+    def r_drain(self) -> float:
+        return self.params.r_drain * self._drain_scale()
+
+    @property
+    def k_drain(self) -> float:
+        return self.params.k_drain * self._drain_scale()
+
+    @property
+    def r_return(self) -> float:
+        return self.params.r_return * self._return_scale()
+
+    @property
+    def k_return(self) -> float:
+        return self.params.k_return * self._return_scale()
+
+    @property
+    def collapse_pressure(self) -> float:
+        """A drainage tip pulled back into the infrahepatic IVC sucks onto the wall earlier."""
+        c = self.cannulae
+        shallow = max(0.0, -c.drainage.depth_offset_cm + VA_DRAIN_SHALLOW_CM) if self.mode is ECMOMode.VA else 0.0
+        return self.params.collapse_pressure + 2.0 * shallow
+
+    def max_drainage_flow_lpm(self) -> float:
+        """Flow at which the drop across the drainage cannula reaches CANNULA_DP_MAX (the chatter ceiling)."""
+        r, k = self.r_drain, self.k_drain
+        q = (-r + math.sqrt(r * r + 4.0 * k * CANNULA_DP_MAX)) / (2.0 * k)
+        return q / ML_S_PER_LPM
+
+    def adjust_cannula(self, cannula: str, action: str) -> str:
+        """Bedside cannula manipulation (under echo / fluoro). Returns what changed, for the read-back."""
+        c = self.cannulae
+        if cannula == "dpc" or action == "flush_dpc":
+            if c.dpc is None or not c.dpc.present:
+                raise ValueError("There is no distal perfusion cannula on this circuit")
+            was = c.dpc.patent
+            c.dpc.patent = True
+            return "DPC flushed, now patent" if not was else "DPC flushed, it was already patent"
+        step = 2.0 if action == "advance_2cm" else -2.0
+        target = c.drainage if cannula == "venous" else c.ret
+        target.depth_offset_cm += step
+        if self.mode is ECMOMode.VV and c.configuration != "VV_Dual_Lumen":
+            # Femoral drainage advancing or jugular return advancing both bring the tips together.
+            c.tip_separation_cm = max(0.0, c.tip_separation_cm - step)
+            self.cannula_malposition = c.tip_separation_cm < SEP_OK_CM - 1e-6
+            return f"tip-to-tip separation now {c.tip_separation_cm:.0f} cm"
+        return f"{'drainage' if cannula == 'venous' else 'return'} tip {target.depth_offset_cm:+.0f} cm from the intended position"
 
     # ------------------------------------------------------------ hydraulics
     @property
@@ -90,9 +283,10 @@ class ECMOCircuit:
     def compute_flow(self, p_drain_site: float, p_return_site: float) -> float:
         """Instantaneous pump flow (mL/s) for the given drainage and return site pressures."""
         p = self.params
-        r_lin = p.r_drain + p.r_return + self.membrane_resistance + p.pump_slope
-        k_quad = p.k_drain + p.k_return
-        if self.clamped or self.rpm <= 0.0:
+        r_drain, k_drain, r_ret, k_ret = self.r_drain, self.k_drain, self.r_return, self.k_return
+        r_lin = r_drain + r_ret + self.membrane_resistance + p.pump_slope
+        k_quad = k_drain + k_ret
+        if self.clamped or self.rpm <= 0.0 or self.air_in_circuit or self.exchange_remaining_s > 0.0:
             q = 0.0
         else:
             drive = p.head_coeff * self.rpm**2 - (p_return_site - p_drain_site)
@@ -101,14 +295,21 @@ class ECMOCircuit:
             else:
                 q = drive / r_lin  # retrograde flow through a slow pump
         # Venous collapse limits drainage as the drainage site empties.
-        x = (p_drain_site - p.collapse_pressure) / p.collapse_width
+        x = (p_drain_site - self.collapse_pressure) / p.collapse_width
         fraction = 1.0 if x >= 1.0 else (0.0 if x <= 0.0 else x * x * (3.0 - 2.0 * x))
         if q > 0.0:
             q *= fraction
+        # Drainage cannula ceiling: demanding more than the cannula can carry sucks the vessel onto it.
+        self.capped = False
+        if q > 0.0 and r_drain * q + k_drain * q * q > CANNULA_DP_MAX:
+            q = (-r_drain + math.sqrt(r_drain * r_drain + 4.0 * k_drain * CANNULA_DP_MAX)) / (2.0 * k_drain)
+            self.capped = True
         self.drainage_fraction = fraction
         self.flow = q
-        self.inlet_pressure = p_drain_site - p.r_drain * q - p.k_drain * q * abs(q) - 120.0 * (1.0 - fraction)
-        self.post_membrane = p_return_site + p.r_return * q + p.k_return * q * abs(q)
+        self.inlet_pressure = p_drain_site - r_drain * q - k_drain * q * abs(q) - 120.0 * (1.0 - fraction)
+        if self.capped:
+            self.inlet_pressure -= 25.0  # chatter: the vessel wall intermittently occludes the cannula
+        self.post_membrane = p_return_site + r_ret * q + k_ret * q * abs(q)
         self.pre_membrane = self.post_membrane + self.membrane_resistance * q
         return q
 
@@ -119,6 +320,7 @@ class ECMOCircuit:
         a[2] += dt * self.inlet_pressure
         a[3] += dt * self.pre_membrane
         a[4] += dt * self.post_membrane
+        self._capped_t += dt if self.capped else 0.0
         self._min_drain = min(self._min_drain, self.drainage_fraction)
 
     def end_beat(self, native_cardiac_output_lpm: float) -> None:
@@ -129,7 +331,9 @@ class ECMOCircuit:
             self.mean_pre = a[3] / a[0]
             self.mean_post = a[4] / a[0]
         self.min_drainage_fraction = self._min_drain
+        self.mean_capped = self._capped_t / a[0] if a[0] > 0.0 else 0.0
         self._acc = [0.0, 0.0, 0.0, 0.0, 0.0]
+        self._capped_t = 0.0
         self._min_drain = 1.0
         self.recirculation = self.recirculation_fraction(native_cardiac_output_lpm)
 
@@ -178,11 +382,17 @@ class ECMOCircuit:
             out.append(Alarm(code="ecmo.low_venous_pressure", message="Low drainage pressure / line chatter: check volume status and cannula.", priority=AlarmPriority.MEDIUM, source="ecmo"))
         if self.transmembrane_pressure > 50.0:
             out.append(Alarm(code="ecmo.high_delta_p", message=f"Transmembrane pressure {self.transmembrane_pressure:.0f} mmHg: membrane clotting.", priority=AlarmPriority.MEDIUM, source="ecmo"))
-        if not self.clamped and 0.0 <= self.flow_lpm < 1.0:
+        if self.air_in_circuit:
+            out.append(Alarm(code="ecmo.air", message="Air in the circuit: pump de-primed, flow stopped. Clamp, de-air, restart.", priority=AlarmPriority.HIGH, source="ecmo"))
+        if self.exchange_remaining_s > 0.0:
+            out.append(Alarm(code="ecmo.oxygenator_exchange", message=f"Oxygenator exchange in progress: off pump {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source="ecmo"))
+        if self.limb_nirs is not None and self.limb_nirs < 45.0:
+            out.append(Alarm(code="ecmo.limb_ischemia", message=f"Cannulated limb NIRS {self.limb_nirs:.0f}%: check distal perfusion cannula.", priority=AlarmPriority.MEDIUM, source="ecmo"))
+        if not self.clamped and 0.0 <= self.flow_lpm < 1.0 and not self.air_in_circuit and self.exchange_remaining_s <= 0.0:
             out.append(Alarm(code="ecmo.low_flow", message="ECMO flow below 1 L/min.", priority=AlarmPriority.ADVISORY, source="ecmo"))
         return out
 
-    def status(self, pre_sat: float | None, post_sat: float | None) -> ECMOStatus:
+    def status(self, pre_sat: float | None, post_sat: float | None, circuit: "ECMOCircuitMap | None" = None) -> ECMOStatus:
         return ECMOStatus(
             mode=self.mode.value,
             rpm=self.rpm,
@@ -198,4 +408,5 @@ class ECMOCircuit:
             recirculation_fraction=round(self.recirculation, 3),
             return_site=self.return_site,  # type: ignore[arg-type]
             venous_return_fraction=round(self.venous_return_fraction, 2),
+            circuit=circuit,
         )

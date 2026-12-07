@@ -26,13 +26,15 @@ from app.engine.circulation import CirculationParams, ExternalFlows
 from app.engine.devices.heartmate3 import HeartMate3
 from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
-from app.engine.devices.va_vv_ecmo import ECMOCircuit, ECMOCircuitParams, ECMOMode
+from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, EXCHANGE_DURATION_S, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
 from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
 from app.models.commands import (
+    AdjustCannula,
     AdministerBolus,
+    EcmoCircuitAction,
     Command,
     DrawABG,
     GiveVolume,
@@ -54,6 +56,12 @@ from app.models.telemetry import (
     Alarm,
     AlarmPriority,
     BloodGas,
+    CannulaeOut,
+    CannulaOut,
+    CircuitNodes,
+    DistalPerfusionOut,
+    ECMOCircuitMap,
+    MixingZone,
     Hemodynamics,
     LabReportOut,
     LabsLive,
@@ -166,6 +174,7 @@ class MCSSimulation:
         self.labs = LabEngine(hemoglobin=self.gas.params.hemoglobin)
         self.last_lab: LabReport | None = None
         self._refill_pending_ml = 0.0
+        self.last_cannula_change: str | None = None
         self.time_origin = 0.0  # sim time of scenario T+00:00 (after warm-up); lab/gas times are shown from here
         self._pre_bleed_volume_ml = 0.0
         self.ecmo: ECMOCircuit | None = None
@@ -352,6 +361,7 @@ class MCSSimulation:
             self.hm3.ramp_tick(c.t, h)
         if self.ecmo is not None:
             self.ecmo.end_beat(lv_output_lpm)
+            self._ecmo_beat(lv_output_lpm, h, T)
         if self.iabp is not None:
             self.iabp.end_beat()
 
@@ -379,6 +389,81 @@ class MCSSimulation:
         if self.iabp is not None:
             upstroke = a.notch_t - a.av_open_t if not closed else None
             self.iabp.on_beat_start(c.t, c.period, notch, h.pulse_pressure, upstroke)
+
+    def _ecmo_beat(self, lv_output_lpm: float, h: Hemodynamics, elapsed_s: float) -> None:
+        e = self.ecmo
+        assert e is not None
+        self._lv_output_lpm = lv_output_lpm
+        if e.exchange_remaining_s > 0.0:
+            e.exchange_remaining_s = max(0.0, e.exchange_remaining_s - elapsed_s)
+            if e.exchange_remaining_s == 0.0:
+                e.membrane_clot = 0.0
+        # Cannulated-limb NIRS (femoral VA): a large arterial cannula without a patent DPC starves the leg.
+        c = e.cannulae
+        if e.mode is ECMOMode.VA and e.return_site == "femoral":
+            base = 72.0 * min(1.0, self.gas.spo2_lower / 0.97) - 0.5 * max(0.0, 60.0 - h.mean_arterial_pressure)
+            dpc_ok = c.dpc is not None and c.dpc.present and c.dpc.patent
+            if not dpc_ok and c.ret.size_fr >= 19.0:
+                target = min(base, 36.0)
+            elif not dpc_ok and c.ret.size_fr >= 17.0:
+                target = base - 12.0
+            elif not dpc_ok:
+                target = base - 5.0
+            else:
+                target = base
+            target = min(85.0, max(15.0, target))
+            if e.limb_nirs is None:
+                e.limb_nirs = target
+            e.limb_nirs += (target - e.limb_nirs) * (1.0 - math.exp(-elapsed_s / 60.0))
+        else:
+            e.limb_nirs = None
+
+    def ecmo_circuit_map(self) -> ECMOCircuitMap | None:
+        e = self.ecmo
+        if e is None:
+            return None
+        g = self.gas
+        c = e.cannulae
+        pre = None if g.pre_oxy_po2 is None else saturation(g.pre_oxy_po2)
+        post = None if g.post_oxy_po2 is None else saturation(g.post_oxy_po2)
+        vent = None
+        vent_flow = None
+        config = c.configuration
+        if e.mode is ECMOMode.VA and e.venous_return_fraction > 0:
+            vent, vent_flow, config = "v_av", round(e.flow_lpm * e.venous_return_fraction, 2), "V_AV_Hybrid"
+        elif self.impella is not None:
+            vent, vent_flow = "impella", round(self.impella.status().flow_lpm, 2)
+        cannulae = CannulaeOut(
+            configuration=config,  # type: ignore[arg-type]
+            drainage=CannulaOut(site=c.drainage.site, size_fr=c.drainage.size_fr, tip=c.drainage.tip, depth_offset_cm=c.drainage.depth_offset_cm),
+            ret=CannulaOut(site=c.ret.site, size_fr=c.ret.size_fr, tip=c.ret.tip, depth_offset_cm=c.ret.depth_offset_cm),
+            dpc=DistalPerfusionOut(present=c.dpc.present, size_fr=c.dpc.size_fr, patent=c.dpc.patent) if c.dpc else None,
+            drainage_max_flow_lpm=round(e.max_drainage_flow_lpm(), 2),
+            tip_separation_cm=round(c.tip_separation_cm, 1) if e.mode is ECMOMode.VV else None,
+            limb_nirs=None if e.limb_nirs is None else round(e.limb_nirs),
+            vent_limb=vent,  # type: ignore[arg-type]
+            vent_limb_flow_lpm=vent_flow,
+        )
+        nodes = CircuitNodes(
+            venous_p=round(e.mean_inlet, 1), venous_so2=None if pre is None else round(pre, 3),
+            chatter=e.mean_inlet < CHATTER_PVEN or e.mean_capped > 0.2 or e.min_drainage_fraction < 0.8,
+            pump_rpm=e.rpm, pump_flow_lpm=round(e.flow_lpm, 2), cavitation=e.mean_inlet < CAVITATION_PVEN, air=e.air_in_circuit,
+            p_int=round(e.mean_pre, 1), p_post=round(e.mean_post, 1), delta_p=round(e.transmembrane_pressure, 1),
+            post_so2=None if post is None else round(post, 3), clot=e.transmembrane_pressure > 50.0,
+            exchange_remaining_s=round(e.exchange_remaining_s), p_art=round(e.mean_post, 1),
+            return_so2=None if post is None else round(post, 3),
+        )
+        mixing = None
+        if e.mode is ECMOMode.VA and e.return_site == "femoral":
+            q_lv = max(0.0, getattr(self, "_lv_output_lpm", 0.0))
+            q_art = max(0.0, e.flow_lpm * (1.0 - e.venous_return_fraction))
+            frac = q_lv / max(q_lv + q_art, 1e-6) if q_lv + q_art > 0.05 else 1.0
+            pos, label, perfused = aortic_watershed(frac)
+            mixing = MixingZone(position=round(pos, 3), label=label, native_fraction=round(frac, 3),
+                                native_so2=round(saturation(g.po2_native), 3), circuit_so2=None if post is None else round(post, 3),
+                                native_perfused=perfused)
+        return ECMOCircuitMap(cannulae=cannulae, nodes=nodes, mixing=mixing, upper_body_so2=round(g.spo2_upper, 3),
+                              lower_body_so2=round(g.spo2_lower, 3), mixed_venous_so2=round(g.svo2, 3))
 
     def _update_lactate(self, systemic_flow_lpm: float, elapsed_s: float) -> None:
         g = self.gas
@@ -574,6 +659,7 @@ class MCSSimulation:
             ecmo=self.ecmo.status(
                 None if g.pre_oxy_po2 is None else saturation(g.pre_oxy_po2),
                 None if g.post_oxy_po2 is None else saturation(g.post_oxy_po2),
+                self.ecmo_circuit_map(),
             ) if self.ecmo else None,
             impella=self.impella.status() if self.impella else None,
             iabp=self.iabp.status() if self.iabp else None,
@@ -625,6 +711,19 @@ class MCSSimulation:
                     self.ecmo.clamped = cmd.clamped
                 if cmd.venous_return_fraction is not None:
                     self.ecmo.venous_return_fraction = cmd.venous_return_fraction
+            case AdjustCannula():
+                if self.ecmo is None:
+                    raise ValueError("No ECMO circuit attached")
+                self.last_cannula_change = self.ecmo.adjust_cannula(cmd.cannula, cmd.action)
+            case EcmoCircuitAction():
+                if self.ecmo is None:
+                    raise ValueError("No ECMO circuit attached")
+                if cmd.action == "exchange_oxygenator":
+                    if self.ecmo.exchange_remaining_s > 0:
+                        raise ValueError("Oxygenator exchange already in progress")
+                    self.ecmo.exchange_remaining_s = EXCHANGE_DURATION_S
+                else:
+                    self.ecmo.air_in_circuit = False
             case SetImpella():
                 if self.impella is None:
                     raise ValueError("No Impella attached")
@@ -776,6 +875,10 @@ class MCSSimulation:
             self.hm3.outflow_obstruction = s
         elif cmd.fault == "hm3_thrombosis" and self.hm3:
             self.hm3.thrombus_burden = s
+        elif cmd.fault == "dpc_occlusion" and self.ecmo and self.ecmo.cannulae.dpc is not None:
+            self.ecmo.cannulae.dpc.patent = s <= 0
+        elif cmd.fault == "circuit_air" and self.ecmo:
+            self.ecmo.air_in_circuit = s > 0
         elif cmd.fault == "hit":
             if s > 0:
                 self.labs.start_hit()

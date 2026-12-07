@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, TransfuseBloodProduct
+from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
@@ -144,6 +144,17 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                     "confirm",
                     f"That is a big step, from {fmt_rate(drug, current)} to {fmt_rate(drug, dose)}. Confirm?",
                 )
+        case AdjustCannula():
+            e = frame.ecmo if frame else None
+            if e is None:
+                return Concern("refuse", "There is no ECMO circuit on this patient.")
+            if cmd.cannula == "return" and e.mode == "VA":
+                return Concern("confirm", "Moving the arterial return cannula needs imaging and the physician at the groin. Confirm?")
+            if cmd.cannula != "dpc":
+                return Concern("confirm", f"{'Advancing' if cmd.action == 'advance_2cm' else 'Pulling back'} the {'drainage' if cmd.cannula == 'venous' else 'return'} cannula 2 cm under echo guidance. Confirm, and is someone holding the image?")
+        case EcmoCircuitAction():
+            if cmd.action == "exchange_oxygenator":
+                return Concern("confirm", "An oxygenator exchange takes the patient off pump for about 45 seconds. Ventilator and pressors ready? Confirm.")
         case TransfuseBloodProduct():
             hgb = frame.labs.hgb if frame and frame.labs else None
             if cmd.product == "prbc" and hgb is not None and hgb >= 10.0:

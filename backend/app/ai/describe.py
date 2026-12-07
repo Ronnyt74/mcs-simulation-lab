@@ -21,6 +21,8 @@ from app.models.commands import (
     SetPatient,
     OrderLabPanel,
     TransfuseBloodProduct,
+    AdjustCannula,
+    EcmoCircuitAction,
 )
 from app.engine.labs_and_oxygenation import PANEL_LABEL
 
@@ -144,6 +146,13 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
             return "Patient change: " + ", ".join(fields)
         case DrawABG():
             return f"ABG drawn ({cmd.site.replace('_', ' ')})"
+        case AdjustCannula():
+            if cmd.action == "flush_dpc":
+                return "Distal perfusion cannula flushed"
+            which = "Drainage" if cmd.cannula == "venous" else "Return"
+            return f"{which} cannula {'advanced' if cmd.action == 'advance_2cm' else 'pulled back'} 2 cm"
+        case EcmoCircuitAction():
+            return "Emergency oxygenator exchange started" if cmd.action == "exchange_oxygenator" else "Circuit de-aired, pump restarted"
         case OrderLabPanel():
             return f"Lab sent: {PANEL_LABEL[cmd.panel]}" + (" (stat)" if cmd.stat else "")
         case TransfuseBloodProduct():

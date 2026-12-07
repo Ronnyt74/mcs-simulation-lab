@@ -106,6 +106,12 @@ def _anemia(f: TelemetryFrame) -> float | None:
     return f.labs.hgb if f.labs and f.labs.hgb < 8.0 else None
 
 
+def _limb_ischemia(f: TelemetryFrame) -> float | None:
+    c = f.ecmo.circuit if f.ecmo else None
+    nirs = c.cannulae.limb_nirs if c else None
+    return nirs if nirs is not None and nirs < 45 else None
+
+
 def _alarm(code: str, value: Callable[[TelemetryFrame], float]) -> Callable[[TelemetryFrame], float | None]:
     return lambda f: value(f) if any(a.code == code for a in f.alarms) else None
 
@@ -124,6 +130,7 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("do2_critical", "DO2I < 280 mL/min/m² (critical O2 delivery)", _do2_critical, "min"),
     BreachDef("hemolysis", "Plasma-free Hb > 40 mg/dL (haemolysis)", _hemolysis, "max"),
     BreachDef("anemia", "Hb < 8 g/dL", _anemia, "min"),
+    BreachDef("limb_ischemia", "Cannulated-limb NIRS < 45%", _limb_ischemia, "min"),
 )
 BREACH_LABEL = {b.key: b.label for b in BREACHES}
 
@@ -195,7 +202,7 @@ def parameter_delta(cmd: dict, before: TelemetryFrame | None) -> dict[str, dict[
 
 
 # ------------------------------------------------------------------ recorder
-DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Ramp:", "ramp"))
+DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Ramp:", "ramp"))
 
 
 class SessionEventLogger:

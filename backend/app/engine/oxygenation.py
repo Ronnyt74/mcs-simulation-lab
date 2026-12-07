@@ -103,6 +103,7 @@ class GasExchangeResult:
     paco2: float
     pre_oxy_po2: float | None
     post_oxy_po2: float | None
+    po2_native: float = 95.0  # blood the LV ejects (pulmonary venous)
 
 
 class GasExchange:
@@ -116,6 +117,7 @@ class GasExchange:
         self.po2_venous = 40.0
         self.pre_oxy_po2: float | None = None
         self.post_oxy_po2: float | None = None
+        self.po2_native = 95.0
         self._initialised = False
 
     def _steady_state(self, x: GasExchangeInputs, paco2: float) -> GasExchangeResult:
@@ -192,6 +194,7 @@ class GasExchange:
             paco2=min(paco2_ss, 150.0),
             pre_oxy_po2=None if pre is None else po2_from_content(pre, hb),
             post_oxy_po2=None if post is None else po2_from_content(post, hb),
+            po2_native=po2_from_content(c_pv, hb),
         )
 
     def update(self, x: GasExchangeInputs, elapsed_s: float) -> None:
@@ -208,6 +211,7 @@ class GasExchange:
         self.paco2 += a_co2 * (ss.paco2 - self.paco2)
         self.pre_oxy_po2 = ss.pre_oxy_po2
         self.post_oxy_po2 = ss.post_oxy_po2
+        self.po2_native += a_o2 * (ss.po2_native - self.po2_native)
 
     @property
     def spo2_upper(self) -> float:

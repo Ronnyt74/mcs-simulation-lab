@@ -66,8 +66,71 @@ class Oxygenation(_Frozen):
     post_oxygenator_saturation: float | None = None
 
 
+class CannulaOut(_Frozen):
+    site: str
+    size_fr: float
+    tip: str
+    depth_offset_cm: float = Field(description="From the intended tip position; + advanced, - pulled back.")
+
+
+class DistalPerfusionOut(_Frozen):
+    present: bool
+    size_fr: float
+    patent: bool
+
+
+class CannulaeOut(_Frozen):
+    configuration: Literal["VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Dual_Lumen"]
+    drainage: CannulaOut
+    ret: CannulaOut = Field(description="Return cannula (arterial on VA, venous on VV).")
+    dpc: DistalPerfusionOut | None
+    drainage_max_flow_lpm: float = Field(description="Flow ceiling of the drainage cannula (chatter beyond it).")
+    tip_separation_cm: float | None = Field(default=None, description="VV: drainage-to-return tip distance.")
+    limb_nirs: float | None = Field(default=None, description="Cannulated (ipsilateral) limb rSO2, % (femoral VA).")
+    vent_limb: Literal["v_av", "impella"] | None = None
+    vent_limb_flow_lpm: float | None = None
+
+
+class CircuitNodes(_Frozen):
+    venous_p: float
+    venous_so2: float | None
+    chatter: bool = Field(description="P_ven < -85 mmHg or flow held at the drainage cannula ceiling.")
+    pump_rpm: float
+    pump_flow_lpm: float
+    cavitation: bool
+    air: bool
+    p_int: float
+    p_post: float
+    delta_p: float
+    post_so2: float | None
+    clot: bool = Field(description="Delta-P > 50 mmHg: clot / fibrin burden.")
+    exchange_remaining_s: float
+    p_art: float
+    return_so2: float | None
+
+
+class MixingZone(_Frozen):
+    """Femoral VA: where retrograde circuit flow meets antegrade native LV ejection in the aorta."""
+
+    position: float = Field(description="0 = aortic root, 1 = iliac bifurcation.")
+    label: str
+    native_fraction: float = Field(description="Share of systemic flow from the LV (aortic valve + Impella/LVAD).")
+    native_so2: float
+    circuit_so2: float | None
+    native_perfused: list[str] = Field(description="Branches supplied by native (lung-oxygenated) blood.")
+
+
+class ECMOCircuitMap(_Frozen):
+    cannulae: CannulaeOut
+    nodes: CircuitNodes
+    mixing: MixingZone | None = None
+    upper_body_so2: float
+    lower_body_so2: float
+    mixed_venous_so2: float
+
+
 class ECMOStatus(_Frozen):
-    """Console readout (Cardiohelp naming)."""
+    """Console readout (generic centrifugal ECMO console naming)."""
 
     mode: str
     rpm: float
@@ -83,6 +146,7 @@ class ECMOStatus(_Frozen):
     recirculation_fraction: float
     return_site: Literal["femoral", "axillary", "central"] = "femoral"
     venous_return_fraction: float = Field(default=0.0, description="V-AV: share of return flow sent to the right atrium (0 = plain VA).")
+    circuit: ECMOCircuitMap | None = None
 
 
 class ImpellaStatus(_Frozen):

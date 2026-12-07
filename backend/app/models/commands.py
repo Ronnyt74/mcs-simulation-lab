@@ -26,6 +26,27 @@ class SetECMO(_Cmd):
     )
 
 
+class AdjustCannula(_Cmd):
+    """Bedside cannula manipulation under echo / fluoroscopy guidance (perfusionist with the physician)."""
+
+    type: Literal["adjust_cannula"] = "adjust_cannula"
+    cannula: Literal["venous", "return", "dpc"]
+    action: Literal["advance_2cm", "pullback_2cm", "flush_dpc"]
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "AdjustCannula":
+        if (self.cannula == "dpc") != (self.action == "flush_dpc"):
+            raise ValueError("flush_dpc goes with the dpc; advance/pull back go with the venous or return cannula")
+        return self
+
+
+class EcmoCircuitAction(_Cmd):
+    """Circuit procedures: emergency oxygenator exchange (~45 s off pump), de-air after an air lock."""
+
+    type: Literal["ecmo_circuit_action"] = "ecmo_circuit_action"
+    action: Literal["exchange_oxygenator", "deair_circuit"]
+
+
 class SetImpella(_Cmd):
     type: Literal["set_impella"] = "set_impella"
     p_level: int | None = Field(default=None, ge=0, le=9)
@@ -187,12 +208,16 @@ class InjectFault(_Cmd):
         "hm3_driveline_disconnect",
         "hm3_thrombosis",
         "hit",
+        "dpc_occlusion",
+        "circuit_air",
     ]
     severity: float = Field(default=1.0, ge=0, le=1)
 
 
 Command = Annotated[
     SetECMO
+    | AdjustCannula
+    | EcmoCircuitAction
     | SetImpella
     | SetImpellaPurge
     | InsertImpella

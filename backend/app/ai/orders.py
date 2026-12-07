@@ -379,6 +379,32 @@ def _transfuse(clause: str) -> Intent | None:
     return ToolIntent("transfuse_blood_product", {"product": product, "units": max(1, min(units, 4))})
 
 
+def _cannula(clause: str) -> Intent | None:
+    """Cannula inspection, 2 cm moves, DPC flush, oxygenator exchange, de-air."""
+    if re.search(r"\b(exchange|change out|swap|replace)\b.*\b(oxygenator|membrane|oxy)\b", clause):
+        return ToolIntent("ecmo_circuit_procedure", {"action": "exchange_oxygenator"})
+    if re.search(r"\bde-?air\b", clause):
+        return ToolIntent("ecmo_circuit_procedure", {"action": "deair_circuit"})
+    if re.search(r"\bflush\b.*\b(dpc|distal perfusion|reperfusion)\b|\b(dpc|distal perfusion)\b.*\bflush\b", clause):
+        return ToolIntent("adjust_cannula_position", {"cannula": "dpc", "action": "flush_dpc"})
+    if re.search(r"\b(cannula|cannulae|cannulas)\b", clause):
+        move = None
+        if re.search(r"\b(pull|withdraw|back)\b", clause):
+            move = "pullback_2cm"
+        elif re.search(r"\b(advance|push|forward|deeper)\b", clause):
+            move = "advance_2cm"
+        if move is not None:
+            if re.search(r"\b(venous|drainage|inflow|draining|femoral vein)\b", clause):
+                return ToolIntent("adjust_cannula_position", {"cannula": "venous", "action": move})
+            if re.search(r"\b(return|arterial|reinfusion|jugular)\b", clause):
+                return ToolIntent("adjust_cannula_position", {"cannula": "return", "action": move})
+            return Clarify(AI_PERFUSIONIST, "Which cannula, the venous drainage or the return?")
+        return ToolIntent("inspect_ecmo_circuit", {})
+    if re.search(r"\b(inspect|look at) the circuit\b|\bwhere (are|is) the (tips?|cannula)", clause):
+        return ToolIntent("inspect_ecmo_circuit", {})
+    return None
+
+
 def _diagnostic(clause: str) -> Intent | None:
     if re.search(r"\b(abg|blood gas|art(erial)? gas|gas|vbg)\b", clause) and not re.search(r"\bsweep\b", clause):
         site = "femoral" if re.search(r"\bfem(oral)?\b|lower body|groin", clause) else "right_radial"
@@ -405,7 +431,8 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
         return out
     for clause in split_clauses(t):
         intent = (
-            _labs(clause)
+            _cannula(clause)
+            or _labs(clause)
             or _transfuse(clause)
             or _diagnostic(clause)
             or _iabp(clause, frame)

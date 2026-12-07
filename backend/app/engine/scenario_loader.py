@@ -244,6 +244,23 @@ def initial_commands(defn: ScenarioDefinition) -> list[Command]:
     return out
 
 
+def apply_cannulae(sim: MCSSimulation, spec, recirculation: float | None = None) -> None:  # noqa: ANN001 - CannulaConfig
+    from app.engine.devices.va_vv_ecmo import Cannula, CannulaSet, DistalPerfusionCannula
+
+    e = sim.ecmo
+    assert e is not None
+    dpc = spec.distal_perfusion
+    e.cannulae = CannulaSet(
+        configuration=spec.configuration,
+        drainage=Cannula(spec.drainage.site, spec.drainage.size_fr, spec.drainage.tip),
+        ret=Cannula(spec.ret.site, spec.ret.size_fr, spec.ret.tip),
+        dpc=DistalPerfusionCannula(dpc.present, dpc.size_fr, dpc.patent) if dpc else None,
+        tip_separation_cm=spec.tip_separation_cm if spec.tip_separation_cm is not None else 12.0,
+    )
+    if recirculation is not None:
+        e.base_recirculation = recirculation
+
+
 def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
     """Called by build_simulation before warm-up for definition scenarios."""
     b = defn.patient_baseline
@@ -258,6 +275,9 @@ def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
         sim.ecmo.return_site = d.va_ecmo.cannulation_site
     if d.vv_ecmo and sim.ecmo:
         sim.ecmo.base_recirculation = d.vv_ecmo.recirculation_fraction
+    spec = (d.va_ecmo.cannulae if d.va_ecmo else d.vv_ecmo.cannulae if d.vv_ecmo else None)
+    if spec is not None and sim.ecmo:
+        apply_cannulae(sim, spec, d.vv_ecmo.recirculation_fraction if d.vv_ecmo and spec.tip_separation_cm is None else None)
     for cmd in initial_commands(defn):
         sim.apply_command(cmd)
 

@@ -79,7 +79,71 @@ export interface ECMOStatus {
   p_int: number;
   p_art: number;
   transmembrane_pressure: number;
+  oxygenator_efficiency?: number;
+  recirculation_fraction?: number;
+  return_site?: "femoral" | "axillary" | "central";
   venous_return_fraction: number;
+  /** Cannulae, circuit nodes and the aortic mixing zone (patient & circuit map). */
+  circuit?: ECMOCircuitMap | null;
+}
+
+export type CannulaConfiguration = "VA_Femoral" | "VA_Central" | "V_AV_Hybrid" | "VV_Fem_Jugular" | "VV_Dual_Lumen";
+
+export interface CannulaOut {
+  site: string;
+  size_fr: number;
+  tip: string;
+  /** From the intended tip position; + advanced, - pulled back. */
+  depth_offset_cm: number;
+}
+
+export interface CannulaeOut {
+  configuration: CannulaConfiguration;
+  drainage: CannulaOut;
+  ret: CannulaOut;
+  dpc: { present: boolean; size_fr: number; patent: boolean } | null;
+  drainage_max_flow_lpm: number;
+  tip_separation_cm: number | null;
+  limb_nirs: number | null;
+  vent_limb: "v_av" | "impella" | null;
+  vent_limb_flow_lpm: number | null;
+}
+
+export interface CircuitNodes {
+  venous_p: number;
+  venous_so2: number | null;
+  chatter: boolean;
+  pump_rpm: number;
+  pump_flow_lpm: number;
+  cavitation: boolean;
+  air: boolean;
+  p_int: number;
+  p_post: number;
+  delta_p: number;
+  post_so2: number | null;
+  clot: boolean;
+  exchange_remaining_s: number;
+  p_art: number;
+  return_so2: number | null;
+}
+
+export interface MixingZone {
+  /** 0 = aortic root, 1 = iliac bifurcation. */
+  position: number;
+  label: string;
+  native_fraction: number;
+  native_so2: number;
+  circuit_so2: number | null;
+  native_perfused: string[];
+}
+
+export interface ECMOCircuitMap {
+  cannulae: CannulaeOut;
+  nodes: CircuitNodes;
+  mixing: MixingZone | null;
+  upper_body_so2: number;
+  lower_body_so2: number;
+  mixed_venous_so2: number;
 }
 
 export interface ImpellaStatus {
@@ -313,6 +377,8 @@ export type Command =
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }
   | { type: "inject_fault"; fault: string; severity?: number }
+  | { type: "adjust_cannula"; cannula: "venous" | "return" | "dpc"; action: "advance_2cm" | "pullback_2cm" | "flush_dpc" }
+  | { type: "ecmo_circuit_action"; action: "exchange_oxygenator" | "deair_circuit" }
   | { type: "set_impella_purge"; purge_resistance?: number; purge_leak?: boolean };
 
 export interface IabpChanges {

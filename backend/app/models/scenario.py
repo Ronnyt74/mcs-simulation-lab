@@ -72,10 +72,46 @@ class PatientBaseline(_Strict):
 
 
 # ------------------------------------------------------------------ devices
+class CannulaSpec(_Strict):
+    site: str = Field(min_length=3, max_length=60, description="e.g. 'Right Femoral Vein', 'Left Femoral Artery', 'Right Internal Jugular Vein'.")
+    size_fr: float = Field(ge=6, le=31, description="French size.")
+    tip: str = Field(min_length=2, max_length=60, description="Tip location, e.g. 'IVC/RA Junction', 'Distal Abdominal Aorta', 'Right Atrium'.")
+
+
+class DPCSpec(_Strict):
+    present: bool = True
+    size_fr: float = Field(default=7.0, ge=6, le=8)
+    patent: bool = True
+
+
+class CannulaConfig(_Strict):
+    """Cannula set. Drainage 19-29 Fr; return 15-21 Fr arterial (VA) or 17-23 Fr venous (VV).
+    Resistance scales with size^-4, so an undersized drainage cannula caps flow (chatter, very negative P_ven)."""
+
+    configuration: Literal["VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Dual_Lumen"]
+    drainage: CannulaSpec
+    ret: CannulaSpec = Field(description="Return cannula.")
+    distal_perfusion: DPCSpec | None = Field(default=None, description="Femoral VA only: distal perfusion cannula to the cannulated leg.")
+    tip_separation_cm: float | None = Field(default=None, ge=0, le=30, description="VV only: drainage-to-return tip distance (>= 10 cm limits recirculation).")
+
+    @model_validator(mode="after")
+    def _sizes(self) -> CannulaConfig:
+        if not 19 <= self.drainage.size_fr <= 29:
+            raise ValueError("drainage cannula must be 19-29 Fr")
+        venous_return = self.configuration.startswith("VV")
+        lo, hi = (17, 23) if venous_return else (15, 21)
+        if self.configuration != "VV_Dual_Lumen" and not lo <= self.ret.size_fr <= hi:
+            raise ValueError(f"{'venous' if venous_return else 'arterial'} return cannula must be {lo}-{hi} Fr")
+        if self.distal_perfusion is not None and self.configuration not in ("VA_Femoral", "V_AV_Hybrid"):
+            raise ValueError("a distal perfusion cannula belongs to femoral arterial cannulation")
+        return self
+
+
 class VAECMOState(_Strict):
     rpm: float = Field(ge=1000, le=5000)
     sweep_gas_lpm: float = Field(ge=0, le=15)
     fdo2: float = Field(ge=0.21, le=1.0, description="Oxygenator FDO2 (fraction of delivered O2 in sweep gas).")
+    cannulae: CannulaConfig | None = Field(default=None, description="Cannula set; default 25 Fr femoral drainage, 17 Fr femoral arterial return, 7 Fr DPC.")
     cannulation_site: Literal["femoral", "axillary", "central"] = Field(
         default="femoral", description="Arterial return site. Femoral return can produce Harlequin (North-South) syndrome."
     )
@@ -85,6 +121,7 @@ class VVECMOState(_Strict):
     rpm: float = Field(ge=1000, le=5000)
     sweep_gas_lpm: float = Field(ge=0, le=15)
     fdo2: float = Field(ge=0.21, le=1.0)
+    cannulae: CannulaConfig | None = Field(default=None, description="Cannula set; default 25 Fr femoral drainage, 21 Fr jugular return.")
     recirculation_fraction: float = Field(
         default=0.05, ge=0.0, le=0.35, description="Positional recirculation with these cannulae; rises further when flow exceeds native output."
     )

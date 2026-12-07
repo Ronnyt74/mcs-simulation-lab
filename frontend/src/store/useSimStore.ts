@@ -79,6 +79,8 @@ interface SimState {
   transfuse: (product: BloodProduct, units?: number) => string | null;
   setVentilator: (changes: { ventilator_fio2?: number; peep?: number }) => string | null;
   setVav: (fraction: number) => string | null;
+  adjustCannula: (cannula: "venous" | "return" | "dpc", action: "advance_2cm" | "pullback_2cm" | "flush_dpc") => string | null;
+  ecmoCircuitAction: (action: "exchange_oxygenator" | "deair_circuit") => string | null;
   toggleMute: () => void;
 
   // used by the socket hook
@@ -135,6 +137,8 @@ export const useSimStore = create<SimState>()((set, get) => ({
   transfuse: (product, units = 1) => get().send({ type: "transfuse_blood_product", product, units }),
   setVentilator: (changes) => get().send({ type: "set_patient", ...changes }),
   setVav: (fraction) => get().send({ type: "set_ecmo", venous_return_fraction: fraction }),
+  adjustCannula: (cannula, action) => get().send({ type: "adjust_cannula", cannula, action }),
+  ecmoCircuitAction: (action) => get().send({ type: "ecmo_circuit_action", action }),
   toggleMute: () => set((s) => ({ muted: !s.muted })),
 
   _setStatus: (status) => set({ status }),

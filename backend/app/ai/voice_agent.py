@@ -348,6 +348,38 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             return (await bridge.transfuse_blood_product(product, units, confirmed)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
+        async def inspect_ecmo_circuit(self) -> str:
+            """Perfusion. Read out the ECMO cannulae (size, site, tip position, flow), circuit pressures
+            (Pven, Pint, Ppost, delta-P, Part), pre/post saturations, chatter/clot/air flags, DPC and limb NIRS,
+            and the aortic mixing zone for femoral VA."""
+            return (await bridge.inspect_ecmo_circuit()).for_llm()
+
+        @function_tool()
+        async def adjust_cannula_position(self, cannula: str, action: str, confirmed: bool = False) -> str:
+            """Perfusion with the physician under imaging. Move a cannula tip 2 cm or flush the distal perfusion cannula.
+
+            Args:
+                cannula: venous (drainage), return, or dpc (distal perfusion cannula)
+                action: advance_2cm, pullback_2cm, or flush_dpc (dpc only)
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            if cannula not in ("venous", "return", "dpc") or action not in ("advance_2cm", "pullback_2cm", "flush_dpc"):
+                return "NOT executed. Ask which cannula (venous, return or DPC) and whether to advance or pull back 2 cm."
+            return (await bridge.adjust_cannula_position(cannula, action, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def ecmo_circuit_procedure(self, action: str, confirmed: bool = False) -> str:
+            """Perfusion. Emergency oxygenator exchange (about 45 s off pump) or de-air the circuit.
+
+            Args:
+                action: exchange_oxygenator or deair_circuit
+                confirmed: true only after the clinician confirmed
+            """
+            if action not in ("exchange_oxygenator", "deair_circuit"):
+                return "NOT executed. Ask whether they want an oxygenator exchange or to de-air the circuit."
+            return (await bridge.ecmo_circuit_procedure(action, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
         async def get_bedside_status(self) -> str:
             """Current vitals, device settings, infusions and alarms from the bedside monitor."""
             return telemetry_summary(port.frame())
