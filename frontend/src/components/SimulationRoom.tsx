@@ -11,7 +11,6 @@ import VentilatorPanel from "@/components/consoles/VentilatorPanel";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
 import LabsAndOxygenationDrawer from "@/components/diagnostics/LabsAndOxygenationDrawer";
-import ScenarioPresetBar from "@/components/ScenarioPresetBar";
 import VoiceCommsBar from "@/components/comms/VoiceCommsBar";
 import EndDrillButton from "@/components/debrief/EndDrillButton";
 import { useTelemetrySocket } from "@/hooks/useTelemetrySocket";
@@ -146,7 +145,6 @@ function ActiveRoom({ roomId, scenario, onStopped }: { roomId: string; scenario?
         <EndDrillButton roomId={roomId} />
       </div>
       <LabsAndOxygenationDrawer open={labsOpen} onClose={() => setLabsOpen(false)} />
-      <ScenarioPresetBar currentScenario={scenario} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section aria-label="Bedside" className="min-w-0 space-y-4">
           <BedsideMonitor />

@@ -9,7 +9,7 @@ See [CLAUDE.md](CLAUDE.md) for the full architecture and clinical specification.
 - **Step 2:** deterministic 30 Hz room runner, Redis Pub/Sub, WebSocket telemetry and bedside commands;
   browser cockpit with bedside monitor, Impella, VA-ECMO, IABP and LVAD consoles.
 - **Vertical prototype:** live schematic echo (TEE ME long axis / PLAX), point-of-care blood gas,
-  ventilator FiO2/PEEP, V-AV conversion, and a preset bar with five one-click problem states
+  ventilator FiO2/PEEP, V-AV conversion, and five preset problem states, started from the main menu
   (VA-ECMO LV distension, Impella suction, Harlequin, IABP timing error & helium leak, HeartMate 3 low flow).
 - **All five MCS modalities:** VA/VV-ECMO, Impella CP/5.5, IABP and durable LVAD (see "IABP and LVAD" below).
 - **AI voice team:** AI Perfusionist + AI Bedside RN with closed-loop read-back, safety pushback,
