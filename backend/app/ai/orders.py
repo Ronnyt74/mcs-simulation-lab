@@ -381,6 +381,10 @@ def _transfuse(clause: str) -> Intent | None:
 
 def _vent(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     """Ventilator orders: tidal volume, rate, PEEP, ventilator FiO2, pressure control, Ti, tube compensation, mechanics check."""
+    if re.search(r"\bextubat", clause):
+        return ToolIntent("adjust_ventilator", {"intubate": False})
+    if re.search(r"\bintubat", clause):
+        return ToolIntent("adjust_ventilator", {"intubate": True})
     vent_ctx = re.search(r"\b(vent|ventilator|peep|tidal volume|tidal|vt|resp(iratory)? rate|plateau|pressure control|volume control|atc|tube compensation|driving pressure|compliance|auto-?peep|i:e|inspiratory)\b", clause)
     no_ecmo_fio2 = frame is not None and frame.ecmo is None and re.search(r"\bfio2\b", clause)
     if not vent_ctx and not no_ecmo_fio2:

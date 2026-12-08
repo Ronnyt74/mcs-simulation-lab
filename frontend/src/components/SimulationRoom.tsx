@@ -29,14 +29,22 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
       <div className="mx-auto mt-16 max-w-xl rounded-xl border border-white/15 bg-zinc-900/80 p-8 text-center">
         <h2 className="text-xl font-semibold">Scenario stopped</h2>
         <p className="mt-2 text-sm text-white/60">
-          The simulation is no longer running. Pick a scenario from the menu at the top, or restart this one from the beginning.
+          The simulation is no longer running. Go back to the main menu to pick another scenario, or restart this one from the beginning.
         </p>
+        <div className="mt-5 flex justify-center gap-3">
+        <a
+          href="/"
+          className="rounded-lg border border-emerald-400/60 bg-emerald-950/60 px-4 py-2 font-semibold text-emerald-100 hover:bg-emerald-900/70"
+        >
+          Back to main menu
+        </a>
         <button
           onClick={() => window.location.reload()}
-          className="mt-5 rounded-lg border border-sky-400/60 bg-sky-950/60 px-4 py-2 font-semibold text-sky-100 hover:bg-sky-900/70"
+          className="rounded-lg border border-sky-400/60 bg-sky-950/60 px-4 py-2 font-semibold text-sky-100 hover:bg-sky-900/70"
         >
           Restart this scenario
         </button>
+        </div>
       </div>
     );
   }

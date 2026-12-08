@@ -64,6 +64,7 @@ class PatientBaseline(_Strict):
     shunt_fraction: float = Field(ge=0.05, le=0.65, description="Intrapulmonary shunt fraction.")
     vent_fio2: float = Field(ge=0.21, le=1.0)
     vent_peep_cmh2o: float = Field(ge=5, le=24)
+    intubated: bool | None = Field(default=None, description="Mechanically ventilated at the start. None = intubated if on ECMO or shunt fraction >= 0.3.")
     baseline_lactate_mmol: float = Field(ge=0.5, le=18)
     baseline_hco3_meq: float = Field(ge=8, le=32)
     # Haematology (defaults: normal adult)

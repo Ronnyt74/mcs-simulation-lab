@@ -11,8 +11,10 @@ from app.models.commands import InjectFault, SetPatient, SetVentilator
 from app.scenarios.loader import build_simulation, load_scenario
 
 
-def _run(sid: str = "healthy_baseline", seconds: float = 5.0):
+def _run(sid: str = "healthy_baseline", seconds: float = 5.0, intubate: bool = True):
     r = build_simulation(load_scenario(sid))
+    if intubate:
+        r.sim.apply_command(SetVentilator(intubate=True))
     r.run(seconds)
     return r, r.sim
 
@@ -135,3 +137,30 @@ def test_orders_and_summary() -> None:
     assert interpret("what is the plateau", f).intents[0].tool == "ventilator_check"  # type: ignore[union-attr]
     text = ventilator_summary(f)
     assert text.startswith("Vent:") and "plateau" in text and "compliance" in text
+
+
+def test_spontaneously_breathing_patient_has_no_ventilator_until_intubated() -> None:
+    r, sim = _run(intubate=False)
+    f = sim.frame()
+    assert f.ventilator.intubated is False
+    assert sim.gas.params.ventilation_scale == pytest.approx(1.0)
+    assert sim.baseline_params.intrathoracic_pressure == pytest.approx(0.0)
+    assert not [a for a in f.alarms if a.source == "ventilator"]
+    assert "not intubated" in ventilator_summary(f).lower()
+    paco2 = sim.gas.paco2
+    sim.apply_command(SetVentilator(intubate=True))
+    r.run(5)
+    f2 = sim.frame()
+    assert f2.ventilator.intubated is True and f2.ventilator.exhaled_tidal_volume_ml > 300
+    assert sim.gas.paco2 == pytest.approx(paco2, abs=3)  # intubating at the reference settings is neutral
+    sim.apply_command(SetVentilator(intubate=False))
+    r.run(1)
+    assert sim.frame().ventilator.intubated is False
+
+
+def test_ecmo_scenarios_start_intubated_and_orders_parse_airway() -> None:
+    _, sim = _run("ecpella_shock", 1.0, intubate=False)
+    f = sim.frame()
+    assert f.ventilator.intubated is True
+    assert interpret("intubate the patient", f).intents[0].args == {"intubate": True}  # type: ignore[union-attr]
+    assert interpret("extubate", f).intents[0].args == {"intubate": False}  # type: ignore[union-attr]

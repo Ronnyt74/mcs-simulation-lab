@@ -554,14 +554,16 @@ class ToolBridge:
         ti_s: float | None = None,
         ett_id_mm: float | None = None,
         atc_percent: float | None = None,
+        intubate: bool | None = None,
         confirmed: bool = False,
     ) -> ToolResult:
-        """RN / RT: ventilator settings. FiO2 as a fraction (0.21-1.0)."""
+        """RN / RT: ventilator settings (intubate=true starts ventilation, false extubates). FiO2 as a fraction (0.21-1.0)."""
         owner = TOOL_OWNER["adjust_ventilator"]
         if fio2 is not None and fio2 > 1.0:
             fio2 = fio2 / 100.0  # "FiO2 60" means 60%
         args = {k: v for k, v in dict(mode=mode, fio2=fio2, peep=peep, tidal_volume_ml=tidal_volume_ml, rate=rate,
-                                       inspiratory_pressure=inspiratory_pressure, ti_s=ti_s, ett_id_mm=ett_id_mm, atc_percent=atc_percent).items() if v is not None}
+                                       inspiratory_pressure=inspiratory_pressure, ti_s=ti_s, ett_id_mm=ett_id_mm, atc_percent=atc_percent,
+                                       intubate=intubate).items() if v is not None}
         frame = self.port.frame()
         v = frame.ventilator if frame else None
         if not args:
@@ -592,6 +594,10 @@ def describe_vent_change(cmd: SetVentilator, v: Any) -> str:
     parts = []
     def frm(cur: Any, unit: str = "") -> str:
         return "" if cur is None else f" from {cur:g}{unit}"
+    if cmd.intubate is True:
+        parts.append("patient intubated, on the ventilator")
+    elif cmd.intubate is False:
+        parts.append("patient extubated")
     if cmd.mode is not None:
         parts.append("pressure control" if cmd.mode == "PC" else "volume control")
     if cmd.tidal_volume_ml is not None:
@@ -621,6 +627,8 @@ def ventilator_summary(frame: TelemetryFrame) -> str:
     """RN / RT spoken ventilator readout (starts with 'Vent:' for the debrief)."""
     v = frame.ventilator
     assert v is not None
+    if not v.intubated:
+        return f"Vent: not intubated, breathing on their own with FiO2 about {round(v.fio2 * 100)}%."
     if v.disconnected:
         return "Vent: circuit disconnected, no exhaled volume."
     setting = f"volume control {v.set_tidal_volume_ml} mL" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
@@ -737,7 +745,7 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "description": "Bedside RN / RT. Ventilator settings; only the ones named change. mode VC (set tidal volume) or PC (set inspiratory pressure above PEEP).",
         "parameters": {"mode": "VC|PC", "fio2": "number 0.21-1.0", "peep": "number 0-24 cmH2O", "tidal_volume_ml": "number 150-900",
                        "rate": "number 4-40", "inspiratory_pressure": "number 5-40 cmH2O", "ti_s": "number 0.4-3 s",
-                       "ett_id_mm": "number 5-9", "atc_percent": "number 0-100", "confirmed": "boolean"},
+                       "ett_id_mm": "number 5-9", "atc_percent": "number 0-100", "intubate": "boolean (true intubate, false extubate)", "confirmed": "boolean"},
     },
     "ventilator_check": {
         "description": "Bedside RN / RT. Read out ventilator settings and mechanics: peak, plateau, driving pressure, exhaled Vt, minute ventilation, static/dynamic compliance, resistance, auto-PEEP.",

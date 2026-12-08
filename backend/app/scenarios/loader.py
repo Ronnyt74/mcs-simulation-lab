@@ -51,6 +51,7 @@ class PatientOverrides(_Model):
     recruitable_shunt_fraction: float | None = Field(default=None, ge=0, le=1)
     initial_lactate: float | None = Field(default=None, ge=0, le=25, description="mmol/L at scenario start (prior shock).")
     hemoglobin: float | None = Field(default=None, ge=4, le=18, description="g/dL at scenario start.")
+    intubated: bool | None = Field(default=None, description="None = intubated if on ECMO or with a large shunt.")
 
 
 class ECMOConfig(_Model):
@@ -157,6 +158,8 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     sim = MCSSimulation(circ, resp)
     sim.labs.configure(scenario.identity.weight_kg, scenario.identity.sex, o.hemoglobin)
     sim.circ.add_volume(o.extra_volume_ml if o.extra_volume_ml is not None else preset.extra_volume_ml)
+    if o.intubated is not None:
+        sim.vent.intubated = o.intubated
     d = scenario.devices
     if d.ecmo:
         sim.attach_ecmo(

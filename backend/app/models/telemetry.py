@@ -304,6 +304,7 @@ class Ventilator(_Frozen):
     peak_tracheal_pressure: float | None = Field(default=None, description="Calculated tracheal pressure (airway minus tube drop), cmH2O.")
     disconnected: bool = False
     ett_obstruction: float = 0.0
+    intubated: bool = Field(default=True, description="False: breathing spontaneously (supplemental O2 at fio2), no ventilator.")
 
 
 class BloodGas(_Frozen):

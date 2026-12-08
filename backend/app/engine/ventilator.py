@@ -190,6 +190,9 @@ class VentilatorModel:
     settings: VentSettings = field(default_factory=VentSettings)
     mechanics: LungMechanics = field(default_factory=LungMechanics)
     cycle: BreathCycle | None = None
+    # None = decide at the first beat (intubated if on ECMO or with a large shunt); False = breathing
+    # spontaneously, no ventilator effects.
+    intubated: bool | None = None
     _key: tuple | None = None
     _ref: BreathCycle | None = None
     _ref_va: float = 0.0
@@ -205,6 +208,12 @@ class VentilatorModel:
         if self._ref is None and not self.mechanics.disconnected:
             self._ref, self._ref_va = self.cycle, self.alveolar_ventilation(self.cycle)
         return True
+
+    def reset_reference(self) -> None:
+        """Forget the reference breath and the cached cycle (on intubation the current settings become the reference)."""
+        self._ref = None
+        self._key = None
+        self.cycle = None
 
     def change(self, **kwargs: object) -> None:
         self.settings = replace(self.settings, **kwargs)  # type: ignore[arg-type]

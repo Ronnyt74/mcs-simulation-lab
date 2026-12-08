@@ -142,6 +142,15 @@ function Settings({ vent }: { vent: Ventilator }) {
         <button disabled={!connected} onClick={() => setVent({ suction_ett: true })} className="rounded border border-white/20 px-2 py-1 hover:bg-white/10 disabled:opacity-40">
           Suction ETT
         </button>
+        <button
+          disabled={!connected}
+          onClick={() => {
+            if (window.confirm("Extubate the patient? The ventilator is removed and the patient breathes spontaneously.")) setVent({ intubate: false });
+          }}
+          className="ml-auto rounded border border-white/20 px-2 py-1 text-white/70 hover:bg-white/10 disabled:opacity-40"
+        >
+          Extubate
+        </button>
         {vent.disconnected && (
           <button disabled={!connected} onClick={() => setVent({ reconnect: true })} className="animate-pulse rounded border border-red-400 bg-red-700 px-2 py-1 font-bold text-white">
             Reconnect circuit
@@ -152,9 +161,31 @@ function Settings({ vent }: { vent: Ventilator }) {
   );
 }
 
+/** Shown instead of the ventilator while the patient breathes on their own. */
+function AirwayCard({ vent }: { vent: Ventilator }) {
+  const setVent = useSimStore((s) => s.setVent);
+  const connected = useSimStore((s) => s.status === "open");
+  return (
+    <section className="flex flex-wrap items-center gap-3 rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-sm text-white" aria-label="Airway">
+      <span className="font-semibold">Airway</span>
+      <span className="text-white/65">Not intubated · breathing spontaneously · supplemental O₂ FiO₂ {Math.round(vent.fio2 * 100)}%</span>
+      <button
+        disabled={!connected}
+        onClick={() => {
+          if (window.confirm("Intubate the patient and start mechanical ventilation?")) setVent({ intubate: true });
+        }}
+        className="ml-auto rounded-lg border border-sky-400/60 bg-sky-950/60 px-3 py-1 font-semibold text-sky-100 hover:bg-sky-900/70 disabled:opacity-40"
+      >
+        Intubate
+      </button>
+    </section>
+  );
+}
+
 export default function VentilatorPanel() {
   const vent = useSimStore((s) => s.readouts?.ventilator);
   if (!vent) return null;
+  if (vent.intubated === false) return <AirwayCard vent={vent} />;
   const v = vent;
   const hiPeak = (v.peak_pressure ?? 0) > 40;
   const hiPlat = (v.plateau_pressure ?? 0) > 30;

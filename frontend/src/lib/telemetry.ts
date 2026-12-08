@@ -76,6 +76,8 @@ export interface Ventilator {
   peak_tracheal_pressure?: number | null;
   disconnected: boolean;
   ett_obstruction: number;
+  /** False for a spontaneously breathing patient: no ventilator is shown until intubation. */
+  intubated?: boolean;
 }
 
 export interface VentChanges {
@@ -90,6 +92,7 @@ export interface VentChanges {
   atc_percent?: number;
   reconnect?: boolean;
   suction_ett?: boolean;
+  intubate?: boolean;
 }
 
 export type AbgSite = "right_radial" | "left_radial" | "femoral";

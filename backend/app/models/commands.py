@@ -181,6 +181,7 @@ class SetVentilator(_Cmd):
     fio2: float | None = Field(default=None, ge=0.21, le=1.0)
     ett_id_mm: float | None = Field(default=None, ge=5.0, le=9.0, description="Endotracheal tube internal diameter, mm.")
     atc_percent: float | None = Field(default=None, ge=0, le=100, description="Automatic tube compensation (pressure control), %.")
+    intubate: bool | None = Field(default=None, description="true = intubate and start mechanical ventilation, false = extubate.")
     reconnect: bool = False
     suction_ett: bool = Field(default=False, description="Suction / clear the endotracheal tube.")
 

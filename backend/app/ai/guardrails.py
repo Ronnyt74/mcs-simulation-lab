@@ -104,6 +104,11 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 return Concern("confirm", "In standby the balloon sits still in the aorta and can clot within minutes. Confirm standby?")
         case SetVentilator():
             v = frame.ventilator if frame else None
+            if cmd.intubate is False and v is not None and v.intubated:
+                return Concern("confirm", "Extubating stops mechanical ventilation and PEEP. Confirm extubation?")
+            settings = [k for k in ("mode", "rate", "tidal_volume_ml", "inspiratory_pressure", "ti_s", "peep", "ett_id_mm", "atc_percent") if getattr(cmd, k) is not None]
+            if v is not None and not v.intubated and cmd.intubate is not True and (settings or cmd.reconnect or cmd.suction_ett):
+                return Concern("refuse", "The patient is not intubated, so there is no ventilator to set. Intubate first, or I can change the supplemental oxygen (FiO2).")
             if cmd.tidal_volume_ml is not None and cmd.tidal_volume_ml > 600:
                 return Concern("confirm", f"{cmd.tidal_volume_ml:.0f} mL is well above 6 to 8 mL/kg for most adults; it risks overdistension. Confirm?")
             if cmd.fio2 is not None and v is not None and cmd.fio2 < v.fio2 - 0.25 and has_alarm(frame, "patient.spo2_low"):

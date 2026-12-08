@@ -432,6 +432,14 @@ class MCSSimulation:
     def _ventilator_beat(self) -> None:
         """Recompute the steady breath if anything changed and push its effects into gas exchange and the circulation."""
         v, r = self.vent, self.gas.params
+        if v.intubated is None:
+            v.intubated = self.ecmo is not None or r.shunt_fraction >= 0.3
+        if not v.intubated:
+            r.ventilation_scale, r.peep_delivered = 1.0, None
+            b = self.baseline_params
+            if b.intrathoracic_pressure != 0.0 or b.pvr_lung_factor != 1.0:
+                self._set_baseline(intrathoracic_pressure=0.0, pvr_lung_factor=1.0)
+            return
         if v._ref is None:
             v.settings.tidal_volume_ml = r.tidal_volume_ml  # scenario loaders set these before the first beat
         v.mechanics.compliance_ml_cmh2o = r.compliance_ml_cmh2o
@@ -480,11 +488,14 @@ class MCSSimulation:
             driving_pressure=rd(cyc.driving_pressure) if cyc else None,
             peak_tracheal_pressure=rd(max(cyc.p_trach)) if cyc and cyc.p_trach else None,
             disconnected=v.mechanics.disconnected, ett_obstruction=round(v.mechanics.ett_obstruction, 2),
+            intubated=bool(v.intubated),
         )
 
     def ventilator_alarms(self) -> list[Alarm]:
         v, cyc = self.vent, self.vent.cycle
         out: list[Alarm] = []
+        if not v.intubated:
+            return out
         if v.mechanics.disconnected:
             return [Alarm(code="vent.disconnect", message="Ventilator: circuit disconnect / apnoea, no exhaled volume.", priority=AlarmPriority.HIGH, source="ventilator")]
         if cyc is None:
@@ -937,6 +948,10 @@ class MCSSimulation:
                     self.vent.change(**changes)
                     if "tidal_volume_ml" in changes:
                         r.tidal_volume_ml = changes["tidal_volume_ml"]  # type: ignore[assignment]
+                if cmd.intubate is not None and cmd.intubate != bool(self.vent.intubated):
+                    self.vent.intubated = cmd.intubate
+                    self.vent.mechanics.disconnected = False
+                    self.vent.reset_reference()
                 if cmd.reconnect:
                     self.vent.mechanics.disconnected = False
                 if cmd.suction_ett:

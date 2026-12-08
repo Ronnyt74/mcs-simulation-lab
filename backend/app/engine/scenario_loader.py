@@ -267,6 +267,8 @@ def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
     sim._set_baseline(rhythm=b.native_rhythm)
     sim.gas.params.compliance_ml_cmh2o = b.lung_compliance_ml_cmh2o
     sim.gas.params.tidal_volume_ml = round(6.0 * defn.synthetic_patient.weight_kg * 0.9, 0)  # ~6 mL/kg PBW
+    if b.intubated is not None:
+        sim.vent.intubated = b.intubated
     sim.hco3_base = b.baseline_hco3_meq + 0.9 * (b.baseline_lactate_mmol - LACTATE_BASELINE)
     sim.gas.params.hemoglobin = b.hemoglobin_g_dl
     sim.labs.configure(defn.synthetic_patient.weight_kg, defn.synthetic_patient.sex, b.hemoglobin_g_dl, b.platelets_k_ul)
