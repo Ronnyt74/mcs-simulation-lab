@@ -7,6 +7,7 @@ import EcmoConsole from "@/components/consoles/EcmoConsole";
 import HeartMate3Console from "@/components/consoles/HeartMate3Console";
 import IabpConsole from "@/components/consoles/IabpConsole";
 import ImpellaConsole from "@/components/consoles/ImpellaConsole";
+import TemporaryVadConsole from "@/components/consoles/TemporaryVadConsole";
 import VentilatorPanel from "@/components/consoles/VentilatorPanel";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
@@ -88,6 +89,8 @@ function ActiveRoom({ roomId, scenario, onStopped }: { roomId: string; scenario?
       impella: !!s.readouts?.impella,
       iabp: !!s.readouts?.iabp,
       hm3: !!s.readouts?.heartmate3,
+      rp: !!s.readouts?.impella_rp,
+      tvad: !!(s.readouts?.rvad || s.readouts?.temp_lvad),
     })),
   );
   // Keep the balloon console (with "insert") and the Impella escalation option on screen after a
@@ -167,6 +170,8 @@ function ActiveRoom({ roomId, scenario, onStopped }: { roomId: string; scenario?
               <DynamicTeeViewport />
             </div>
           )}
+          {has.tvad && <TemporaryVadConsole />}
+          {has.rp && <ImpellaConsole device="impella_rp" />}
           {has.hm3 && <HeartMate3Console />}
           {(has.iabp || hadIabp) && <IabpConsole />}
           {showImpella && <ImpellaConsole />}

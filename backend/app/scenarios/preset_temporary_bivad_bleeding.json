@@ -1,0 +1,22 @@
+{
+  "id": "preset_temporary_bivad_bleeding",
+  "title": "Preset 7: Temporary BiVAD after cardiac surgery: bleeding and tamponade",
+  "description": "Post-cardiotomy biventricular failure, 4 hours after surgery, on a temporary centrifugal BiVAD: a percutaneous dual-lumen RVAD (right atrium to pulmonary artery) and a surgical LVAD draining the left atrium into the aorta. Mediastinal bleeding starts, then the chest tubes stop draining. The team must read falling pump flows, inflow chatter and very negative inlet pressures as under-filling, give blood rather than more speed, keep the right pump below the left, and recognise clot tamponade (equalising filling pressures, both pumps chattering) that needs re-exploration.",
+  "learning_objectives": [
+    "Interpret temporary centrifugal VAD flow, speed and inlet pressure; recognise inflow chatter as under-filling",
+    "Restore preload with blood products and reduce speed; never chase low flow with more speed",
+    "Balance a BiVAD: RVAD flow at or below LVAD flow to avoid flooding the left atrium",
+    "Recognise post-cardiotomy tamponade on support and call for re-exploration"
+  ],
+  "identity": {"synthetic_id": "SIM-PRE-107", "display_name": "Synthetic Patient Quentin", "age_years": 57, "sex": "M", "weight_kg": 82},
+  "preset": "cardiogenic_shock",
+  "overrides": {"extra_volume_ml": 400, "initial_lactate": 2.8, "hemoglobin": 9.0, "intubated": true},
+  "devices": {
+    "temporary_lvad": {"speed_rpm": 3600, "inflow_site": "la"},
+    "temporary_rvad": {"speed_rpm": 2700}
+  },
+  "events": [
+    {"at_s": 40, "note": "Chest tube output rising: 700 mL over the last few minutes", "command": {"type": "give_volume", "ml": -700}},
+    {"at_s": 150, "note": "Chest tubes have stopped draining", "command": {"type": "set_patient", "pericardial_pressure": 12}}
+  ]
+}

@@ -22,10 +22,11 @@ import math
 from collections import deque
 from dataclasses import replace
 
-from app.engine.circulation import CirculationParams, ExternalFlows
+from app.engine.circulation import LA, RA, CirculationParams, ExternalFlows
 from app.engine.devices.heartmate3 import HeartMate3
 from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
+from app.engine.devices.temporary_vad import TemporaryVAD
 from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, EXCHANGE_DURATION_S, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
 from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
@@ -50,6 +51,9 @@ from app.models.commands import (
     SetIABP,
     SetImpella,
     SetImpellaPurge,
+    SetTemporaryVAD,
+    InsertTemporaryVAD,
+    RelieveTamponade,
     SetPatient,
     SetVentilator,
     TransfuseBloodProduct,
@@ -77,6 +81,7 @@ from app.models.telemetry import (
 ML_S_TO_LPM = 60.0 / 1000.0
 AV_OPEN_FLOW_THRESHOLD = 1.0  # mL/s
 STASIS_BEATS = 3
+TAMPONADE_RELIEF_DELAY_S = 60.0  # set-up time before a re-exploration / drain relieves tamponade
 CRYSTALLOID_RETAINED_FRACTION = 0.3  # fraction of a crystalloid bolus that stays intravascular
 CRYSTALLOID_REDISTRIBUTION_TAU_S = 600.0
 # Lactate: steady state rises once O2 extraction exceeds ~35% (supply-dependent VO2).
@@ -130,7 +135,7 @@ class _BeatAccumulator:
     __slots__ = (
         "t", "sa_sum", "sa_max", "sa_min", "sv_sum", "pa_sum", "pa_max", "pa_min", "pv_sum",
         "lv_pmax", "lv_vmin", "av_volume", "av_open_t", "notch_t", "pulmonic_volume",
-        "systemic_volume", "lv_out_volume", "edp", "edv",
+        "systemic_volume", "lv_out_volume", "edp", "edv", "pa_device_volume",
     )
 
     def __init__(self) -> None:
@@ -151,6 +156,7 @@ class _BeatAccumulator:
         self.pulmonic_volume = 0.0
         self.systemic_volume = 0.0
         self.lv_out_volume = 0.0
+        self.pa_device_volume = 0.0  # RA -> PA pumped by an Impella RP / temporary RVAD
         self.edp: float | None = None
         self.edv: float | None = None
 
@@ -187,6 +193,10 @@ class MCSSimulation:
         self.impella: Impella | None = None
         self.iabp: IABP | None = None
         self.hm3: HeartMate3 | None = None
+        self.tamponade_relief_at: float | None = None  # sim time when a re-exploration / drain takes effect
+        self.impella_rp: Impella | None = None
+        self.rvad: TemporaryVAD | None = None
+        self.temp_lvad: TemporaryVAD | None = None
         self.hemodynamics: Hemodynamics | None = None
         self.history: deque[Hemodynamics] = deque(maxlen=30)
         self._acc = _BeatAccumulator()
@@ -231,8 +241,28 @@ class MCSSimulation:
         self.hm3 = HeartMate3(speed_rpm)
         return self.hm3
 
+    def attach_impella_rp(self, p_level: int = 4) -> Impella:
+        """Right-sided axial pump: inflow IVC / RA -> outflow pulmonary artery."""
+        if self.rvad is not None:
+            raise ValueError("A temporary RVAD is already supporting the RV")
+        self.impella_rp = Impella(ImpellaModel.RP, p_level=p_level)
+        return self.impella_rp
+
+    def attach_temporary_vad(self, config: str, speed_rpm: float = 3200.0, inflow_site: str | None = None) -> TemporaryVAD:
+        """Temporary centrifugal VAD. RVAD: RA -> PA (dual-lumen); LVAD: LA or LV apex -> aorta."""
+        vad = TemporaryVAD(config, speed_rpm, inflow_site)
+        if config == "RVAD":
+            if self.impella_rp is not None:
+                raise ValueError("An Impella RP is already supporting the RV")
+            self.rvad = vad
+        else:
+            if self.hm3 is not None:
+                raise ValueError("Not with a durable LVAD in place")
+            self.temp_lvad = vad
+        return vad
+
     def remove_device(self, name: str) -> None:
-        if name not in ("ecmo", "impella", "iabp", "hm3"):
+        if name not in ("ecmo", "impella", "iabp", "hm3", "impella_rp", "rvad", "temp_lvad"):
             raise ValueError(name)
         setattr(self, name, None)
         if name == "iabp":
@@ -261,6 +291,27 @@ class MCSSimulation:
         if self.hm3 is not None:
             ext.lv_to_sa += self.hm3.compute_flow(pr.lv, pr.sa, v_lv, lv_v0, c.t)
             self.hm3.accumulate(dt)
+        ra_v0 = c.params.ra.v0
+        if self.impella_rp is not None:
+            rp = self.impella_rp
+            ext.ra_to_pa += rp.compute_flow(pr.ra, pr.pa, c.v[RA], ra_v0, dt)
+            if rp.position is ImpellaPosition.OUTLET_IN_RV:
+                rp.placement_signal = pr.rv  # outlet pressure lumen now sits in the RV
+            rp.accumulate(dt)
+        if self.rvad is not None:
+            rv_ = self.rvad
+            if rv_.delivers_to_pa:
+                ext.ra_to_pa += rv_.compute_flow(pr.ra, pr.pa, c.v[RA], ra_v0, dt)
+            else:
+                ext.ra_to_rv += rv_.compute_flow(pr.ra, pr.rv, c.v[RA], ra_v0, dt)
+            rv_.accumulate(dt)
+        if self.temp_lvad is not None:
+            tl = self.temp_lvad
+            if tl.inflow_site == "la":
+                ext.la_to_sa += tl.compute_flow(pr.la, pr.sa, c.v[LA], c.params.la.v0, dt)
+            else:
+                ext.lv_to_sa += tl.compute_flow(pr.lv, pr.sa, v_lv, lv_v0, dt)
+            tl.accumulate(dt)
         if self.ecmo is not None:
             if self.ecmo.mode is ECMOMode.VA:
                 # V-AV: the jugular limb returns to the systemic veins (no net venous drainage).
@@ -293,7 +344,8 @@ class MCSSimulation:
         a.av_volume += f.aortic * dt
         a.pulmonic_volume += f.pulmonic * dt
         a.systemic_volume += (f.systemic + f.bronchial) * dt
-        a.lv_out_volume += (f.aortic + ext.lv_to_sa) * dt
+        a.lv_out_volume += (f.aortic + ext.lv_to_sa + ext.la_to_sa) * dt
+        a.pa_device_volume += ext.ra_to_pa * dt
         if self.iabp is not None:
             self.iabp.observe(p_art, c.t_in_beat, av_open)
 
@@ -318,6 +370,13 @@ class MCSSimulation:
             if self.hm3 is not None:
                 w["hm3_flow"].append(round(self.hm3.flow * ML_S_TO_LPM, 2))
                 w["hm3_power"].append(round(self.hm3.power, 2))
+            if self.impella_rp is not None:
+                w["impella_rp_motor_current"].append(round(self.impella_rp.motor_current, 0))
+                w["impella_rp_placement_signal"].append(round(self.impella_rp.placement_signal, 1))
+            if self.rvad is not None:
+                w["rvad_flow"].append(round(self.rvad.flow * ML_S_TO_LPM, 2))
+            if self.temp_lvad is not None:
+                w["temp_lvad_flow"].append(round(self.temp_lvad.flow * ML_S_TO_LPM, 2))
             paw, vflow, vvol, _ = self.vent.sample(c.t)
             w["paw"].append(round(paw, 1))
             w["vent_flow"].append(round(vflow, 1))
@@ -359,6 +418,7 @@ class MCSSimulation:
             aortic_valve_open_ms=av_open_ms,
             aortic_valve_closed=closed,
             lv_stasis=self._closed_beats >= STASIS_BEATS,
+            pericardial_pressure=c.params.pericardial_pressure,
         )
         self.hemodynamics = h
         self.history.append(h)
@@ -369,18 +429,26 @@ class MCSSimulation:
         if self.hm3 is not None:
             self.hm3.end_beat(T)
             self.hm3.ramp_tick(c.t, h)
+        if self.impella_rp is not None:
+            self.impella_rp.end_beat(T)
+        for vad in (self.rvad, self.temp_lvad):
+            if vad is not None:
+                vad.end_beat()
         if self.ecmo is not None:
             self.ecmo.end_beat(lv_output_lpm)
             self._ecmo_beat(lv_output_lpm, h, T)
         if self.iabp is not None:
             self.iabp.end_beat()
 
+        if self.tamponade_relief_at is not None and c.t >= self.tamponade_relief_at:
+            self.tamponade_relief_at = None
+            self._set_baseline(pericardial_pressure=0.0)
         self._ventilator_beat()
         ecmo = self.ecmo
         self.gas.update(
             GasExchangeInputs(
                 lv_output_lpm=lv_output_lpm,
-                pulmonary_flow_lpm=h.rv_output,
+                pulmonary_flow_lpm=h.rv_output + a.pa_device_volume / T * ML_S_TO_LPM,
                 ecmo_flow_lpm=ecmo.flow_lpm if ecmo else 0.0,
                 ecmo_mode=ecmo.mode.value if ecmo else None,
                 oxygenator_po2=ecmo.post_oxygenator_po2 if ecmo else None,
@@ -649,7 +717,7 @@ class MCSSimulation:
         self._reset_waveforms()
 
     def _reset_waveforms(self) -> None:
-        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "paw", "vent_flow", "vent_volume"]
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "impella_rp_motor_current", "impella_rp_placement_signal", "rvad_flow", "temp_lvad_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "paw", "vent_flow", "vent_volume"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
     def oxygenation(self) -> Oxygenation:
@@ -696,6 +764,9 @@ class MCSSimulation:
             q += max(0.0, self.impella.flow_lpm)
         if self.hm3 is not None:
             q += max(0.0, self.hm3.flow_lpm)
+        if self.temp_lvad is not None and self.temp_lvad.inflow_site == "lv":
+            # LA drainage does not wash the LV: a closed aortic valve then means true LV stasis.
+            q += max(0.0, self.temp_lvad.flow_lpm)
         return q
 
     def alarms(self) -> list[Alarm]:
@@ -714,7 +785,7 @@ class MCSSimulation:
                 out.append(Alarm(code="patient.pcwp_high", message=f"PCWP {h.pcwp:.0f} mmHg: pulmonary oedema risk.", priority=AlarmPriority.MEDIUM, source="patient"))
         if self.gas.spo2_upper < 0.88:
             out.append(Alarm(code="patient.spo2_low", message=f"Right radial SpO2 {self.gas.spo2_upper * 100:.0f}%", priority=AlarmPriority.HIGH, source="patient"))
-        for dev in (self.ecmo, self.impella, self.iabp, self.hm3):
+        for dev in (self.ecmo, self.impella, self.iabp, self.hm3, self.impella_rp, self.rvad, self.temp_lvad):
             if dev is not None:
                 out.extend(dev.alarms())
         out.extend(self.ventilator_alarms())
@@ -735,6 +806,10 @@ class MCSSimulation:
             iabp_balloon_pressure=list(w["iabp_balloon_pressure"]) if self.iabp else None,
             hm3_flow=list(w["hm3_flow"]) if self.hm3 else None,
             hm3_power=list(w["hm3_power"]) if self.hm3 else None,
+            impella_rp_motor_current=list(w["impella_rp_motor_current"]) if self.impella_rp else None,
+            impella_rp_placement_signal=list(w["impella_rp_placement_signal"]) if self.impella_rp else None,
+            rvad_flow=list(w["rvad_flow"]) if self.rvad else None,
+            temp_lvad_flow=list(w["temp_lvad_flow"]) if self.temp_lvad else None,
             lv_volume=list(w["lv_volume"]),
             rv_volume=list(w["rv_volume"]),
             rv_pressure=list(w["rv_pressure"]),
@@ -760,6 +835,9 @@ class MCSSimulation:
             impella=self.impella.status() if self.impella else None,
             iabp=self.iabp.status() if self.iabp else None,
             heartmate3=self.hm3.status() if self.hm3 else None,
+            impella_rp=self.impella_rp.status() if self.impella_rp else None,
+            rvad=self.rvad.status() if self.rvad else None,
+            temp_lvad=self.temp_lvad.status() if self.temp_lvad else None,
             ventilator=self.ventilator_out(),
             infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
             alarms=self.alarms(),
@@ -817,30 +895,64 @@ class MCSSimulation:
                 else:
                     self.ecmo.air_in_circuit = False
             case SetImpella():
-                if self.impella is None:
-                    raise ValueError("No Impella attached")
+                imp = self.impella_rp if cmd.device == "impella_rp" else self.impella
+                if imp is None:
+                    raise ValueError("No Impella RP attached" if cmd.device == "impella_rp" else "No Impella attached")
                 if cmd.p_level is not None:
-                    self.impella.set_p_level(cmd.p_level)
+                    imp.set_p_level(cmd.p_level)
                 if cmd.position is not None:
-                    self.impella.position = ImpellaPosition(cmd.position)
+                    is_rp = imp.model is ImpellaModel.RP
+                    if is_rp and cmd.position in ("too_deep", "in_aorta"):
+                        raise ValueError("Impella RP positions: correct, inlet_against_wall, outlet_in_rv")
+                    if not is_rp and cmd.position == "outlet_in_rv":
+                        raise ValueError("outlet_in_rv applies to the Impella RP only")
+                    imp.position = ImpellaPosition(cmd.position)
             case SetImpellaPurge():
-                if self.impella is None:
+                imp = self.impella_rp if cmd.device == "impella_rp" else self.impella
+                if imp is None:
                     raise ValueError("No Impella attached")
-                if cmd.action == "flush" and not self.impella.flush_purge():
+                if cmd.action == "flush" and not imp.flush_purge():
                     raise ValueError("Purge fully blocked: flushing failed, replace the purge cassette")
                 if cmd.action == "replace_cassette":
-                    self.impella.replace_purge_cassette()
+                    imp.replace_purge_cassette()
                 if cmd.dextrose_percent is not None:
-                    self.impella.purge_dextrose_percent = cmd.dextrose_percent
-                    self.impella._update_purge(0.0)
+                    imp.purge_dextrose_percent = cmd.dextrose_percent
+                    imp._update_purge(0.0)
                 if cmd.purge_resistance is not None:
-                    self.impella.purge_resistance = cmd.purge_resistance
+                    imp.purge_resistance = cmd.purge_resistance
                 if cmd.purge_leak is not None:
-                    self.impella.purge_leak = cmd.purge_leak
+                    imp.purge_leak = cmd.purge_leak
             case InsertImpella():
+                if cmd.model == "RP":
+                    if self.impella_rp is not None:
+                        raise ValueError("An Impella RP is already in place")
+                    self.attach_impella_rp(cmd.p_level)
+                    return
                 if self.impella is not None:
                     raise ValueError("An Impella is already in place")
                 self.attach_impella(cmd.model, p_level=cmd.p_level)
+            case SetTemporaryVAD():
+                vad = self.rvad if cmd.vad == "rvad" else self.temp_lvad
+                if vad is None:
+                    raise ValueError(f"No temporary {cmd.vad.upper()} in place")
+                if cmd.speed_rpm is not None:
+                    vad.set_speed(cmd.speed_rpm)
+                if cmd.low_flow_alarm_lpm is not None:
+                    vad.low_flow_alarm_lpm = cmd.low_flow_alarm_lpm
+                if cmd.restore_power:
+                    vad.powered, vad.hand_crank = True, False
+                if cmd.hand_crank is not None:
+                    if cmd.hand_crank and vad.powered:
+                        raise ValueError("Console has power: the hand crank is only for a power failure")
+                    vad.hand_crank = cmd.hand_crank
+                if cmd.reposition:
+                    if vad.config != "RVAD":
+                        raise ValueError("Reposition applies to the dual-lumen RVAD cannula")
+                    vad.position = "correct"
+            case InsertTemporaryVAD():
+                if (self.rvad if cmd.config == "RVAD" else self.temp_lvad) is not None:
+                    raise ValueError(f"A temporary {cmd.config} is already in place")
+                self.attach_temporary_vad(cmd.config, cmd.speed_rpm, cmd.inflow_site)
             case SetIABP():
                 if self.iabp is None:
                     raise ValueError("No IABP attached")
@@ -891,6 +1003,11 @@ class MCSSimulation:
                 self.hm3.set_speed(speed, low)
                 if cmd.artificial_pulse is not None:
                     self.hm3.artificial_pulse = cmd.artificial_pulse
+            case RelieveTamponade():
+                if self.baseline_params.pericardial_pressure <= 0.5:
+                    raise ValueError("No pericardial collection under pressure to drain")
+                if self.tamponade_relief_at is None:
+                    self.tamponade_relief_at = c.t + TAMPONADE_RELIEF_DELAY_S
             case RemoveDevice():
                 if getattr(self, cmd.device) is None:
                     raise ValueError(f"No {cmd.device} in place")
@@ -996,6 +1113,16 @@ class MCSSimulation:
             self.vent.mechanics.airway_resistance = 8.0 + 32.0 * s
         elif cmd.fault == "circuit_air" and self.ecmo:
             self.ecmo.air_in_circuit = s > 0
+        elif cmd.fault == "impella_rp_migration" and self.impella_rp:
+            self.impella_rp.position = ImpellaPosition.OUTLET_IN_RV if s > 0 else ImpellaPosition.CORRECT
+        elif cmd.fault == "rvad_outflow_migration" and self.rvad:
+            self.rvad.position = "outlet_in_rv" if s > 0 else "correct"
+        elif cmd.fault in ("rvad_power_failure", "temp_lvad_power_failure") and (vad := self.rvad if cmd.fault.startswith("rvad") else self.temp_lvad):
+            vad.powered = s <= 0
+            if vad.powered:
+                vad.hand_crank = False
+        elif cmd.fault in ("rvad_circuit_thrombus", "temp_lvad_circuit_thrombus") and (vad := self.rvad if cmd.fault.startswith("rvad") else self.temp_lvad):
+            vad.thrombus = s
         elif cmd.fault == "hit":
             if s > 0:
                 self.labs.start_hit()

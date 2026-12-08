@@ -24,6 +24,9 @@ from app.models.commands import (
     TransfuseBloodProduct,
     AdjustCannula,
     EcmoCircuitAction,
+    InsertTemporaryVAD,
+    RelieveTamponade,
+    SetTemporaryVAD,
 )
 from app.engine.labs_and_oxygenation import PANEL_LABEL
 
@@ -43,7 +46,9 @@ POSITION_LABEL = {
     "inlet_against_wall": "inlet against the wall",
     "too_deep": "too deep",
     "in_aorta": "pulled back into the aorta",
+    "outlet_in_rv": "outlet fallen back into the RV",
 }
+REMOVED_LABEL = {"iabp": "IABP", "impella": "Impella", "impella_rp": "Impella RP", "rvad": "Temporary RVAD", "temp_lvad": "Temporary LVAD"}
 
 
 def fmt_rate(drug: str, rate: float) -> str:
@@ -84,17 +89,39 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append(f"P{cmd.p_level}")
             if cmd.position is not None:
                 parts.append("repositioned" if cmd.position == "correct" else POSITION_LABEL[cmd.position])
-            return "Impella: " + ", ".join(parts)
+            return ("Impella RP: " if cmd.device == "impella_rp" else "Impella: ") + ", ".join(parts)
         case SetImpellaPurge():
+            name = "Impella RP" if cmd.device == "impella_rp" else "Impella"
             if cmd.action == "flush":
-                return "Impella purge flushed"
+                return f"{name} purge flushed"
             if cmd.action == "replace_cassette":
-                return "Impella purge cassette replaced"
+                return f"{name} purge cassette replaced"
             if cmd.dextrose_percent is not None:
-                return f"Impella purge solution D{cmd.dextrose_percent}"
-            return "Impella purge fault (instructor)"
+                return f"{name} purge solution D{cmd.dextrose_percent}"
+            return f"{name} purge fault (instructor)"
         case InsertImpella():
             return f"Impella {cmd.model} inserted at P{cmd.p_level}"
+        case SetTemporaryVAD():
+            name = "RVAD" if cmd.vad == "rvad" else "Temporary LVAD"
+            parts = []
+            if cmd.restore_power:
+                parts.append("power restored")
+            if cmd.hand_crank is not None:
+                parts.append("hand crank" if cmd.hand_crank else "off hand crank")
+            if cmd.speed_rpm is not None:
+                parts.append(f"{cmd.speed_rpm:.0f} RPM")
+            if cmd.reposition:
+                parts.append("cannula repositioned into the PA")
+            if cmd.low_flow_alarm_lpm is not None:
+                parts.append(f"low-flow alarm {cmd.low_flow_alarm_lpm:g} L/min")
+            return f"{name}: " + (", ".join(parts) or "no change")
+        case InsertTemporaryVAD():
+            where = {"RVAD": "RA to PA dual-lumen", "LVAD": "left atrium to aorta"}[cmd.config]
+            if cmd.config == "LVAD" and cmd.inflow_site == "lv":
+                where = "LV apex to aorta"
+            return f"Temporary {cmd.config} started ({where}) at {cmd.speed_rpm:.0f} RPM"
+        case RelieveTamponade():
+            return "Cardiac surgery called: " + ("bedside re-exploration" if cmd.method == "surgical_reexploration" else "pericardiocentesis")
         case SetIABP():
             parts = []
             if cmd.pumping is not None:
@@ -134,7 +161,7 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append(f"on {cmd.power_source}")
             return "LVAD: " + ", ".join(parts)
         case RemoveDevice():
-            return f"{'IABP' if cmd.device == 'iabp' else 'Impella'} removed"
+            return f"{REMOVED_LABEL[cmd.device]} removed"
         case GiveVolume():
             return f"Volume {cmd.ml:+.0f} mL" if cmd.ml >= 0 else f"Blood loss {-cmd.ml:.0f} mL"
         case AdministerBolus():

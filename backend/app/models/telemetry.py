@@ -25,7 +25,7 @@ class Alarm(_Frozen):
     code: str = Field(description="Stable machine-readable alarm id, e.g. 'impella.suction'.")
     message: str
     priority: AlarmPriority
-    source: str = Field(description="'patient', 'ecmo', 'impella', 'iabp' or 'heartmate3'.")
+    source: str = Field(description="'patient', 'ecmo', 'impella', 'impella_rp', 'iabp', 'heartmate3', 'rvad', 'temp_lvad' or 'ventilator'.")
 
 
 class Hemodynamics(_Frozen):
@@ -53,6 +53,7 @@ class Hemodynamics(_Frozen):
     aortic_valve_open_ms: float
     aortic_valve_closed: bool = Field(description="True when the aortic valve did not open during the last beat.")
     lv_stasis: bool = Field(description="Aortic valve closed for several consecutive beats: spontaneous echo contrast ('smoke') expected on TEE.")
+    pericardial_pressure: float = Field(default=0.0, description="Ground truth pericardial pressure, mmHg (tamponade when > ~5); echo and debrief only.")
 
 
 class Oxygenation(_Frozen):
@@ -228,6 +229,28 @@ class HeartMate3Status(_Frozen):
     ramp: HM3Ramp | None = None
 
 
+class TemporaryVADStatus(_Frozen):
+    """Temporary extracorporeal centrifugal VAD (RVAD: RA -> PA, LVAD: LA/LV -> aorta)."""
+
+    config: Literal["RVAD", "LVAD"]
+    cannula: str = Field(description="RVAD_Dual_Lumen, LA_to_aorta or LV_apex_to_aorta (generic names).")
+    inflow_site: str = Field(description="'ra', 'la' or 'lv'.")
+    speed_set_rpm: float
+    speed_rpm: float
+    flow_lpm: float
+    flow_min_lpm: float
+    flow_max_lpm: float
+    inlet_pressure_mmhg: float = Field(description="Pump inlet pressure (negative = suction).")
+    outlet_pressure_mmhg: float
+    low_flow_alarm_lpm: float
+    chatter: bool = Field(description="Inlet suction / line chatter in the last beat.")
+    suction_events: int
+    position: str = Field(description="'correct' or (RVAD) 'outlet_in_rv'.")
+    powered: bool
+    hand_crank: bool
+    thrombus: float
+
+
 class WaveformChunk(_Frozen):
     """Samples recorded since the previous frame, at ``sample_rate_hz``."""
 
@@ -243,6 +266,10 @@ class WaveformChunk(_Frozen):
     iabp_balloon_pressure: list[float] | None = Field(default=None, description="Balloon shuttle-gas pressure, mmHg.")
     hm3_flow: list[float] | None = None
     hm3_power: list[float] | None = None
+    impella_rp_motor_current: list[float] | None = None
+    impella_rp_placement_signal: list[float] | None = None
+    rvad_flow: list[float] | None = Field(default=None, description="Temporary RVAD flow, L/min.")
+    temp_lvad_flow: list[float] | None = Field(default=None, description="Temporary LVAD flow, L/min.")
     lv_volume: list[float] = Field(default_factory=list, description="LV volume, mL (drives the echo view).")
     rv_volume: list[float] = Field(default_factory=list, description="RV volume, mL.")
     rv_pressure: list[float] = Field(default_factory=list, description="RV pressure, mmHg.")
@@ -363,6 +390,9 @@ class TelemetryFrame(_Frozen):
     impella: ImpellaStatus | None = None
     iabp: IABPStatus | None = None
     heartmate3: HeartMate3Status | None = None
+    impella_rp: ImpellaStatus | None = None
+    rvad: TemporaryVADStatus | None = None
+    temp_lvad: TemporaryVADStatus | None = None
     ventilator: Ventilator | None = None
     infusions: dict[str, float] = Field(default_factory=dict, description="Running infusions in each drug's unit (see SetInfusion).")
     alarms: list[Alarm]

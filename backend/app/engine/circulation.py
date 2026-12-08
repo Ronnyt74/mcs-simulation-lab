@@ -190,6 +190,9 @@ class ExternalFlows:
     lv_to_sa: float = 0.0  # Impella, HeartMate 3
     sv_to_sa: float = 0.0  # VA-ECMO (venous drainage -> arterial return)
     sv_to_sv: float = 0.0  # VV-ECMO (hemodynamically neutral)
+    ra_to_pa: float = 0.0  # Impella RP, temporary RVAD
+    ra_to_rv: float = 0.0  # RVAD outflow fallen back into the RV
+    la_to_sa: float = 0.0  # temporary LVAD with left atrial inflow
 
 
 class LumpedCirculation:
@@ -275,13 +278,13 @@ class LumpedCirculation:
         """Advance one time step using precomputed flows. Returns True when a new beat starts."""
         v = self.v
         v[SV] += dt * (flows.systemic - flows.ra_inflow - ext.sv_to_sa)
-        v[RA] += dt * (flows.ra_inflow - flows.tricuspid)
-        v[RV] += dt * (flows.tricuspid - flows.pulmonic)
-        v[PA] += dt * (flows.pulmonic - flows.pulmonary)
+        v[RA] += dt * (flows.ra_inflow - flows.tricuspid - ext.ra_to_pa - ext.ra_to_rv)
+        v[RV] += dt * (flows.tricuspid - flows.pulmonic + ext.ra_to_rv)
+        v[PA] += dt * (flows.pulmonic - flows.pulmonary + ext.ra_to_pa)
         v[PV] += dt * (flows.pulmonary + flows.bronchial - flows.la_inflow)
-        v[LA] += dt * (flows.la_inflow - flows.mitral)
+        v[LA] += dt * (flows.la_inflow - flows.mitral - ext.la_to_sa)
         v[LV] += dt * (flows.mitral - flows.aortic - ext.lv_to_sa)
-        v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.sv_to_sa - flows.systemic - flows.bronchial)
+        v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.la_to_sa + ext.sv_to_sa - flows.systemic - flows.bronchial)
         # VV-ECMO drains and returns to the same compartment: no net volume change.
         self.t += dt
         self.t_in_beat += dt

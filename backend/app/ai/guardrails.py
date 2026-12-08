@@ -13,13 +13,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
+from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
 
 MAX_RPM_STEP = 1000.0
 MAX_LVAD_STEP = 200.0
+MAX_TVAD_STEP = 500.0  # temporary centrifugal VAD speed step that warrants a double-check
 LVAD_TYPICAL = (4800.0, 6200.0)
 PCWP_FLUID_CAUTION = 22.0
 HIGH_DOSE = {  # above this the AI asks for confirmation ("that's a big dose")
@@ -81,9 +82,9 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             if cmd.fio2 is not None and cmd.fio2 < 0.3 and e.mode != "VA":
                 return Concern("confirm", f"FdO2 {round(cmd.fio2 * 100)}% gives almost no oxygen transfer on VV. Confirm?")
         case SetImpella():
-            imp = frame.impella if frame else None
+            imp = (frame.impella_rp if cmd.device == "impella_rp" else frame.impella) if frame else None
             if imp is None:
-                return Concern("refuse", "There is no Impella in place.")
+                return Concern("refuse", "There is no Impella RP in place." if cmd.device == "impella_rp" else "There is no Impella in place.")
             if cmd.p_level is not None:
                 if cmd.p_level > imp.p_level and imp.suction:
                     return Concern(
@@ -91,9 +92,26 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                         f"We are in suction at P{imp.p_level}; going up will make it worse. I suggest lower P-level and check volume and position. Still go to P{cmd.p_level}?",
                     )
                 if cmd.p_level == 0:
-                    return Concern("confirm", "P0 with the pump in the ventricle lets blood flow backwards across it. Confirm P0?")
+                    where = "from the PA back into the right atrium" if cmd.device == "impella_rp" else "backwards across it"
+                    return Concern("confirm", f"P0 with the pump in place lets blood flow {where}. Confirm P0?")
                 if abs(cmd.p_level - imp.p_level) >= 4:
                     return Concern("confirm", f"That is a big jump from P{imp.p_level} to P{cmd.p_level}. Confirm?")
+        case SetTemporaryVAD():
+            vad = (frame.rvad if cmd.vad == "rvad" else frame.temp_lvad) if frame else None
+            name = "RVAD" if cmd.vad == "rvad" else "temporary LVAD"
+            if vad is None:
+                return Concern("refuse", f"There is no {name} on this patient.")
+            if cmd.speed_rpm is not None:
+                if cmd.speed_rpm == 0:
+                    return Concern("confirm", f"Zero RPM on a centrifugal {name} lets blood run backwards through the pump unless the line is clamped. Confirm?")
+                up = cmd.speed_rpm > vad.speed_set_rpm
+                if up and vad.chatter:
+                    return Concern("confirm", f"The {name} inflow is chattering at {vad.speed_set_rpm:.0f} RPM; more speed sucks the chamber down further. Volume and a look for bleeding or tamponade first? Still go to {cmd.speed_rpm:.0f}?")
+                if abs(cmd.speed_rpm - vad.speed_set_rpm) > MAX_TVAD_STEP:
+                    return Concern("confirm", f"That is {abs(cmd.speed_rpm - vad.speed_set_rpm):.0f} RPM in one step; we usually go 200 to 300 at a time. Confirm?")
+                lv = frame.temp_lvad if frame else None
+                if up and cmd.vad == "rvad" and lv is not None and vad.flow_lpm >= lv.flow_lpm - 0.3:
+                    return Concern("confirm", f"RVAD flow {vad.flow_lpm:.1f} is already at the LVAD flow {lv.flow_lpm:.1f}; pushing the right side harder floods the left atrium (pulmonary oedema). Raise the LVAD first, or confirm?")
         case SetIABP():
             b = frame.iabp if frame else None
             if b is None:

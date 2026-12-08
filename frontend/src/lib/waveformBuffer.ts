@@ -1,7 +1,7 @@
 // Mutable ring buffers for 125 Hz waveform samples. Written by the WebSocket handler and read
 // by the canvas render loop directly, never through React state, so streaming causes no renders.
 
-export const CHANNELS = ["ecg", "abp", "pap", "cvp", "lvp", "placement", "motor", "balloon", "bvol", "hm3flow", "hm3power", "lvv", "rvv", "rvp", "aof", "mvf", "paw", "vflow", "vvol"] as const;
+export const CHANNELS = ["ecg", "abp", "pap", "cvp", "lvp", "placement", "motor", "balloon", "bvol", "hm3flow", "hm3power", "lvv", "rvv", "rvp", "aof", "mvf", "paw", "vflow", "vvol", "rpplace", "rpmotor", "rvadflow", "tlvadflow"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 const CAPACITY = 125 * 20; // 20 s of samples per channel

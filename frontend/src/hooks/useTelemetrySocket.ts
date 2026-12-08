@@ -72,6 +72,10 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
                 vflow: w.vent_flow,
                 vvol: w.vent_volume,
                 mvf: w.mitral_flow,
+                rpplace: w.impella_rp_placement_signal,
+                rpmotor: w.impella_rp_motor_current,
+                rvadflow: w.rvad_flow,
+                tlvadflow: w.temp_lvad_flow,
               },
               w.sample_rate_hz,
             );

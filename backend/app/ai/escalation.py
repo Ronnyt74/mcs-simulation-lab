@@ -45,6 +45,9 @@ def _suction_msg(f: TelemetryFrame) -> str:
 def _av_msg(f: TelemetryFrame) -> str:
     h = f.hemodynamics
     pcwp = f"PCWP is {h.pcwp:.0f} and pulse pressure {h.pulse_pressure:.0f}" if h else "the LV is distending"
+    if f.temp_lvad is not None and f.temp_lvad.inflow_site == "la":
+        return (f"Aortic valve still not opening with the LVAD draining the left atrium, {pcwp}; the LV is static, thrombus risk. "
+                "Do you want inotropy to get some ejection, or anticoagulation reviewed?")
     return f"Aortic valve still not opening and {pcwp}, the LV is distending on full flow. Should we vent the LV or come down on flow?"
 
 

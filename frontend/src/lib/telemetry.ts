@@ -269,6 +269,37 @@ export interface HeartMate3Status {
   ramp: HM3Ramp | null;
 }
 
+/** Temporary extracorporeal centrifugal VAD (RVAD: RA -> PA dual-lumen; LVAD: LA / LV apex -> aorta). */
+export interface TemporaryVADStatus {
+  config: "RVAD" | "LVAD";
+  cannula: string;
+  inflow_site: "ra" | "la" | "lv";
+  speed_set_rpm: number;
+  speed_rpm: number;
+  flow_lpm: number;
+  flow_min_lpm: number;
+  flow_max_lpm: number;
+  inlet_pressure_mmhg: number;
+  outlet_pressure_mmhg: number;
+  low_flow_alarm_lpm: number;
+  chatter: boolean;
+  suction_events: number;
+  position: "correct" | "outlet_in_rv";
+  powered: boolean;
+  hand_crank: boolean;
+  thrombus: number;
+}
+
+export interface TemporaryVadChanges {
+  speed_rpm?: number;
+  low_flow_alarm_lpm?: number;
+  hand_crank?: boolean;
+  restore_power?: boolean;
+  reposition?: boolean;
+}
+
+export type ImpellaDevice = "impella" | "impella_rp";
+
 export interface Oxygenation {
   spo2_right_radial: number;
   spo2_lower_body: number;
@@ -293,6 +324,10 @@ export interface WaveformChunk {
   iabp_balloon_pressure: number[] | null;
   hm3_flow: number[] | null;
   hm3_power: number[] | null;
+  impella_rp_motor_current?: number[] | null;
+  impella_rp_placement_signal?: number[] | null;
+  rvad_flow?: number[] | null;
+  temp_lvad_flow?: number[] | null;
   lv_volume: number[];
   rv_volume: number[];
   rv_pressure: number[];
@@ -356,6 +391,9 @@ export interface TelemetryFrame {
   impella: ImpellaStatus | null;
   iabp: IABPStatus | null;
   heartmate3: HeartMate3Status | null;
+  impella_rp?: ImpellaStatus | null;
+  rvad?: TemporaryVADStatus | null;
+  temp_lvad?: TemporaryVADStatus | null;
   ventilator: Ventilator | null;
   infusions: Record<string, number>;
   alarms: Alarm[];
@@ -410,13 +448,16 @@ export type Command =
   | { type: "draw_abg"; site: AbgSite }
   | { type: "order_lab_panel"; panel: LabPanel; stat?: boolean }
   | { type: "transfuse_blood_product"; product: BloodProduct; units: number }
-  | { type: "insert_impella"; model: "CP" | "5.5"; p_level: number }
-  | { type: "set_impella"; p_level?: number; position?: "correct" | "inlet_against_wall" | "too_deep" | "in_aorta" }
-  | { type: "set_impella_purge"; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 }
+  | { type: "insert_impella"; model: "CP" | "5.5" | "RP"; p_level: number }
+  | { type: "set_impella"; device?: ImpellaDevice; p_level?: number; position?: ImpellaPosition }
+  | { type: "set_impella_purge"; device?: ImpellaDevice; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 }
+  | ({ type: "set_temporary_vad"; vad: "rvad" | "lvad" } & TemporaryVadChanges)
+  | { type: "insert_temporary_vad"; config: "RVAD" | "LVAD"; speed_rpm: number; inflow_site?: "ra" | "la" | "lv" }
+  | { type: "relieve_tamponade"; method: "surgical_reexploration" | "pericardiocentesis" }
   | { type: "set_iabp" } & IabpChanges
   | { type: "insert_iabp"; balloon_volume_ml: 30 | 40 | 50; ratio: 1 | 2 | 3 }
   | { type: "set_heartmate3" } & Hm3Changes
-  | { type: "remove_device"; device: "iabp" | "impella" }
+  | { type: "remove_device"; device: "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }
@@ -445,7 +486,7 @@ export interface Hm3Changes {
   power_source?: "mains" | "batteries";
 }
 
-export type ImpellaPosition = "correct" | "inlet_against_wall" | "too_deep" | "in_aorta";
+export type ImpellaPosition = "correct" | "inlet_against_wall" | "too_deep" | "in_aorta" | "outlet_in_rv";
 
 export const DRUG_LIMITS: Record<Drug, { max: number; step: number; label: string; unit: string }> = {
   norepinephrine: { max: 1, step: 0.01, label: "Norepinephrine", unit: "mcg/kg/min" },

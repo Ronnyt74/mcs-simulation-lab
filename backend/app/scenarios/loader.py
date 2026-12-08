@@ -78,11 +78,23 @@ class HeartMate3Config(_Model):
     speed_rpm: float = 5400.0
 
 
+class ImpellaRPConfig(_Model):
+    p_level: int = Field(default=4, ge=0, le=9)
+
+
+class TemporaryVADConfig(_Model):
+    speed_rpm: float = Field(ge=0, le=5500)
+    inflow_site: str | None = Field(default=None, pattern="^(ra|la|lv)$", description="LVAD: la (default) or lv apex.")
+
+
 class Devices(_Model):
     ecmo: ECMOConfig | None = None
     impella: ImpellaConfig | None = None
     iabp: IABPConfig | None = None
     heartmate3: HeartMate3Config | None = None
+    impella_rp: ImpellaRPConfig | None = None
+    temporary_rvad: TemporaryVADConfig | None = None
+    temporary_lvad: TemporaryVADConfig | None = None
 
 
 class ScenarioEvent(_Model):
@@ -176,6 +188,12 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         sim.iabp.set_timing(d.iabp.inflate_offset_ms, d.iabp.deflate_offset_ms)  # type: ignore[union-attr]
     if d.heartmate3:
         sim.attach_heartmate3(d.heartmate3.speed_rpm)
+    if d.impella_rp:
+        sim.attach_impella_rp(d.impella_rp.p_level)
+    if d.temporary_rvad:
+        sim.attach_temporary_vad("RVAD", d.temporary_rvad.speed_rpm)
+    if d.temporary_lvad:
+        sim.attach_temporary_vad("LVAD", d.temporary_lvad.speed_rpm, d.temporary_lvad.inflow_site)
     if scenario.definition is not None:
         from app.engine.scenario_loader import prepare_simulation
 

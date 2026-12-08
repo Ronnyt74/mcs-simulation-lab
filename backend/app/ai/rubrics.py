@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from app.engine.event_logger import fmt_duration, fmt_t, is_suction_correction, is_venting_action
 
 Result = tuple[str, list[str]]  # (status, evidence)
+INOTROPE_DRUGS = ("dobutamine", "epinephrine")
 
 ELSO_LV = "ELSO VA-ECMO guideline: recognise LV distension (no AV opening, rising PCWP, pulmonary oedema) and decompress the LV promptly (Impella/IABP, inotropes, flow reduction)."
 ELSO_HARLEQUIN = "ELSO: in femoral VA-ECMO with recovering LV and poor lung function, monitor right radial gases for differential hypoxaemia; optimise ventilation or reconfigure (V-AV / upper-body return)."
@@ -28,6 +29,9 @@ ISHLT_RV = "2023 ISHLT MCS guideline: early RV failure after LVAD implant is tre
 ELSO_DO2 = "ELSO / shock physiology: on MCS a normal MAP does not mean adequate perfusion; track DO2 (flow x CaO2), SvO2 / O2 extraction and lactate, and restore delivery (flow, haemoglobin, oxygenation) when DO2I falls toward ~280 mL/min/m2 or extraction exceeds ~50%."
 ELSO_HEMOLYSIS = "ELSO anticoagulation and haemolysis guidance: check plasma-free Hb / LDH when shear is suspected (Impella suction, very negative ECMO drainage pressure, pump thrombus); pfHb > 40-50 mg/dL calls for correcting the cause."
 ELSO_ANEMIA = "ELSO / transfusion practice on ECMO: transfuse red cells when anaemia limits O2 delivery (low DO2I, high extraction, rising lactate), not to a fixed number alone."
+ISHLT_RV_MCS = "2023 ISHLT MCS guideline / SCAI: acute RV failure with low output despite inotropes is supported with a percutaneous RA-to-PA pump; titrate support to CVP, cardiac output and MAP and confirm position on imaging (placement signal, fluoroscopy)."
+ISHLT_TVAD = "2023 ISHLT MCS guideline: on temporary centrifugal VADs, low flow with inflow chatter means under-filling (bleeding, tamponade, over-pumping); reduce speed, restore volume, image for tamponade and re-explore; keep RVAD flow at or below LVAD flow."
+STS_TAMPONADE = "Post-cardiotomy care (STS / EACTS): rising filling pressures that equalise with falling device flow after cardiac surgery is tamponade until proven otherwise; re-explore promptly."
 CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
 
 REFERENCES = [
@@ -363,6 +367,92 @@ HM3_PRESET = [
                _resolved(("hm3_low_flow",), "Low flow")),
 ]
 
+def _rp_escalated(log: dict, m: dict) -> Result:
+    b = _breach(log, "map_low", "do2_critical")
+    if b is None:
+        return "pass", ["No low-output state occurred."]
+    def up(a: dict) -> bool:
+        if a["command_type"] == "set_impella" and a["command"].get("device") == "impella_rp":
+            d = a["delta"].get("p_level") or {}
+            return (d.get("to") or 0) > (d.get("from") or 99)
+        return a["command_type"] == "set_infusion" and a["command"].get("drug") in INOTROPE_DRUGS and \
+            ((a["delta"].get("rate") or {}).get("to") or 0) > ((a["delta"].get("rate") or {}).get("from") or 0)
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and up(a)), None)
+    if act is None:
+        return "missed", [f"{b['onset']} {b['label']}; Impella RP support / RV inotropy never increased."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} {b['label']}.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+def _rp_repositioned(log: dict, m: dict) -> Result:
+    b = _breach(log, "impella_rp_malposition")
+    if b is None:
+        return "pass", ["Impella RP never migrated."]
+    fix = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "set_impella"
+                and a["command"].get("device") == "impella_rp" and a["command"].get("position") == "correct"), None)
+    if fix is None:
+        return "missed", [f"{b['onset']} Impella RP outlet fell back into the RV; never repositioned."]
+    dt = fix["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} Impella RP outlet fell back into the RV.", _act_line(fix) + f" after {fmt_duration(dt)}."]
+
+
+def _no_tvad_speed_up(log: dict, m: dict) -> Result:
+    eps = [b for b in log["breaches"] if b["key"] in ("tvad_suction",)]
+    bad = [a for a in log["actions"] if a["command_type"] == "set_temporary_vad"
+           and (a["delta"].get("speed_rpm", {}).get("to") or 0) > (a["delta"].get("speed_rpm", {}).get("from") or 1e9)
+           and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+    if not bad:
+        return "pass", ["Pump speed never raised during inflow chatter."]
+    return "missed", [_act_line(a) + " during inflow chatter." for a in bad]
+
+
+def _tvad_volume(log: dict, m: dict) -> Result:
+    b = _breach(log, "tvad_suction")
+    if b is None:
+        return "pass", ["No inflow chatter occurred."]
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and (a.get("actor") or {}).get("kind") != "system"
+                and (a["command_type"] in ("transfuse_blood_product", "administer_bolus") or
+                     (a["command_type"] == "set_temporary_vad" and (a["delta"].get("speed_rpm", {}).get("to") or 1e9) < (a["delta"].get("speed_rpm", {}).get("from") or 0)))), None)
+    if act is None:
+        return "missed", [f"{b['onset']} inflow chatter; no volume, blood or speed reduction."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} inflow chatter.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+def _tamponade_relieved(log: dict, m: dict) -> Result:
+    b = _breach(log, "tamponade")
+    if b is None:
+        return "pass", ["No tamponade occurred."]
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "relieve_tamponade"), None)
+    if act is None:
+        return "missed", [f"{b['onset']} tamponade; re-exploration never called."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 240 else "partial"), [f"{b['onset']} tamponade.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+RP_PRESET = [
+    RubricItem("rp_assess", "Echo / gas within 3 min of low output", ISHLT_RV_MCS, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "abg", "circuit"), ("map_low", "do2_critical"), 180, "Low output")),
+    RubricItem("rp_escalate", "Increase right-sided support (Impella RP P-level or RV inotrope) within 3 min", ISHLT_RV_MCS, "physician",
+               "Device & Circuit Management", _rp_escalated),
+    RubricItem("rp_check_position", "Check the placement signal / imaging within 2 min of RP migration", ISHLT_RV_MCS, "nursing", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "circuit"), ("impella_rp_malposition",), 120, "Impella RP migration")),
+    RubricItem("rp_reposition", "Reposition the Impella RP outlet into the PA", ISHLT_RV_MCS, "physician", "Device & Circuit Management", _rp_repositioned),
+    RubricItem("rp_suction", "Impella RP suction resolved", ISHLT_SUCTION, "nursing", "Safety & Complications Avoidance",
+               _resolved(("impella_rp_suction",), "Impella RP suction")),
+]
+TVAD_PRESET = [
+    RubricItem("tvad_assess", "Echo / console check within 2 min of inflow chatter", ISHLT_TVAD, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "circuit"), ("tvad_suction",), 120, "Inflow chatter")),
+    RubricItem("tvad_preload", "Restore preload (blood / volume) or lower speed within 3 min of chatter", ISHLT_TVAD, "perfusionist",
+               "Device & Circuit Management", _tvad_volume),
+    RubricItem("tvad_no_speed_up", "Do not raise pump speed during inflow chatter", ISHLT_TVAD, "perfusionist", "Safety & Complications Avoidance", _no_tvad_speed_up),
+    RubricItem("tvad_tamponade_echo", "Echo within 2 min of tamponade physiology", STS_TAMPONADE, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee",), ("tamponade",), 120, "Tamponade")),
+    RubricItem("tvad_reexplore", "Call for re-exploration within 4 min of tamponade", STS_TAMPONADE, "physician", "Safety & Complications Avoidance",
+               _tamponade_relieved),
+]
+
 SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
     "ecpella_shock": LV_DISTENSION,
     "cs_va_ecmo_lv_distension": LV_DISTENSION,
@@ -377,6 +467,8 @@ SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
     "hm3_pump_thrombosis": HM3,
     "preset_iabp_timing_helium": IABP_PRESET,
     "preset_hm3_low_flow": HM3_PRESET,
+    "preset_rv_failure_impella_rp": RP_PRESET,
+    "preset_temporary_bivad_bleeding": TVAD_PRESET,
 }
 
 # Gold-standard action used for the "what-if" replay when a problem was handled late or not at all.
@@ -395,6 +487,10 @@ GOLD: dict[str, tuple[tuple[str, ...], str | None, Callable[[dict], list[dict]],
     "hm3_rv": (("hm3_low_flow", "hm3_suction"), "time_to_suction_correction",
                lambda s: [{"type": "set_infusion", "drug": "epinephrine", "rate": max(0.05, (s.get("epi") or 0) + 0.05)},
                           {"type": "set_heartmate3", "speed_rpm": max(4800, (s.get("hm3_speed") or 5400) - 200)}], "total_flow", True),
+    "rp": (("impella_rp_malposition",), None,
+           lambda s: [{"type": "set_impella", "device": "impella_rp", "position": "correct"}], "total_flow", True),
+    "tvad": (("tamponade",), None,
+             lambda s: [{"type": "relieve_tamponade", "method": "surgical_reexploration"}], "map", True),
     "hypotension": (("map_low",), None,
                     lambda s: [{"type": "set_infusion", "drug": "norepinephrine", "rate": max(0.1, (s.get("norepi") or 0) + 0.1)}], "map", True),
 }
@@ -404,6 +500,7 @@ SCENARIO_GOLD = {
     "harlequin_lv_recovery": "harlequin", "preset_harlequin": "harlequin",
     "iabp_timing": "iabp_timing", "preset_iabp_timing_helium": "iabp_timing",
     "hm3_low_flow": "hm3_rv", "preset_hm3_low_flow": "hm3_rv",
+    "preset_rv_failure_impella_rp": "rp", "preset_temporary_bivad_bleeding": "tvad",
 }
 
 

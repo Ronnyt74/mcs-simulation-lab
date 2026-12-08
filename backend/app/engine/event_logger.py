@@ -74,6 +74,35 @@ def _suction(f: TelemetryFrame) -> float | None:
     return f.impella.flow_lpm if f.impella and f.impella.suction else None
 
 
+def _tamponade(f: TelemetryFrame) -> float | None:
+    h = f.hemodynamics
+    return h.pericardial_pressure if h and h.pericardial_pressure > 5 else None
+
+
+def _rp_suction(f: TelemetryFrame) -> float | None:
+    return f.impella_rp.flow_lpm if f.impella_rp and f.impella_rp.suction else None
+
+
+def _rp_malposition(f: TelemetryFrame) -> float | None:
+    return f.impella_rp.flow_lpm if f.impella_rp and f.impella_rp.position != "correct" else None
+
+
+def _tvad(attr: str) -> Callable[[TelemetryFrame], float | None]:
+    def get(f: TelemetryFrame) -> float | None:
+        vals = [v.flow_lpm for v in (f.rvad, f.temp_lvad) if v is not None and getattr(v, attr)]
+        return min(vals) if vals else None
+    return get
+
+
+def _tvad_power(f: TelemetryFrame) -> float | None:
+    vals = [v.flow_lpm for v in (f.rvad, f.temp_lvad) if v is not None and not v.powered and not v.hand_crank]
+    return min(vals) if vals else None
+
+
+def _rvad_malposition(f: TelemetryFrame) -> float | None:
+    return f.rvad.flow_lpm if f.rvad and f.rvad.position != "correct" else None
+
+
 def _harlequin(f: TelemetryFrame) -> float | None:
     o = f.oxygenation
     if f.ecmo is None or f.ecmo.mode != "VA":
@@ -131,6 +160,12 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("hemolysis", "Plasma-free Hb > 40 mg/dL (haemolysis)", _hemolysis, "max"),
     BreachDef("anemia", "Hb < 8 g/dL", _anemia, "min"),
     BreachDef("limb_ischemia", "Cannulated-limb NIRS < 45%", _limb_ischemia, "min"),
+    BreachDef("tamponade", "Pericardial tamponade", _tamponade, "max"),
+    BreachDef("impella_rp_suction", "Impella RP suction", _rp_suction, "min"),
+    BreachDef("impella_rp_malposition", "Impella RP malposition", _rp_malposition, "min"),
+    BreachDef("tvad_suction", "Temporary VAD inflow suction / chatter", _tvad("chatter"), "min"),
+    BreachDef("tvad_power_failure", "Temporary VAD stopped (power failure)", _tvad_power, "min"),
+    BreachDef("rvad_malposition", "RVAD outflow out of the PA", _rvad_malposition, "min"),
 )
 BREACH_LABEL = {b.key: b.label for b in BREACHES}
 
@@ -166,8 +201,10 @@ def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
         ("set_ecmo", "fio2"): lambda: f.ecmo.fio2,
         ("set_ecmo", "clamped"): lambda: f.ecmo.clamped,
         ("set_ecmo", "venous_return_fraction"): lambda: f.ecmo.venous_return_fraction,
-        ("set_impella", "p_level"): lambda: f.impella.p_level,
-        ("set_impella", "position"): lambda: f.impella.position,
+        ("set_impella", "p_level"): lambda: (f.impella_rp if cmd.get("device") == "impella_rp" else f.impella).p_level,
+        ("set_impella", "position"): lambda: (f.impella_rp if cmd.get("device") == "impella_rp" else f.impella).position,
+        ("set_temporary_vad", "speed_rpm"): lambda: (f.rvad if cmd.get("vad") == "rvad" else f.temp_lvad).speed_set_rpm,
+        ("set_temporary_vad", "low_flow_alarm_lpm"): lambda: (f.rvad if cmd.get("vad") == "rvad" else f.temp_lvad).low_flow_alarm_lpm,
         ("set_iabp", "pumping"): lambda: f.iabp.pumping,
         ("set_iabp", "ratio"): lambda: f.iabp.ratio,
         ("set_iabp", "inflate_offset_ms"): lambda: f.iabp.inflate_offset_ms,
@@ -211,7 +248,7 @@ def parameter_delta(cmd: dict, before: TelemetryFrame | None) -> dict[str, dict[
 
 
 # ------------------------------------------------------------------ recorder
-DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"))
+DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"))
 
 
 class SessionEventLogger:
@@ -392,7 +429,10 @@ def is_suction_correction(a: dict) -> bool:
     if c == "set_impella":
         f, t = _delta(a, "p_level")
         return (t is not None and f is not None and t < f) or a["command"].get("position") == "correct"
-    if c in ("administer_bolus",):
+    if c == "set_temporary_vad":
+        f, t = _delta(a, "speed_rpm")
+        return t is not None and f is not None and t < f
+    if c in ("administer_bolus", "transfuse_blood_product", "relieve_tamponade"):
         return True
     if c == "give_volume":
         return a["command"].get("ml", 0) > 0

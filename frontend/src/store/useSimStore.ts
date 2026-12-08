@@ -12,7 +12,9 @@ import type {
   Hm3Changes,
   HumanRole,
   IabpChanges,
+  ImpellaDevice,
   ImpellaPosition,
+  TemporaryVadChanges,
   LabPanel,
   LabReport,
   TelemetryFrame,
@@ -66,11 +68,13 @@ interface SimState {
   setInfusion: (drug: Drug, rate: number) => string | null;
   setEcmo: (changes: { rpm?: number; sweep_lpm?: number; fio2?: number }) => string | null;
   setEcmoClamp: (clamped: boolean) => string | null;
-  setImpellaPLevel: (pLevel: number) => string | null;
-  setImpellaPosition: (position: ImpellaPosition) => string | null;
-  insertImpella: (model: "CP" | "5.5", pLevel?: number) => string | null;
-  impellaPurge: (action: "flush" | "replace_cassette") => string | null;
-  setPurgeDextrose: (percent: 5 | 10 | 20) => string | null;
+  setImpellaPLevel: (pLevel: number, device?: ImpellaDevice) => string | null;
+  setImpellaPosition: (position: ImpellaPosition, device?: ImpellaDevice) => string | null;
+  insertImpella: (model: "CP" | "5.5" | "RP", pLevel?: number) => string | null;
+  impellaPurge: (action: "flush" | "replace_cassette", device?: ImpellaDevice) => string | null;
+  setPurgeDextrose: (percent: 5 | 10 | 20, device?: ImpellaDevice) => string | null;
+  setTemporaryVad: (vad: "rvad" | "lvad", changes: TemporaryVadChanges) => string | null;
+  relieveTamponade: (method?: "surgical_reexploration" | "pericardiocentesis") => string | null;
   setIabp: (changes: IabpChanges) => string | null;
   insertIabp: (balloonMl?: 30 | 40 | 50) => string | null;
   setHeartMate3: (changes: Hm3Changes) => string | null;
@@ -125,11 +129,13 @@ export const useSimStore = create<SimState>()((set, get) => ({
   setInfusion: (drug, rate) => get().send({ type: "set_infusion", drug, rate }),
   setEcmo: (changes) => get().send({ type: "set_ecmo", ...changes }),
   setEcmoClamp: (clamped) => get().send({ type: "set_ecmo", clamped }),
-  setImpellaPLevel: (pLevel) => get().send({ type: "set_impella", p_level: pLevel }),
-  setImpellaPosition: (position) => get().send({ type: "set_impella", position }),
+  setImpellaPLevel: (pLevel, device = "impella") => get().send({ type: "set_impella", device, p_level: pLevel }),
+  setImpellaPosition: (position, device = "impella") => get().send({ type: "set_impella", device, position }),
   insertImpella: (model, pLevel = 2) => get().send({ type: "insert_impella", model, p_level: pLevel }),
-  impellaPurge: (action) => get().send({ type: "set_impella_purge", action }),
-  setPurgeDextrose: (percent) => get().send({ type: "set_impella_purge", dextrose_percent: percent }),
+  impellaPurge: (action, device = "impella") => get().send({ type: "set_impella_purge", device, action }),
+  setPurgeDextrose: (percent, device = "impella") => get().send({ type: "set_impella_purge", device, dextrose_percent: percent }),
+  setTemporaryVad: (vad, changes) => get().send({ type: "set_temporary_vad", vad, ...changes }),
+  relieveTamponade: (method = "surgical_reexploration") => get().send({ type: "relieve_tamponade", method }),
   setIabp: (changes) => get().send({ type: "set_iabp", ...changes }),
   insertIabp: (balloonMl = 40) => get().send({ type: "insert_iabp", balloon_volume_ml: balloonMl, ratio: 1 }),
   setHeartMate3: (changes) => get().send({ type: "set_heartmate3", ...changes }),

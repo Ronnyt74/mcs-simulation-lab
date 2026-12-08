@@ -1,0 +1,19 @@
+{
+  "id": "preset_rv_failure_impella_rp",
+  "title": "Preset 6: RV infarct shock on Impella RP",
+  "description": "Inferior STEMI with right ventricular infarction after primary PCI. Hypotension with a high CVP, low PA pressures and a low PCWP despite volume. A right-sided Impella was placed in the cath lab at a low P-level. The team must titrate right-sided support to CVP, output and MAP, then recognise and correct pump migration (outlet falling back into the RV) from the placement signal and imaging.",
+  "learning_objectives": [
+    "Recognise isolated RV failure: CVP above PCWP, low PA pulsatility, low output, LV underfilled",
+    "Titrate RA-to-PA support (P-level) to CVP, cardiac output and MAP; avoid suction",
+    "Recognise Impella RP migration from the placement signal (RV-shaped) and lost effect, and reposition under fluoroscopy"
+  ],
+  "identity": {"synthetic_id": "SIM-PRE-106", "display_name": "Synthetic Patient Petra", "age_years": 63, "sex": "F", "weight_kg": 74},
+  "preset": "healthy_adult",
+  "overrides": {"heart_rate": 95, "lv_ees": 1.2, "rv_ees": 0.03, "pvr": 0.2, "extra_volume_ml": 500, "initial_lactate": 3.4},
+  "devices": {
+    "impella_rp": {"p_level": 2}
+  },
+  "events": [
+    {"at_s": 120, "note": "Impella RP outlet migrates back across the pulmonic valve", "command": {"type": "inject_fault", "fault": "impella_rp_migration", "severity": 1.0}}
+  ]
+}

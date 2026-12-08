@@ -230,17 +230,54 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             p_level: int | None = None,
             reposition_cannula: bool = False,
             reset_purge: bool = False,
+            device: str | None = None,
             confirmed: bool = False,
         ) -> str:
-            """RN. Impella: set P-level (0-9), reposition the cannula under echo, or reset (flush / replace) the purge.
+            """RN. Impella: set P-level (0-9), reposition the cannula, or reset (flush / replace) the purge.
 
             Args:
                 p_level: new P-level 0-9
                 reposition_cannula: true to correct a malpositioned pump
                 reset_purge: true to flush the purge, or replace the cassette if blocked
+                device: "impella" (left-sided CP / 5.5) or "impella_rp" (right-sided, RA to PA); omit if only one is in place
                 confirmed: true only after the clinician confirmed a flagged order
             """
-            return (await bridge.adjust_impella_settings(p_level, reposition_cannula, reset_purge, confirmed)).for_llm()
+            return (await bridge.adjust_impella_settings(p_level, reposition_cannula, reset_purge, device=device, confirmed=confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def relieve_tamponade(self, method: str = "surgical_reexploration", confirmed: bool = False) -> str:
+            """RN, on the physician's order. Call cardiac surgery for bedside re-exploration, or set up pericardiocentesis.
+
+            Args:
+                method: "surgical_reexploration" or "pericardiocentesis"
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            return (await bridge.relieve_tamponade(method, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
+        async def adjust_temporary_vad(
+            self,
+            vad: str | None = None,
+            target_rpm: int | None = None,
+            hand_crank: bool | None = None,
+            restore_power: bool | None = None,
+            reposition_cannula: bool = False,
+            low_flow_alarm_lpm: float | None = None,
+            confirmed: bool = False,
+        ) -> str:
+            """Perfusionist. Temporary centrifugal VAD console (RVAD: RA to PA dual-lumen cannula; LVAD: LA or LV apex to aorta).
+
+            Args:
+                vad: "rvad" or "lvad"; omit if only one is running
+                target_rpm: new pump speed in RPM (0-5500, change in 200-300 RPM steps)
+                hand_crank: true to drive the pump by hand after a console power failure
+                restore_power: true once console power is back
+                reposition_cannula: true to bring the RVAD outflow tip back into the PA under fluoro
+                low_flow_alarm_lpm: new low-flow alarm limit
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            return (await bridge.adjust_temporary_vad(vad, target_rpm, hand_crank, restore_power, reposition_cannula,  # type: ignore[arg-type]
+                                                      low_flow_alarm_lpm, confirmed)).for_llm()
 
         @function_tool()
         async def adjust_iabp_settings(

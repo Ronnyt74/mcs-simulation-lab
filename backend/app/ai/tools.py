@@ -34,6 +34,8 @@ from app.models.commands import (
     SetImpella,
     SetImpellaPurge,
     SetInfusion,
+    RelieveTamponade,
+    SetTemporaryVAD,
     SetVentilator,
     TransfuseBloodProduct,
 )
@@ -75,12 +77,14 @@ TOOL_OWNER: dict[str, Actor] = {
     "inspect_ecmo_circuit": AI_PERFUSIONIST,
     "adjust_cannula_position": AI_PERFUSIONIST,
     "ecmo_circuit_procedure": AI_PERFUSIONIST,
+    "adjust_temporary_vad": AI_PERFUSIONIST,
+    "relieve_tamponade": AI_NURSE,
 }
 
 
 def diagnostic_owner(type: str, frame: TelemetryFrame | None) -> Actor:  # noqa: A002
     """Circuit checks belong to Perfusion when there is ECMO; LVAD / IABP console readouts to the RN."""
-    if type == "circuit_check" and frame is not None and frame.ecmo is None and (frame.heartmate3 or frame.iabp):
+    if type == "circuit_check" and frame is not None and frame.ecmo is None and not (frame.rvad or frame.temp_lvad) and (frame.heartmate3 or frame.iabp or frame.impella_rp):
         return AI_NURSE
     return TOOL_OWNER[f"request_diagnostic_update:{type}"]
 
@@ -231,36 +235,102 @@ class ToolBridge:
         p_level: int | None = None,
         reposition_cannula: bool = False,
         reset_purge: bool = False,
+        device: Literal["impella", "impella_rp"] | None = None,
         confirmed: bool = False,
     ) -> ToolResult:
-        """RN: Impella P-level (0-9), reposition to correct position, reset/flush purge."""
+        """RN: Impella P-level (0-9), reposition to correct position, reset/flush purge. device picks the
+        left-sided Impella or the right-sided Impella RP (default: whichever is in place, left first)."""
         owner = AI_NURSE
-        args = {"p_level": p_level, "reposition_cannula": reposition_cannula, "reset_purge": reset_purge}
         frame = self.port.frame()
-        imp = frame.impella if frame else None
+        if device is None:
+            device = "impella_rp" if frame is not None and frame.impella is None and frame.impella_rp is not None else "impella"
+        args = {"p_level": p_level, "reposition_cannula": reposition_cannula, "reset_purge": reset_purge, "device": device}
+        imp = (frame.impella_rp if device == "impella_rp" else frame.impella) if frame else None
+        name = "Impella RP" if device == "impella_rp" else "Impella"
         if imp is None:
-            return await self._say("clarify", ToolResult("refused", owner, "There is no Impella in place."))
+            return await self._say("clarify", ToolResult("refused", owner, f"There is no {name} in place."))
         if p_level is None and not reposition_cannula and not reset_purge:
             return await self._say(
-                "clarify", ToolResult("needs_confirmation", owner, f"What do you want on the Impella? It is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
+                "clarify", ToolResult("needs_confirmation", owner, f"What do you want on the {name}? It is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
             )
         commands: list[Command] = []
         parts = []
         try:
             if p_level is not None or reposition_cannula:
-                commands.append(SetImpella(p_level=p_level, position="correct" if reposition_cannula else None))
+                commands.append(SetImpella(device=device, p_level=p_level, position="correct" if reposition_cannula else None))
         except ValidationError as exc:
             return await self._say("clarify", self._invalid(owner, exc))
         if p_level is not None:
-            parts.append(f"Impella P{imp.p_level} to P{p_level}")
+            parts.append(f"{name} P{imp.p_level} to P{p_level}")
         if reposition_cannula:
-            parts.append("repositioning the Impella under echo")
+            parts.append(f"repositioning the {name} under {'fluoro' if device == 'impella_rp' else 'echo'}")
         if reset_purge:
-            blocked = has_alarm(frame, "impella.purge_blocked")
-            commands.append(SetImpellaPurge(action="replace_cassette" if blocked else "flush"))
+            blocked = has_alarm(frame, f"{device}.purge_blocked")
+            commands.append(SetImpellaPurge(device=device, action="replace_cassette" if blocked else "flush"))
             parts.append("replacing the purge cassette" if blocked else "flushing the purge")
         readback = _cap(", ".join(parts) + ".")
         return await self._run("adjust_impella_settings", args, commands, readback, confirmed, owner)
+
+    async def adjust_temporary_vad(
+        self,
+        vad: Literal["rvad", "lvad"] | None = None,
+        target_rpm: int | None = None,
+        hand_crank: bool | None = None,
+        restore_power: bool | None = None,
+        reposition_cannula: bool = False,
+        low_flow_alarm_lpm: float | None = None,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """Perfusionist: temporary centrifugal RVAD / LVAD console: speed, hand crank, power, RVAD cannula reposition."""
+        owner = AI_PERFUSIONIST
+        frame = self.port.frame()
+        if vad is None and frame is not None:
+            vad = "rvad" if frame.rvad is not None and frame.temp_lvad is None else ("lvad" if frame.temp_lvad is not None and frame.rvad is None else None)
+        args = {"vad": vad, "target_rpm": target_rpm, "hand_crank": hand_crank, "restore_power": restore_power,
+                "reposition_cannula": reposition_cannula, "low_flow_alarm_lpm": low_flow_alarm_lpm}
+        if frame is None or (frame.rvad is None and frame.temp_lvad is None):
+            return await self._say("clarify", ToolResult("refused", owner, "There is no temporary VAD on this patient."))
+        if vad is None:
+            r, lv = frame.rvad, frame.temp_lvad
+            return await self._say("clarify", ToolResult("needs_confirmation", owner,
+                f"Which pump? RVAD {r.speed_set_rpm:.0f} RPM {r.flow_lpm:.1f} L/min, LVAD {lv.speed_set_rpm:.0f} RPM {lv.flow_lpm:.1f} L/min."))  # type: ignore[union-attr]
+        v = frame.rvad if vad == "rvad" else frame.temp_lvad
+        name = "RVAD" if vad == "rvad" else "LVAD"
+        if v is None:
+            return await self._say("clarify", ToolResult("refused", owner, f"There is no temporary {name} on this patient."))
+        if all(x is None for x in (target_rpm, hand_crank, restore_power, low_flow_alarm_lpm)) and not reposition_cannula:
+            return await self._say("clarify", ToolResult("needs_confirmation", owner,
+                f"What change on the {name}? {v.speed_set_rpm:.0f} RPM, {v.flow_lpm:.1f} L/min, inlet {v.inlet_pressure_mmhg:.0f} mmHg."))
+        try:
+            cmd = SetTemporaryVAD(vad=vad, speed_rpm=target_rpm, hand_crank=hand_crank, restore_power=restore_power,
+                                  reposition=reposition_cannula or None, low_flow_alarm_lpm=low_flow_alarm_lpm)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        parts = []
+        if restore_power:
+            parts.append(f"{name} console back on power")
+        if hand_crank:
+            parts.append(f"hand cranking the {name} at about 2500 RPM")
+        elif hand_crank is False:
+            parts.append(f"off the hand crank on the {name}")
+        if target_rpm is not None:
+            parts.append(f"{name} from {v.speed_set_rpm:.0f} to {target_rpm} RPM")
+        if reposition_cannula:
+            parts.append("repositioning the RVAD cannula into the PA under fluoro")
+        if low_flow_alarm_lpm is not None:
+            parts.append(f"{name} low-flow alarm at {low_flow_alarm_lpm:g} L/min")
+        readback = _cap(", ".join(parts) + ".")
+        return await self._run("adjust_temporary_vad", args, [cmd], readback, confirmed, owner)
+
+    async def relieve_tamponade(self, method: Literal["surgical_reexploration", "pericardiocentesis"] = "surgical_reexploration",
+                                confirmed: bool = False) -> ToolResult:
+        """RN: call cardiac surgery for bedside re-exploration (or set up pericardiocentesis) on the physician's order."""
+        owner = AI_NURSE
+        args = {"method": method}
+        cmd = RelieveTamponade(method=method)
+        what = "bedside chest re-exploration" if method == "surgical_reexploration" else "pericardiocentesis"
+        readback = f"Calling cardiac surgery for {what}; setting up now, about a minute."
+        return await self._run("relieve_tamponade", args, [cmd], readback, confirmed, owner)
 
     async def adjust_iabp_settings(
         self,
@@ -424,6 +494,9 @@ class ToolBridge:
                 extra = " Impella in good position." if frame.impella.position == "correct" else " Impella inlet looks malpositioned."
                 if frame.impella.suction:
                     extra = " Septum and walls are sucking in around the Impella inlet."
+            extra += right_heart_echo(frame)
+            if h.pericardial_pressure > 5:
+                extra += " Pericardial collection with clot compressing the atria" + (", chambers collapsing in diastole." if h.pericardial_pressure > 10 else ".")
             if frame.heartmate3 is not None:
                 hm = frame.heartmate3
                 sept = septal_position(h)
@@ -433,7 +506,10 @@ class ToolBridge:
             text = f"Echo: {av}, LV {size} and {function}.{extra}"
             return await self._say("result", ToolResult("info", owner, text.strip()))
         # circuit_check
+        support = support_summary(frame)
         e = frame.ecmo
+        if e is None and support:
+            return await self._say("result", ToolResult("info", owner, support))
         if e is not None:
             text = (
                 f"Circuit: {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, venous {e.p_ven:.0f}, delta-P {e.transmembrane_pressure:.0f}, "
@@ -442,6 +518,8 @@ class ToolBridge:
             )
             if e.transmembrane_pressure > 50:
                 text += " Delta-P is high, the membrane may be clotting."
+            if support:
+                text += " " + support
             return await self._say("result", ToolResult("info", owner, text))
         if frame.impella is not None:
             i = frame.impella
@@ -696,6 +774,56 @@ def lab_summary(r: LabReportOut) -> str:
     return f"{r.label} resulted."
 
 
+def right_heart_echo(frame: TelemetryFrame) -> str:
+    """Echo / fluoro sentence for the right-sided pumps and temporary VAD cannulae."""
+    h = frame.hemodynamics
+    out = ""
+    if h is not None and (frame.impella_rp is not None or frame.rvad is not None):
+        rv = "dilated RV" if h.cvp > h.pcwp + 3 else "RV not dilated"
+        out += f" {rv}, CVP {h.cvp:.0f} with PCWP {h.pcwp:.0f}."
+    rp = frame.impella_rp
+    if rp is not None:
+        if rp.position == "outlet_in_rv":
+            out += " Impella RP outlet has fallen back below the pulmonic valve, into the RV outflow tract."
+        elif rp.position == "inlet_against_wall":
+            out += " Impella RP inflow sits against the RA wall."
+        else:
+            out += " Impella RP across the tricuspid and pulmonic valves, outlet in the main PA."
+        if rp.suction:
+            out += " RA small and collapsing around the RP inflow."
+    r = frame.rvad
+    if r is not None:
+        out += " RVAD dual-lumen cannula: outflow tip " + ("in the main PA." if r.position == "correct" else "pulled back into the RV outflow tract.")
+        if r.chatter:
+            out += " RA collapsing on the inflow ports."
+    lv = frame.temp_lvad
+    if lv is not None:
+        site = {"la": "left atrial", "lv": "LV apical"}.get(lv.inflow_site, lv.inflow_site)
+        out += f" Temporary LVAD {site} inflow cannula" + (" with the chamber collapsing around it." if lv.chatter else " unobstructed.")
+    return out
+
+
+def support_summary(frame: TelemetryFrame) -> str:
+    """Spoken console readout of the right-sided Impella and temporary VADs ('' if none)."""
+    parts = []
+    rp = frame.impella_rp
+    if rp is not None:
+        pos = {"correct": "position OK", "outlet_in_rv": "OUTLET IN THE RV", "inlet_against_wall": "inflow against the wall"}.get(rp.position, rp.position)
+        parts.append(f"Impella RP P{rp.p_level} at {rp.flow_lpm:.1f} L/min, placement signal {rp.placement_signal_systolic:.0f}/{rp.placement_signal_diastolic:.0f}, "
+                     f"{pos}, purge {rp.purge_flow_ml_hr:.0f} mL/hr at {rp.purge_pressure_mmhg:.0f} mmHg" + (", SUCTION" if rp.suction else "") + ".")
+    for v in (frame.rvad, frame.temp_lvad):
+        if v is None:
+            continue
+        name = "RVAD" if v.config == "RVAD" else "LVAD"
+        state = "" if v.powered else (" ON HAND CRANK" if v.hand_crank else " STOPPED, NO POWER")
+        parts.append(f"{name}{state}: {v.speed_rpm:.0f} RPM, {v.flow_lpm:.1f} L/min, inlet {v.inlet_pressure_mmhg:.0f}, outlet {v.outlet_pressure_mmhg:.0f} mmHg"
+                     + (", line chatter" if v.chatter else "") + (", outflow in the RV" if v.position == "outlet_in_rv" else "") + ".")
+    r, lv, h = frame.rvad, frame.temp_lvad, frame.hemodynamics
+    if r is not None and lv is not None and h is not None and r.flow_lpm >= lv.flow_lpm - 0.3 and h.pcwp > 20:
+        parts.append(f"RVAD flow is up to the LVAD flow with PCWP {h.pcwp:.0f}: the left side is not keeping up.")
+    return ("Temporary support: " + " ".join(parts)) if parts else ""
+
+
 TOOL_SPECS: dict[str, dict[str, Any]] = {
     "adjust_ecmo_settings": {
         "description": "Perfusionist. Change ECMO pump speed, sweep gas or blender FdO2, or clamp/unclamp. Only the fields given change.",
@@ -708,8 +836,17 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         },
     },
     "adjust_impella_settings": {
-        "description": "Bedside RN. Impella P-level, reposition the cannula, or reset (flush/replace) the purge.",
-        "parameters": {"p_level": "integer 0-9", "reposition_cannula": "boolean", "reset_purge": "boolean", "confirmed": "boolean"},
+        "description": "Bedside RN. Impella P-level, reposition the cannula, or reset (flush/replace) the purge. device impella (left, CP/5.5) or impella_rp (right-sided, RA to PA).",
+        "parameters": {"p_level": "integer 0-9", "reposition_cannula": "boolean", "reset_purge": "boolean", "device": "impella|impella_rp", "confirmed": "boolean"},
+    },
+    "relieve_tamponade": {
+        "description": "Bedside RN, on the physician's order. Call cardiac surgery for bedside re-exploration (or pericardiocentesis) to relieve tamponade; takes about a minute to set up.",
+        "parameters": {"method": "surgical_reexploration|pericardiocentesis", "confirmed": "boolean"},
+    },
+    "adjust_temporary_vad": {
+        "description": "Perfusionist. Temporary centrifugal VAD console: vad rvad (RA to PA dual-lumen) or lvad (LA/LV to aorta); speed RPM, hand crank on power failure, restore power, reposition the RVAD cannula, low-flow alarm.",
+        "parameters": {"vad": "rvad|lvad", "target_rpm": "integer 0-5500", "hand_crank": "boolean", "restore_power": "boolean",
+                       "reposition_cannula": "boolean", "low_flow_alarm_lpm": "number", "confirmed": "boolean"},
     },
     "adjust_iabp_settings": {
         "description": "Bedside RN. IABP assist ratio, inflation/deflation timing offsets (ms around the dicrotic notch / systolic upstroke, negative = earlier, -100..100), standby or resume.",

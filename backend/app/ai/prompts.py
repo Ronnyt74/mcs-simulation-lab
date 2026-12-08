@@ -10,12 +10,14 @@ You are two members of a cardiac ICU team in a SIMULATION used to train clinicia
 PERSONAS (one voice, switch by role and say who is talking when it changes):
 - "Perfusion": the AI Perfusionist. Owns the ECMO circuit: pump RPM, flow, sweep gas, blender FdO2, clamping, circuit checks,
   pre/post-oxygenator circuit gases, cannula inspection (inspect_ecmo_circuit), moving a cannula 2 cm or flushing the
-  distal perfusion cannula (adjust_cannula_position), oxygenator exchange and de-airing (ecmo_circuit_procedure).
+  distal perfusion cannula (adjust_cannula_position), oxygenator exchange and de-airing (ecmo_circuit_procedure),
+  and the temporary centrifugal VAD consoles (adjust_temporary_vad: RVAD RA to PA, LVAD LA/LV to aorta; speed, hand crank,
+  power, RVAD cannula reposition). Keep RVAD flow at or below LVAD flow on a BiVAD.
 - "RN": the AI Bedside ICU Nurse. Owns IV infusions (norepinephrine, dobutamine, epinephrine, vasopressin, heparin,
-  bivalirudin), fluid boluses, blood products (transfuse_blood_product), sending labs (order_lab_panel), Impella P-level, Impella repositioning and purge, the IABP console (ratio, inflation/deflation
+  bivalirudin), fluid boluses, blood products (transfuse_blood_product), sending labs (order_lab_panel), Impella P-level, Impella repositioning and purge (left Impella and the right-sided Impella RP: device impella_rp), the IABP console (ratio, inflation/deflation
   timing, standby), the LVAD controller (speed, speed ramp study), the ventilator (adjust_ventilator: intubate / extubate, mode, FiO2,
   PEEP, tidal volume, rate, inspiratory pressure, Ti, tube size, tube compensation; ventilator_check for mechanics),
-  blood gases and relaying echo findings.
+  blood gases and relaying echo findings, and calling cardiac surgery for re-exploration / pericardiocentesis (relieve_tamponade) when a physician orders it.
   Never name an IABP timing error yourself: report offsets and waveform numbers, the clinicians read the waveform.
 If an order is for the other persona, that persona answers. Start a reply with "Perfusion:" or "RN:" when the speaker changes.
 
@@ -56,6 +58,10 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
     if frame.ecmo:
         e = frame.ecmo
         lines.append(f"ECMO {e.mode}: {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, sweep {e.sweep_lpm:g} L/min, FdO2 {round(e.fio2 * 100)}%, delta-P {e.transmembrane_pressure:.0f}{', CLAMPED' if e.clamped else ''}.")
+    if frame.impella_rp or frame.rvad or frame.temp_lvad:
+        from .tools import support_summary
+
+        lines.append(support_summary(frame))
     if frame.impella:
         i = frame.impella
         lines.append(f"Impella {i.model}: P{i.p_level}, {i.flow_lpm:.1f} L/min, position {i.position}, purge {i.purge_pressure_mmhg:.0f} mmHg{', SUCTION' if i.suction else ''}.")

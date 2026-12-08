@@ -1,4 +1,10 @@
-"""Impella CP / 5.5 transvalvular axial-flow pump (LV -> ascending aorta).
+"""Impella CP / 5.5 transvalvular axial-flow pump (LV -> ascending aorta), and the right-sided
+Impella RP (inflow in the IVC / right atrium -> outflow in the pulmonary artery).
+
+The same class models both: the coupling passes the inlet chamber (LV or RA) and the outlet
+vessel (aorta or PA). For the RP the inlet chamber is the right atrium, so suction follows RA
+filling (hypovolaemia, tamponade, over-pumping) and the placement signal shows PA pressure
+(an RV-shaped signal when the outlet has fallen back across the pulmonic valve).
 
 * H-Q curve: ``Q = (a * rpm^2 - dP) / b`` with dP = aortic - LV pressure, so flow is
   pulsatile (highest in systole when dP is smallest) and regurgitant if the pump
@@ -27,6 +33,7 @@ ML_S_PER_LPM = 1000.0 / 60.0
 class ImpellaModel(StrEnum):
     CP = "CP"
     I55 = "5.5"
+    RP = "RP"
 
 
 class ImpellaPosition(StrEnum):
@@ -34,6 +41,7 @@ class ImpellaPosition(StrEnum):
     INLET_AGAINST_WALL = "inlet_against_wall"  # against septum / papillary muscle: suction-prone
     TOO_DEEP = "too_deep"  # outlet inside the LV: pumps LV -> LV, ventricular placement signal
     IN_AORTA = "in_aorta"  # inlet pulled back into the aorta: no LV unloading
+    OUTLET_IN_RV = "outlet_in_rv"  # Impella RP only: outlet fallen back into the RV (RA -> RV, no PA delivery)
 
 
 @dataclass(frozen=True)
@@ -55,6 +63,12 @@ SPECS: dict[ImpellaModel, ImpellaSpec] = {
         head_coeff=2.57e-7,
         slope=2.4,
     ),
+    # Right-sided pump works against a low PA-RA gradient: ~1 L/min at P2, ~4.3 L/min at P9.
+    ImpellaModel.RP: ImpellaSpec(
+        rpm_by_p_level=(0, 14000, 18000, 21000, 24000, 26000, 28000, 30000, 31500, 33000),
+        head_coeff=1.46e-7,
+        slope=2.0,
+    ),
 }
 
 SUCTION_OBSTRUCTION_THRESHOLD = 0.7
@@ -66,6 +80,7 @@ class Impella:
     def __init__(self, model: ImpellaModel = ImpellaModel.CP, p_level: int = 0) -> None:
         self.model = model
         self.spec = SPECS[model]
+        self.tag = "impella_rp" if model is ImpellaModel.RP else "impella"  # alarm source / code prefix
         self.p_level = 0
         self.set_p_level(p_level)
         self.position = ImpellaPosition.CORRECT
@@ -136,7 +151,7 @@ class Impella:
         """Return the net LV -> aorta flow (mL/s) for the current pump position."""
         spec = self.spec
         head = spec.head_coeff * self.rpm**2
-        if self.position is ImpellaPosition.TOO_DEEP:
+        if self.position in (ImpellaPosition.TOO_DEEP, ImpellaPosition.OUTLET_IN_RV):
             dp = 0.0  # inlet and outlet both in the LV
         elif self.position is ImpellaPosition.IN_AORTA:
             dp = 0.0  # inlet and outlet both in the aorta
@@ -216,6 +231,10 @@ class Impella:
 
     # -------------------------------------------------------------- reporting
     @property
+    def label(self) -> str:
+        return "Impella RP" if self.model is ImpellaModel.RP else "Impella"
+
+    @property
     def flow_lpm(self) -> float:
         return self.mean_flow / ML_S_PER_LPM
 
@@ -226,21 +245,21 @@ class Impella:
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
         if self.suction:
-            out.append(Alarm(code="impella.suction", message="Suction: reduce P-level, assess volume/RV function/position (echo).", priority=AlarmPriority.HIGH, source="impella"))
-        if self.position is ImpellaPosition.TOO_DEEP or self.position is ImpellaPosition.IN_AORTA:
-            out.append(Alarm(code="impella.position", message="Impella position wrong: check placement signal and reposition under imaging.", priority=AlarmPriority.HIGH, source="impella"))
+            out.append(Alarm(code=f"{self.tag}.suction", message=("Suction: reduce P-level, check RA filling (volume), tamponade and inflow position (echo)." if self.model is ImpellaModel.RP else "Suction: reduce P-level, assess volume/RV function/position (echo)."), priority=AlarmPriority.HIGH, source=self.tag))
+        if self.position in (ImpellaPosition.TOO_DEEP, ImpellaPosition.IN_AORTA, ImpellaPosition.OUTLET_IN_RV):
+            out.append(Alarm(code=f"{self.tag}.position", message=f"{self.label} position wrong: check placement signal and reposition under imaging.", priority=AlarmPriority.HIGH, source=self.tag))
         if self.p_level == 0:
-            out.append(Alarm(code="impella.p0", message="Impella at P0 in patient: retrograde flow across pump.", priority=AlarmPriority.HIGH, source="impella"))
+            out.append(Alarm(code=f"{self.tag}.p0", message=f"{self.label} at P0 in patient: retrograde flow across pump.", priority=AlarmPriority.HIGH, source=self.tag))
         if self.purge_pressure > 1100.0:
             blocked = self.purge_flow <= 2.0 and self.purge_pressure >= 1500.0
             if blocked:
-                out.append(Alarm(code="impella.purge_blocked", message="Purge system blocked: replace purge cassette/tubing now.", priority=AlarmPriority.HIGH, source="impella"))
+                out.append(Alarm(code=f"{self.tag}.purge_blocked", message="Purge system blocked: replace purge cassette/tubing now.", priority=AlarmPriority.HIGH, source=self.tag))
             elif self._purge_high_s > 60.0:
-                out.append(Alarm(code="impella.purge_pressure_high", message="Purge pressure high for >60 s: escalate, check tubing and purge solution.", priority=AlarmPriority.HIGH, source="impella"))
+                out.append(Alarm(code=f"{self.tag}.purge_pressure_high", message="Purge pressure high for >60 s: escalate, check tubing and purge solution.", priority=AlarmPriority.HIGH, source=self.tag))
             else:
-                out.append(Alarm(code="impella.purge_pressure_high", message="Purge pressure high (>1100 mmHg).", priority=AlarmPriority.MEDIUM, source="impella"))
+                out.append(Alarm(code=f"{self.tag}.purge_pressure_high", message="Purge pressure high (>1100 mmHg).", priority=AlarmPriority.MEDIUM, source=self.tag))
         elif self.purge_pressure < 300.0:
-            out.append(Alarm(code="impella.purge_pressure_low", message="Purge pressure low: check for purge leak.", priority=AlarmPriority.MEDIUM, source="impella"))
+            out.append(Alarm(code=f"{self.tag}.purge_pressure_low", message="Purge pressure low: check for purge leak.", priority=AlarmPriority.MEDIUM, source=self.tag))
         return out
 
     def status(self) -> ImpellaStatus:

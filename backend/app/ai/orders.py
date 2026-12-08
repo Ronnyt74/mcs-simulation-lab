@@ -247,10 +247,14 @@ def _impella(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     mentions = re.search(r"\b(impella|p-?level|purge|cassette)\b|\bp\d\b", clause)
     if not mentions:
         return None
-    imp = frame.impella if frame else None
+    rp_named = re.search(r"\b(rp|right(-sided)?( side)? impella|impella rp)\b", clause)
+    left = frame.impella if frame else None
+    rp = frame.impella_rp if frame else None
+    use_rp = rp is not None and (rp_named is not None or left is None)
+    imp = rp if use_rp else left
     if imp is None:
-        return Clarify(AI_NURSE, "There is no Impella in place.")
-    args: dict[str, Any] = {}
+        return Clarify(AI_NURSE, "There is no Impella RP in place." if rp_named else "There is no Impella in place.")
+    args: dict[str, Any] = {"device": "impella_rp"} if use_rp else {}
     if re.search(r"\bpurge|cassette\b", clause):
         args["reset_purge"] = True
     if re.search(r"\b(reposition|re-position|pull (it )?back|advance|fix the position)\b", clause):
@@ -266,9 +270,9 @@ def _impella(clause: str, frame: TelemetryFrame | None) -> Intent | None:
         elif re.search(DOWN, clause) and step:
             args["p_level"] = max(0, imp.p_level - step)
         elif re.search(UP + "|" + DOWN, clause):
-            return Clarify(AI_NURSE, f"Impella is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min; to which P-level?")
-    if not args:
-        return Clarify(AI_NURSE, f"What do you want on the Impella? It's at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
+            return Clarify(AI_NURSE, f"{'Impella RP' if use_rp else 'Impella'} is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min; to which P-level?")
+    if not [k for k in args if k != "device"]:
+        return Clarify(AI_NURSE, f"What do you want on the {'Impella RP' if use_rp else 'Impella'}? It's at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
     return ToolIntent("adjust_impella_settings", args)
 
 
@@ -315,6 +319,50 @@ def _iabp(clause: str, frame: TelemetryFrame | None) -> Intent | None:
             f"What change on the balloon? We're {'pumping' if b.pumping else 'in standby'} 1:{b.ratio}, inflation {b.inflate_offset_ms:+.0f}, deflation {b.deflate_offset_ms:+.0f} ms.",
         )
     return ToolIntent("adjust_iabp_settings", args)
+
+
+def _tamponade(clause: str) -> Intent | None:
+    if re.search(r"\bpericardiocentesis\b|\btap the (pericardium|effusion)\b", clause):
+        return ToolIntent("relieve_tamponade", {"method": "pericardiocentesis"})
+    if re.search(r"\bre-?explor\w*\b|\bback to the (or|operating room)\b|\bopen the chest\b|\bevacuate (the )?clot\b|\bwash ?out\b", clause):
+        return ToolIntent("relieve_tamponade", {"method": "surgical_reexploration"})
+    return None
+
+
+def _tvad(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """Temporary centrifugal RVAD / LVAD (perfusionist console)."""
+    r = frame.rvad if frame else None
+    lv = frame.temp_lvad if frame else None
+    says_r = re.search(r"\b(rvad|right vad|right-sided vad)\b", clause)
+    says_l = re.search(r"\b(temp(orary)? lvad|left vad|lvad)\b", clause) and (frame is None or frame.heartmate3 is None)
+    crank = re.search(r"\b(hand ?crank|crank)\b", clause)
+    if not (says_r or (says_l and lv is not None) or ((crank or re.search(r"\bbivad\b", clause)) and (r or lv))):
+        return None
+    if says_r and r is None:
+        return Clarify(AI_PERFUSIONIST, "There is no RVAD on this patient.")
+    vad = "rvad" if says_r else ("lvad" if says_l else None)
+    if vad is None:
+        down = [v for v in (r, lv) if v is not None and not v.powered]
+        vad = ("rvad" if down[0].config == "RVAD" else "lvad") if down else ("rvad" if r is not None else "lvad")
+    v = r if vad == "rvad" else lv
+    assert v is not None
+    args: dict[str, Any] = {"vad": vad}
+    if crank:
+        args["hand_crank"] = not re.search(r"\b(off|stop)\b", clause)
+    if re.search(r"\b(restore|reconnect|plug|back on) (the )?(power|mains|console)\b|\bpower back\b", clause):
+        args["restore_power"] = True
+        args.pop("hand_crank", None)
+    if re.search(r"\b(reposition|re-position|advance|fix the position)\b", clause):
+        args["reposition_cannula"] = True
+    target, _ = _target(clause, v.speed_set_rpm)
+    if target is not None and target >= 500:
+        args["target_rpm"] = int(round(target))
+    if len(args) == 1:
+        if re.search(r"\b(check|read|numbers|status|how)\b", clause):
+            return ToolIntent("request_diagnostic_update", {"type": "circuit_check"})
+        name = "RVAD" if vad == "rvad" else "LVAD"
+        return Clarify(AI_PERFUSIONIST, f"{name} is at {v.speed_set_rpm:.0f} RPM, {v.flow_lpm:.1f} L/min; what change?")
+    return ToolIntent("adjust_temporary_vad", args)
 
 
 def _lvad(clause: str, frame: TelemetryFrame | None) -> Intent | None:
@@ -484,6 +532,8 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
             or _transfuse(clause)
             or _diagnostic(clause)
             or _iabp(clause, frame)
+            or _tamponade(clause)
+            or _tvad(clause, frame)
             or _lvad(clause, frame)
             or _impella(clause, frame)
             or _ecmo(clause, frame, out.addressed)

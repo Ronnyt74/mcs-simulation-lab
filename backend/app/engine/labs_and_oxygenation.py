@@ -298,6 +298,11 @@ class LabEngine:
             gen += 0.15 * (-80.0 - sim.ecmo.mean_inlet)
         if sim.hm3 is not None:
             gen += 6.0 * sim.hm3.thrombus_burden
+        if sim.impella_rp is not None and sim.impella_rp.suction:
+            gen += 8.0
+        for vad in (sim.rvad, sim.temp_lvad):
+            if vad is not None:
+                gen += (6.0 if vad.chatter else 0.0) + 4.0 * vad.thrombus
         self.pfhb += gen * mins
         self.pfhb += (3.0 - self.pfhb) * (1.0 - math.exp(-dt / PFHB_CLEAR_TAU_S))
         free_hb_excess = max(0.0, self.pfhb - 3.0)
@@ -349,6 +354,8 @@ class LabEngine:
             q_va = max(0.0, sim.ecmo.flow_lpm) * (1.0 - sim.ecmo.venous_return_fraction)
         q_imp = max(0.0, sim.impella.status().flow_lpm) if sim.impella is not None else 0.0
         q_lvad = max(0.0, sim.hm3.status().flow_lpm) if sim.hm3 is not None else 0.0
+        if sim.temp_lvad is not None:
+            q_lvad += max(0.0, sim.temp_lvad.flow_lpm)
         q_total = q_native + q_va + q_imp + q_lvad
         up = g.params.upper_body_flow_fraction
         s_up, s_low = saturation(g.po2_upper), saturation(g.po2_lower)

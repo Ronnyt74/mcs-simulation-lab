@@ -49,14 +49,18 @@ class EcmoCircuitAction(_Cmd):
 
 class SetImpella(_Cmd):
     type: Literal["set_impella"] = "set_impella"
+    device: Literal["impella", "impella_rp"] = Field(default="impella", description="Left-sided Impella (CP/5.5) or the right-sided Impella RP.")
     p_level: int | None = Field(default=None, ge=0, le=9)
-    position: Literal["correct", "inlet_against_wall", "too_deep", "in_aorta"] | None = None
+    position: Literal["correct", "inlet_against_wall", "too_deep", "in_aorta", "outlet_in_rv"] | None = Field(
+        default=None, description="outlet_in_rv applies to the Impella RP only (outlet fallen back into the RV)."
+    )
 
 
 class SetImpellaPurge(_Cmd):
     """Purge cassette management (ICU nurse / APP), plus instructor faults."""
 
     type: Literal["set_impella_purge"] = "set_impella_purge"
+    device: Literal["impella", "impella_rp"] = "impella"
     action: Literal["flush", "replace_cassette"] | None = Field(
         default=None, description="flush clears a partial occlusion; a fully blocked purge needs replace_cassette."
     )
@@ -69,8 +73,29 @@ class InsertImpella(_Cmd):
     """Escalation: place an Impella (e.g. as an LV vent on VA-ECMO)."""
 
     type: Literal["insert_impella"] = "insert_impella"
-    model: Literal["CP", "5.5"] = "CP"
+    model: Literal["CP", "5.5", "RP"] = Field(default="CP", description="RP = right-sided pump (RA -> PA) for RV failure.")
     p_level: int = Field(default=2, ge=0, le=9)
+
+
+class SetTemporaryVAD(_Cmd):
+    """Temporary centrifugal VAD console (perfusionist / attending)."""
+
+    type: Literal["set_temporary_vad"] = "set_temporary_vad"
+    vad: Literal["rvad", "lvad"]
+    speed_rpm: float | None = Field(default=None, ge=0, le=5500)
+    low_flow_alarm_lpm: float | None = Field(default=None, ge=0, le=8)
+    hand_crank: bool | None = Field(default=None, description="Drive the pump by the manual crank (power failure).")
+    restore_power: bool | None = None
+    reposition: bool | None = Field(default=None, description="RVAD: pull/advance the dual-lumen cannula so the outflow sits in the PA again.")
+
+
+class InsertTemporaryVAD(_Cmd):
+    """Escalation: start a temporary centrifugal RVAD (dual-lumen RA -> PA) or LVAD (LA / LV apex -> aorta)."""
+
+    type: Literal["insert_temporary_vad"] = "insert_temporary_vad"
+    config: Literal["RVAD", "LVAD"]
+    speed_rpm: float = Field(default=3000.0, ge=0, le=5500)
+    inflow_site: Literal["ra", "la", "lv"] | None = None
 
 
 class SetIABP(_Cmd):
@@ -110,7 +135,15 @@ class RemoveDevice(_Cmd):
     """Remove a percutaneous device (e.g. a leaking IABP or an Impella being weaned off)."""
 
     type: Literal["remove_device"] = "remove_device"
-    device: Literal["iabp", "impella"]
+    device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad"]
+
+
+class RelieveTamponade(_Cmd):
+    """Physician: bedside surgical re-exploration / pericardiocentesis. Pericardial pressure falls once the
+    team is ready (about 60 s of simulated time for set-up)."""
+
+    type: Literal["relieve_tamponade"] = "relieve_tamponade"
+    method: Literal["surgical_reexploration", "pericardiocentesis"] = "surgical_reexploration"
 
 
 class GiveVolume(_Cmd):
@@ -231,6 +264,12 @@ class InjectFault(_Cmd):
         "vent_disconnect",
         "ett_obstruction",
         "bronchospasm",
+        "impella_rp_migration",
+        "rvad_outflow_migration",
+        "rvad_power_failure",
+        "temp_lvad_power_failure",
+        "rvad_circuit_thrombus",
+        "temp_lvad_circuit_thrombus",
     ]
     severity: float = Field(default=1.0, ge=0, le=1)
 
@@ -242,10 +281,13 @@ Command = Annotated[
     | SetImpella
     | SetImpellaPurge
     | InsertImpella
+    | SetTemporaryVAD
+    | InsertTemporaryVAD
     | SetIABP
     | InsertIABP
     | SetHeartMate3
     | RemoveDevice
+    | RelieveTamponade
     | GiveVolume
     | AdministerBolus
     | SetInfusion
