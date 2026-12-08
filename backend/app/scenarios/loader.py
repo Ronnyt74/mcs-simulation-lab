@@ -85,6 +85,9 @@ class ImpellaRPConfig(_Model):
 class TemporaryVADConfig(_Model):
     speed_rpm: float = Field(ge=0, le=5500)
     inflow_site: str | None = Field(default=None, pattern="^(ra|la|lv)$", description="LVAD: la (default) or lv apex.")
+    oxygenator: bool = Field(default=False, description="RVAD only: membrane oxygenator in the circuit (oxy-RVAD).")
+    sweep_lpm: float = Field(default=2.0, ge=0, le=10)
+    fio2: float = Field(default=1.0, ge=0.21, le=1.0)
 
 
 class Devices(_Model):
@@ -191,7 +194,13 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     if d.impella_rp:
         sim.attach_impella_rp(d.impella_rp.p_level)
     if d.temporary_rvad:
-        sim.attach_temporary_vad("RVAD", d.temporary_rvad.speed_rpm)
+        rvad = sim.attach_temporary_vad("RVAD", d.temporary_rvad.speed_rpm)
+        if d.temporary_rvad.oxygenator:
+            if d.ecmo:
+                raise ValueError("Oxy-RVAD cannot be combined with ECMO in a scenario")
+            rvad.set_oxygenator(True)
+            rvad.set_sweep(d.temporary_rvad.sweep_lpm)
+            rvad.set_fio2(d.temporary_rvad.fio2)
     if d.temporary_lvad:
         sim.attach_temporary_vad("LVAD", d.temporary_lvad.speed_rpm, d.temporary_lvad.inflow_site)
     if scenario.definition is not None:

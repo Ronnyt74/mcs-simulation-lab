@@ -249,6 +249,15 @@ class TemporaryVADStatus(_Frozen):
     powered: bool
     hand_crank: bool
     thrombus: float
+    oxygenator: bool = Field(default=False, description="RVAD only: membrane oxygenator in the circuit (oxy-RVAD).")
+    sweep_lpm: float | None = None
+    fio2: float | None = Field(default=None, description="Sweep gas FdO2 (0.21-1.0).")
+    pre_membrane_pressure_mmhg: float | None = None
+    post_membrane_pressure_mmhg: float | None = None
+    transmembrane_pressure_mmhg: float | None = Field(default=None, description="Pre minus post membrane; > 50 = clotting.")
+    oxygenator_exchange_remaining_s: float | None = None
+    pre_oxygenator_saturation: float | None = None
+    post_oxygenator_saturation: float | None = None
 
 
 class WaveformChunk(_Frozen):

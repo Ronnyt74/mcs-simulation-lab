@@ -296,3 +296,117 @@ def test_rp_preset_loads_and_logs_migration() -> None:
     assert "impella_rp_malposition" in {b["key"] for b in s["breaches"]}
     status = {c.id: c.status for c in deterministic_report(s).critical_actions}
     assert status["rp_escalate"] == "pass" and status["rp_check_position"] == "pass" and status["rp_reposition"] == "pass"
+
+
+# ------------------------------------------------------------------ oxy-RVAD (oxygenator in the RVAD circuit)
+def _hypoxic_rvad(rpm: float = 3000) -> MCSSimulation:
+    """RVAD patient with severe ARDS physiology: big shunt, poor ventilation, FiO2 0.6."""
+    p = PRESETS["healthy_adult"]()
+    sim = MCSSimulation(p.circulation, p.respiratory)
+    sim.apply_command(SetPatient(shunt_fraction=0.45, alveolar_ventilation_lpm=2.5, ventilator_fio2=0.6))
+    sim.circ.add_volume(300)
+    sim.attach_temporary_vad("RVAD", rpm)
+    sim.run(30)
+    return sim
+
+
+def test_oxy_rvad_oxygenates_pa_blood_and_sweep_clears_co2() -> None:
+    sim = _hypoxic_rvad()
+    f0 = sim.frame()
+    assert f0.rvad is not None and not f0.rvad.oxygenator and f0.rvad.pre_oxygenator_saturation is None
+    q0 = f0.rvad.flow_lpm
+    spo2_0, paco2_0 = f0.oxygenation.spo2_right_radial, f0.oxygenation.paco2
+    assert spo2_0 < 0.90 and paco2_0 > 60
+    sim.apply_command(SetTemporaryVAD(vad="rvad", oxygenator=True, sweep_lpm=3, fio2=1.0))
+    sim.run(60)
+    f1 = sim.frame()
+    r = f1.rvad
+    assert r is not None and r.oxygenator
+    assert r.flow_lpm < q0  # the membrane adds circuit resistance
+    assert r.post_oxygenator_saturation is not None and r.pre_oxygenator_saturation is not None
+    assert r.post_oxygenator_saturation > 0.99 > r.pre_oxygenator_saturation
+    assert 5 < (r.transmembrane_pressure_mmhg or 0) < 30  # clean membrane
+    assert f1.oxygenation.spo2_right_radial > spo2_0 + 0.07
+    assert f1.oxygenation.svo2 > f0.oxygenation.svo2
+    assert f1.oxygenation.paco2 < paco2_0 - 30
+    # More sweep clears more CO2 without changing oxygenation much.
+    sim.apply_command(SetTemporaryVAD(vad="rvad", sweep_lpm=6))
+    sim.run(60)
+    f2 = sim.frame()
+    assert f2.oxygenation.paco2 < f1.oxygenation.paco2 - 8
+    # Lower FdO2 gives a lower post-oxygenator PO2 / SpO2.
+    sim.apply_command(SetTemporaryVAD(vad="rvad", fio2=0.3))
+    sim.run(60)
+    f3 = sim.frame()
+    assert f3.oxygenation.pao2_right_radial < f2.oxygenation.pao2_right_radial - 10
+    assert f3.rvad is not None and f3.rvad.fio2 == 0.3
+
+
+def test_oxy_rvad_membrane_clot_exchange_and_sweep_failure() -> None:
+    sim = _hypoxic_rvad()
+    sim.apply_command(SetTemporaryVAD(vad="rvad", oxygenator=True, sweep_lpm=3))
+    sim.run(60)
+    clean = sim.frame()
+    sim.apply_command(InjectFault(fault="rvad_oxygenator_clot", severity=0.6))
+    sim.run(60)
+    f = sim.frame()
+    assert f.rvad is not None and (f.rvad.transmembrane_pressure_mmhg or 0) > 50
+    assert f.rvad.flow_lpm < clean.rvad.flow_lpm - 0.5  # type: ignore[union-attr]
+    assert "rvad.high_delta_p" in alarm_codes(sim)
+    assert f.oxygenation.spo2_right_radial < clean.oxygenation.spo2_right_radial
+    sim.apply_command(SetTemporaryVAD(vad="rvad", exchange_oxygenator=True))
+    with pytest.raises(ValueError):
+        sim.apply_command(SetTemporaryVAD(vad="rvad", exchange_oxygenator=True))
+    sim.run(10)
+    f = sim.frame()
+    assert f.rvad is not None and abs(f.rvad.flow_lpm) < 0.05 and "rvad.oxygenator_exchange" in alarm_codes(sim)
+    sim.run(60)
+    f = sim.frame()
+    assert f.rvad is not None and f.rvad.oxygenator_exchange_remaining_s == 0
+    assert (f.rvad.transmembrane_pressure_mmhg or 0) < 30 and sim.rvad.membrane_clot == 0.0  # type: ignore[union-attr]
+    # Sweep gas failure: no gas exchange, high-priority alarm, SpO2 falls back.
+    sim.apply_command(InjectFault(fault="rvad_sweep_failure", severity=1))
+    sim.run(60)
+    f = sim.frame()
+    assert "rvad.sweep_off" in alarm_codes(sim)
+    assert f.oxygenation.spo2_right_radial < clean.oxygenation.spo2_right_radial - 0.05
+    assert f.rvad.pre_oxygenator_saturation == f.rvad.post_oxygenator_saturation  # type: ignore[union-attr]
+
+
+def test_oxy_rvad_limits_and_scenario_config() -> None:
+    sim = _bivad_patient()
+    with pytest.raises(ValueError):
+        sim.apply_command(SetTemporaryVAD(vad="lvad", oxygenator=True))  # RVAD circuit only
+    with pytest.raises(ValueError):
+        sim.apply_command(SetTemporaryVAD(vad="rvad", sweep_lpm=3))  # no oxygenator yet
+    sim.apply_command(SetTemporaryVAD(vad="rvad", oxygenator=True))
+    sim.apply_command(SetTemporaryVAD(vad="rvad", oxygenator=False))
+    assert sim.rvad is not None and not sim.rvad.oxygenator
+    from app.scenarios.loader import Scenario
+
+    data = load_scenario("preset_temporary_bivad_bleeding").model_dump()
+    data["devices"]["temporary_rvad"].update(oxygenator=True, sweep_lpm=4.0, fio2=0.8)
+    built = build_simulation(Scenario.model_validate(data)).sim
+    assert built.rvad is not None and built.rvad.oxygenator and built.rvad.sweep_lpm == 4.0 and built.rvad.fio2 == 0.8
+
+
+def test_oxy_rvad_orders_guardrails_and_readout() -> None:
+    sim = _hypoxic_rvad()
+    f = sim.frame()
+    i = interpret("splice an oxygenator into the rvad", f).intents[0]
+    assert isinstance(i, ToolIntent) and i.args == {"vad": "rvad", "oxygenator": True}
+    sim.apply_command(SetTemporaryVAD(vad="rvad", oxygenator=True, sweep_lpm=3))
+    sim.run(20)
+    f = sim.frame()
+    i = interpret("rvad sweep to 5", f).intents[0]
+    assert isinstance(i, ToolIntent) and i.tool == "adjust_temporary_vad" and i.args == {"vad": "rvad", "sweep_gas": 5.0}
+    i = interpret("blender to 80", f).intents[0]  # no ECMO: the blender is the RVAD oxygenator's
+    assert isinstance(i, ToolIntent) and i.args == {"vad": "rvad", "fdo2": 0.8}
+    i = interpret("change out the oxygenator", f).intents[0]
+    assert isinstance(i, ToolIntent) and i.args == {"vad": "rvad", "exchange_oxygenator": True}
+    assert review(SetTemporaryVAD(vad="rvad", sweep_lpm=4), f) is None
+    assert review(SetTemporaryVAD(vad="rvad", sweep_lpm=0), f) is not None
+    assert review(SetTemporaryVAD(vad="rvad", exchange_oxygenator=True), f) is not None
+    assert review(SetTemporaryVAD(vad="rvad", oxygenator=False), f) is not None
+    text = support_summary(f)
+    assert "RVAD oxygenator: sweep 3 L/min" in text and "post 100%" in text

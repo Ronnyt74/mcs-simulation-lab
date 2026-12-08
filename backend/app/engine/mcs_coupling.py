@@ -73,6 +73,7 @@ from app.models.telemetry import (
     LabsLive,
     Oxygenation,
     TelemetryFrame,
+    TemporaryVADStatus,
     Ventilator,
     Vitals,
     WaveformChunk,
@@ -445,10 +446,26 @@ class MCSSimulation:
             self._set_baseline(pericardial_pressure=0.0)
         self._ventilator_beat()
         ecmo = self.ecmo
-        self.gas.update(
-            GasExchangeInputs(
+        pulmonary_flow = h.rv_output + a.pa_device_volume / T * ML_S_TO_LPM
+        oxy_rvad = self.rvad if self.rvad is not None and self.rvad.oxygenator else None
+        if oxy_rvad is not None:
+            oxy_rvad.tick_exchange(T)
+        if ecmo is None and oxy_rvad is not None and oxy_rvad.gas_exchange_active:
+            # Oxy-RVAD: RA blood is oxygenated and returned to the PA (or RV if migrated), i.e. VV
+            # physiology without recirculation (inflow and outflow separated by the RV).
+            inputs = GasExchangeInputs(
                 lv_output_lpm=lv_output_lpm,
-                pulmonary_flow_lpm=h.rv_output + a.pa_device_volume / T * ML_S_TO_LPM,
+                pulmonary_flow_lpm=pulmonary_flow,
+                ecmo_flow_lpm=oxy_rvad.flow_lpm,
+                ecmo_mode="VV",
+                oxygenator_po2=oxy_rvad.post_oxygenator_po2,
+                membrane_co2_clearance_lpm=oxy_rvad.co2_clearance_lpm(),
+                recirculation=0.0,
+            )
+        else:
+            inputs = GasExchangeInputs(
+                lv_output_lpm=lv_output_lpm,
+                pulmonary_flow_lpm=pulmonary_flow,
                 ecmo_flow_lpm=ecmo.flow_lpm if ecmo else 0.0,
                 ecmo_mode=ecmo.mode.value if ecmo else None,
                 oxygenator_po2=ecmo.post_oxygenator_po2 if ecmo else None,
@@ -456,9 +473,8 @@ class MCSSimulation:
                 recirculation=ecmo.recirculation if ecmo else 0.0,
                 vav_fraction=ecmo.venous_return_fraction if ecmo else 0.0,
                 upper_body_return=bool(ecmo and ecmo.return_site != "femoral"),
-            ),
-            elapsed_s=T,
-        )
+            )
+        self.gas.update(inputs, elapsed_s=T)
         self._update_lactate(h.total_systemic_flow, T)
         self.labs.update(self, T)
 
@@ -733,6 +749,13 @@ class MCSSimulation:
             post_oxygenator_saturation=None if g.post_oxy_po2 is None else round(saturation(g.post_oxy_po2), 4),
         )
 
+    def _rvad_status(self) -> TemporaryVADStatus:
+        assert self.rvad is not None
+        g = self.gas
+        if self.rvad.oxygenator and self.ecmo is None and g.pre_oxy_po2 is not None and g.post_oxy_po2 is not None:
+            return self.rvad.status(round(saturation(g.pre_oxy_po2), 4), round(saturation(g.post_oxy_po2), 4))
+        return self.rvad.status()
+
     def vitals(self) -> Vitals | None:
         h = self.hemodynamics
         if h is None:
@@ -836,7 +859,7 @@ class MCSSimulation:
             iabp=self.iabp.status() if self.iabp else None,
             heartmate3=self.hm3.status() if self.hm3 else None,
             impella_rp=self.impella_rp.status() if self.impella_rp else None,
-            rvad=self.rvad.status() if self.rvad else None,
+            rvad=self._rvad_status() if self.rvad else None,
             temp_lvad=self.temp_lvad.status() if self.temp_lvad else None,
             ventilator=self.ventilator_out(),
             infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
@@ -949,6 +972,16 @@ class MCSSimulation:
                     if vad.config != "RVAD":
                         raise ValueError("Reposition applies to the dual-lumen RVAD cannula")
                     vad.position = "correct"
+                if cmd.oxygenator is not None:
+                    if cmd.oxygenator and self.ecmo is not None:
+                        raise ValueError("Already on ECMO: the ECMO membrane is doing the gas exchange")
+                    vad.set_oxygenator(cmd.oxygenator)
+                if cmd.sweep_lpm is not None:
+                    vad.set_sweep(cmd.sweep_lpm)
+                if cmd.fio2 is not None:
+                    vad.set_fio2(cmd.fio2)
+                if cmd.exchange_oxygenator:
+                    vad.start_oxygenator_exchange()
             case InsertTemporaryVAD():
                 if (self.rvad if cmd.config == "RVAD" else self.temp_lvad) is not None:
                     raise ValueError(f"A temporary {cmd.config} is already in place")
@@ -1121,6 +1154,10 @@ class MCSSimulation:
             vad.powered = s <= 0
             if vad.powered:
                 vad.hand_crank = False
+        elif cmd.fault == "rvad_oxygenator_clot" and self.rvad and self.rvad.oxygenator:
+            self.rvad.membrane_clot = s
+        elif cmd.fault == "rvad_sweep_failure" and self.rvad and self.rvad.oxygenator:
+            self.rvad.sweep_lpm = 0.0 if s > 0 else 2.0
         elif cmd.fault in ("rvad_circuit_thrombus", "temp_lvad_circuit_thrombus") and (vad := self.rvad if cmd.fault.startswith("rvad") else self.temp_lvad):
             vad.thrombus = s
         elif cmd.fault == "hit":

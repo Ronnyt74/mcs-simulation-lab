@@ -112,7 +112,12 @@ def _harlequin(f: TelemetryFrame) -> float | None:
 
 
 def _delta_p(f: TelemetryFrame) -> float | None:
-    return f.ecmo.transmembrane_pressure if f.ecmo and f.ecmo.transmembrane_pressure > 50 else None
+    if f.ecmo and f.ecmo.transmembrane_pressure > 50:
+        return f.ecmo.transmembrane_pressure
+    r = f.rvad
+    if r is not None and r.oxygenator and (r.transmembrane_pressure_mmhg or 0) > 50:
+        return r.transmembrane_pressure_mmhg
+    return None
 
 
 def _iabp_timing(f: TelemetryFrame) -> float | None:
@@ -166,6 +171,7 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("tvad_suction", "Temporary VAD inflow suction / chatter", _tvad("chatter"), "min"),
     BreachDef("tvad_power_failure", "Temporary VAD stopped (power failure)", _tvad_power, "min"),
     BreachDef("rvad_malposition", "RVAD outflow out of the PA", _rvad_malposition, "min"),
+    BreachDef("rvad_sweep_off", "RVAD oxygenator sweep off", _alarm("rvad.sweep_off", lambda f: f.oxygenation.spo2_right_radial * 100), "min"),
 )
 BREACH_LABEL = {b.key: b.label for b in BREACHES}
 
@@ -205,6 +211,8 @@ def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
         ("set_impella", "position"): lambda: (f.impella_rp if cmd.get("device") == "impella_rp" else f.impella).position,
         ("set_temporary_vad", "speed_rpm"): lambda: (f.rvad if cmd.get("vad") == "rvad" else f.temp_lvad).speed_set_rpm,
         ("set_temporary_vad", "low_flow_alarm_lpm"): lambda: (f.rvad if cmd.get("vad") == "rvad" else f.temp_lvad).low_flow_alarm_lpm,
+        ("set_temporary_vad", "sweep_lpm"): lambda: f.rvad.sweep_lpm,
+        ("set_temporary_vad", "fio2"): lambda: f.rvad.fio2,
         ("set_iabp", "pumping"): lambda: f.iabp.pumping,
         ("set_iabp", "ratio"): lambda: f.iabp.ratio,
         ("set_iabp", "inflate_offset_ms"): lambda: f.iabp.inflate_offset_ms,

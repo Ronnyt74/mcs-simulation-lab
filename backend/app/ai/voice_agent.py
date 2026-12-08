@@ -264,6 +264,10 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             reposition_cannula: bool = False,
             low_flow_alarm_lpm: float | None = None,
             confirmed: bool = False,
+            oxygenator: bool | None = None,
+            sweep_gas: float | None = None,
+            fdo2: float | None = None,
+            exchange_oxygenator: bool = False,
         ) -> str:
             """Perfusionist. Temporary centrifugal VAD console (RVAD: RA to PA dual-lumen cannula; LVAD: LA or LV apex to aorta).
 
@@ -275,9 +279,14 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
                 reposition_cannula: true to bring the RVAD outflow tip back into the PA under fluoro
                 low_flow_alarm_lpm: new low-flow alarm limit
                 confirmed: true only after the clinician confirmed a flagged order
+                oxygenator: RVAD only, true to splice a membrane oxygenator into the circuit (oxy-RVAD), false to take it out
+                sweep_gas: oxy-RVAD sweep gas flow in L/min (0-10); more sweep clears more CO2
+                fdo2: oxy-RVAD sweep gas oxygen fraction 0.21-1.0
+                exchange_oxygenator: true to change out a clotted RVAD oxygenator (pump off about 45 s)
             """
             return (await bridge.adjust_temporary_vad(vad, target_rpm, hand_crank, restore_power, reposition_cannula,  # type: ignore[arg-type]
-                                                      low_flow_alarm_lpm, confirmed)).for_llm()
+                                                      low_flow_alarm_lpm, confirmed=confirmed, oxygenator=oxygenator,
+                                                      sweep_gas=sweep_gas, fdo2=fdo2, exchange_oxygenator=exchange_oxygenator)).for_llm()
 
         @function_tool()
         async def adjust_iabp_settings(

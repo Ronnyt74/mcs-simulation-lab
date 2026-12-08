@@ -24,6 +24,9 @@ function titles(source: string, name: string): Record<string, string> {
     [`${source}.low_flow`]: "Low flow",
     [`${source}.position`]: "Cannula position",
     [`${source}.circuit_thrombus`]: "Circuit thrombus?",
+    [`${source}.high_delta_p`]: "Oxygenator delta-P high",
+    [`${source}.sweep_off`]: "Oxygenator sweep off",
+    [`${source}.oxygenator_exchange`]: "Oxygenator exchange",
   };
 }
 
@@ -70,6 +73,108 @@ function SpeedControl({ vad, v }: { vad: Vad; v: TemporaryVADStatus }) {
   );
 }
 
+/** Staged numeric setting with +/- steps and Confirm (sweep, FdO2). */
+function StagedSetting({
+  label, value, unit, steps, min, max, fmt, onConfirm,
+}: {
+  label: string; value: number; unit: string; steps: number[]; min: number; max: number;
+  fmt: (x: number) => string; onConfirm: (x: number) => void;
+}) {
+  const connected = useSimStore((s) => s.status === "open");
+  const [draft, setDraft] = useState<number | null>(null);
+  const target = draft ?? value;
+  const step = (d: number) => setDraft(Math.round(Math.max(min, Math.min(max, target + d)) * 100) / 100);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-sm">
+      <span className="w-14 text-white/60">{label}</span>
+      {steps.filter((d) => d < 0).map((d) => (
+        <button key={d} onClick={() => step(d)} className="rounded bg-white/10 px-2 py-0.5 font-mono hover:bg-white/20">−</button>
+      ))}
+      <span className={`w-14 text-center font-mono ${draft !== null ? "text-amber-300" : ""}`}>{fmt(target)}</span>
+      {steps.filter((d) => d > 0).map((d) => (
+        <button key={d} onClick={() => step(d)} className="rounded bg-white/10 px-2 py-0.5 font-mono hover:bg-white/20">+</button>
+      ))}
+      <span className="text-xs text-white/50">{unit}</span>
+      {draft !== null && draft !== value && (
+        <>
+          <button
+            disabled={!connected}
+            onClick={() => { onConfirm(draft); setDraft(null); }}
+            className="rounded bg-amber-400 px-2 py-0.5 text-xs font-semibold text-black disabled:opacity-40"
+          >
+            Confirm {fmt(value)} → {fmt(draft)}
+          </button>
+          <button onClick={() => setDraft(null)} className="rounded border border-white/30 px-2 py-0.5 text-xs">Cancel</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+const pct = (x: number | null | undefined) => (x == null ? "--" : `${Math.round(x * 100)}`);
+
+/** Oxy-RVAD: membrane oxygenator spliced into the RVAD circuit (RA blood oxygenated before it reaches the PA). */
+function RvadOxygenator({ v }: { v: TemporaryVADStatus }) {
+  const setVad = useSimStore((s) => s.setTemporaryVad);
+  const connected = useSimStore((s) => s.status === "open");
+  if (!v.oxygenator) {
+    return (
+      <div className="flex items-center justify-between border-t border-white/10 px-3 py-2 text-xs">
+        <span className="text-white/50">No oxygenator in circuit</span>
+        <button
+          disabled={!connected}
+          onClick={() => { if (window.confirm("Splice a primed oxygenator into the RVAD circuit (oxy-RVAD)?")) setVad("rvad", { oxygenator: true }); }}
+          className="rounded border border-sky-400/60 px-2 py-1 text-sky-200 hover:bg-sky-400/10 disabled:opacity-40"
+        >
+          Add oxygenator (oxy-RVAD)
+        </button>
+      </div>
+    );
+  }
+  const dp = v.transmembrane_pressure_mmhg ?? 0;
+  const exchanging = (v.oxygenator_exchange_remaining_s ?? 0) > 0;
+  const sweepOff = (v.sweep_lpm ?? 0) < 0.2;
+  return (
+    <div className="border-t border-white/10 px-3 py-2">
+      <div className="mb-1.5 flex items-baseline justify-between">
+        <span className="text-sm font-semibold text-sky-200">Oxygenator</span>
+        {exchanging && <span className="animate-pulse text-xs font-bold text-red-400">EXCHANGE · pump off {Math.round(v.oxygenator_exchange_remaining_s ?? 0)} s</span>}
+      </div>
+      <div className="mb-2 grid grid-cols-4 gap-2">
+        <Readout label="Pre SO₂" value={pct(v.pre_oxygenator_saturation)} unit="%" size="text-lg" />
+        <Readout label="Post SO₂" value={pct(v.post_oxygenator_saturation)} unit="%" size="text-lg"
+          tone={v.post_oxygenator_saturation != null && v.post_oxygenator_saturation < 0.95 ? "text-yellow-300" : "text-white"} />
+        <Readout label="ΔP" value={String(Math.round(dp))} unit="mmHg" size="text-lg" tone={dp > 50 ? "text-yellow-300" : "text-white"}
+          sub={`pre ${Math.round(v.pre_membrane_pressure_mmhg ?? 0)} · post ${Math.round(v.post_membrane_pressure_mmhg ?? 0)}`} />
+        <Readout label="Sweep" value={(v.sweep_lpm ?? 0).toFixed(1)} unit="L/min" size="text-lg" tone={sweepOff ? "text-red-400" : "text-white"}
+          sub={`FdO₂ ${pct(v.fio2)}%`} />
+      </div>
+      <div className="space-y-1.5">
+        <StagedSetting key={`s${v.sweep_lpm}`} label="Sweep" value={v.sweep_lpm ?? 0} unit="L/min" steps={[-0.5, 0.5]} min={0} max={10}
+          fmt={(x) => x.toFixed(1)} onConfirm={(x) => setVad("rvad", { sweep_lpm: x })} />
+        <StagedSetting key={`f${v.fio2}`} label="FdO₂" value={v.fio2 ?? 1} unit="%" steps={[-0.1, 0.1]} min={0.21} max={1}
+          fmt={(x) => `${Math.round(x * 100)}`} onConfirm={(x) => setVad("rvad", { fio2: x })} />
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2 text-xs">
+        <button
+          disabled={!connected || exchanging}
+          onClick={() => { if (window.confirm("Change out the RVAD oxygenator? The pump stops for about 45 s.")) setVad("rvad", { exchange_oxygenator: true }); }}
+          className="rounded border border-white/25 px-2 py-1 hover:bg-white/10 disabled:opacity-40"
+        >
+          Exchange oxygenator
+        </button>
+        <button
+          disabled={!connected || exchanging}
+          onClick={() => { if (window.confirm("Take the oxygenator out of the RVAD circuit?")) setVad("rvad", { oxygenator: false }); }}
+          className="rounded border border-white/15 px-2 py-1 text-white/60 hover:bg-white/10 disabled:opacity-40"
+        >
+          Remove oxygenator
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function VadPanel({ vad, v }: { vad: Vad; v: TemporaryVADStatus }) {
   const setVad = useSimStore((s) => s.setTemporaryVad);
   const connected = useSimStore((s) => s.status === "open");
@@ -80,7 +185,7 @@ function VadPanel({ vad, v }: { vad: Vad; v: TemporaryVADStatus }) {
     <div className="border-t border-white/10 first:border-t-0">
       <div className="flex items-baseline justify-between px-3 pt-2">
         <span className="font-semibold">
-          {name} <span className="text-xs font-normal text-white/55">· {CANNULA_LABEL[v.cannula] ?? v.cannula}</span>
+          {name}{v.oxygenator ? " + oxygenator" : ""} <span className="text-xs font-normal text-white/55">· {CANNULA_LABEL[v.cannula] ?? v.cannula}</span>
         </span>
         <span className={`font-mono text-xs ${stopped ? "text-red-400" : "text-white/60"}`}>
           {stopped ? "STOPPED" : `${Math.round(v.speed_rpm).toLocaleString()} rpm${v.hand_crank ? " · hand crank" : ""}`}
@@ -134,6 +239,7 @@ function VadPanel({ vad, v }: { vad: Vad; v: TemporaryVADStatus }) {
           )}
         </div>
       </div>
+      {vad === "rvad" && <RvadOxygenator v={v} />}
     </div>
   );
 }

@@ -114,6 +114,14 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append("cannula repositioned into the PA")
             if cmd.low_flow_alarm_lpm is not None:
                 parts.append(f"low-flow alarm {cmd.low_flow_alarm_lpm:g} L/min")
+            if cmd.oxygenator is not None:
+                parts.append("oxygenator spliced in" if cmd.oxygenator else "oxygenator removed")
+            if cmd.sweep_lpm is not None:
+                parts.append(f"oxygenator sweep {cmd.sweep_lpm:g} L/min")
+            if cmd.fio2 is not None:
+                parts.append(f"oxygenator FdO2 {round(cmd.fio2 * 100)}%")
+            if cmd.exchange_oxygenator:
+                parts.append("oxygenator exchange")
             return f"{name}: " + (", ".join(parts) or "no change")
         case InsertTemporaryVAD():
             where = {"RVAD": "RA to PA dual-lumen", "LVAD": "left atrium to aorta"}[cmd.config]

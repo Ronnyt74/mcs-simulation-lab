@@ -112,6 +112,14 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 lv = frame.temp_lvad if frame else None
                 if up and cmd.vad == "rvad" and lv is not None and vad.flow_lpm >= lv.flow_lpm - 0.3:
                     return Concern("confirm", f"RVAD flow {vad.flow_lpm:.1f} is already at the LVAD flow {lv.flow_lpm:.1f}; pushing the right side harder floods the left atrium (pulmonary oedema). Raise the LVAD first, or confirm?")
+            if cmd.oxygenator and frame is not None and frame.ecmo is not None:
+                return Concern("refuse", "The patient is already on ECMO; that membrane does the gas exchange.")
+            if cmd.oxygenator is False and vad.oxygenator and (vad.sweep_lpm or 0) > 0.2:
+                return Concern("confirm", "Taking the oxygenator out stops all membrane gas exchange; SpO2 and CO2 will depend on the lungs alone. Confirm?")
+            if cmd.sweep_lpm == 0 and vad.oxygenator:
+                return Concern("confirm", "Sweep off means no gas exchange across the RVAD oxygenator. Confirm sweep to zero?")
+            if cmd.exchange_oxygenator:
+                return Concern("confirm", "Changing the oxygenator stops the RVAD for about 45 seconds; the RV has to carry the circulation alone. Primed circuit and team ready?")
         case SetIABP():
             b = frame.iabp if frame else None
             if b is None:

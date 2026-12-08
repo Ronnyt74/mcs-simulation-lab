@@ -87,6 +87,10 @@ class SetTemporaryVAD(_Cmd):
     hand_crank: bool | None = Field(default=None, description="Drive the pump by the manual crank (power failure).")
     restore_power: bool | None = None
     reposition: bool | None = Field(default=None, description="RVAD: pull/advance the dual-lumen cannula so the outflow sits in the PA again.")
+    oxygenator: bool | None = Field(default=None, description="RVAD: splice a membrane oxygenator into the circuit (oxy-RVAD) or take it out.")
+    sweep_lpm: float | None = Field(default=None, ge=0, le=10, description="Oxy-RVAD sweep gas flow.")
+    fio2: float | None = Field(default=None, ge=0.21, le=1.0, description="Oxy-RVAD sweep gas FdO2.")
+    exchange_oxygenator: bool | None = Field(default=None, description="Oxy-RVAD: change the oxygenator (pump off ~45 s).")
 
 
 class InsertTemporaryVAD(_Cmd):
@@ -269,6 +273,8 @@ class InjectFault(_Cmd):
         "rvad_power_failure",
         "temp_lvad_power_failure",
         "rvad_circuit_thrombus",
+        "rvad_oxygenator_clot",
+        "rvad_sweep_failure",
         "temp_lvad_circuit_thrombus",
     ]
     severity: float = Field(default=1.0, ge=0, le=1)

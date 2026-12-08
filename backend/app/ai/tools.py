@@ -280,14 +280,25 @@ class ToolBridge:
         reposition_cannula: bool = False,
         low_flow_alarm_lpm: float | None = None,
         confirmed: bool = False,
+        oxygenator: bool | None = None,
+        sweep_gas: float | None = None,
+        fdo2: float | None = None,
+        exchange_oxygenator: bool = False,
     ) -> ToolResult:
-        """Perfusionist: temporary centrifugal RVAD / LVAD console: speed, hand crank, power, RVAD cannula reposition."""
+        """Perfusionist: temporary centrifugal RVAD / LVAD console: speed, hand crank, power, RVAD cannula reposition,
+        and the oxy-RVAD membrane (splice in / out, sweep, FdO2, oxygenator exchange)."""
         owner = AI_PERFUSIONIST
         frame = self.port.frame()
         if vad is None and frame is not None:
             vad = "rvad" if frame.rvad is not None and frame.temp_lvad is None else ("lvad" if frame.temp_lvad is not None and frame.rvad is None else None)
         args = {"vad": vad, "target_rpm": target_rpm, "hand_crank": hand_crank, "restore_power": restore_power,
-                "reposition_cannula": reposition_cannula, "low_flow_alarm_lpm": low_flow_alarm_lpm}
+                "reposition_cannula": reposition_cannula, "low_flow_alarm_lpm": low_flow_alarm_lpm,
+                "oxygenator": oxygenator, "sweep_gas": sweep_gas, "fdo2": fdo2, "exchange_oxygenator": exchange_oxygenator}
+        if fdo2 is not None and fdo2 > 1:
+            fdo2 = fdo2 / 100.0
+        oxy_args = (oxygenator, sweep_gas, fdo2)
+        if vad is None and (any(x is not None for x in oxy_args) or exchange_oxygenator):
+            vad = "rvad"
         if frame is None or (frame.rvad is None and frame.temp_lvad is None):
             return await self._say("clarify", ToolResult("refused", owner, "There is no temporary VAD on this patient."))
         if vad is None:
@@ -298,12 +309,15 @@ class ToolBridge:
         name = "RVAD" if vad == "rvad" else "LVAD"
         if v is None:
             return await self._say("clarify", ToolResult("refused", owner, f"There is no temporary {name} on this patient."))
-        if all(x is None for x in (target_rpm, hand_crank, restore_power, low_flow_alarm_lpm)) and not reposition_cannula:
+        if (any(x is not None for x in (sweep_gas, fdo2)) or exchange_oxygenator) and vad == "rvad" and not v.oxygenator and not oxygenator:
+            return await self._say("clarify", ToolResult("refused", owner, "There is no oxygenator in the RVAD circuit. Splice one in first?"))
+        if all(x is None for x in (target_rpm, hand_crank, restore_power, low_flow_alarm_lpm, *oxy_args)) and not reposition_cannula and not exchange_oxygenator:
             return await self._say("clarify", ToolResult("needs_confirmation", owner,
                 f"What change on the {name}? {v.speed_set_rpm:.0f} RPM, {v.flow_lpm:.1f} L/min, inlet {v.inlet_pressure_mmhg:.0f} mmHg."))
         try:
             cmd = SetTemporaryVAD(vad=vad, speed_rpm=target_rpm, hand_crank=hand_crank, restore_power=restore_power,
-                                  reposition=reposition_cannula or None, low_flow_alarm_lpm=low_flow_alarm_lpm)
+                                  reposition=reposition_cannula or None, low_flow_alarm_lpm=low_flow_alarm_lpm,
+                                  oxygenator=oxygenator, sweep_lpm=sweep_gas, fio2=fdo2, exchange_oxygenator=exchange_oxygenator or None)
         except ValidationError as exc:
             return await self._say("clarify", self._invalid(owner, exc))
         parts = []
@@ -319,6 +333,16 @@ class ToolBridge:
             parts.append("repositioning the RVAD cannula into the PA under fluoro")
         if low_flow_alarm_lpm is not None:
             parts.append(f"{name} low-flow alarm at {low_flow_alarm_lpm:g} L/min")
+        if oxygenator:
+            parts.append("splicing an oxygenator into the RVAD circuit")
+        elif oxygenator is False:
+            parts.append("taking the oxygenator out of the RVAD circuit")
+        if sweep_gas is not None:
+            parts.append(f"RVAD oxygenator sweep {'from ' + format(v.sweep_lpm, 'g') + ' ' if v.sweep_lpm is not None else ''}to {sweep_gas:g} L/min")
+        if fdo2 is not None:
+            parts.append(f"RVAD oxygenator FdO2 to {round(fdo2 * 100)}%")
+        if exchange_oxygenator:
+            parts.append("changing out the RVAD oxygenator, pump off about 45 seconds")
         readback = _cap(", ".join(parts) + ".")
         return await self._run("adjust_temporary_vad", args, [cmd], readback, confirmed, owner)
 
@@ -818,6 +842,16 @@ def support_summary(frame: TelemetryFrame) -> str:
         state = "" if v.powered else (" ON HAND CRANK" if v.hand_crank else " STOPPED, NO POWER")
         parts.append(f"{name}{state}: {v.speed_rpm:.0f} RPM, {v.flow_lpm:.1f} L/min, inlet {v.inlet_pressure_mmhg:.0f}, outlet {v.outlet_pressure_mmhg:.0f} mmHg"
                      + (", line chatter" if v.chatter else "") + (", outflow in the RV" if v.position == "outlet_in_rv" else "") + ".")
+        if v.oxygenator:
+            if v.oxygenator_exchange_remaining_s:
+                parts.append(f"RVAD oxygenator being changed, pump off {v.oxygenator_exchange_remaining_s:.0f} s.")
+            else:
+                sats = ""
+                if v.pre_oxygenator_saturation is not None and v.post_oxygenator_saturation is not None:
+                    sats = f", pre {round(v.pre_oxygenator_saturation * 100)}% post {round(v.post_oxygenator_saturation * 100)}%"
+                parts.append(f"RVAD oxygenator: sweep {v.sweep_lpm:g} L/min, FdO2 {round((v.fio2 or 0) * 100)}%, delta-P {v.transmembrane_pressure_mmhg or 0:.0f}{sats}"
+                             + (", delta-P high, membrane clotting" if (v.transmembrane_pressure_mmhg or 0) > 50 else "")
+                             + (", SWEEP OFF" if (v.sweep_lpm or 0) < 0.2 else "") + ".")
     r, lv, h = frame.rvad, frame.temp_lvad, frame.hemodynamics
     if r is not None and lv is not None and h is not None and r.flow_lpm >= lv.flow_lpm - 0.3 and h.pcwp > 20:
         parts.append(f"RVAD flow is up to the LVAD flow with PCWP {h.pcwp:.0f}: the left side is not keeping up.")
@@ -844,9 +878,10 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"method": "surgical_reexploration|pericardiocentesis", "confirmed": "boolean"},
     },
     "adjust_temporary_vad": {
-        "description": "Perfusionist. Temporary centrifugal VAD console: vad rvad (RA to PA dual-lumen) or lvad (LA/LV to aorta); speed RPM, hand crank on power failure, restore power, reposition the RVAD cannula, low-flow alarm.",
+        "description": "Perfusionist. Temporary centrifugal VAD console: vad rvad (RA to PA dual-lumen) or lvad (LA/LV to aorta); speed RPM, hand crank on power failure, restore power, reposition the RVAD cannula, low-flow alarm. RVAD oxygenator (oxy-RVAD): splice in/out, sweep gas L/min, FdO2, oxygenator exchange.",
         "parameters": {"vad": "rvad|lvad", "target_rpm": "integer 0-5500", "hand_crank": "boolean", "restore_power": "boolean",
-                       "reposition_cannula": "boolean", "low_flow_alarm_lpm": "number", "confirmed": "boolean"},
+                       "reposition_cannula": "boolean", "low_flow_alarm_lpm": "number", "oxygenator": "boolean",
+                       "sweep_gas": "number 0-10 L/min", "fdo2": "number 0.21-1.0", "exchange_oxygenator": "boolean", "confirmed": "boolean"},
     },
     "adjust_iabp_settings": {
         "description": "Bedside RN. IABP assist ratio, inflation/deflation timing offsets (ms around the dicrotic notch / systolic upstroke, negative = earlier, -100..100), standby or resume.",

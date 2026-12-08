@@ -329,6 +329,41 @@ def _tamponade(clause: str) -> Intent | None:
     return None
 
 
+def _oxy_rvad(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """RVAD oxygenator (oxy-RVAD): splice in / out, sweep, FdO2, exchange. Only when it is the RVAD that is meant."""
+    r = frame.rvad if frame else None
+    if r is None:
+        return None
+    says_r = re.search(r"\b(rvad|right vad|oxy-?rvad)\b", clause)
+    oxy_words = re.search(r"\b(sweep|fdo2|fd o2|blender|membrane|oxygenator)\b", clause)
+    if not oxy_words or not (says_r or (frame is not None and frame.ecmo is None)):
+        return None
+    if not r.oxygenator and re.search(r"\b(splice|add|put|insert|convert|start|need)\b", clause) and re.search(r"\b(oxygenator|membrane)\b", clause):
+        return ToolIntent("adjust_temporary_vad", {"vad": "rvad", "oxygenator": True})
+    if not r.oxygenator:
+        return Clarify(AI_PERFUSIONIST, "There is no oxygenator in the RVAD circuit; do you want one spliced in?")
+    if re.search(r"\b(take|remove|splice)\b.*\b(oxygenator|membrane)\b.*\bout\b|\b(remove|take out)\b.*\b(oxygenator|membrane)\b", clause):
+        return ToolIntent("adjust_temporary_vad", {"vad": "rvad", "oxygenator": False})
+    if re.search(r"\b(exchange|change out|swap|replace)\b.*\b(oxygenator|membrane|oxy)\b", clause):
+        return ToolIntent("adjust_temporary_vad", {"vad": "rvad", "exchange_oxygenator": True})
+    args: dict[str, Any] = {"vad": "rvad"}
+    if re.search(r"\bsweep\b", clause):
+        seg = clause.split("sweep", 1)[1]
+        v, how = _target(seg if _num(seg) is not None else clause, r.sweep_lpm or 0.0)
+        if v is None:
+            return Clarify(AI_PERFUSIONIST, f"RVAD oxygenator sweep is {r.sweep_lpm:g} liters; {'to what' if how == 'none' else how + ' to what'}?")
+        args["sweep_gas"] = round(max(0.0, v), 1)
+    if re.search(r"\b(fdo2|fd o2|blender)\b", clause):
+        seg = clause[list(re.finditer(r"\b(?:fdo2|fd o2|blender)\b", clause))[-1].end():]
+        v = _num(seg)
+        if v is None:
+            return Clarify(AI_PERFUSIONIST, f"RVAD oxygenator FdO2 is {round((r.fio2 or 1.0) * 100)}%; to what?")
+        args["fdo2"] = v / 100 if v > 1 else v
+    if len(args) == 1:
+        return ToolIntent("request_diagnostic_update", {"type": "circuit_check"})
+    return ToolIntent("adjust_temporary_vad", args)
+
+
 def _tvad(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     """Temporary centrifugal RVAD / LVAD (perfusionist console)."""
     r = frame.rvad if frame else None
@@ -526,7 +561,8 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
         return out
     for clause in split_clauses(t):
         intent = (
-            _cannula(clause)
+            _oxy_rvad(clause, frame)
+            or _cannula(clause)
             or _vent(clause, frame)
             or _labs(clause)
             or _transfuse(clause)

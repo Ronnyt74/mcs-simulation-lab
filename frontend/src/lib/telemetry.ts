@@ -288,6 +288,15 @@ export interface TemporaryVADStatus {
   powered: boolean;
   hand_crank: boolean;
   thrombus: number;
+  oxygenator?: boolean;
+  sweep_lpm?: number | null;
+  fio2?: number | null;
+  pre_membrane_pressure_mmhg?: number | null;
+  post_membrane_pressure_mmhg?: number | null;
+  transmembrane_pressure_mmhg?: number | null;
+  oxygenator_exchange_remaining_s?: number | null;
+  pre_oxygenator_saturation?: number | null;
+  post_oxygenator_saturation?: number | null;
 }
 
 export interface TemporaryVadChanges {
@@ -296,6 +305,10 @@ export interface TemporaryVadChanges {
   hand_crank?: boolean;
   restore_power?: boolean;
   reposition?: boolean;
+  oxygenator?: boolean;
+  sweep_lpm?: number;
+  fio2?: number;
+  exchange_oxygenator?: boolean;
 }
 
 export type ImpellaDevice = "impella" | "impella_rp";
