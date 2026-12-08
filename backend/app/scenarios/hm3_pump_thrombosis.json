@@ -7,6 +7,26 @@
     "Distinguish thrombosis from outflow graft obstruction and from low preload",
     "Escalate appropriately (imaging, anticoagulation, surgical review)"
   ],
+  "case_summary": {
+    "one_liner": "HeartMate 3 outpatient with a low INR, more tired than usual.",
+    "presentation": "A 59-year-old woman with a HeartMate 3 for 18 months, for non-ischaemic cardiomyopathy. She missed several warfarin doses during a recent illness and comes in feeling more tired than usual.",
+    "history": [
+      "Non-ischaemic cardiomyopathy, HeartMate 3 for 18 months",
+      "INR 1.4 at clinic last week after missed doses",
+      "Recent viral illness"
+    ],
+    "support": [
+      "HeartMate 3 at 5,400 RPM",
+      "Breathing room air",
+      "Peripheral IV"
+    ],
+    "situation": "She is in a CICU bed for monitoring. The controller shows no alarms yet. The team is reviewing her controller data and the morning labs.",
+    "think_about": [
+      "Which LVAD parameter would you trend first, and why?",
+      "What does each one (speed, flow, PI, power) tell you about the pump?",
+      "Which lab tests would help?"
+    ]
+  },
   "identity": {
     "synthetic_id": "SIM-HM3-009",
     "display_name": "Synthetic Patient India",

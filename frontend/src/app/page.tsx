@@ -48,7 +48,7 @@ export default async function Home({
           <span className="text-xs text-white/40">Synthetic patient · Zero-PHI</span>
         </div>
       </header>
-      <SimulationRoom roomId={room} scenario={scenario} />
+      <SimulationRoom roomId={room} scenario={scenario} info={scenarios.find((s) => s.id === (scenario ?? "ecpella_shock"))} />
     </main>
   );
 }

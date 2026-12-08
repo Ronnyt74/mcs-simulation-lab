@@ -337,6 +337,19 @@ class ScenarioRubric(_Strict):
     critical_actions: list[CriticalAction] = Field(min_length=1, max_length=15)
 
 
+# ------------------------------------------------------------------ case summary
+class CaseSummary(_Strict):
+    """Audience-facing case briefing shown before and during a case. Synthetic and spoiler-free: it sets the
+    scene at T+00:00 and never names the scripted events, the hidden diagnosis or the expected fix."""
+
+    one_liner: str = Field(min_length=10, max_length=200, description="One sentence for the scenario card.")
+    presentation: str = Field(min_length=20, max_length=800, description="Who the patient is and how they got here.")
+    history: list[str] = Field(default_factory=list, max_length=8, description="Relevant background, one item each.")
+    support: list[str] = Field(default_factory=list, max_length=8, description="Devices, drips and airway as the case opens.")
+    situation: str = Field(min_length=20, max_length=800, description="What is happening right now, as the team walks in.")
+    think_about: list[str] = Field(default_factory=list, max_length=4, description="Open questions to engage the audience (no answers).")
+
+
 # ------------------------------------------------------------------ scenario
 class ScenarioDefinition(_Strict):
     schema_version: Literal[1] = 1
@@ -353,6 +366,7 @@ class ScenarioDefinition(_Strict):
     initial_devices: InitialDeviceState = InitialDeviceState()
     events: list[ScenarioEvent] = Field(default_factory=list, max_length=20)
     rubric: ScenarioRubric
+    case_summary: CaseSummary | None = None
 
     @model_validator(mode="after")
     def _cross_refs(self) -> ScenarioDefinition:

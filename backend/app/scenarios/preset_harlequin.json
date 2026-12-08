@@ -6,6 +6,26 @@
     "Detect differential hypoxaemia with right radial vs femoral saturation and gases",
     "Fix it with ventilator optimisation (FiO2, PEEP) or V-AV conversion"
   ],
+  "case_summary": {
+    "one_liner": "Recovering heart on femoral VA-ECMO, but the lungs are still badly injured.",
+    "presentation": "A 39-year-old man on day 4 of femoral VA-ECMO for cardiogenic shock. His LV has started to recover, but an aspiration pneumonia has left him with severe lung injury.",
+    "history": [
+      "Cardiogenic shock, LV now recovering on echo",
+      "Aspiration pneumonia with severe lung injury",
+      "Lactate 2.5"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 3,300 RPM, sweep 4 L/min",
+      "Ventilated: FiO2 60%, PEEP 5",
+      "Right radial arterial line and a toe saturation probe"
+    ],
+    "situation": "The nurse points out that the saturation from the right hand and the right radial blood gas look worse than the toe probe, and asks whether the monitor is wrong.",
+    "think_about": [
+      "Can two saturation probes on the same patient both be right?",
+      "Whose blood is reaching the brain and the coronaries?",
+      "Which settings, on the ventilator or the circuit, could change that?"
+    ]
+  },
   "identity": {"synthetic_id": "SIM-PRE-103", "display_name": "Synthetic Patient Mike", "age_years": 39, "sex": "M", "weight_kg": 88},
   "preset": "cardiogenic_shock",
   "overrides": {

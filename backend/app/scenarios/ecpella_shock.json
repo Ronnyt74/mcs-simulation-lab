@@ -8,6 +8,27 @@
     "Escalate to LV venting with an Impella and titrate P-level against ECMO flow",
     "Manage Impella suction and purge alarms"
   ],
+  "case_summary": {
+    "one_liner": "Anterior STEMI with a stunned LV, on femoral VA-ECMO and still hypotensive.",
+    "presentation": "A 61-year-old man presented with an anterior STEMI and went into cardiogenic shock in the cath lab. The LAD was opened, but the LV is acutely stunned (EF about 15%). He was placed on peripheral VA-ECMO through the femoral vessels and brought to the CICU.",
+    "history": [
+      "Anterior STEMI, LAD stented today",
+      "Previously well, no known heart failure",
+      "Type 2 diabetes"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 3,800 RPM and 4.2 L/min, sweep 3.5 L/min",
+      "Intubated and ventilated",
+      "No LV vent",
+      "No vasopressors or inotropes running yet"
+    ],
+    "situation": "MAP is in the low 50s and the wedge pressure is high (high 20s). The arterial waveform is damped. The team needs a plan for perfusion pressure, the LV and the next hour.",
+    "think_about": [
+      "What is the LV doing while the circuit pumps blood into the aorta?",
+      "Which levers do you have: pressors, inotropes, flow, a vent?",
+      "What would make you escalate support?"
+    ]
+  },
   "identity": {
     "synthetic_id": "SIM-ECP-010",
     "display_name": "Synthetic Patient Kilo",

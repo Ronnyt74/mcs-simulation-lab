@@ -10,6 +10,28 @@
     "Vent the LV with an Impella CP (ECPELLA) and confirm unloading",
     "Recognise and treat Impella suction from hypovolemia: reduce the P-level, give volume, check position on echo"
   ],
+  "case_summary": {
+    "one_liner": "Post-STEMI shock on VA-ECMO with an akinetic LV and a flattening arterial line.",
+    "presentation": "A 58-year-old man with cardiogenic shock after an anterior STEMI. He was cannulated for femoral VA-ECMO and is in the CICU a few hours later.",
+    "history": [
+      "Anterior STEMI, revascularised",
+      "Akinetic LV, EF about 10% on echo",
+      "RV moderately impaired",
+      "Lactate 4.5 on arrival"
+    ],
+    "support": [
+      "Femoral VA-ECMO, 4,000 RPM, about 4.4 L/min, sweep 3 L/min",
+      "Norepinephrine 0.12 mcg/kg/min, heparin infusion",
+      "Intubated: FiO2 40%, PEEP 8",
+      "No LV vent yet"
+    ],
+    "situation": "Handoff at the bedside. The arterial line has been flattening over the last few minutes and the nurse is worried. The perfusionist reports stable circuit numbers.",
+    "think_about": [
+      "What does a flat arterial line mean on VA-ECMO?",
+      "How would you confirm what the LV and aortic valve are doing?",
+      "If you add a device, what new complications do you watch for?"
+    ]
+  },
   "synthetic_patient": {
     "age_years": 58,
     "sex": "M",

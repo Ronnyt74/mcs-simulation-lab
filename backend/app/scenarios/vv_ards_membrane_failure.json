@@ -10,6 +10,26 @@
     "Distinguish membrane failure from recirculation and native lung deterioration",
     "Coordinate a safe circuit or oxygenator change with the perfusionist while supporting oxygenation"
   ],
+  "case_summary": {
+    "one_liner": "Day 4 of VV-ECMO for influenza ARDS, stable overnight.",
+    "presentation": "A 46-year-old man with severe influenza ARDS, on VV-ECMO since day 1 of his ICU stay. Drainage is from the femoral vein and return into the right internal jugular.",
+    "history": [
+      "Influenza A pneumonia with severe ARDS",
+      "VV-ECMO day 4",
+      "Heparin infusion, last anti-Xa in range"
+    ],
+    "support": [
+      "VV-ECMO, 3,000 RPM, about 4 L/min, sweep 4 L/min, FdO2 100%",
+      "Lung-protective ventilation: FiO2 50%, PEEP 10",
+      "Norepinephrine 0.05 mcg/kg/min"
+    ],
+    "situation": "Morning handoff at the bedside. He has been stable overnight. The perfusionist is starting the daily circuit check.",
+    "think_about": [
+      "On VV-ECMO, what decides the patient's oxygen saturation?",
+      "Which circuit pressures does the perfusionist trend, and why?",
+      "What would you do if the circuit had to stop?"
+    ]
+  },
   "synthetic_patient": {
     "age_years": 46,
     "sex": "M",

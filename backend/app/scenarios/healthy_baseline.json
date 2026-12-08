@@ -5,6 +5,26 @@
   "learning_objectives": [
     "Orientation to the bedside monitor"
   ],
+  "case_summary": {
+    "one_liner": "Orientation case: a healthy adult volunteer with no devices, to learn the monitor and consoles.",
+    "presentation": "A 40-year-old woman, a healthy simulated volunteer, lying quietly in a CICU bed. There is nothing wrong with her: this case exists so the team can learn where everything is before a real crisis.",
+    "history": [
+      "No medical history",
+      "No medications",
+      "Normal heart and lungs"
+    ],
+    "support": [
+      "No mechanical support",
+      "Breathing room air, not intubated",
+      "Arterial line, central line and PA catheter in place for teaching"
+    ],
+    "situation": "Normal sinus rhythm, normal blood pressure and saturations. Use the time to find the arterial, PA and CVP traces, open the labs drawer and the echo, and try a spoken order to the AI nurse.",
+    "think_about": [
+      "What does each trace on the monitor normally look like?",
+      "Who in the room owns which console?",
+      "How would you call for help or escalate in this room?"
+    ]
+  },
   "identity": {
     "synthetic_id": "SIM-BASE-000",
     "display_name": "Synthetic Patient Zero",

@@ -6,6 +6,26 @@
     "Recognise suction on the Impella console (flow, motor current, alarm)",
     "Respond: reduce P-level, give volume, check position on echo"
   ],
+  "case_summary": {
+    "one_liner": "ECPELLA patient (VA-ECMO plus an Impella CP vent) on day 1 after cannulation.",
+    "presentation": "A 63-year-old woman in cardiogenic shock was placed on femoral VA-ECMO, and an Impella CP was added through the other groin to unload the LV (ECPELLA). She is day 1 on support.",
+    "history": [
+      "Acute decompensated ischaemic cardiomyopathy",
+      "Large-bore access in both groins",
+      "Mild thrombocytopenia"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 3,200 RPM, sweep 3 L/min",
+      "Impella CP at P8",
+      "Intubated and ventilated"
+    ],
+    "situation": "Things have been stable this morning. The nurse is doing a routine check of the access sites and the device consoles as the team arrives.",
+    "think_about": [
+      "How do the two pumps share the work, and how do they compete for volume?",
+      "Which console numbers would warn you first if she became under-filled?",
+      "Where can a patient on two large-bore devices bleed?"
+    ]
+  },
   "identity": {
     "synthetic_id": "SIM-ECP-002",
     "display_name": "Synthetic Patient Bravo",

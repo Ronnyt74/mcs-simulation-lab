@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.engine.mcs_coupling import MCSSimulation
 from app.engine.patients import PRESETS
 from app.models.commands import Command
-from app.models.scenario import ScenarioDefinition
+from app.models.scenario import CaseSummary, ScenarioDefinition
 
 SCENARIO_DIR = Path(__file__).parent
 
@@ -119,6 +119,7 @@ class Scenario(_Model):
     devices: Devices = Devices()
     warmup_s: float = 20.0
     events: list[ScenarioEvent] = []
+    case_summary: CaseSummary | None = Field(default=None, description="Audience briefing (spoiler-free scene setting).")
     definition: ScenarioDefinition | None = Field(
         default=None, description="Set when compiled from a ScenarioDefinition file (conditional events, rubric)."
     )

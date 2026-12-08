@@ -7,6 +7,27 @@
     "Recognise early inflation and late deflation and correct them at 1:2",
     "Respond to a helium leak / gas loss: stop, remove the balloon, escalate support"
   ],
+  "case_summary": {
+    "one_liner": "Post-cardiotomy shock on a 40 mL balloon pump at 1:1, an hour out of the OR.",
+    "presentation": "A 67-year-old man had coronary bypass surgery and was hard to wean from cardiopulmonary bypass. An intra-aortic balloon pump was placed in the OR, and he arrived in the CICU an hour ago.",
+    "history": [
+      "Three-vessel CABG today",
+      "Pre-operative EF about 30%",
+      "Difficult wean from bypass",
+      "Lactate 3.2"
+    ],
+    "support": [
+      "IABP, 40 mL balloon, 1:1, ECG trigger",
+      "Arterial line and PA catheter",
+      "Chest tubes draining a little"
+    ],
+    "situation": "Handover to the night team. Filling pressures are high and the lactate is not clearing. The bedside nurse asks for a second set of eyes on the balloon.",
+    "think_about": [
+      "What should good balloon support do to the LV and the coronaries?",
+      "How do you check inflation and deflation on the arterial trace?",
+      "When does a balloon need to come out?"
+    ]
+  },
   "identity": {"synthetic_id": "SIM-PRE-104", "display_name": "Synthetic Patient November", "age_years": 67, "sex": "M", "weight_kg": 82},
   "preset": "moderate_lv_failure",
   "overrides": {"lv_ees": 0.55, "heart_rate": 92, "initial_lactate": 3.2},

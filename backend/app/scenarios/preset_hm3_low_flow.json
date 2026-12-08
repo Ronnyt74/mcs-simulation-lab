@@ -7,6 +7,27 @@
     "Run and interpret an echo-guided speed ramp study",
     "Treat a preload-limited pump: do not raise the speed; support the RV, reduce RV afterload, judicious volume, escalate"
   ],
+  "case_summary": {
+    "one_liner": "Day 2 after a HeartMate 3 implant, with falling pump flow and rising CVP.",
+    "presentation": "A 59-year-old man, day 2 after a HeartMate 3 implant for non-ischaemic cardiomyopathy. Before surgery his RV was only borderline. He arrived from the OR on inotropes, which were weaned this morning.",
+    "history": [
+      "Non-ischaemic cardiomyopathy, HeartMate 3 implanted 2 days ago",
+      "Borderline RV function before surgery",
+      "Chest tubes in place, moderate drainage",
+      "Lactate 2.6"
+    ],
+    "support": [
+      "HeartMate 3 at 5,400 RPM",
+      "Extubated, on nasal cannula",
+      "Arterial line, central line, PA catheter"
+    ],
+    "situation": "The nurse calls because the CVP is creeping up, pump flow is drifting down and the controller has started to show low-flow and pulsatility events. The blood pressure is soft.",
+    "think_about": [
+      "After an LVAD implant, what can stop blood getting to the pump?",
+      "How can echo and a speed change help you tell the causes apart?",
+      "Who needs to be called, and how fast?"
+    ]
+  },
   "identity": {"synthetic_id": "SIM-PRE-105", "display_name": "Synthetic Patient Oscar", "age_years": 59, "sex": "M", "weight_kg": 88},
   "preset": "advanced_heart_failure",
   "overrides": {"rv_ees": 0.2, "pvr": 0.2, "extra_volume_ml": 800, "initial_lactate": 2.6},

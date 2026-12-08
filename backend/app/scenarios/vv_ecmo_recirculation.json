@@ -8,6 +8,25 @@
     "Detect recirculation (high pre-oxygenator saturation)",
     "Detect membrane failure (transmembrane pressure > 50 mmHg)"
   ],
+  "case_summary": {
+    "one_liner": "Severe ARDS on VV-ECMO, day 2, after repositioning for skin care.",
+    "presentation": "A 35-year-old woman with severe ARDS from pneumonia, on VV-ECMO since yesterday with femoral drainage and jugular return.",
+    "history": [
+      "Severe ARDS, very stiff lungs",
+      "VV-ECMO day 2",
+      "Previously healthy"
+    ],
+    "support": [
+      "VV-ECMO, 3,000 RPM, sweep 4 L/min",
+      "Lung-protective ventilation: FiO2 50%"
+    ],
+    "situation": "The nurses have just turned her for skin care. Saturations are acceptable for now and the team is doing rounds.",
+    "think_about": [
+      "Where should the drainage and return cannula tips sit, relative to each other?",
+      "What does the pre-oxygenator saturation tell you?",
+      "Which pressures warn you that the oxygenator is failing?"
+    ]
+  },
   "identity": {
     "synthetic_id": "SIM-VV-004",
     "display_name": "Synthetic Patient Delta",

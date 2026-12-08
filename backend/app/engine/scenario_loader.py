@@ -222,6 +222,7 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         preset="healthy_adult",
         overrides=overrides,
         devices=devices,
+        case_summary=defn.case_summary,
         definition=defn,
     )
 
@@ -528,6 +529,8 @@ def scenario_catalog(directory: Path = SCENARIO_DIR) -> list[dict[str, Any]]:
             "estimated_duration_min": defn.estimated_duration_min if defn else None,
             "devices": devices,
             "learning_objectives": sc.learning_objectives,
+            "patient": {"age_years": sc.identity.age_years, "sex": sc.identity.sex, "weight_kg": sc.identity.weight_kg},
+            "case_summary": sc.case_summary.model_dump() if sc.case_summary else None,
         })
     return out
 

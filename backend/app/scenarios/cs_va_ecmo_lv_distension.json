@@ -7,6 +7,26 @@
     "Choose an LV venting strategy (Impella / ECPELLA)",
     "Balance ECMO flow against LV afterload"
   ],
+  "case_summary": {
+    "one_liner": "Acute MI with biventricular failure, just placed on femoral VA-ECMO.",
+    "presentation": "A 58-year-old man with a large acute myocardial infarction developed cardiogenic shock with failure of both ventricles. He was cannulated in the cath lab for peripheral VA-ECMO through the femoral vessels and has just arrived in the CICU.",
+    "history": [
+      "Acute MI, culprit vessel treated in the cath lab",
+      "Biventricular failure on echo",
+      "Hypertension, smoker"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 3,500 RPM, sweep 3 L/min, FdO2 100%",
+      "Intubated and ventilated",
+      "Arterial line and PA catheter"
+    ],
+    "situation": "He is settling onto the circuit. Blood pressure is soft and the arterial pulse pressure is narrow. The team at the bedside is discussing whether to turn the ECMO flow up to support the pressure.",
+    "think_about": [
+      "What does more VA-ECMO flow do to the left ventricle?",
+      "Which signs on the monitor and echo tell you the LV is still ejecting?",
+      "Who watches what as the flow changes?"
+    ]
+  },
   "identity": {
     "synthetic_id": "SIM-VA-001",
     "display_name": "Synthetic Patient Alpha",

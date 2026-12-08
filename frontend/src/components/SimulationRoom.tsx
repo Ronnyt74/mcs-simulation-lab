@@ -14,6 +14,8 @@ import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannula
 import LabsAndOxygenationDrawer from "@/components/diagnostics/LabsAndOxygenationDrawer";
 import VoiceCommsBar from "@/components/comms/VoiceCommsBar";
 import EndDrillButton from "@/components/debrief/EndDrillButton";
+import { CaseBriefingBody, CaseBriefingModal } from "@/components/CaseBriefing";
+import type { ScenarioSummary } from "@/components/ScenarioPicker";
 import { useTelemetrySocket } from "@/hooks/useTelemetrySocket";
 import { useShallow } from "zustand/react/shallow";
 import { useSimStore } from "@/store/useSimStore";
@@ -22,8 +24,29 @@ import { useSimStore } from "@/store/useSimStore";
  * Wrapper: once the scenario is stopped (by this user, or by anyone in the room) the live room is
  * unmounted, which closes the telemetry socket, and an idle panel offers a restart or another scenario.
  */
-export default function SimulationRoom({ roomId, scenario }: { roomId: string; scenario?: string }) {
+export default function SimulationRoom({ roomId, scenario, info }: { roomId: string; scenario?: string; info?: ScenarioSummary }) {
   const [stopped, setStopped] = useState(false);
+  // Briefing first: the room (and so the simulation clock) only starts once the team has read the case.
+  const [briefed, setBriefed] = useState(!info?.case_summary);
+  if (!briefed && info?.case_summary) {
+    return (
+      <div className="mx-auto mt-6 max-w-3xl rounded-xl border border-white/15 bg-zinc-900/80 p-6">
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/45">Case briefing</p>
+        <CaseBriefingBody scenario={info} summary={info.case_summary} />
+        <div className="mt-6 flex justify-end gap-3">
+          <a href="/" className="rounded-lg border border-white/30 px-4 py-2 text-sm hover:bg-white/10">
+            Back to main menu
+          </a>
+          <button
+            onClick={() => setBriefed(true)}
+            className="rounded-lg border border-emerald-400/60 bg-emerald-950/60 px-5 py-2 font-semibold text-emerald-100 hover:bg-emerald-900/70"
+          >
+            Begin case ▸
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (stopped) {
     return (
       <div className="mx-auto mt-16 max-w-xl rounded-xl border border-white/15 bg-zinc-900/80 p-8 text-center">
@@ -48,7 +71,7 @@ export default function SimulationRoom({ roomId, scenario }: { roomId: string; s
       </div>
     );
   }
-  return <ActiveRoom roomId={roomId} scenario={scenario} onStopped={() => setStopped(true)} />;
+  return <ActiveRoom roomId={roomId} scenario={scenario} info={info} onStopped={() => setStopped(true)} />;
 }
 
 /** Stops the running scenario for the whole room, without a debrief. */
@@ -81,7 +104,8 @@ function StopScenarioButton({ roomId, onStopped }: { roomId: string; onStopped: 
  * escalation option) for ECMO and IABP patients. The voice comms bar (AI Perfusionist / AI Bedside RN,
  * push-to-talk, transcript) is docked at the bottom.
  */
-function ActiveRoom({ roomId, scenario, onStopped }: { roomId: string; scenario?: string; onStopped: () => void }) {
+function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; scenario?: string; info?: ScenarioSummary; onStopped: () => void }) {
+  const [caseOpen, setCaseOpen] = useState(false);
   useTelemetrySocket(roomId, scenario);
   const has = useSimStore(
     useShallow((s) => ({
@@ -129,6 +153,14 @@ function ActiveRoom({ roomId, scenario, onStopped }: { roomId: string; scenario?
   return (
     <>
       <div className="mb-2 flex items-center justify-end gap-2">
+        {info?.case_summary && (
+          <button
+            onClick={() => setCaseOpen(true)}
+            className="rounded-lg border border-amber-300/50 bg-amber-950/40 px-4 py-2 font-semibold text-amber-100 hover:bg-amber-900/50"
+          >
+            Case summary
+          </button>
+        )}
         <button
           onClick={() => setLabsOpen((o) => !o)}
           aria-expanded={labsOpen}
@@ -148,6 +180,7 @@ function ActiveRoom({ roomId, scenario, onStopped }: { roomId: string; scenario?
         <EndDrillButton roomId={roomId} />
       </div>
       <LabsAndOxygenationDrawer open={labsOpen} onClose={() => setLabsOpen(false)} />
+      {caseOpen && info?.case_summary && <CaseBriefingModal scenario={info} summary={info.case_summary} onClose={() => setCaseOpen(false)} />}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section aria-label="Bedside" className="min-w-0 space-y-4">
           <BedsideMonitor />

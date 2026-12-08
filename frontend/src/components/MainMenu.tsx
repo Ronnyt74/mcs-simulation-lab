@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+import { CaseBriefingModal } from "@/components/CaseBriefing";
 import type { ScenarioSummary } from "@/components/ScenarioPicker";
 
 const DIFFICULTY: Record<string, string> = {
@@ -12,13 +16,32 @@ function startHref(id: string): string {
   return `/?room=${room}&scenario=${id}`;
 }
 
-/** Landing page: every scenario the backend serves, each with a Start button. */
+function StartLink({ id }: { id: string }) {
+  return (
+    <a
+      href={`/?scenario=${id}`}
+      onClick={(e) => {
+        // Room id generated on click (not during render), so server and client markup match.
+        e.preventDefault();
+        window.location.href = startHref(id);
+      }}
+      className="rounded-lg border border-sky-400/60 bg-sky-950/60 px-4 py-1.5 text-sm font-semibold text-sky-100 hover:bg-sky-900/70"
+    >
+      Start
+    </a>
+  );
+}
+
+/** Landing page: every scenario the backend serves, each with its case summary and a Start button. */
 export default function MainMenu({ scenarios }: { scenarios: ScenarioSummary[] }) {
   const items = scenarios.length ? scenarios : [{ id: "ecpella_shock", title: "ECPELLA cardiogenic shock" } as ScenarioSummary];
+  const [open, setOpen] = useState<ScenarioSummary | null>(null);
   return (
-    <div className="mx-auto mt-6 max-w-5xl">
+    <div className="mx-auto mt-6 max-w-6xl">
       <h2 className="text-2xl font-semibold">Main menu</h2>
-      <p className="mt-1 text-sm text-white/60">Choose a scenario to start a new simulation room. Synthetic patients only.</p>
+      <p className="mt-1 text-sm text-white/60">
+        Choose a scenario to start a new simulation room. Read the case summary first to set the scene for your team. Synthetic patients only.
+      </p>
       <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((s) => (
           <li key={s.id} className="flex flex-col rounded-xl border border-white/15 bg-zinc-900/80 p-4">
@@ -26,17 +49,23 @@ export default function MainMenu({ scenarios }: { scenarios: ScenarioSummary[] }
             <span className="mt-1 text-xs text-white/55">
               {[s.difficulty ? DIFFICULTY[s.difficulty] : null, s.estimated_duration_min ? `${s.estimated_duration_min} min` : null, s.devices?.length ? s.devices.join(", ") : null]
                 .filter(Boolean)
-                .join(" · ") || " "}
+                .join(" · ") || " "}
             </span>
-            <a
-              href={startHref(s.id)}
-              className="mt-3 self-start rounded-lg border border-sky-400/60 bg-sky-950/60 px-4 py-1.5 text-sm font-semibold text-sky-100 hover:bg-sky-900/70"
-            >
-              Start
-            </a>
+            {s.case_summary && <p className="mt-2 flex-1 text-sm text-white/80">{s.case_summary.one_liner}</p>}
+            <div className="mt-3 flex items-center gap-2">
+              <StartLink id={s.id} />
+              {s.case_summary && (
+                <button onClick={() => setOpen(s)} className="rounded-lg border border-white/25 px-3 py-1.5 text-sm text-white/85 hover:bg-white/10">
+                  Case summary
+                </button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
+      {open?.case_summary && (
+        <CaseBriefingModal scenario={open} summary={open.case_summary} onClose={() => setOpen(null)} actions={<StartLink id={open.id} />} />
+      )}
     </div>
   );
 }

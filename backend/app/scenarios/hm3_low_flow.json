@@ -6,6 +6,26 @@
     "Interpret HM3 speed, flow, PI and power",
     "Differentiate hypovolaemia, RV failure, tamponade and graft obstruction"
   ],
+  "case_summary": {
+    "one_liner": "HeartMate 3 outpatient brought in with fatigue and dark stools.",
+    "presentation": "A 66-year-old man with a HeartMate 3 implanted two years ago for ischaemic cardiomyopathy. He comes to the emergency department with two days of fatigue, light-headedness and black stools, and is moved to the CICU.",
+    "history": [
+      "Ischaemic cardiomyopathy, HeartMate 3 for two years (destination therapy)",
+      "Warfarin and aspirin",
+      "One previous GI bleed from small-bowel AVMs"
+    ],
+    "support": [
+      "HeartMate 3 at 5,400 RPM",
+      "Breathing room air",
+      "Peripheral IVs; arterial line going in"
+    ],
+    "situation": "He is awake and talking. A doppler blood pressure is being taken, the LVAD controller is on his belt, and labs have been sent.",
+    "think_about": [
+      "Which LVAD numbers reflect how well the pump is filled?",
+      "How do you measure blood pressure on a patient with little or no pulse?",
+      "What would make you change the pump speed, and in which direction?"
+    ]
+  },
   "identity": {
     "synthetic_id": "SIM-HM3-006",
     "display_name": "Synthetic Patient Foxtrot",

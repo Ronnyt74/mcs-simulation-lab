@@ -6,6 +6,26 @@
     "Use right radial vs femoral saturation to detect differential hypoxaemia",
     "Discuss options: ventilator optimisation, increased flow, VAV conversion, upper-body return cannula"
   ],
+  "case_summary": {
+    "one_liner": "Femoral VA-ECMO for cardiogenic shock with severe lung injury, on morning rounds.",
+    "presentation": "A 41-year-old man with fulminant cardiogenic shock was placed on femoral VA-ECMO. His course has been complicated by severe ARDS, so his lungs are doing very little gas exchange.",
+    "history": [
+      "Cardiogenic shock, LV severely impaired at cannulation",
+      "Severe ARDS: very stiff, poorly ventilated lungs",
+      "Previously healthy"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 3,500 RPM, sweep 4 L/min",
+      "Ventilated on FiO2 100%",
+      "Right radial arterial line and a lower-limb saturation probe"
+    ],
+    "situation": "Morning rounds. Overnight was quiet and the team is reviewing whether the heart is showing any signs of recovery.",
+    "think_about": [
+      "Where in the aorta does ECMO blood meet blood ejected by the heart?",
+      "Why does it matter which arm the arterial line is in?",
+      "What would you expect to see as the heart recovers?"
+    ]
+  },
   "identity": {
     "synthetic_id": "SIM-HQ-003",
     "display_name": "Synthetic Patient Charlie",

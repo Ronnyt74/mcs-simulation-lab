@@ -2,9 +2,21 @@
 
 import { useRouter } from "next/navigation";
 
+export type CaseSummary = {
+  one_liner: string;
+  presentation: string;
+  history: string[];
+  support: string[];
+  situation: string;
+  think_about: string[];
+};
+
 export type ScenarioSummary = {
   id: string;
   title: string;
+  learning_objectives?: string[];
+  patient?: { age_years: number; sex: string; weight_kg: number } | null;
+  case_summary?: CaseSummary | null;
   format?: "definition" | "legacy";
   difficulty?: "junior_fellow" | "senior_fellow" | "multidisciplinary_crisis" | null;
   estimated_duration_min?: number | null;

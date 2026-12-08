@@ -6,6 +6,26 @@
     "Recognise LV distension on VA-ECMO (closed aortic valve, flat pulse pressure, high PCWP, smoke on TEE)",
     "Vent the LV with an Impella (ECPELLA) at P4-P6"
   ],
+  "case_summary": {
+    "one_liner": "Post-MI cardiogenic shock on high-flow femoral VA-ECMO, with a flat arterial line.",
+    "presentation": "A 57-year-old man with cardiogenic shock after an acute MI. He was cannulated for femoral VA-ECMO, and the flow has been turned up overnight to support his blood pressure.",
+    "history": [
+      "Acute MI, revascularised",
+      "Severely impaired LV",
+      "Lactate 4.5"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 4,300 RPM and 4.2 L/min, sweep 3 L/min",
+      "Intubated: FiO2 40%",
+      "Arterial line and PA catheter"
+    ],
+    "situation": "The arterial line shows almost no pulse pressure, the PA pressures are high and the MAP is low despite the high flow. The fellow is asked to assess.",
+    "think_about": [
+      "What does a flat arterial trace tell you about the aortic valve?",
+      "Why might more ECMO flow make the heart worse?",
+      "What would you want to see on echo?"
+    ]
+  },
   "identity": {"synthetic_id": "SIM-PRE-101", "display_name": "Synthetic Patient Kilo", "age_years": 57, "sex": "M", "weight_kg": 84},
   "preset": "cardiogenic_shock",
   "overrides": {
