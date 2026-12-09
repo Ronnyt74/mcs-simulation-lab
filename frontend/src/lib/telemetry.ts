@@ -358,6 +358,10 @@ export interface WaveformChunk {
   rv_pressure: number[];
   aortic_flow: number[];
   mitral_flow: number[];
+  ra_volume?: number[];
+  la_volume?: number[];
+  tricuspid_flow?: number[];
+  pulmonic_flow?: number[];
   paw?: number[];
   vent_flow?: number[];
   vent_volume?: number[];

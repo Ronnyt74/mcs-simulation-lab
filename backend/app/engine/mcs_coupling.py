@@ -387,6 +387,10 @@ class MCSSimulation:
             w["rv_pressure"].append(round(pr.rv, 1))
             w["aortic_flow"].append(round(f.aortic, 1))
             w["mitral_flow"].append(round(f.mitral, 1))
+            w["ra_volume"].append(round(c.v[RA], 1))
+            w["la_volume"].append(round(c.v[LA], 1))
+            w["tricuspid_flow"].append(round(f.tricuspid, 1))
+            w["pulmonic_flow"].append(round(f.pulmonic, 1))
             if self.impella is not None:
                 w["impella_motor_current"].append(round(self.impella.motor_current, 0))
                 w["impella_placement_signal"].append(round(self.impella.placement_signal, 1))
@@ -800,7 +804,7 @@ class MCSSimulation:
         self._reset_waveforms()
 
     def _reset_waveforms(self) -> None:
-        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "impella_rp_motor_current", "impella_rp_placement_signal", "rvad_flow", "temp_lvad_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "paw", "vent_flow", "vent_volume"]
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "impella_rp_motor_current", "impella_rp_placement_signal", "rvad_flow", "temp_lvad_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "ra_volume", "la_volume", "tricuspid_flow", "pulmonic_flow", "paw", "vent_flow", "vent_volume"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
     def oxygenation(self) -> Oxygenation:
@@ -909,6 +913,10 @@ class MCSSimulation:
             rv_pressure=list(w["rv_pressure"]),
             aortic_flow=list(w["aortic_flow"]),
             mitral_flow=list(w["mitral_flow"]),
+            ra_volume=list(w["ra_volume"]),
+            la_volume=list(w["la_volume"]),
+            tricuspid_flow=list(w["tricuspid_flow"]),
+            pulmonic_flow=list(w["pulmonic_flow"]),
             paw=list(w["paw"]),
             vent_flow=list(w["vent_flow"]),
             vent_volume=list(w["vent_volume"]),
