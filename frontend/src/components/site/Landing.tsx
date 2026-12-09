@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import HeroMonitor from "@/components/site/HeroMonitor";
+import DeviceGallery from "@/components/site/DeviceGallery";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteNav from "@/components/site/SiteNav";
 
@@ -71,7 +71,7 @@ export default function Landing({ scenarioCount }: { scenarioCount: number }) {
             <Stat k="30 Hz" v="live telemetry" />
           </dl>
         </div>
-        <HeroMonitor />
+        <DeviceGallery />
       </section>
 
       <Section eyebrow="How a session runs" title="From case briefing to debrief in four steps">

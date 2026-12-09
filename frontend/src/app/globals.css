@@ -37,3 +37,28 @@ body {
     display: none !important;
   }
 }
+
+/* Landing page device illustrations */
+@keyframes flow-dash {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+.flow-dash {
+  stroke-dasharray: 4 12;
+  animation: flow-dash 1.1s linear infinite;
+}
+@keyframes balloon-pulse {
+  0%, 40% { transform: scaleX(0.45); }
+  55%, 90% { transform: scaleX(1); }
+  100% { transform: scaleX(0.45); }
+}
+.balloon-pulse {
+  animation: balloon-pulse 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-dash,
+  .balloon-pulse {
+    animation: none;
+  }
+}
