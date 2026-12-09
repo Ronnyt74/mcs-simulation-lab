@@ -1,23 +1,16 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
-import { DurableLvadArt, EcmoArt, IabpArt, ImpellaArt, TemporaryVadArt } from "@/components/site/DeviceArt";
-
-const SLIDES: { key: string; name: string; caption: string; Art: ComponentType }[] = [
-  { key: "ecmo", name: "VA & VV-ECMO", caption: "Drainage, centrifugal pump, membrane oxygenator and return. Flow, sweep and FdO2 change the whole patient.", Art: EcmoArt },
-  { key: "impella", name: "Impella", caption: "Microaxial pump across the aortic valve: inlet in the LV, outlet in the aorta. P-levels, placement and suction.", Art: ImpellaArt },
-  { key: "iabp", name: "Intra-aortic balloon pump", caption: "Inflates in diastole and deflates before systole. Get the timing right on the arterial waveform.", Art: IabpArt },
-  { key: "tvad", name: "Temporary VAD", caption: "Extracorporeal centrifugal pump as an LVAD, RVAD or BiVAD. Watch the inlet pressure and inflow chatter.", Art: TemporaryVadArt },
-  { key: "lvad", name: "Durable LVAD", caption: "Centrifugal pump at the LV apex with an outflow graft and driveline. Speed, flow, PI and power.", Art: DurableLvadArt },
-];
+import { useEffect, useState } from "react";
+import type { DevicePhoto } from "@/lib/devicePhotos";
 
 const ROTATE_MS = 6000;
 
 /**
- * Hero gallery of original device illustrations. Rotates every few seconds, pauses on hover or focus,
- * and never auto-rotates for users who prefer reduced motion.
+ * Hero gallery of openly licensed device photographs (credits under each photo, as the licenses
+ * require). Rotates every few seconds, pauses on hover or focus, and does not auto-rotate for
+ * users who prefer reduced motion.
  */
-export default function DeviceGallery() {
+export default function DeviceGallery({ photos }: { photos: DevicePhoto[] }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reduced, setReduced] = useState(false);
@@ -25,14 +18,15 @@ export default function DeviceGallery() {
     setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }, []);
   useEffect(() => {
-    if (paused || reduced) return;
-    const t = setTimeout(() => setI((n) => (n + 1) % SLIDES.length), ROTATE_MS);
+    if (paused || reduced || photos.length < 2) return;
+    const t = setTimeout(() => setI((n) => (n + 1) % photos.length), ROTATE_MS);
     return () => clearTimeout(t);
-  }, [i, paused, reduced]);
-  const s = SLIDES[i];
+  }, [i, paused, reduced, photos.length]);
+  if (!photos.length) return null;
+  const p = photos[i];
   return (
     <figure
-      className="relative rounded-2xl border border-white/10 bg-gradient-to-b from-slate-900/90 to-black/70 p-4 shadow-2xl shadow-sky-950/60 ring-1 ring-inset ring-white/5"
+      className="relative overflow-hidden rounded-2xl border border-white/10 bg-black/60 shadow-2xl shadow-sky-950/60 ring-1 ring-inset ring-white/5"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -40,37 +34,58 @@ export default function DeviceGallery() {
       aria-roledescription="carousel"
       aria-label="Mechanical circulatory support devices"
     >
-      <div className="relative aspect-[4/3] w-full">
-        {SLIDES.map(({ key, Art }, n) => (
-          <div
-            key={key}
+      <div className="relative aspect-[4/3] w-full bg-[#111418]">
+        {photos.map((ph, n) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={ph.key}
+            src={ph.src}
+            alt={ph.name}
             aria-hidden={n !== i}
-            className={`absolute inset-0 transition-opacity duration-700 ${n === i ? "opacity-100" : "pointer-events-none opacity-0"}`}
-          >
-            <Art />
-          </div>
-        ))}
-      </div>
-      <figcaption className="mt-2 min-h-[4.5rem] px-1" aria-live="polite">
-        <div className="font-semibold text-white">{s.name}</div>
-        <p className="mt-0.5 text-sm leading-relaxed text-white/60">{s.caption}</p>
-      </figcaption>
-      <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Choose a device">
-        {SLIDES.map((sl, n) => (
-          <button
-            key={sl.key}
-            role="tab"
-            aria-selected={n === i}
-            onClick={() => setI(n)}
-            className={`rounded-full border px-3 py-1 text-xs transition-colors ${
-              n === i ? "border-sky-400/70 bg-sky-400/15 text-sky-100" : "border-white/10 text-white/55 hover:border-white/30 hover:text-white"
+            loading={n === 0 ? "eager" : "lazy"}
+            className={`absolute inset-0 h-full w-full transition-opacity duration-700 ${ph.key === "durable-lvad" ? "object-contain" : "object-cover"} ${
+              n === i ? "opacity-100" : "opacity-0"
             }`}
-          >
-            {sl.name}
-          </button>
+          />
         ))}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/85 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 px-5 pb-4" aria-live="polite">
+          <div className="text-lg font-semibold text-white">{p.name}</div>
+          <p className="mt-0.5 max-w-lg text-sm leading-relaxed text-white/75">{p.caption}</p>
+        </div>
       </div>
-      <p className="mt-3 text-[10px] uppercase tracking-wider text-white/30">Schematic illustrations · not to scale · no specific product shown</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Choose a device">
+          {photos.map((ph, n) => (
+            <button
+              key={ph.key}
+              role="tab"
+              aria-selected={n === i}
+              onClick={() => setI(n)}
+              className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                n === i ? "border-sky-400/70 bg-sky-400/15 text-sky-100" : "border-white/10 text-white/55 hover:border-white/30 hover:text-white"
+              }`}
+            >
+              {ph.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <figcaption className="border-t border-white/5 px-4 py-2 text-[11px] text-white/45">
+        Photo:{" "}
+        <a href={p.pageUrl} target="_blank" rel="noopener" className="underline-offset-2 hover:text-white hover:underline">
+          {p.author}
+        </a>
+        {", "}
+        {p.licenseUrl ? (
+          <a href={p.licenseUrl} target="_blank" rel="noopener" className="underline-offset-2 hover:text-white hover:underline">
+            {p.license}
+          </a>
+        ) : (
+          p.license
+        )}
+        , via Wikimedia Commons. Shown for illustration only; no endorsement implied.
+      </figcaption>
     </figure>
   );
 }
