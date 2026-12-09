@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteNav from "@/components/site/SiteNav";
+import { CASE_KINDS } from "@/lib/caseKinds";
 
 export const metadata: Metadata = { title: "How to use · MCS Simulation Lab" };
 
@@ -90,12 +91,29 @@ export default function GuidePage() {
 
             <Step id="case" title="1. Pick a case">
               <p>
-                Open <Link href="/cases" className="text-sky-300 hover:underline">Cases</Link>. Each card shows the devices involved, a one-line summary and, where set, the level and length. Press <Ui>Case summary</Ui> to read the full briefing, then <Ui>Start</Ui>.
+                Open <Link href="/cases" className="text-sky-300 hover:underline">Cases</Link>. Cases are grouped into evolving scenarios, quick drills and a sandbox (see below). Each card shows the devices involved, a one-line summary and, where set, the level and length. Press <Ui>Case summary</Ui> to read the full briefing, then <Ui>Start</Ui>.
               </p>
               <p>
                 Starting a case opens a new <strong className="text-white">room</strong> with its own address. To run as a team, copy the address from your browser and share it: everyone who opens it joins the same patient, up to eight people.
               </p>
-              <Tip>New to the lab? Start with <em>Healthy adult baseline</em> to learn the screen with a stable patient before you try a crisis.</Tip>
+              <h3 id="kinds" className="scroll-mt-24 pt-2 text-lg font-semibold text-white">Three kinds of case</h3>
+              <p>The library groups cases by how they start and how long they run. Every kind uses the same live physiology, and every case except the sandbox is scored in the debrief.</p>
+              <div className="grid gap-3">
+                {CASE_KINDS.map((k) => (
+                  <div key={k.kind} className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                    <div className="flex flex-wrap items-baseline gap-x-3">
+                      <span className="font-semibold text-white">{k.label}</span>
+                      <span className="text-xs text-white/50">{k.short}</span>
+                    </div>
+                    <p className="mt-1.5 text-sm">{k.blurb}</p>
+                    <p className="mt-1 text-sm text-white/55">Best for: {k.bestFor}</p>
+                  </div>
+                ))}
+              </div>
+              <p>
+                A good session often pairs the two: run a quick drill on the device you will see in the scenario, then run the evolving scenario as a team. Several drills and scenarios share a topic (for example LV distension on VA-ECMO), so the drill can be the warm-up and the scenario the test.
+              </p>
+              <Tip>New to the lab? Start with the <em>Sandbox</em> (healthy adult baseline) to learn the screen with a stable patient before you try a crisis.</Tip>
             </Step>
 
             <Step id="briefing" title="2. Brief the team">
