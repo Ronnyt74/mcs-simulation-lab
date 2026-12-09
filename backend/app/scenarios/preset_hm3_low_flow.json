@@ -32,6 +32,7 @@
   "preset": "advanced_heart_failure",
   "overrides": {"rv_ees": 0.2, "pvr": 0.2, "extra_volume_ml": 800, "initial_lactate": 2.6},
   "devices": {
+    "chest_tubes": ["mediastinal", "pericardial", "left_pleural"],
     "heartmate3": {"speed_rpm": 5400}
   },
   "events": [

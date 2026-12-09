@@ -499,6 +499,76 @@ function marker(ctx: Ctx, p: Pt, w = 10, h = 16, v = 200) {
   ctx.fillRect(p[0] - w / 2, p[1] - h / 2, w, h);
 }
 
+/** Points along a Catmull-Rom curve through `ctrl`, about every `step` px. */
+function curvePts(ctrl: Pt[], step = 6): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < ctrl.length - 1; i++) {
+    const p0 = ctrl[Math.max(0, i - 1)];
+    const p1 = ctrl[i];
+    const p2 = ctrl[i + 1];
+    const p3 = ctrl[Math.min(ctrl.length - 1, i + 2)];
+    const n = Math.max(2, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let j = 0; j < n; j++) {
+      const t = j / n;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const f = (a: number, b: number, c: number, e: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - e) * t2 + (-a + 3 * b - 3 * c + e) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  out.push(ctrl[ctrl.length - 1]);
+  return out;
+}
+
+/**
+ * Large-bore chest drain (28-32 Fr): faint plastic body with two walls and the radiopaque stripe,
+ * which is interrupted at the sentinel (most proximal) side hole a few cm from the tip. The path
+ * runs from outside the film (entry) to the tip.
+ */
+function chestTube(ctx: Ctx, ctrl: Pt[]) {
+  const pts = curvePts(ctrl);
+  const nrm = pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] as Pt;
+  });
+  const along: number[] = [0];
+  for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = along[along.length - 1];
+  const poly = (off: number, from = 0, to = total) => {
+    ctx.beginPath();
+    let started = false;
+    pts.forEach((p, i) => {
+      if (along[i] < from || along[i] > to) return;
+      const q: Pt = [p[0] + nrm[i][0] * off, p[1] + nrm[i][1] * off];
+      if (!started) ctx.moveTo(q[0], q[1]);
+      else ctx.lineTo(q[0], q[1]);
+      started = true;
+    });
+    ctx.stroke();
+  };
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = d(34);
+  ctx.lineWidth = 19;
+  poly(0, 0, total - 2);
+  ctx.strokeStyle = d(58);
+  ctx.lineWidth = 2.4;
+  poly(-9.5, 0, total - 3);
+  poly(9.5, 0, total - 3);
+  // radiopaque stripe with the sentinel-hole gap; side holes as short breaks near the tip
+  ctx.strokeStyle = d(215);
+  ctx.lineWidth = 3.8;
+  ctx.lineCap = "butt";
+  const sentinel = total - 118;
+  poly(5, 0, sentinel);
+  poly(5, sentinel + 22, total - 62);
+  poly(5, total - 50, total - 30);
+  poly(5, total - 18, total - 6);
+  ctx.lineCap = "round";
+}
+
 function devices(ctx: Ctx, list: CXRDevice[], g: Geo) {
   const hg = g.heart;
   const AV: Pt = [480, 566];
@@ -636,6 +706,21 @@ function devices(ctx: Ctx, list: CXRDevice[], g: Geo) {
         tube(ctx, [...IJ_L, [420, 400], [418, 518]], 13, 120);
         marker(ctx, [418, 518], 10, 7);
         break;
+      case "chest_tube_mediastinal":
+        chestTube(ctx, [[500, FILM_H + 20], [494, 980], [486, 880], [480, 760], [478, 640], [480, 545], [486, 482]]);
+        break;
+      case "chest_tube_pericardial":
+        chestTube(ctx, [[505, FILM_H + 20], [508, 975], [522, g.baseL + 6], [585, g.baseL - 14], [hg.apex[0] - 46, hg.apex[1] - 10]]);
+        break;
+      case "chest_tube_left_pleural":
+      case "chest_tube_right_pleural": {
+        const right = dv.kind === "chest_tube_right_pleural";
+        const base = right ? g.baseR : g.baseL;
+        const m = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [right ? FILM_W - x : x, y]);
+        if (dv.position === "lateral") chestTube(ctx, m([[FILM_W + 20, 690], [800, 684], [722, 648], [702, 560], [680, 425], [640, 305], [600, 240]]));
+        else chestTube(ctx, m([[548, FILM_H + 20], [580, 985], [652, base + 14], [712, base - 40], [724, 620], [708, 460], [672, 330], [628, 252]]));
+        break;
+      }
       case "sternal_wires":
         for (let i = 0; i < 6; i++) {
           const y = 300 + i * 68;

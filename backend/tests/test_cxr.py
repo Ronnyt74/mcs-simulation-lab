@@ -72,3 +72,34 @@ def test_film_carries_patient_sex_for_breast_shadows() -> None:
     _, f = _film("preset_rv_failure_impella_rp")
     _, m = _film("preset_crrt_aki_overload")
     assert f.sex == "F" and m.sex == "M"
+
+
+def test_post_cardiotomy_scenarios_show_their_chest_tubes() -> None:
+    _, f = _film("preset_temporary_bivad_bleeding")
+    kinds = [d.kind for d in f.devices]
+    for site in ("mediastinal", "pericardial", "right_pleural", "left_pleural"):
+        assert f"chest_tube_{site}" in kinds
+    assert all(d.position == "subxiphoid" for d in f.devices if d.kind.startswith("chest_tube"))
+    assert "sternal_wires" in kinds
+    _, f = _film("preset_iabp_timing_helium")
+    kinds = {d.kind for d in f.devices}
+    assert {"chest_tube_mediastinal", "chest_tube_pericardial", "chest_tube_left_pleural", "sternal_wires"} <= kinds
+    assert "chest_tube_right_pleural" not in kinds
+
+
+def test_bedside_pleural_drain_is_lateral_and_drains_the_effusion() -> None:
+    from app.models.commands import ChestTube
+
+    _, before = _film("preset_crrt_aki_overload")
+    sim, after = _film("preset_crrt_aki_overload", lambda s: s.apply_command(ChestTube(site="right_pleural")))
+    tube = next(d for d in after.devices if d.kind == "chest_tube_right_pleural")
+    assert tube.position == "lateral"
+    assert "sternal_wires" not in {d.kind for d in after.devices}  # a pleural drain alone implies no sternotomy
+    assert after.effusion_right < 0.5 * before.effusion_right
+    assert after.effusion_left == before.effusion_left
+    sim.apply_command(ChestTube(site="right_pleural", action="remove"))
+    assert "right_pleural" not in sim.chest_tubes
+    import pytest
+
+    with pytest.raises(ValueError):
+        sim.apply_command(ChestTube(site="right_pleural", action="remove"))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.engine.pharmacology import UNITS, Drug
 from app.models.commands import (
+    ChestTube,
     SetVentilator,
     AdministerBolus,
     Command,
@@ -145,6 +146,9 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
             if cmd.augmentation_pct is not None:
                 parts.append(f"augmentation {cmd.augmentation_pct}%")
             return "IABP: " + ", ".join(parts)
+        case ChestTube():
+            where = cmd.site.replace("_", " ")
+            return f"{where.capitalize()} chest tube " + ("removed" if cmd.action == "remove" else "placed")
         case InsertIABP():
             return f"IABP {cmd.balloon_volume_ml} mL inserted, 1:{cmd.ratio}"
         case SetVentilator():

@@ -167,6 +167,20 @@ class InsertIABP(_Cmd):
     ratio: Literal[1, 2, 3] = 1
 
 
+ChestTubeSite = Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]
+
+
+class ChestTube(_Cmd):
+    """Place or remove a chest drain. Post-cardiotomy drains (mediastinal / pericardial, pleural after
+    a mammary harvest) are tunnelled from below the xiphoid; a bedside thoracostomy goes in laterally."""
+
+    type: Literal["chest_tube"] = "chest_tube"
+    site: ChestTubeSite
+    action: Literal["insert", "remove"] = "insert"
+    route: Literal["subxiphoid", "lateral"] | None = Field(
+        default=None, description="Default: subxiphoid for mediastinal / pericardial, lateral (5th space, mid-axillary) for a pleural drain.")
+
+
 class SetHeartMate3(_Cmd):
     type: Literal["set_heartmate3"] = "set_heartmate3"
     speed_rpm: float | None = Field(default=None, ge=3000, le=9000)
@@ -350,6 +364,7 @@ Command = Annotated[
     | AdministerDiuretic
     | SetIABP
     | InsertIABP
+    | ChestTube
     | SetHeartMate3
     | RemoveDevice
     | RelieveTamponade

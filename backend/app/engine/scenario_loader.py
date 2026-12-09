@@ -281,6 +281,8 @@ def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
     spec = (d.va_ecmo.cannulae if d.va_ecmo else d.vv_ecmo.cannulae if d.vv_ecmo else None)
     if spec is not None and sim.ecmo:
         apply_cannulae(sim, spec, d.vv_ecmo.recirculation_fraction if d.vv_ecmo and spec.tip_separation_cm is None else None)
+    for site in d.chest_tubes:
+        sim.chest_tubes[site] = "subxiphoid"
     for cmd in initial_commands(defn):
         sim.apply_command(cmd)
 

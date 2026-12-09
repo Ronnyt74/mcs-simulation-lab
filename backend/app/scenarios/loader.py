@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -114,6 +115,8 @@ class Devices(_Model):
     temporary_rvad: TemporaryVADConfig | None = None
     temporary_lvad: TemporaryVADConfig | None = None
     crrt: CRRTConfig | None = None
+    chest_tubes: list[Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]] = Field(
+        default_factory=list, description="Drains in place at the start (post-cardiotomy: tunnelled subxiphoid).")
 
 
 class ScenarioEvent(_Model):
@@ -228,6 +231,8 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         sim.labs.potassium = o.potassium
     if o.hco3_base is not None:
         sim.hco3_base = o.hco3_base
+    for site in d.chest_tubes:
+        sim.chest_tubes[site] = "subxiphoid"
     if d.crrt:
         crrt = sim.attach_crrt(**d.crrt.model_dump())
         crrt.state, crrt.state_remaining_s = "running", 0.0  # already connected at scenario start

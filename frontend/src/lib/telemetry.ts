@@ -583,6 +583,7 @@ export type Command =
   | { type: "relieve_tamponade"; method: "surgical_reexploration" | "pericardiocentesis" }
   | { type: "set_iabp" } & IabpChanges
   | { type: "insert_iabp"; balloon_volume_ml: 30 | 40 | 50; ratio: 1 | 2 | 3 }
+  | { type: "chest_tube"; site: "mediastinal" | "pericardial" | "left_pleural" | "right_pleural"; action?: "insert" | "remove"; route?: "subxiphoid" | "lateral" }
   | { type: "set_heartmate3" } & Hm3Changes
   | ({ type: "start_crrt"; access: "catheter" | "ecmo" } & CrrtSettings)
   | ({ type: "set_crrt" } & CrrtSettings)

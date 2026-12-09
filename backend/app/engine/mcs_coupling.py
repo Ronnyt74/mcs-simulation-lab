@@ -44,6 +44,7 @@ from app.models.commands import (
     DrawABG,
     GiveVolume,
     InsertIABP,
+    ChestTube,
     InsertImpella,
     SetInfusion,
     InjectFault,
@@ -198,6 +199,7 @@ class MCSSimulation:
         self._va_before_disconnect = 1.0
         self.last_lab: LabReport | None = None
         self.cxr_tracker = CXRTracker()
+        self.chest_tubes: dict[str, str] = {}  # site -> route (subxiphoid | lateral); radiographic only
         self.cxr_studies: list[tuple[int, float, float, CXRFindings]] = []  # id, shot at, resulted at, findings
         self._refill_pending_ml = 0.0
         self.last_cannula_change: str | None = None
@@ -1100,6 +1102,15 @@ class MCSSimulation:
                 if self.hm3 is not None:
                     raise ValueError("Not with a durable LVAD in place")
                 self.attach_iabp(cmd.balloon_volume_ml, cmd.ratio)
+            case ChestTube():
+                if cmd.action == "remove":
+                    if cmd.site not in self.chest_tubes:
+                        raise ValueError(f"No {cmd.site.replace('_', ' ')} chest tube in place")
+                    del self.chest_tubes[cmd.site]
+                else:
+                    if cmd.site in self.chest_tubes:
+                        raise ValueError(f"A {cmd.site.replace('_', ' ')} chest tube is already in place")
+                    self.chest_tubes[cmd.site] = cmd.route or ("lateral" if cmd.site.endswith("pleural") else "subxiphoid")
             case SetHeartMate3():
                 if self.hm3 is None:
                     raise ValueError("No HeartMate 3 attached")

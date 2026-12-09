@@ -32,6 +32,7 @@
   "preset": "moderate_lv_failure",
   "overrides": {"lv_ees": 0.55, "heart_rate": 92, "initial_lactate": 3.2},
   "devices": {
+    "chest_tubes": ["mediastinal", "pericardial", "left_pleural"],
     "iabp": {"ratio": 1, "inflate_offset_ms": -90, "deflate_offset_ms": 90}
   },
   "events": [

@@ -8,7 +8,8 @@ snapshot: it is captured when the portable machine shoots and resulted after ``C
 Teaching simplifications (flagged): oedema follows the left atrial pressure with a radiographic lag of
 a few minutes; effusions follow venous congestion and positive fluid balance; device tips are placed
 at their intended landmark, offset by the modelled malposition (ECMO cannula depth, Impella position).
-There is no pneumothorax model yet.
+Chest drains (mediastinal, pericardial, pleural) are drawn where the scenario or the team placed them;
+a pleural drain empties most of the effusion on its side. There is no pneumothorax model yet.
 """
 
 from __future__ import annotations
@@ -123,6 +124,21 @@ def _devices(sim: "MCSSimulation") -> list[CXRDevice]:
     crrt = sim.crrt
     if crrt is not None and crrt.state != "stopped" and crrt.access == "catheter":
         out.append(CXRDevice(kind="dialysis_catheter", label="Left IJ dialysis catheter", tip="tip at the cavoatrial junction", ok=True))
+    tubes = getattr(sim, "chest_tubes", {})
+    if any(s in tubes for s in ("mediastinal", "pericardial")) and not any(d.kind == "sternal_wires" for d in out):
+        out.append(CXRDevice(kind="sternal_wires", label="Sternotomy wires", tip="", ok=True))
+    labels = {
+        "mediastinal": ("Retrosternal mediastinal drain", "tip in the anterior mediastinum at the level of the aortic root"),
+        "pericardial": ("Pericardial drain", "along the inferior (diaphragmatic) border of the heart"),
+        "left_pleural": ("Left pleural drain", "tip toward the left apex"),
+        "right_pleural": ("Right pleural drain", "tip toward the right apex"),
+    }
+    for site in ("mediastinal", "pericardial", "right_pleural", "left_pleural"):
+        if site in tubes:
+            route = tubes[site]
+            label, tip = labels[site]
+            entry = "subxiphoid" if route == "subxiphoid" else "5th intercostal space, mid-axillary line"
+            out.append(CXRDevice(kind=f"chest_tube_{site}", label=f"{label} ({entry})", tip=tip, ok=True, position=route))
     side = "left" if rij_used else "right"
     out.append(CXRDevice(kind=f"pa_catheter_{side}", label=f"PA catheter ({side} IJ)", tip="tip in the right pulmonary artery", ok=True))
     return out
@@ -147,6 +163,11 @@ def cxr_findings(sim: "MCSSimulation") -> CXRFindings:
     balance = _clamp(sim.renal.intake_ml - sim.renal.urine_ml - sim.renal.uf_ml - sim.renal.other_out_ml, 0.0, 4000.0) / 4000.0
     eff = _clamp(0.6 * congestion + 0.5 * balance + 0.15 * _clamp(oedema / 3.0))
     eff_r, eff_l = eff, eff * 0.8
+    tubes = getattr(sim, "chest_tubes", {})
+    if "right_pleural" in tubes:
+        eff_r *= 0.2  # drained
+    if "left_pleural" in tubes:
+        eff_l *= 0.2
     inflation = 1.0
     if sim.vent.intubated:
         inflation = _clamp(0.9 + 0.012 * sim.gas.params.peep, 0.85, 1.12)
@@ -168,9 +189,13 @@ def cxr_findings(sim: "MCSSimulation") -> CXRFindings:
         impression.append("Upper-lobe venous diversion: raised left atrial pressure.")
     if ards >= 0.25:
         impression.append(("Dense bilateral" if ards > 0.6 else "Patchy bilateral") + " airspace opacities, ARDS pattern.")
-    if eff >= 0.25:
-        size = "Large" if eff > 0.7 else "Moderate" if eff > 0.45 else "Small"
-        impression.append(f"{size} bilateral pleural effusions, right more than left.")
+    big = max(eff_r, eff_l)
+    if big >= 0.25:
+        size = "Large" if big > 0.7 else "Moderate" if big > 0.45 else "Small"
+        if eff_r >= 0.25 and eff_l >= 0.25:
+            impression.append(f"{size} bilateral pleural effusions, right more than left.")
+        else:
+            impression.append(f"{size} {'right' if eff_r >= eff_l else 'left'} pleural effusion" + (" (drain on the other side)." if tubes else "."))
     if not impression:
         impression.append("No acute cardiopulmonary change.")
     ok_devices = [d for d in devices if d.ok and d.kind != "sternal_wires"]

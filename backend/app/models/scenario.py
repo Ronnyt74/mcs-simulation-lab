@@ -160,6 +160,8 @@ class InitialDeviceState(_Strict):
     impella: ImpellaState | None = None
     iabp: IABPState | None = None
     heartmate3: HeartMate3State | None = None
+    chest_tubes: list[Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]] = Field(
+        default_factory=list, description="Chest drains in place at the start (post-cardiotomy drains are tunnelled subxiphoid).")
     active_infusions: ActiveInfusions = ActiveInfusions()
 
     @model_validator(mode="after")
