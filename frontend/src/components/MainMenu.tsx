@@ -19,7 +19,7 @@ function startHref(id: string): string {
 function StartLink({ id }: { id: string }) {
   return (
     <a
-      href={`/?scenario=${id}`}
+      href={`/?room=${id.replace(/_/g, "-")}&scenario=${id}`}
       onClick={(e) => {
         // Room id generated on click (not during render), so server and client markup match.
         e.preventDefault();
@@ -37,10 +37,12 @@ export default function MainMenu({ scenarios }: { scenarios: ScenarioSummary[] }
   const items = scenarios.length ? scenarios : [{ id: "ecpella_shock", title: "ECPELLA cardiogenic shock" } as ScenarioSummary];
   const [open, setOpen] = useState<ScenarioSummary | null>(null);
   return (
-    <div className="mx-auto mt-6 max-w-6xl">
-      <h2 className="text-2xl font-semibold">Main menu</h2>
-      <p className="mt-1 text-sm text-white/60">
-        Choose a scenario to start a new simulation room. Read the case summary first to set the scene for your team. Synthetic patients only.
+    <div className="mx-auto mt-10 max-w-6xl">
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-300/80">Main menu</p>
+      <h1 className="mt-2 text-3xl font-semibold tracking-tight">Case library</h1>
+      <p className="mt-2 max-w-3xl text-sm text-white/60">
+        Choose a scenario to open a new simulation room. Read the case summary first to set the scene for your team, then share the room
+        link so up to eight people can join. New here? See <a href="/guide" className="text-sky-300 hover:underline">How to use</a>. Synthetic patients only.
       </p>
       <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((s) => (

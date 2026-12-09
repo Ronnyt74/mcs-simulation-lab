@@ -34,7 +34,7 @@ export default function SimulationRoom({ roomId, scenario, info }: { roomId: str
         <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/45">Case briefing</p>
         <CaseBriefingBody scenario={info} summary={info.case_summary} />
         <div className="mt-6 flex justify-end gap-3">
-          <a href="/" className="rounded-lg border border-white/30 px-4 py-2 text-sm hover:bg-white/10">
+          <a href="/cases" className="rounded-lg border border-white/30 px-4 py-2 text-sm hover:bg-white/10">
             Back to main menu
           </a>
           <button
@@ -56,7 +56,7 @@ export default function SimulationRoom({ roomId, scenario, info }: { roomId: str
         </p>
         <div className="mt-5 flex justify-center gap-3">
         <a
-          href="/"
+          href="/cases"
           className="rounded-lg border border-emerald-400/60 bg-emerald-950/60 px-4 py-2 font-semibold text-emerald-100 hover:bg-emerald-900/70"
         >
           Back to main menu

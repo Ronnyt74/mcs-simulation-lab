@@ -1,0 +1,207 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import SiteFooter from "@/components/site/SiteFooter";
+import SiteNav from "@/components/site/SiteNav";
+
+export const metadata: Metadata = { title: "How to use · MCS Simulation Lab" };
+
+const TOC = [
+  ["before", "Before you start"],
+  ["case", "1. Pick a case"],
+  ["briefing", "2. Brief the team"],
+  ["role", "3. Take your role"],
+  ["bedside", "4. Read the bedside"],
+  ["consoles", "5. Work the devices"],
+  ["voice", "6. Talk to the AI team"],
+  ["diagnostics", "7. Labs, echo and the case summary"],
+  ["ending", "8. Stop or end the drill"],
+  ["debrief", "9. Debrief"],
+  ["facilitators", "Tips for facilitators"],
+] as const;
+
+function Step({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-24 border-t border-white/10 pt-8">
+      <h2 className="text-2xl font-semibold tracking-tight text-white">{title}</h2>
+      <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-white/75">{children}</div>
+    </section>
+  );
+}
+
+function Tip({ children, tone = "sky" }: { children: ReactNode; tone?: "sky" | "amber" }) {
+  const c = tone === "amber" ? "border-amber-300/30 bg-amber-400/10 text-amber-50" : "border-sky-400/30 bg-sky-400/10 text-sky-50";
+  return <div className={`rounded-xl border p-4 text-sm ${c}`}>{children}</div>;
+}
+
+function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="rounded border border-white/25 bg-white/10 px-1.5 py-0.5 font-mono text-xs text-white">{children}</kbd>;
+}
+
+function Ui({ children }: { children: ReactNode }) {
+  return <span className="rounded bg-white/10 px-1.5 py-0.5 text-sm font-medium text-white">{children}</span>;
+}
+
+const ORDERS = [
+  ["“Perfusion, RPM to 3,800”", "AI perfusionist changes the ECMO speed and reads it back"],
+  ["“Sweep to 5” / “FdO2 80%”", "ECMO or oxy-RVAD gas settings"],
+  ["“Impella to P6”", "Impella P-level (the RP when that is the pump in place)"],
+  ["“Norepi to 0.1” / “Give 250 of albumin”", "AI bedside RN titrates a drip or gives a bolus"],
+  ["“Balloon to 1:2”", "IABP assist ratio"],
+  ["“Send a blood gas” / “Get me a TEE”", "Labs and on-demand echo; results land in the transcript"],
+  ["“Circuit check”", "Spoken readout of the device numbers"],
+];
+
+/** End-user guide: how to get the most out of a session, in the order a session runs. */
+export default function GuidePage() {
+  return (
+    <>
+      <SiteNav current="guide" />
+      <main className="mx-auto max-w-6xl px-5">
+        <header className="pt-14">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-300/80">How to use</p>
+          <h1 className="mt-2 max-w-3xl text-4xl font-semibold tracking-tight text-white">Getting the most out of a simulation session</h1>
+          <p className="mt-4 max-w-3xl text-lg text-white/70">
+            A five-minute guide for attendings, fellows, APPs, ICU nurses and perfusionists. It follows a session from start to finish: pick a case, brief the team, run the crisis, debrief.
+          </p>
+        </header>
+
+        <div className="mt-12 grid gap-12 lg:grid-cols-[220px_1fr]">
+          <nav aria-label="On this page" className="hidden lg:block">
+            <ul className="sticky top-24 space-y-1.5 border-l border-white/10 text-sm">
+              {TOC.map(([id, label]) => (
+                <li key={id}>
+                  <a href={`#${id}`} className="-ml-px block border-l border-transparent pl-4 text-white/55 hover:border-sky-400 hover:text-white">
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <article className="max-w-3xl space-y-10 pb-8">
+            <Step id="before" title="Before you start">
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li>Use a laptop or desktop with a current Chrome, Edge or Safari. A large screen helps: the monitor and the device consoles sit side by side.</li>
+                <li>A headset with a microphone makes voice orders clearer. If you have none, you can type every order instead.</li>
+                <li>Every patient is synthetic. Do not enter real patient information anywhere in the lab.</li>
+              </ul>
+            </Step>
+
+            <Step id="case" title="1. Pick a case">
+              <p>
+                Open <Link href="/cases" className="text-sky-300 hover:underline">Cases</Link>. Each card shows the devices involved, a one-line summary and, where set, the level and length. Press <Ui>Case summary</Ui> to read the full briefing, then <Ui>Start</Ui>.
+              </p>
+              <p>
+                Starting a case opens a new <strong className="text-white">room</strong> with its own address. To run as a team, copy the address from your browser and share it: everyone who opens it joins the same patient, up to eight people.
+              </p>
+              <Tip>New to the lab? Start with <em>Healthy adult baseline</em> to learn the screen with a stable patient before you try a crisis.</Tip>
+            </Step>
+
+            <Step id="briefing" title="2. Brief the team">
+              <p>
+                The room opens on the <strong className="text-white">case briefing</strong>: who the patient is, how they got here, the support in place, what is happening right now, and a few questions to think about. Nothing in it gives away what will happen.
+              </p>
+              <p>
+                The patient&apos;s clock does not start until you press <Ui>Begin case ▸</Ui>, so take a minute to read it aloud, agree who leads and assign roles. You can reopen it at any time with the <Ui>Case summary</Ui> button in the room.
+              </p>
+            </Step>
+
+            <Step id="role" title="3. Take your role">
+              <p>
+                In the bar at the bottom of the room, set <strong className="text-white">My role</strong> (attending, fellow, perfusionist, APP, nurse or instructor) and your name. Your orders and actions are logged under that name for the debrief.
+              </p>
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li><strong className="text-white">Attending / fellow:</strong> lead, request diagnostics, decide on escalation and give orders.</li>
+                <li><strong className="text-white">Perfusionist:</strong> ECMO and temporary VAD consoles.</li>
+                <li><strong className="text-white">Nurse / APP:</strong> drips and fluids, Impella purge, IABP timing, LVAD controller.</li>
+              </ul>
+              <p>
+                Any role nobody has taken is covered by an <strong className="text-white">AI perfusionist</strong> or <strong className="text-white">AI bedside RN</strong>. When a person staffs that role, switch its AI off in the bottom bar.
+              </p>
+            </Step>
+
+            <Step id="bedside" title="4. Read the bedside">
+              <p>
+                The left side is the bedside: the monitor (ECG, arterial, PA and CVP traces with SpO2 and SvO2), bedside infusions and fluids, and the airway or ventilator. Red alarms are high priority and yellow ones are advisory. <Ui>🔊 Mute all alarms</Ui> silences the sound for everyone at your screen without hiding the alarm.
+              </p>
+              <p>
+                Every number comes from a live model of the heart, lungs and devices. If you change something, the patient answers, sometimes in ways you did not intend. Watch the trend, not just one value.
+              </p>
+            </Step>
+
+            <Step id="consoles" title="5. Work the devices">
+              <p>
+                The right side shows a console for each device in place, plus escalation options (for example an Impella can be inserted on an ECMO patient). Console changes are <strong className="text-white">staged</strong>: step the value, check it, then press <Ui>Confirm</Ui>. This mirrors closed-loop practice and avoids accidental changes.
+              </p>
+              <p>Procedures such as an oxygenator exchange or re-exploration ask for a confirmation first and take time to happen, as they would in real life.</p>
+            </Step>
+
+            <Step id="voice" title="6. Talk to the AI team">
+              <p>
+                Hold <Kbd>Space</Kbd> (or the <Ui>Hold SPACE to talk</Ui> button) and speak, or type into the order box and press <Ui>Send</Ui>. Address the right person, use numbers and units, and listen for the read-back.
+              </p>
+              <div className="overflow-hidden rounded-xl border border-white/10">
+                <table className="w-full text-sm">
+                  <thead className="bg-white/5 text-left text-xs uppercase tracking-wider text-white/50">
+                    <tr><th className="px-4 py-2">Say or type</th><th className="px-4 py-2">What happens</th></tr>
+                  </thead>
+                  <tbody>
+                    {ORDERS.map(([say, does]) => (
+                      <tr key={say} className="border-t border-white/10">
+                        <td className="px-4 py-2 font-medium text-white">{say}</td>
+                        <td className="px-4 py-2 text-white/65">{does}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Tip tone="amber">
+                The AI team pushes back like a good colleague. A large jump, a risky change (for example sweep to zero) or an order that does not fit the patient gets a question first. Answer “confirm” to go ahead or “cancel” to drop it. The AI never invents doses and cannot override the physiology.
+              </Tip>
+              <p>Everything said and done appears in the <strong className="text-white">closed-loop transcript</strong> with the sim time.</p>
+            </Step>
+
+            <Step id="diagnostics" title="7. Labs, echo and the case summary">
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li><Ui>Labs &amp; DO₂</Ui> opens blood gases, chemistry, coagulation and oxygen delivery. Point-of-care tests come back at once, lab panels take a minute or two.</li>
+                <li><Ui>Request TEE</Ui> opens an echo view that follows the physiology (LV size, aortic valve opening, smoke, cannula position).</li>
+                <li><Ui>Case summary</Ui> brings back the briefing at any point.</li>
+              </ul>
+            </Step>
+
+            <Step id="ending" title="8. Stop or end the drill">
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li><Ui>End Drill &amp; Generate Debrief</Ui> freezes the room for everyone and builds the debrief. Use this at the end of a teaching session.</li>
+                <li><Ui>■ Stop scenario</Ui> stops the case for everyone without a debrief. From there choose <Ui>Back to main menu</Ui> or <Ui>Restart this scenario</Ui>.</li>
+                <li><Ui>← Main menu</Ui> in the top left leaves the room at any time. The room pauses when the last person leaves.</li>
+              </ul>
+            </Step>
+
+            <Step id="debrief" title="9. Debrief">
+              <p>
+                The debrief shows the event timeline, a critical-action checklist with how long each action took, what went well, what to improve and the guideline each point comes from. Walk through it together, then download it as a PDF if you want to keep it.
+              </p>
+            </Step>
+
+            <Step id="facilitators" title="Tips for facilitators">
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li>Read the case summary aloud before you begin and ask one of its “think about” questions to open the discussion.</li>
+                <li>Let the team make the mistake: the model will show the consequence, and the debrief is where the learning sticks.</li>
+                <li>Take the <em>instructor</em> role and tick <Ui>instructor events</Ui> in the transcript to see the scripted events as they fire.</li>
+                <li>The learning objectives sit under <em>Learning objectives (facilitator)</em> in the case summary.</li>
+              </ul>
+            </Step>
+
+            <div className="rounded-2xl border border-sky-400/25 bg-gradient-to-br from-sky-500/15 to-transparent p-8 text-center">
+              <h2 className="text-2xl font-semibold text-white">Ready?</h2>
+              <p className="mt-2 text-white/65">Pick a case, brief your team and press Begin case.</p>
+              <Link href="/cases" className="mt-5 inline-block rounded-xl bg-sky-500 px-5 py-3 font-semibold text-slate-950 hover:bg-sky-400">Go to cases →</Link>
+            </div>
+          </article>
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

@@ -37,7 +37,7 @@ docker compose up --build        # Redis + backend :8000 + frontend :3000
 curl localhost:8000/health
 ```
 
-Open http://localhost:3000 and pick a preset from the bar at the top. Behind a TLS-intercepting
+Open http://localhost:3000: the landing page links to the case library (`/cases`) and the end-user guide (`/guide`). Pick a case, read the briefing and press Begin case. Behind a TLS-intercepting
 corporate proxy, the image builds need that proxy's CA certificate (pip / npm), otherwise package
 downloads fail.
 
