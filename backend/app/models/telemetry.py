@@ -473,6 +473,7 @@ class CXRFindings(_Frozen):
     effusion_right: float
     effusion_left: float
     inflation: float = Field(description="Relative lung volume (PEEP).")
+    sex: Literal["M", "F"] = "M"
     devices: list[CXRDevice]
     impression: list[str]
 

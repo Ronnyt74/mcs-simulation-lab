@@ -485,6 +485,7 @@ export interface CXRFindings {
   effusion_right: number;
   effusion_left: number;
   inflation: number;
+  sex?: "M" | "F";
   devices: CXRDevice[];
   impression: string[];
 }

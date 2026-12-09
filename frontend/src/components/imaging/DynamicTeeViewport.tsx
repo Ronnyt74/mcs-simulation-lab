@@ -19,10 +19,21 @@ import { useSimStore } from "@/store/useSimStore";
  * - Impella catheter drawn across the aortic valve at the depth given by its position; a durable
  *   LVAD inflow cannula at the apex (septum pulled in on LVAD suction as well).
  *
+ * - Right-heart views (ME RV inflow-outflow, ME bicaval) show the RA, IVC/SVC, tricuspid and
+ *   pulmonic valves, RVOT and PA: the Impella RP (IVC -> RA -> RV -> PA), venous ECMO / RVAD
+ *   cannulae and their tip positions, and the PA catheter.
+ *
  * Geometry is schematic, not a measurement tool.
  */
 
-type View = "me_lax" | "plax";
+type View = "me_lax" | "plax" | "rv_io" | "bicaval";
+
+const VIEW_LABEL: Record<View, [string, string]> = {
+  me_lax: ["ME LAX", "TEE mid-oesophageal long axis (~120°)"],
+  rv_io: ["RV in-out", "TEE mid-oesophageal RV inflow-outflow (~60°): RA, tricuspid, RV, RVOT, pulmonic valve, PA"],
+  bicaval: ["Bicaval", "TEE mid-oesophageal bicaval (~100°): IVC, RA, SVC, interatrial septum"],
+  plax: ["PLAX", "TTE parasternal long axis"],
+};
 
 // Normalised canvas coordinates (0..1). ME LAX anatomy; PLAX is drawn as its vertical mirror.
 const APEX = { x: 0.5, y: 0.04 };
@@ -163,6 +174,256 @@ export default function DynamicTeeViewport() {
       return Number.isNaN(v) ? fallback : v;
     };
 
+    let tvOpen = 0;
+    let pvOpen = 0;
+    let frameCtx: { w: number; h: number; ax: number; ay: number; a0: number; a1: number; idx: number } | null = null;
+
+    const drawFrame = () => {
+      if (!frameCtx) return;
+      const { w, h, ax, ay, a0, a1, idx } = frameCtx;
+      // Sector border, depth marks and labels.
+      ctx.strokeStyle = "rgba(255,255,255,0.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.arc(ax, ay, SECTOR_R * size, a0, a1);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.45)";
+      ctx.font = "10px ui-monospace, monospace";
+      for (let cm = 2; cm <= 14; cm += 2) {
+        const y = ay + (cm / 15) * SECTOR_R * size;
+        ctx.fillRect(ax + Math.sin(SECTOR_HALF_ANGLE) * (y - ay) + 6, y, 4, 1);
+        ctx.fillText(String(cm), ax + Math.sin(SECTOR_HALF_ANGLE) * (y - ay) + 12, y + 3);
+      }
+      ctx.font = "bold 12px ui-sans-serif, system-ui";
+      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      // Mini ECG with playback marker.
+      const ecgY = h - 28;
+      ctx.strokeStyle = "#22ff55";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      const span = Math.round(waveforms.sampleRate * 3);
+      for (let i = 0; i <= span; i++) {
+        const v = waveforms.at("ecg", idx - span + i);
+        const x = 12 + (i / span) * (w - 24);
+        const y = ecgY - (Number.isNaN(v) ? 0 : v) * 14;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#22ff55";
+      ctx.fillRect(w - 13, ecgY - 14, 2, 20);
+    };
+
+    /** Right-heart TEE views drawn in plain normalised coordinates (no mirroring). */
+    const drawRightHeart = (view: "rv_io" | "bicaval", rvv: number, aof: number, mvf: number, dt: number) => {
+      if (!frameCtx) return;
+      const { w, h } = frameCtx;
+      const ox = (w - size) / 2;
+      const X = (p: P): [number, number] => [ox + p.x * size, p.y * size];
+      const st = useSimStore.getState().readouts;
+      const hemo = st?.hemodynamics ?? null;
+      const rp = st?.impella_rp ?? null;
+      const rvad = st?.rvad ?? null;
+      const cann = st?.ecmo?.circuit?.cannulae ?? null;
+      const crrtCath = st?.crrt && st.crrt.access === "catheter";
+      const raScale = Math.max(0.8, Math.min(1.45, 0.85 + ((hemo?.cvp ?? 8) - 6) / 30));
+      const rvScale = Math.max(0.6, Math.min(1.7, (rvv / 110) ** 0.5));
+      tvOpen += ((mvf > 1 ? 1 : 0) - tvOpen) * Math.min(1, dt / 0.03);
+      pvOpen += ((aof > 1 ? 1 : 0) - pvOpen) * Math.min(1, dt / 0.025);
+      const chamber = (c: P, rx: number, ry: number, rot = 0) => {
+        const [cx, cy] = X(c);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, (rx + 0.016) * size, (ry + 0.016) * size, rot, 0, Math.PI * 2);
+        ctx.fillStyle = tissue;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * size, ry * size, rot, 0, Math.PI * 2);
+        ctx.fillStyle = "#020202";
+        ctx.fill();
+      };
+      const vessel = (pts: P[], width: number) => {
+        for (const [wd, fill] of [[width + 0.03, tissue], [width, "#020202"]] as const) {
+          ctx.strokeStyle = fill;
+          ctx.lineWidth = wd * size;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          pts.forEach((p, i) => (i === 0 ? ctx.moveTo(...X(p)) : ctx.lineTo(...X(p))));
+          ctx.stroke();
+        }
+      };
+      const catheter = (pts: P[], gap: number, bright = "#f4f4f5") => {
+        ctx.strokeStyle = bright;
+        ctx.lineWidth = Math.max(1, size * 0.004);
+        for (const off of gap > 0 ? [-gap, gap] : [0]) {
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const a = pts[Math.max(0, i - 1)];
+            const b = pts[Math.min(pts.length - 1, i + 1)];
+            const t = norm({ x: b.x - a.x, y: b.y - a.y });
+            const q = { x: p.x - t.y * off, y: p.y + t.x * off };
+            if (i === 0) ctx.moveTo(...X(q));
+            else ctx.lineTo(...X(q));
+          });
+          ctx.stroke();
+        }
+      };
+      const dot = (p: P, r = 3) => {
+        const [x, y] = X(p);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+      };
+      const leaflet = (hinge: P, closed: P, open: P, k: number, len: number) => {
+        const d = norm({ x: closed.x * (1 - k) + open.x * k, y: closed.y * (1 - k) + open.y * k });
+        ctx.strokeStyle = "#e5e5e5";
+        ctx.lineWidth = Math.max(1.5, size * 0.006);
+        ctx.beginPath();
+        ctx.moveTo(...X(hinge));
+        ctx.lineTo(...X(add(hinge, d, len)));
+        ctx.stroke();
+      };
+      const text = (t: string, p: P) => {
+        const [x, y] = X(p);
+        ctx.font = "bold 12px ui-sans-serif, system-ui";
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.fillText(t, x - 8, y + 4);
+      };
+      const note = (t: string, p: P, color = "rgba(255,255,255,0.75)") => {
+        const [x, y] = X(p);
+        ctx.font = "bold 10px ui-sans-serif, system-ui";
+        ctx.fillStyle = color;
+        ctx.fillText(t, x, y);
+      };
+
+      if (view === "rv_io") {
+        const av: P = { x: 0.5, y: 0.42 };
+        const ra: P = { x: 0.24, y: 0.43 };
+        const tv: P = { x: 0.3, y: 0.56 };
+        const pv: P = { x: 0.72, y: 0.42 };
+        chamber({ x: 0.5, y: 0.2 }, 0.12, 0.065); // LA (near field)
+        chamber(ra, 0.1 * raScale, 0.11 * raScale, 0.2);
+        // RV wraps around the aortic valve: inflow (left) -> body (bottom) -> RVOT (right)
+        const rvR = 0.15 + 0.02 * rvScale;
+        const arc: P[] = [];
+        for (let a = 150; a >= 25; a -= 5) arc.push({ x: av.x + Math.cos((a * Math.PI) / 180) * rvR * 1.25, y: av.y + Math.sin((a * Math.PI) / 180) * rvR });
+        vessel(arc, 0.07 * rvScale);
+        vessel([{ x: 0.68, y: 0.53 }, pv, { x: 0.74, y: 0.34 }, { x: 0.71, y: 0.27 }], 0.06); // RVOT -> PV -> main PA
+        // aortic valve in short axis (tri-leaflet "Mercedes" sign)
+        const [cx, cy] = X(av);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 0.075 * size, 0, Math.PI * 2);
+        ctx.fillStyle = tissue;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 0.058 * size, 0, Math.PI * 2);
+        ctx.fillStyle = "#020202";
+        ctx.fill();
+        ctx.strokeStyle = "#e5e5e5";
+        ctx.lineWidth = Math.max(1.5, size * 0.005);
+        const avOpenK = aof > 1 ? 0.6 : 0;
+        for (const a of [90, 210, 330]) {
+          const r = (a * Math.PI) / 180;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(r) * 0.058 * size, cy + Math.sin(r) * 0.058 * size);
+          ctx.lineTo(cx + Math.cos(r) * 0.058 * size * avOpenK, cy + Math.sin(r) * 0.058 * size * avOpenK);
+          ctx.stroke();
+        }
+        // tricuspid and pulmonic leaflets
+        leaflet({ x: 0.25, y: 0.53 }, { x: 1, y: 0.35 }, { x: 0.45, y: 1 }, tvOpen, 0.06);
+        leaflet({ x: 0.35, y: 0.6 }, { x: -1, y: -0.3 }, { x: 0.2, y: 1 }, tvOpen, 0.05);
+        leaflet({ x: 0.69, y: 0.44 }, { x: 0.9, y: -0.2 }, { x: 0.4, y: -1 }, pvOpen, 0.035);
+        leaflet({ x: 0.755, y: 0.42 }, { x: -0.9, y: 0.2 }, { x: 0.3, y: -1 }, pvOpen, 0.035);
+        // PA catheter (thin, single line) along the same course
+        catheter([{ x: 0.12, y: 0.36 }, { x: 0.22, y: 0.45 }, tv, { x: 0.45, y: 0.64 }, { x: 0.68, y: 0.56 }, pv, { x: 0.735, y: 0.31 }], 0, "rgba(230,230,230,0.55)");
+        if (rp) {
+          const migrated = rp.position === "outlet_in_rv";
+          const pts: P[] = [{ x: 0.1, y: 0.5 }, { x: 0.2, y: 0.5 }, tv, { x: 0.44, y: 0.655 }, { x: 0.66, y: 0.575 }];
+          if (!migrated) pts.push(pv, { x: 0.725, y: 0.3 });
+          catheter(pts, 0.006);
+          dot({ x: 0.2, y: 0.5 }); // inlet in the RA / IVC
+          const outlet = pts[pts.length - 1];
+          dot(outlet);
+          note(migrated ? "RP outlet in RVOT (migrated)" : "RP outlet in PA", migrated ? { x: outlet.x + 0.03, y: outlet.y + 0.06 } : { x: outlet.x - 0.17, y: outlet.y + 0.01 }, migrated ? "rgba(255,90,90,0.95)" : "rgba(255,255,255,0.75)");
+          note("RP inlet (RA/IVC)", { x: 0.06, y: 0.56 });
+        }
+        if (rvad) {
+          catheter([{ x: 0.2, y: 0.3 }, ra, tv, { x: 0.44, y: 0.655 }, { x: 0.66, y: 0.575 }, pv, { x: 0.725, y: 0.3 }], 0.01);
+          dot({ x: 0.725, y: 0.3 }, 4);
+          note("RVAD outflow in PA", { x: 0.53, y: 0.33 });
+        }
+        text("LA", { x: 0.5, y: 0.2 });
+        text("RA", ra);
+        text("RV", { x: 0.47, y: 0.62 });
+        text("RVOT", { x: 0.79, y: 0.53 });
+        text("PA", { x: 0.775, y: 0.4 });
+        text("AV", { x: 0.5, y: 0.53 });
+        return;
+      }
+
+      // ME bicaval: LA near field, RA below, IVC to the left, SVC to the right
+      const ra: P = { x: 0.5, y: 0.43 };
+      chamber({ x: 0.5, y: 0.21 }, 0.2, 0.065);
+      chamber(ra, 0.16 * raScale, 0.1 * raScale);
+      vessel([{ x: 0.36, y: 0.45 }, { x: 0.2, y: 0.5 }, { x: 0.04, y: 0.55 }], 0.075);
+      vessel([{ x: 0.64, y: 0.4 }, { x: 0.8, y: 0.34 }, { x: 0.96, y: 0.29 }], 0.06);
+      // interatrial septum
+      ctx.strokeStyle = tissue;
+      ctx.lineWidth = 0.02 * size;
+      ctx.beginPath();
+      ctx.moveTo(...X({ x: 0.32, y: 0.3 }));
+      ctx.quadraticCurveTo(...X({ x: 0.5, y: 0.33 }), ...X({ x: 0.68, y: 0.29 }));
+      ctx.stroke();
+      // Eustachian valve at the IVC inlet
+      ctx.strokeStyle = "#cfcfcf";
+      ctx.lineWidth = Math.max(1, size * 0.004);
+      ctx.beginPath();
+      ctx.moveTo(...X({ x: 0.34, y: 0.49 }));
+      ctx.lineTo(...X({ x: 0.4, y: 0.47 }));
+      ctx.stroke();
+      const junctionIvc = 0.34;
+      const cm = 0.025; // 1 cm on this view
+      const tvOut: P = { x: 0.55, y: 0.5 };
+      if (cann) {
+        const fem = cann.drainage.site.includes("Femoral");
+        if (cann.configuration === "VV_Dual_Lumen") {
+          const off = cann.drainage.depth_offset_cm * cm;
+          catheter([{ x: 0.98, y: 0.28 }, { x: 0.66, y: 0.4 }, { x: 0.5, y: 0.45 }, { x: Math.max(0.05, 0.2 - off), y: 0.5 }], 0.016);
+          dot({ x: 0.52 + off * 0.3, y: 0.46 }, 4);
+          note("return jet → tricuspid", { x: 0.47, y: 0.58 });
+        } else {
+          if (fem) {
+            const tipX = junctionIvc + cann.drainage.depth_offset_cm * cm;
+            catheter([{ x: 0.02, y: 0.55 }, { x: 0.2, y: 0.5 }, { x: tipX, y: 0.455 }], 0.016);
+            dot({ x: tipX, y: 0.455 }, 4);
+            note("drainage tip", { x: tipX - 0.05, y: 0.4 });
+          }
+          if (cann.ret.site.includes("Jugular")) {
+            const tipX = 0.64 - cann.ret.depth_offset_cm * cm;
+            catheter([{ x: 0.98, y: 0.28 }, { x: 0.8, y: 0.34 }, { x: tipX, y: 0.4 }], 0.013);
+            dot({ x: tipX, y: 0.4 }, 4);
+            note("return tip", { x: tipX - 0.03, y: 0.36 });
+          }
+        }
+      }
+      if (rp) {
+        catheter([{ x: 0.02, y: 0.57 }, { x: 0.22, y: 0.52 }, { x: 0.42, y: 0.48 }, tvOut], 0.006);
+        dot({ x: 0.26, y: 0.51 });
+        note("Impella RP → TV (leaves plane)", { x: 0.38, y: 0.56 });
+      }
+      if (rvad) {
+        catheter([{ x: 0.98, y: 0.28 }, { x: 0.66, y: 0.4 }, { x: 0.52, y: 0.46 }, tvOut], 0.012);
+        note("RVAD cannula → RV/PA", { x: 0.56, y: 0.56 });
+      }
+      catheter([{ x: 0.98, y: 0.31 }, { x: 0.7, y: 0.41 }, { x: 0.5, y: 0.49 }], 0, "rgba(230,230,230,0.5)"); // PA catheter
+      if (crrtCath) catheter([{ x: 0.98, y: 0.33 }, { x: 0.68, y: 0.42 }], 0.007, "rgba(240,240,240,0.8)");
+      text("LA", { x: 0.5, y: 0.21 });
+      text("RA", { x: 0.5, y: 0.41 });
+      text("IVC", { x: 0.08, y: 0.61 });
+      text("SVC", { x: 0.74, y: 0.37 });
+    };
+
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
       if (size === 0) return;
@@ -227,6 +488,7 @@ export default function DynamicTeeViewport() {
       const a1 = Math.PI / 2 + SECTOR_HALF_ANGLE;
       const ax = ox + APEX.x * size;
       const ay = APEX.y * size;
+      frameCtx = { w, h, ax, ay, a0, a1, idx };
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(ax, ay);
@@ -242,6 +504,12 @@ export default function DynamicTeeViewport() {
       ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = 1;
 
+      if (viewRef.current === "rv_io" || viewRef.current === "bicaval") {
+        drawRightHeart(viewRef.current, rvv, aof, mvf, dt);
+        ctx.restore(); // sector clip
+        drawFrame();
+        return;
+      }
       const lv = lvContour(lvv, bow);
       const myocardialArea = 0.033 * 1.05; // ~ perimeter*thickness at V_REF
       const thick = Math.min(0.06, Math.max(0.018, myocardialArea / perimeter(lv.pts)));
@@ -408,21 +676,7 @@ export default function DynamicTeeViewport() {
 
       ctx.restore(); // sector clip
 
-      // Sector border, depth marks and labels.
-      ctx.strokeStyle = "rgba(255,255,255,0.25)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.arc(ax, ay, SECTOR_R * size, a0, a1);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,0.45)";
-      ctx.font = "10px ui-monospace, monospace";
-      for (let cm = 2; cm <= 14; cm += 2) {
-        const y = ay + (cm / 15) * SECTOR_R * size;
-        ctx.fillRect(ax + Math.sin(SECTOR_HALF_ANGLE) * (y - ay) + 6, y, 4, 1);
-        ctx.fillText(String(cm), ax + Math.sin(SECTOR_HALF_ANGLE) * (y - ay) + 12, y + 3);
-      }
+      drawFrame();
       ctx.font = "bold 12px ui-sans-serif, system-ui";
       ctx.fillStyle = "rgba(255,255,255,0.7)";
       const label = (t: string, p: P) => {
@@ -434,22 +688,6 @@ export default function DynamicTeeViewport() {
       label("Ao", add(AO_ANNULUS, AO_DIR, 0.33));
       label("RV", add(rvC, SEPTAL, 0.02));
 
-      // Mini ECG with playback marker.
-      const ecgY = h - 28;
-      ctx.strokeStyle = "#22ff55";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      const span = Math.round(waveforms.sampleRate * 3);
-      for (let i = 0; i <= span; i++) {
-        const v = waveforms.at("ecg", idx - span + i);
-        const x = 12 + (i / span) * (w - 24);
-        const y = ecgY - (Number.isNaN(v) ? 0 : v) * 14;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.fillStyle = "#22ff55";
-      ctx.fillRect(w - 13, ecgY - 14, 2, 20);
     };
 
     const ro = new ResizeObserver(resize);
@@ -466,16 +704,16 @@ export default function DynamicTeeViewport() {
   return (
     <section className="overflow-hidden rounded-lg border border-white/20 bg-black text-white">
       <header className="flex items-center justify-between border-b border-white/10 px-3 py-2">
-        <span className="text-sm font-bold tracking-wide">Echo · {view === "me_lax" ? "TEE mid-oesophageal long axis (~120°)" : "TTE parasternal long axis"}</span>
+        <span className="text-sm font-bold tracking-wide">Echo · {VIEW_LABEL[view][1]}</span>
         <div className="flex items-center gap-2 text-xs">
           <span className="font-mono text-white/50">HR {hr ?? "--"}</span>
-          {(["me_lax", "plax"] as const).map((v) => (
+          {(["me_lax", "rv_io", "bicaval", "plax"] as const).map((v) => (
             <button
               key={v}
               onClick={() => setView(v)}
               className={`rounded px-2 py-1 font-semibold ${view === v ? "bg-sky-500 text-black" : "bg-white/10 hover:bg-white/20"}`}
             >
-              {v === "me_lax" ? "ME LAX" : "PLAX"}
+              {VIEW_LABEL[v][0]}
             </button>
           ))}
         </div>

@@ -32,6 +32,7 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
     };
 
     let lastCxr = -1;
+    let tickHz = 30;
     const refreshCxr = async () => {
       try {
         const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/cxr`);
@@ -101,6 +102,7 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
             if (now - lastReadout >= READOUT_INTERVAL_MS) {
               lastReadout = now;
               store._setReadouts(readouts);
+              store._setCaseTime(msg.tick / tickHz);
             }
             break;
           }
@@ -112,6 +114,8 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
             store._setWelcome(msg.room_id, msg.scenario_title);
             store._setTimeline(msg.timeline ?? []);
             store._setPaused(msg.paused ?? false);
+            tickHz = msg.tick_hz || 30;
+            store._setCaseTime(msg.tick / tickHz);
             break;
           case "room_state":
             store._setPaused(msg.paused);

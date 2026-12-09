@@ -148,6 +148,7 @@ class LabEngine:
 
     def __init__(self, hemoglobin: float = 12.0, platelets: float = 220.0, fibrinogen: float = 300.0) -> None:
         self.weight_kg = 80.0
+        self.sex = "M"
         self.height_cm = 175.0
         self._hb0 = hemoglobin
         self._plt0 = platelets
@@ -177,6 +178,7 @@ class LabEngine:
     # ------------------------------------------------------------ setup
     def configure(self, weight_kg: float, sex: str, hemoglobin: float | None = None, platelets: float | None = None) -> None:
         self.weight_kg = weight_kg
+        self.sex = sex
         self.height_cm = 175.0 if sex == "M" else 162.0
         if hemoglobin is not None:
             self._hb0 = hemoglobin

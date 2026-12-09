@@ -121,6 +121,26 @@ function CaseControls({ roomId }: { roomId: string }) {
   );
 }
 
+/** Case clock (T+MM:SS since the case began), frozen while paused. */
+function CaseClock() {
+  const t = useSimStore((s) => s.caseTimeS);
+  const paused = useSimStore((s) => s.paused);
+  const sec = Math.max(0, Math.floor(t));
+  const hh = Math.floor(sec / 3600);
+  const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+  return (
+    <div className="flex items-baseline gap-2 rounded-lg border border-white/20 bg-black px-3 py-1.5" role="timer" aria-label="Case clock">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-white/50">Case time</span>
+      <span className={`font-mono text-2xl font-bold tabular-nums ${paused ? "animate-pulse text-amber-300" : "text-emerald-300"}`}>
+        T+{hh > 0 ? `${hh}:` : ""}
+        {mm}:{ss}
+      </span>
+      {paused && <span className="text-xs font-bold text-amber-300">PAUSED</span>}
+    </div>
+  );
+}
+
 /** Shown across the room while the case clock is frozen. */
 function PausedBanner() {
   const paused = useSimStore((s) => s.paused);
@@ -151,7 +171,7 @@ function StopScenarioButton({ roomId, onStopped }: { roomId: string; onStopped: 
       disabled={busy}
       className="rounded-lg border border-white/30 bg-zinc-800 px-4 py-2 font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
     >
-      {busy ? "Stopping…" : "■ Stop scenario"}
+      {busy ? "Stopping…" : "■ Stop"}
     </button>
   );
 }
@@ -215,7 +235,13 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
   };
   return (
     <>
-      <div className="mb-2 flex items-center justify-end gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Case controls" className="flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] p-1.5">
+          <CaseClock />
+          <CaseControls roomId={roomId} />
+          <StopScenarioButton roomId={roomId} onStopped={onStopped} />
+        </div>
+        <div role="group" aria-label="Diagnostics and debrief" className="ml-auto flex flex-wrap items-center justify-end gap-2">
         {info?.case_summary && (
           <button
             onClick={() => setCaseOpen(true)}
@@ -245,9 +271,8 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
             Request TEE
           </button>
         )}
-        <CaseControls roomId={roomId} />
-        <StopScenarioButton roomId={roomId} onStopped={onStopped} />
         <EndDrillButton roomId={roomId} />
+        </div>
       </div>
       <PausedBanner />
       <LabsAndOxygenationDrawer open={labsOpen} onClose={() => setLabsOpen(false)} />

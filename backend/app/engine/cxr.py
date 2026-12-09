@@ -184,6 +184,7 @@ def cxr_findings(sim: "MCSSimulation") -> CXRFindings:
         effusion_right=round(eff_r, 2),
         effusion_left=round(eff_l, 2),
         inflation=round(inflation, 3),
+        sex="F" if getattr(sim.labs, "sex", "M") == "F" else "M",
         devices=devices,
         impression=impression,
     )

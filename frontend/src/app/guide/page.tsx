@@ -190,7 +190,7 @@ export default function GuidePage() {
               <ul className="list-disc space-y-1.5 pl-5">
                 <li><Ui>Labs &amp; DO₂</Ui> opens blood gases, chemistry, coagulation and oxygen delivery. Point-of-care tests come back at once, lab panels take a minute or two.</li>
                 <li><Ui>Chest X-ray</Ui> opens the film viewer. <Ui>Order portable CXR</Ui> shoots a film of the patient as they are now; it appears about a minute later with a preliminary read. The film shows heart size, pulmonary oedema, ARDS, effusions and every tube, line and device with its tip position (for example an Impella pulled back into the aorta or a drainage cannula that has migrated). Order films over time to compare. Films are generated from the simulated patient, not photographs.</li>
-                <li><Ui>Request TEE</Ui> opens an echo view that follows the physiology (LV size, aortic valve opening, smoke, cannula position).</li>
+                <li><Ui>Request TEE</Ui> opens an echo view that follows the physiology (LV size, aortic valve opening, smoke, cannula position). Switch views with the buttons in the echo header: ME LAX, PLAX, RV inflow-outflow (RA, tricuspid valve, RVOT, pulmonary valve and PA, where an Impella RP crosses from RA to PA) and bicaval (IVC, RA, SVC, femoral or dual-lumen cannula tips).</li>
                 <li>Fluid balance, urine output, creatinine and potassium move faster than in real life (about six times) so that a session can show the effect of diuresis or CRRT.</li>
                 <li><Ui>Case summary</Ui> brings back the briefing at any point.</li>
               </ul>
@@ -199,7 +199,8 @@ export default function GuidePage() {
             <Step id="ending" title="8. Pause, restart, stop or end the drill">
               <ul className="list-disc space-y-1.5 pl-5">
                 <li><Ui>End Drill &amp; Generate Debrief</Ui> freezes the room for everyone and builds the debrief. Use this at the end of a teaching session.</li>
-                <li><Ui>■ Stop scenario</Ui> stops the case for everyone without a debrief. From there choose <Ui>Back to main menu</Ui> or <Ui>Restart this scenario</Ui>.</li>
+                <li><Ui>■ Stop</Ui> stops the case for everyone without a debrief. From there choose <Ui>Back to main menu</Ui> or <Ui>Restart this scenario</Ui>.</li>
+                <li>The case controls sit together at the top left: the <strong className="text-white">case clock</strong> (T+MM:SS since you pressed Begin case), Pause, Restart and Stop.</li>
                 <li><Ui>❚❚ Pause</Ui> freezes the patient clock for everyone in the room, for a teaching point or a time-out. Orders and device changes wait until someone presses <Ui>▶ Resume</Ui>.</li>
                 <li><Ui>↺ Restart</Ui> starts the same case again from T+00:00 for everyone, with a fresh patient, transcript and scoring. No debrief is saved.</li>
                 <li><Ui>← Main menu</Ui> in the top left leaves the room at any time. The room pauses when the last person leaves.</li>

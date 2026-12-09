@@ -66,3 +66,9 @@ def test_device_malposition_and_new_devices_appear() -> None:
 
 def test_cxr_voice_order() -> None:
     assert interpret("Get me a portable chest x-ray", None).intents == [ToolIntent("request_diagnostic_update", {"type": "cxr"})]
+
+
+def test_film_carries_patient_sex_for_breast_shadows() -> None:
+    _, f = _film("preset_rv_failure_impella_rp")
+    _, m = _film("preset_crrt_aki_overload")
+    assert f.sex == "F" and m.sex == "M"

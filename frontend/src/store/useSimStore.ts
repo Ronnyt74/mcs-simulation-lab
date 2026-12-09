@@ -50,6 +50,8 @@ interface SimState {
   scenarioTitle: string | null;
   /** Case clock frozen for the whole room (Pause). */
   paused: boolean;
+  /** Case clock, seconds since T+00:00 (room tick / tick rate). */
+  caseTimeS: number;
   readouts: Readouts | null;
   replies: Record<string, CommandReply>;
   lastReply: CommandReply | null;
@@ -98,6 +100,7 @@ interface SimState {
   _setStatus: (s: ConnectionStatus) => void;
   _setWelcome: (roomId: string, title: string) => void;
   _setPaused: (paused: boolean) => void;
+  _setCaseTime: (t: number) => void;
   _setReadouts: (r: Readouts) => void;
   _setReply: (requestId: string | null, reply: CommandReply) => void;
   _setSender: (fn: SimState["sender"]) => void;
@@ -115,6 +118,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   roomId: null,
   scenarioTitle: null,
   paused: false,
+  caseTimeS: 0,
   readouts: null,
   replies: {},
   lastReply: null,
@@ -162,6 +166,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   _setStatus: (status) => set({ status }),
   _setWelcome: (roomId, scenarioTitle) => set({ roomId, scenarioTitle }),
   _setPaused: (paused) => set({ paused }),
+  _setCaseTime: (caseTimeS) => set({ caseTimeS }),
   _setReadouts: (readouts) => set({ readouts }),
   _setReply: (requestId, reply) =>
     set((s) => ({

@@ -375,6 +375,28 @@ function rib(ctx: Ctx, pts: Pt[], width: number, v: number) {
   ctx.restore();
 }
 
+/** Breast shadows (female): soft upper margin, sharp convex lower-lateral margin over the lower zones. */
+function breasts(ctx: Ctx, g: Geo) {
+  for (const s of [-1, 1]) {
+    const cx = MID + s * 205;
+    const bottom = Math.max(g.baseR, g.baseL) + 10;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 175, bottom - 250);
+    ctx.bezierCurveTo(cx - s * 60, bottom - 300, cx + s * 150, bottom - 260, cx + s * 205, bottom - 150);
+    ctx.bezierCurveTo(cx + s * 235, bottom - 40, cx + s * 120, bottom + 45, cx - s * 20, bottom + 40);
+    ctx.bezierCurveTo(cx - s * 130, bottom + 35, cx - s * 185, bottom - 10, cx - s * 175, bottom - 250);
+    ctx.closePath();
+    const grd = ctx.createLinearGradient(0, bottom - 290, 0, bottom + 40);
+    grd.addColorStop(0, d(0));
+    grd.addColorStop(0.45, d(12));
+    grd.addColorStop(1, d(30));
+    ctx.fillStyle = grd;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function bones(ctx: Ctx, r: () => number) {
   // thoracic spine: vertebral bodies, endplates, pedicles (seen through the mediastinum)
   for (let i = 0; i < 16; i++) {
@@ -409,7 +431,7 @@ function bones(ctx: Ctx, r: () => number) {
         [x0 + s * reach, y + 22],
         [x0 + s * (reach + 12), y + 64],
       ];
-      rib(ctx, pts, 15 - i * 0.35, 18);
+      rib(ctx, pts, 21 - i * 0.4, 20);
       // anterior rib (costal cartilage is not seen): lateral, sloping down and medially
       const a: Pt[] = [
         [x0 + s * (reach + 22), y + 70],
@@ -417,7 +439,7 @@ function bones(ctx: Ctx, r: () => number) {
         [x0 + s * (reach - 110), y + 178],
         [x0 + s * (reach - 165), y + 190],
       ];
-      rib(ctx, a, 11, 9);
+      rib(ctx, a, 15, 10);
     }
   }
   // clavicles (S-shaped)
@@ -669,6 +691,8 @@ export function renderChestXray(ctx: CanvasRenderingContext2D, f: CXRFindings, s
   const [fineC, fine] = layer();
   vessels(fine, g, f, r);
   bones(fine, r);
+  const [breC, bre] = layer();
+  if (f.sex === "F") breasts(bre, g);
 
   const [devC, dev] = layer();
   devices(dev, f.devices, g);
@@ -691,6 +715,7 @@ export function renderChestXray(ctx: CanvasRenderingContext2D, f: CXRFindings, s
   const air = read(airC, 4, true);
   const disD = read(disC, 7);
   const fineD = read(fineC, 2);
+  const breD = read(breC, 5);
   const devD = read(devC, 0.6);
 
   // density -> exposure curve, with grain
@@ -701,7 +726,7 @@ export function renderChestXray(ctx: CanvasRenderingContext2D, f: CXRFindings, s
     const softD = 0.5 * softBroad[i] + 0.5 * softEdge[i];
     const fluid = disD[i];
     const aer = (air[i + 3] / 255) * Math.max(0, 1 - fluid / 70); // fluid replaces air
-    const dens = softD * (1 - 0.8 * aer) + 0.9 * fluid + fineD[i] * (1 - Math.min(0.6, fluid / 90)) + devD[i];
+    const dens = softD * (1 - 0.8 * aer) + 0.9 * fluid + fineD[i] * (1 - Math.min(0.6, fluid / 90)) + breD[i] + devD[i];
     const v = 255 * (1 - Math.exp(-dens / 72));
     const out = Math.max(0, Math.min(255, v * 0.97 + 6 + (nr() - 0.5) * 14));
     px[i] = out;
