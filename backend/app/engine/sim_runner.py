@@ -31,7 +31,7 @@ from app.ai.describe import describe
 from app.ai.escalation import AlarmEscalator
 from app.engine.event_logger import SessionEventLogger
 from app.models.commands import Command
-from app.models.telemetry import SimTick
+from app.models.telemetry import RoomState, RoomWelcome, SimTick
 from app.models.timeline import (
     AI_NURSE,
     AI_PERFUSIONIST,
@@ -124,25 +124,31 @@ class LoggedCommand:
 class SimRunner:
     def __init__(self, room_id: str, scenario_id: str, publisher: Publisher | None = None) -> None:
         self.room_id = room_id
+        self.publisher: Publisher = publisher or NullPublisher()
+        self._subscribers: set[asyncio.Queue[str]] = set()
+        self._task: asyncio.Task[None] | None = None
+        self.ai_roles: set[str] = {"ai_perfusionist", "ai_nurse"}  # roles the AI covers (unstaffed)
+        self._reset(scenario_id)
+
+    def _reset(self, scenario_id: str) -> None:
+        """Fresh patient and logs for the scenario (construction and Restart)."""
+        self.paused = False
         self.scenario = load_scenario(scenario_id)
         self.scenario_runner: ScenarioRunner = build_simulation(self.scenario)
         self.scenario_runner.sim.clear_waveforms()
         self.last_frame = self.sim.frame()  # latest telemetry, read by the in-process AI team
-        self.publisher: Publisher = publisher or NullPublisher()
         self.tick_index = 0
         self.command_log: list[LoggedCommand] = []
-        self._subscribers: set[asyncio.Queue[str]] = set()
-        self._task: asyncio.Task[None] | None = None
         self.timeline: list[TimelineEntry] = []
         self._seq = 0
         self._unpublished: list[str] = []
         self.escalator = AlarmEscalator()
-        self.ai_roles: set[str] = {"ai_perfusionist", "ai_nurse"}  # roles the AI covers (unstaffed)
         self._events_logged = 0
-        self.session_id = f"{room_id}-{int(time.time())}"
-        self.events = SessionEventLogger(self.session_id, room_id, self.scenario.id, self.scenario.title)
+        self.session_id = f"{self.room_id}-{int(time.time())}"
+        self.events = SessionEventLogger(self.session_id, self.room_id, self.scenario.id, self.scenario.title)
         self.ended = False
         self._labs_announced: set[int] = set()
+        self._cxr_announced: set[int] = set()
 
     @property
     def sim(self):  # noqa: ANN201 - MCSSimulation
@@ -153,6 +159,8 @@ class SimRunner:
         """Apply a command before the next tick. Raises ValueError if it cannot be applied."""
         if self.ended:
             raise ValueError("This drill has ended; start a new room for the next run")
+        if self.paused:
+            raise ValueError("The case is paused: resume it to act")
         self.sim.apply_command(command)
         self.command_log.append(LoggedCommand(self.tick_index, command, actor))
         self.escalator.note_command(command)
@@ -208,6 +216,7 @@ class SimRunner:
             if ev.callout:
                 self.record("speech", callout_actor(ev.callout_role), ev.callout, "ai")
         self._announce_lab_results()
+        self._announce_cxr()
         frame = self.sim.frame()
         self.last_frame = frame
         self.events.on_frame(self.tick_index * TICK_S, frame)
@@ -229,6 +238,17 @@ class SimRunner:
                 continue  # point-of-care: reported to whoever drew it
             actor = AI_NURSE if self.ai_covers(AI_NURSE) else SYSTEM_ACTOR
             self.record("result", actor, lab_summary(sim.lab_report_out(r)), "ai" if actor is AI_NURSE else "scenario")
+
+    def _announce_cxr(self) -> None:
+        """A resulted portable film lands on the timeline with the read (wet read by the AI RN when covered)."""
+        sim = self.sim
+        for study in sim.cxr_studies:
+            sid, _, ready, findings = study
+            if sid in self._cxr_announced or ready > sim.time:
+                continue
+            self._cxr_announced.add(sid)
+            actor = AI_NURSE if self.ai_covers(AI_NURSE) else SYSTEM_ACTOR
+            self.record("result", actor, f"CXR #{sid}: " + " ".join(findings.impression[:3]), "ai" if actor is AI_NURSE else "scenario")
 
     def end_session(self) -> dict:
         """Freeze the drill and return its structured session log (with the replayable command log)."""
@@ -274,6 +294,39 @@ class SimRunner:
                 q.get_nowait()
         q.put_nowait(message)
 
+    # ------------------------------------------------------------ case controls
+    def welcome(self) -> RoomWelcome:
+        return RoomWelcome(
+            room_id=self.room_id,
+            scenario_id=self.scenario.id,
+            scenario_title=self.scenario.title,
+            tick_hz=TICK_HZ,
+            tick=self.tick_index,
+            timeline=self.timeline[-200:],
+            paused=self.paused,
+        )
+
+    async def set_paused(self, paused: bool, actor: Actor | None = None) -> None:
+        """Freeze or release the patient clock for everyone in the room."""
+        if paused == self.paused or self.ended:
+            return
+        who = actor or SYSTEM_ACTOR
+        if paused:
+            self.record("system", who, "Case paused: patient clock frozen.", "ui")
+            self.paused = True
+        else:
+            self.paused = False
+            self.record("system", who, "Case resumed.", "ui")
+        self._fan_out(RoomState(paused=self.paused).model_dump_json())
+        await self.flush_timeline()
+
+    async def restart(self, actor: Actor | None = None) -> None:
+        """Start the same case again from T+00:00 for everyone in the room (logs and patient reset)."""
+        self._reset(self.scenario.id)
+        self.record("system", actor or SYSTEM_ACTOR, "Case restarted from the beginning.", "ui")
+        self._fan_out(self.welcome().model_dump_json())
+        await self.flush_timeline()
+
     def _fan_out(self, message: str) -> None:
         for q in list(self._subscribers):
             self.offer(q, message)
@@ -294,6 +347,10 @@ class SimRunner:
     async def run(self) -> None:
         next_at = time.monotonic()
         while True:
+            if self.paused:  # clock frozen: no ticks, nothing advances
+                await asyncio.sleep(0.1)
+                next_at = time.monotonic()
+                continue
             message = self.tick().model_dump_json()
             self._fan_out(message)
             await self.publisher.publish(tick_channel(self.room_id), message)

@@ -271,7 +271,7 @@ def parameter_delta(cmd: dict, before: TelemetryFrame | None) -> dict[str, dict[
 
 
 # ------------------------------------------------------------------ recorder
-DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"))
+DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"))  # CXR is logged from the order_cxr command
 
 
 class SessionEventLogger:
@@ -311,6 +311,8 @@ class SessionEventLogger:
             panel = command.get("panel", "")
             kind = "abg" if panel.startswith("abg") or panel == "vbg" else ("circuit" if panel == "ecmo_circuit_gas" else "labs")
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": kind, "actor": actor, "panel": panel})
+        if command["type"] == "order_cxr":
+            self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "cxr", "actor": actor})
         if command["type"] == "set_heartmate3" and command.get("speed_ramp") == "start":
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "ramp", "actor": actor})
 

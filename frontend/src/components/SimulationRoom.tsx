@@ -10,6 +10,7 @@ import ImpellaConsole from "@/components/consoles/ImpellaConsole";
 import TemporaryVadConsole from "@/components/consoles/TemporaryVadConsole";
 import VentilatorPanel from "@/components/consoles/VentilatorPanel";
 import CrrtConsole from "@/components/consoles/CrrtConsole";
+import ChestXrayViewer from "@/components/imaging/ChestXrayViewer";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
 import LabsAndOxygenationDrawer from "@/components/diagnostics/LabsAndOxygenationDrawer";
@@ -75,6 +76,62 @@ export default function SimulationRoom({ roomId, scenario, info }: { roomId: str
   return <ActiveRoom roomId={roomId} scenario={scenario} info={info} onStopped={() => setStopped(true)} />;
 }
 
+/** Pause / resume the patient clock and restart the case from T+00:00, for everyone in the room. */
+function CaseControls({ roomId }: { roomId: string }) {
+  const paused = useSimStore((s) => s.paused);
+  const me = useSimStore((s) => s.me);
+  const connected = useSimStore((s) => s.status === "open");
+  const [busy, setBusy] = useState(false);
+  const post = async (path: string, body: object) => {
+    setBusy(true);
+    try {
+      await fetch(`/api/rooms/${encodeURIComponent(roomId)}/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actor: me, ...body }),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const restart = () => {
+    if (!window.confirm("Restart this case from the beginning for everyone in the room? The patient, transcript and scoring start over; no debrief is saved.")) return;
+    void post("restart", {});
+  };
+  return (
+    <>
+      <button
+        onClick={() => void post("pause", { paused: !paused })}
+        disabled={busy || !connected}
+        aria-pressed={paused}
+        className={`rounded-lg border px-4 py-2 font-semibold disabled:opacity-40 ${
+          paused ? "animate-pulse border-emerald-400/70 bg-emerald-800 text-white hover:bg-emerald-700" : "border-white/30 bg-zinc-800 text-white hover:bg-zinc-700"
+        }`}
+      >
+        {paused ? "▶ Resume" : "❚❚ Pause"}
+      </button>
+      <button
+        onClick={restart}
+        disabled={busy || !connected}
+        className="rounded-lg border border-white/30 bg-zinc-800 px-4 py-2 font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
+      >
+        ↺ Restart
+      </button>
+    </>
+  );
+}
+
+/** Shown across the room while the case clock is frozen. */
+function PausedBanner() {
+  const paused = useSimStore((s) => s.paused);
+  if (!paused) return null;
+  return (
+    <div role="status" className="sticky top-0 z-30 mb-3 rounded-lg border border-amber-300 bg-amber-400 px-4 py-2 text-center font-semibold text-black shadow-lg">
+      ❚❚ Case paused: the patient clock is frozen for everyone in the room. Orders and device changes wait until you resume.
+    </div>
+  );
+}
+
 /** Stops the running scenario for the whole room, without a debrief. */
 function StopScenarioButton({ roomId, onStopped }: { roomId: string; onStopped: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -129,18 +186,23 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
   const labsPending = useSimStore((s) => s.labs.filter((l) => l.status === "pending").length);
   // TEE is on demand: hidden until requested here or by a spoken echo request (an "Echo:" result).
   const [teeOpen, setTeeOpen] = useState(false);
+  const [cxrOpen, setCxrOpen] = useState(false);
+  const cxrCount = useSimStore((s) => s.cxr.filter((c) => c.resulted).length);
+  const cxrPending = useSimStore((s) => s.cxr.filter((c) => !c.resulted).length);
   const me = useSimStore((s) => s.me);
   const timeline = useSimStore((s) => s.timeline);
   const seen = useRef<number | null>(null);
   useEffect(() => {
     const maxSeq = timeline.length ? timeline[timeline.length - 1].seq : 0;
-    if (seen.current === null) {
+    if (seen.current === null || maxSeq < seen.current) {
+      // first load, or the case was restarted (sequence starts over)
       seen.current = maxSeq; // history loaded on join does not reopen anything
       return;
     }
     const fresh = timeline.filter((e) => e.seq > (seen.current ?? 0));
     seen.current = Math.max(seen.current, maxSeq);
     if (fresh.some((e) => e.kind === "result" && e.text.startsWith("Echo:"))) setTeeOpen(true);
+    if (fresh.some((e) => e.kind === "result" && e.text.startsWith("CXR #"))) setCxrOpen(true);
     if (fresh.some((e) => e.kind === "system" && e.text.startsWith("Scenario stopped"))) onStopped();
   }, [timeline, onStopped]);
   const requestTee = () => {
@@ -169,6 +231,12 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         >
           Labs &amp; DO₂{labsPending > 0 ? ` · ${labsPending} pending` : ""}
         </button>
+        <button
+          onClick={() => setCxrOpen(true)}
+          className="rounded-lg border border-slate-300/50 bg-slate-800/70 px-4 py-2 font-semibold text-slate-100 hover:bg-slate-700/70"
+        >
+          Chest X-ray{cxrPending > 0 ? " · processing" : cxrCount > 0 ? ` · ${cxrCount}` : ""}
+        </button>
         {!teeOpen && (
           <button
             onClick={requestTee}
@@ -177,10 +245,13 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
             Request TEE
           </button>
         )}
+        <CaseControls roomId={roomId} />
         <StopScenarioButton roomId={roomId} onStopped={onStopped} />
         <EndDrillButton roomId={roomId} />
       </div>
+      <PausedBanner />
       <LabsAndOxygenationDrawer open={labsOpen} onClose={() => setLabsOpen(false)} />
+      <ChestXrayViewer open={cxrOpen} onClose={() => setCxrOpen(false)} />
       {caseOpen && info?.case_summary && <CaseBriefingModal scenario={info} summary={info.case_summary} onClose={() => setCaseOpen(false)} />}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section aria-label="Bedside" className="min-w-0 space-y-4">

@@ -391,6 +391,14 @@ function CircuitPane({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitM
         <div className="text-[11px] text-white/50">sweep {fmt(ecmo.sweep_lpm, 1)} L/min · FdO₂ {fmt(ecmo.fio2, 2)}</div>
       </Node>
       <Tube color={art} label={`P_post ${fmt(n.p_post)} mmHg`} />
+      {map.crrt && (
+        <Node title="CRRT in line (post-oxygenator → pre-oxygenator)" alert={map.crrt.alarm}>
+          {map.crrt.modality} · {map.crrt.state === "running" ? `${fmt(map.crrt.blood_flow_lpm * 1000)} mL/min` : map.crrt.state.replace("_", " ")}
+          <div className="text-[11px] text-white/50">
+            access {fmt(map.crrt.p_access)} · return {fmt(map.crrt.p_return)} mmHg
+          </div>
+        </Node>
+      )}
       <Node title="Return line" onClick={(e) => onPop("tip-return", e)}>
         P<sub>art</sub> {fmt(n.p_art)} mmHg · {map.cannulae.ret.size_fr} Fr to {map.cannulae.ret.tip}
         {map.mixing && <div className="text-[11px] text-amber-200/80">mixing zone: {map.mixing.label}</div>}
@@ -431,6 +439,41 @@ function Clamp({ x, y, closed, vertical }: { x: number; y: number; closed: boole
   return (
     <g transform={`translate(${x} ${y}) rotate(${vertical ? 90 : 0})`}>
       <path d={closed ? "M-7 -9 L0 -2 L7 -9 M-7 9 L0 2 L7 9" : "M-7 -12 L0 -6 L7 -12 M-7 12 L0 6 L7 12"} stroke={c} strokeWidth={2.2} fill="none" strokeLinecap="round" />
+    </g>
+  );
+}
+
+/** CRRT machine connected in line: access after the oxygenator, return before it (between pump and oxygenator). */
+function CrrtLimb({ crrt, color }: { crrt: NonNullable<ECMOCircuitMap["crrt"]>; color: string }) {
+  const running = crrt.state === "running" && crrt.blood_flow_lpm > 0;
+  const ACCESS = "M164 120 L164 98 L357 98 L357 298 L356 298";
+  const RETURN = "M302 300 L242 300 L242 336";
+  const edge = crrt.alarm ? "#f87171" : "#2dd4bf";
+  const flow = (d: string, dur: string) =>
+    running ? (
+      <path d={d} stroke="#fafafa" strokeOpacity={0.4} strokeWidth={1.5} fill="none" strokeDasharray="2 10" strokeLinecap="round">
+        <animate attributeName="stroke-dashoffset" values="24;0" dur={dur} repeatCount="indefinite" />
+      </path>
+    ) : null;
+  return (
+    <g aria-label="CRRT connected to the ECMO circuit">
+      <path d={ACCESS} stroke={color} strokeWidth={4} fill="none" strokeLinecap="round" />
+      <path d={ACCESS} stroke={edge} strokeOpacity={0.55} strokeWidth={1} fill="none" strokeDasharray="3 3" transform="translate(0 -3.5)" />
+      {flow(ACCESS, "2.4s")}
+      <path d={RETURN} stroke={color} strokeWidth={4} fill="none" strokeLinecap="round" />
+      {flow(RETURN, "1.6s")}
+      <circle cx={164} cy={120} r={3.5} fill="#fafafa" stroke={edge} strokeWidth={1.5} />
+      <circle cx={242} cy={338} r={3.5} fill="#fafafa" stroke={edge} strokeWidth={1.5} />
+      <text x={170} y={92} fontSize={7.5} fill="#5eead4">CRRT access (post-oxygenator) {crrt.p_access > 0 ? "+" : ""}{fmt(crrt.p_access)} mmHg</text>
+      <text x={246} y={296} fontSize={7.5} fill="#5eead4" textAnchor="start">return (pre-oxy)</text>
+      <text x={246} y={318} fontSize={7.5} fill="#5eead4">+{fmt(crrt.p_return)} mmHg</text>
+      <rect x={302} y={268} width={54} height={60} rx={6} fill="#042f2e" stroke={edge} strokeWidth={crrt.alarm ? 2.5 : 1.5} />
+      <text x={329} y={283} fontSize={8.5} fill="#ccfbf1" textAnchor="middle" fontWeight={700}>CRRT</text>
+      <rect x={312} y={288} width={34} height={8} rx={2} fill={color} stroke="#5eead4" strokeWidth={0.8} />
+      <text x={329} y={308} fontSize={7.5} fill="#ccfbf1" textAnchor="middle" fontFamily="ui-monospace, monospace">{crrt.modality}</text>
+      <text x={329} y={320} fontSize={7.5} fill="#ccfbf1" textAnchor="middle" fontFamily="ui-monospace, monospace">
+        {running ? `${Math.round(crrt.blood_flow_lpm * 1000)} mL/min` : crrt.state.replace("_", " ")}
+      </text>
     </g>
   );
 }
@@ -560,6 +603,7 @@ function CircuitDrawing({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircu
         <text x={252} y={248} fontSize={9} fill="#a1a1aa">S post O₂</text>
         <text x={346} y={248} fontSize={10} fill={post} textAnchor="end" fontWeight={700}>{pct(n.post_so2)}</text>
       </g>
+      {map.crrt && <CrrtLimb crrt={map.crrt} color={post} />}
       {ecmo.clamped && <text x={180} y={510} fontSize={10} fill="#f87171" textAnchor="middle" fontWeight={700}>LINES CLAMPED</text>}
     </svg>
   );

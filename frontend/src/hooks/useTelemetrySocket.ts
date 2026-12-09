@@ -31,6 +31,14 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
       } catch {}
     };
 
+    let lastCxr = -1;
+    const refreshCxr = async () => {
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/cxr`);
+        if (res.ok) store._setCxr(await res.json());
+      } catch {}
+    };
+
     const connect = () => {
       store._setStatus("connecting");
       ws = new WebSocket(backendWsUrl(roomId, scenario));
@@ -84,6 +92,11 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
               lastResulted = resulted;
               void refreshLabs();
             }
+            const films = (readouts.cxr_resulted ?? 0) * 100 + (readouts.cxr_pending ?? 0);
+            if (films !== lastCxr) {
+              lastCxr = films;
+              void refreshCxr();
+            }
             const now = performance.now();
             if (now - lastReadout >= READOUT_INTERVAL_MS) {
               lastReadout = now;
@@ -95,8 +108,13 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
             waveforms.reset();
             store._clearRoomData();
             lastResulted = -1;
+            lastCxr = -1;
             store._setWelcome(msg.room_id, msg.scenario_title);
             store._setTimeline(msg.timeline ?? []);
+            store._setPaused(msg.paused ?? false);
+            break;
+          case "room_state":
+            store._setPaused(msg.paused);
             break;
           case "timeline":
             store._addTimeline(msg.entry);

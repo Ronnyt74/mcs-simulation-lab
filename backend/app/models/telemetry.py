@@ -121,10 +121,24 @@ class MixingZone(_Frozen):
     native_perfused: list[str] = Field(description="Branches supplied by native (lung-oxygenated) blood.")
 
 
+class CRRTLimb(_Frozen):
+    """CRRT connected in line with the ECMO circuit: access after the oxygenator, return before it."""
+
+    state: str
+    modality: str
+    blood_flow_lpm: float
+    p_access: float
+    p_return: float
+    access_node: Literal["post_oxygenator"] = "post_oxygenator"
+    return_node: Literal["pre_oxygenator"] = "pre_oxygenator"
+    alarm: bool = False
+
+
 class ECMOCircuitMap(_Frozen):
     cannulae: CannulaeOut
     nodes: CircuitNodes
     mixing: MixingZone | None = None
+    crrt: CRRTLimb | None = None
     upper_body_so2: float
     lower_body_so2: float
     mixed_venous_so2: float
@@ -440,6 +454,37 @@ class LabReportOut(_Frozen):
     values: dict[str, Any] | None = Field(default=None, description="Sampled at the draw; withheld until resulted.")
 
 
+class CXRDevice(_Frozen):
+    kind: str = Field(description="Renderer key, e.g. ett, impella_cp, ecmo_drainage_fem, iabp, lvad.")
+    label: str
+    tip: str
+    ok: bool = Field(description="False when the film shows a malposition.")
+    offset_cm: float | None = None
+    position: str | None = None
+
+
+class CXRFindings(_Frozen):
+    """What a portable AP chest film shows (drawn by the browser)."""
+
+    ctr: float = Field(description="Cardiothoracic ratio.")
+    silhouette: Literal["normal", "enlarged", "globular"]
+    oedema: float = Field(description="0 none, 1 venous diversion / interstitial, 2 interstitial, 3 alveolar.")
+    ards: float = Field(description="0-1 diffuse bilateral airspace opacity.")
+    effusion_right: float
+    effusion_left: float
+    inflation: float = Field(description="Relative lung volume (PEEP).")
+    devices: list[CXRDevice]
+    impression: list[str]
+
+
+class CXRStudy(_Frozen):
+    id: int
+    ordered_at_s: float
+    result_at_s: float
+    resulted: bool
+    findings: CXRFindings | None = Field(default=None, description="Present once resulted.")
+
+
 class TelemetryFrame(_Frozen):
     sim_time_s: float
     beat_index: int
@@ -460,6 +505,8 @@ class TelemetryFrame(_Frozen):
     labs: LabsLive | None = None
     crrt: CRRTStatus | None = None
     renal: RenalStatus | None = None
+    cxr_resulted: int = 0
+    cxr_pending: int = 0
 
 
 # ----------------------------------------------------------------- WebSocket messages
@@ -480,6 +527,14 @@ class RoomWelcome(_Frozen):
     tick_hz: float
     tick: int
     timeline: list[TimelineEntry] = Field(default_factory=list, description="Recent closed-loop timeline for late joiners.")
+    paused: bool = False
+
+
+class RoomState(_Frozen):
+    """Broadcast when the case is paused or resumed."""
+
+    type: Literal["room_state"] = "room_state"
+    paused: bool
 
 
 class CommandAck(_Frozen):

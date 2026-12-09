@@ -274,6 +274,12 @@ class DrawABG(_Cmd):
     site: Literal["right_radial", "femoral"] = "right_radial"
 
 
+class OrderCXR(_Cmd):
+    """Portable AP chest X-ray. The film is shot now and is on screen about a minute later."""
+
+    type: Literal["order_cxr"] = "order_cxr"
+
+
 class OrderLabPanel(_Cmd):
     """Send a lab panel. Values are sampled at the draw. Gases and the DO2/VO2 calculation are
     point-of-care (immediate); CBC, coags and the haemolysis/chemistry panel come back from the
@@ -354,6 +360,7 @@ Command = Annotated[
     | SetVentilator
     | DrawABG
     | OrderLabPanel
+    | OrderCXR
     | TransfuseBloodProduct
     | InjectFault,
     Field(discriminator="type"),

@@ -178,10 +178,22 @@ export interface MixingZone {
   native_perfused: string[];
 }
 
+export interface CRRTLimb {
+  state: string;
+  modality: string;
+  blood_flow_lpm: number;
+  p_access: number;
+  p_return: number;
+  access_node: "post_oxygenator";
+  return_node: "pre_oxygenator";
+  alarm: boolean;
+}
+
 export interface ECMOCircuitMap {
   cannulae: CannulaeOut;
   nodes: CircuitNodes;
   mixing: MixingZone | null;
+  crrt?: CRRTLimb | null;
   upper_body_so2: number;
   lower_body_so2: number;
   mixed_venous_so2: number;
@@ -456,6 +468,35 @@ export interface CrrtSettings {
   anticoagulation?: CrrtAnticoag;
 }
 
+export interface CXRDevice {
+  kind: string;
+  label: string;
+  tip: string;
+  ok: boolean;
+  offset_cm?: number | null;
+  position?: string | null;
+}
+
+export interface CXRFindings {
+  ctr: number;
+  silhouette: "normal" | "enlarged" | "globular";
+  oedema: number;
+  ards: number;
+  effusion_right: number;
+  effusion_left: number;
+  inflation: number;
+  devices: CXRDevice[];
+  impression: string[];
+}
+
+export interface CXRStudy {
+  id: number;
+  ordered_at_s: number;
+  result_at_s: number;
+  resulted: boolean;
+  findings: CXRFindings | null;
+}
+
 export interface TelemetryFrame {
   sim_time_s: number;
   beat_index: number;
@@ -476,6 +517,8 @@ export interface TelemetryFrame {
   labs?: LabsLive | null;
   crrt?: CRRTStatus | null;
   renal?: RenalStatus | null;
+  cxr_resulted?: number;
+  cxr_pending?: number;
 }
 
 export type HumanRole = "attending" | "fellow" | "perfusionist" | "app" | "nurse" | "instructor";
@@ -510,7 +553,9 @@ export type ServerMessage =
       tick_hz: number;
       tick: number;
       timeline?: TimelineEntry[];
+      paused?: boolean;
     }
+  | { type: "room_state"; paused: boolean }
   | { type: "timeline"; room_id: string; entry: TimelineEntry }
   | { type: "tick"; room_id: string; tick: number; frame: TelemetryFrame }
   | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | LabReport | null }
@@ -537,6 +582,7 @@ export type Command =
   | ({ type: "start_crrt"; access: "catheter" | "ecmo" } & CrrtSettings)
   | ({ type: "set_crrt" } & CrrtSettings)
   | { type: "crrt_action"; action: CrrtAction }
+  | { type: "order_cxr" }
   | { type: "administer_diuretic"; drug: "furosemide" | "bumetanide"; dose_mg: number }
   | { type: "remove_device"; device: "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" }
   // Instructor / scenario-control commands (role-gated in Step 3)

@@ -52,10 +52,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from app.ai.agent_core import CareTeamAgent, LocalRoomPort
 from app.ai.debriefer import generate_debrief, to_markdown, to_xapi
 from app.ai.livekit_token import livekit_config, livekit_room_name, llm_provider, make_participant_token
-from app.engine.sim_runner import TICK_HZ, NullPublisher, Publisher, RedisPublisher, SimRunner
+from app.engine.sim_runner import NullPublisher, Publisher, RedisPublisher, SimRunner
 from app.models.commands import ClientMessage, Command
 from app.models.debrief import DebriefReport
-from app.models.telemetry import BloodGas, CommandAck, CommandError, LabReportOut, RoomWelcome
+from app.models.telemetry import BloodGas, CommandAck, CommandError, CXRStudy, LabReportOut
 from app.models.timeline import SYSTEM_ACTOR as SYSTEM_ACTOR_REF
 from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
 from app.engine.scenario_loader import scenario_catalog
@@ -154,17 +154,7 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
         return
 
     queue = room.subscribe()
-    room.offer(
-        queue,
-        RoomWelcome(
-            room_id=room_id,
-            scenario_id=room.scenario.id,
-            scenario_title=room.scenario.title,
-            tick_hz=TICK_HZ,
-            tick=room.tick_index,
-            timeline=room.timeline[-200:],
-        ).model_dump_json(),
-    )
+    room.offer(queue, room.welcome().model_dump_json())
     room.start()
 
     async def sender() -> None:
@@ -440,6 +430,41 @@ async def stop_scenario(room_id: str) -> dict:
     await room.log("system", SYSTEM_ACTOR_REF, "Scenario stopped (no debrief).", "ui")
     await room.stop()
     return {"stopped": True}
+
+
+class CaseControlIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    actor: Actor | None = None
+
+
+class PauseIn(CaseControlIn):
+    paused: bool
+
+
+@app.post("/api/rooms/{room_id}/pause")
+async def pause_case(room_id: str, body: PauseIn) -> dict:
+    """Pause or resume the patient clock for everyone in the room."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    await room.set_paused(body.paused, body.actor)
+    return {"paused": room.paused}
+
+
+@app.post("/api/rooms/{room_id}/restart")
+async def restart_case(room_id: str, body: CaseControlIn | None = None) -> dict:
+    """Restart the same case from T+00:00 for everyone in the room. No debrief is saved."""
+    manager: RoomManager = app.state.rooms
+    room = manager.get(room_id)
+    manager.care_teams.pop(room_id, None)  # drop pending read-backs / confirmations
+    await room.restart(body.actor if body else None)
+    return {"restarted": True, "scenario_id": room.scenario.id}
+
+
+@app.get("/api/rooms/{room_id}/cxr")
+def get_cxr(room_id: str) -> list[CXRStudy]:
+    """Portable chest films for this room, newest first (findings once resulted)."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    sim = room.sim
+    return [sim.cxr_out(s) for s in reversed(sim.cxr_studies)]
 
 
 class TeeRequestIn(BaseModel):

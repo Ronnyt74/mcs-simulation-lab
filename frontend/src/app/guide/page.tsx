@@ -16,7 +16,7 @@ const TOC = [
   ["consoles", "5. Work the devices"],
   ["voice", "6. Talk to the AI team"],
   ["diagnostics", "7. Labs, echo and the case summary"],
-  ["ending", "8. Stop or end the drill"],
+  ["ending", "8. Pause, restart, stop or end"],
   ["debrief", "9. Debrief"],
   ["facilitators", "Tips for facilitators"],
 ] as const;
@@ -52,6 +52,7 @@ const ORDERS = [
   ["“Send a blood gas” / “Get me a TEE”", "Labs and on-demand echo; results land in the transcript"],
   ["“What's the urine output?” / “Lasix 80”", "AI bedside RN reports urine output and fluid balance, or gives a loop diuretic"],
   ["“Start CRRT through the ECMO circuit, net UF 150”", "AI bedside RN primes and starts CRRT (CVVHDF by default); “CRRT blood flow 200”, “change the filter” and “stop CRRT” work too"],
+  ["“Get a chest X-ray”", "AI bedside RN orders a portable film; it is on screen about a minute later with a preliminary read"],
   ["“Circuit check”", "Spoken readout of the device numbers"],
 ];
 
@@ -155,7 +156,7 @@ export default function GuidePage() {
                 The right side shows a console for each device in place, plus escalation options (for example an Impella can be inserted on an ECMO patient). Console changes are <strong className="text-white">staged</strong>: step the value, check it, then press <Ui>Confirm</Ui>. This mirrors closed-loop practice and avoids accidental changes.
               </p>
               <p>
-                <strong className="text-white">CRRT</strong> starts from <Ui>Start CRRT…</Ui> in the Kidneys panel. Choose the access (a dialysis catheter, or in line with the ECMO circuit: access after the oxygenator and return before it, so access pressure reads positive), the modality (CVVHDF, CVVHD, CVVH or SCUF), blood flow, dialysate, replacement and its site, net ultrafiltration and anticoagulation. The console shows access, return, pre-filter and effluent pressures, TMP, filtration fraction, delivered dose and fluid removed. Watch TMP and the filter pressure drop: a clotting filter can be saved by returning the blood and changing the set before it clots.
+                <strong className="text-white">CRRT</strong> starts from <Ui>Start CRRT…</Ui> in the Kidneys panel. Choose the access (a dialysis catheter, or in line with the ECMO circuit: access after the oxygenator and return before it, so access pressure reads positive, and the ECMO circuit map draws the CRRT loop), the modality (CVVHDF, CVVHD, CVVH or SCUF), blood flow, dialysate, replacement and its site, net ultrafiltration and anticoagulation. The console shows access, return, pre-filter and effluent pressures, TMP, filtration fraction, delivered dose and fluid removed. Watch TMP and the filter pressure drop: a clotting filter can be saved by returning the blood and changing the set before it clots.
               </p>
               <p>Procedures such as an oxygenator exchange or re-exploration ask for a confirmation first and take time to happen, as they would in real life.</p>
             </Step>
@@ -188,16 +189,19 @@ export default function GuidePage() {
             <Step id="diagnostics" title="7. Labs, echo and the case summary">
               <ul className="list-disc space-y-1.5 pl-5">
                 <li><Ui>Labs &amp; DO₂</Ui> opens blood gases, chemistry, coagulation and oxygen delivery. Point-of-care tests come back at once, lab panels take a minute or two.</li>
+                <li><Ui>Chest X-ray</Ui> opens the film viewer. <Ui>Order portable CXR</Ui> shoots a film of the patient as they are now; it appears about a minute later with a preliminary read. The film shows heart size, pulmonary oedema, ARDS, effusions and every tube, line and device with its tip position (for example an Impella pulled back into the aorta or a drainage cannula that has migrated). Order films over time to compare. Films are generated from the simulated patient, not photographs.</li>
                 <li><Ui>Request TEE</Ui> opens an echo view that follows the physiology (LV size, aortic valve opening, smoke, cannula position).</li>
                 <li>Fluid balance, urine output, creatinine and potassium move faster than in real life (about six times) so that a session can show the effect of diuresis or CRRT.</li>
                 <li><Ui>Case summary</Ui> brings back the briefing at any point.</li>
               </ul>
             </Step>
 
-            <Step id="ending" title="8. Stop or end the drill">
+            <Step id="ending" title="8. Pause, restart, stop or end the drill">
               <ul className="list-disc space-y-1.5 pl-5">
                 <li><Ui>End Drill &amp; Generate Debrief</Ui> freezes the room for everyone and builds the debrief. Use this at the end of a teaching session.</li>
                 <li><Ui>■ Stop scenario</Ui> stops the case for everyone without a debrief. From there choose <Ui>Back to main menu</Ui> or <Ui>Restart this scenario</Ui>.</li>
+                <li><Ui>❚❚ Pause</Ui> freezes the patient clock for everyone in the room, for a teaching point or a time-out. Orders and device changes wait until someone presses <Ui>▶ Resume</Ui>.</li>
+                <li><Ui>↺ Restart</Ui> starts the same case again from T+00:00 for everyone, with a fresh patient, transcript and scoring. No debrief is saved.</li>
                 <li><Ui>← Main menu</Ui> in the top left leaves the room at any time. The room pauses when the last person leaves.</li>
               </ul>
             </Step>

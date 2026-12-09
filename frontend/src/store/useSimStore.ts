@@ -7,6 +7,7 @@ import type {
   Alarm,
   BloodGas,
   BloodProduct,
+  CXRStudy,
   Command,
   Drug,
   Hm3Changes,
@@ -47,6 +48,8 @@ interface SimState {
   status: ConnectionStatus;
   roomId: string | null;
   scenarioTitle: string | null;
+  /** Case clock frozen for the whole room (Pause). */
+  paused: boolean;
   readouts: Readouts | null;
   replies: Record<string, CommandReply>;
   lastReply: CommandReply | null;
@@ -54,6 +57,8 @@ interface SimState {
   /** Blood gases drawn in this room, newest first. */
   bloodGases: BloodGas[];
   labs: LabReport[];
+  /** Portable chest films, newest first. */
+  cxr: CXRStudy[];
   /** Closed-loop order / event timeline for this room (oldest first). */
   timeline: TimelineEntry[];
   /** Who is at this browser (timeline attribution, LiveKit identity). */
@@ -92,12 +97,14 @@ interface SimState {
   // used by the socket hook
   _setStatus: (s: ConnectionStatus) => void;
   _setWelcome: (roomId: string, title: string) => void;
+  _setPaused: (paused: boolean) => void;
   _setReadouts: (r: Readouts) => void;
   _setReply: (requestId: string | null, reply: CommandReply) => void;
   _setSender: (fn: SimState["sender"]) => void;
   _addBloodGas: (g: BloodGas) => void;
   _upsertLab: (r: LabReport) => void;
   _setLabs: (labs: LabReport[]) => void;
+  _setCxr: (cxr: CXRStudy[]) => void;
   _clearRoomData: () => void;
   _setTimeline: (entries: TimelineEntry[]) => void;
   _addTimeline: (entry: TimelineEntry) => void;
@@ -107,12 +114,14 @@ export const useSimStore = create<SimState>()((set, get) => ({
   status: "connecting",
   roomId: null,
   scenarioTitle: null,
+  paused: false,
   readouts: null,
   replies: {},
   lastReply: null,
   muted: false,
   bloodGases: [],
   labs: [],
+  cxr: [],
   timeline: [],
   me: { name: "Attending", role: "attending", kind: "human" },
   setMe: (name, role) => {
@@ -152,6 +161,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
 
   _setStatus: (status) => set({ status }),
   _setWelcome: (roomId, scenarioTitle) => set({ roomId, scenarioTitle }),
+  _setPaused: (paused) => set({ paused }),
   _setReadouts: (readouts) => set({ readouts }),
   _setReply: (requestId, reply) =>
     set((s) => ({
@@ -162,7 +172,8 @@ export const useSimStore = create<SimState>()((set, get) => ({
   _addBloodGas: (g) => set((s) => ({ bloodGases: [g, ...s.bloodGases].slice(0, 20) })),
   _upsertLab: (r) => set((s) => ({ labs: [r, ...s.labs.filter((x) => x.id !== r.id)].sort((a, b) => b.id - a.id).slice(0, 60) })),
   _setLabs: (labs) => set({ labs: [...labs].sort((a, b) => b.id - a.id).slice(0, 60) }),
-  _clearRoomData: () => set({ bloodGases: [], labs: [], timeline: [] }),
+  _setCxr: (cxr) => set({ cxr }),
+  _clearRoomData: () => set({ bloodGases: [], labs: [], cxr: [], timeline: [] }),
   _setTimeline: (timeline) => set({ timeline: timeline.slice(-TIMELINE_KEEP) }),
   _addTimeline: (entry) =>
     set((s) => {

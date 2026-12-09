@@ -23,6 +23,7 @@ from collections import deque
 from dataclasses import replace
 
 from app.engine.circulation import LA, RA, CirculationParams, ExternalFlows
+from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
 from app.engine.devices.crrt import CIRCUIT_VOLUME_ML, CRRT
 from app.engine.devices.heartmate3 import HeartMate3
 from app.engine.devices.iabp import IABP
@@ -46,6 +47,7 @@ from app.models.commands import (
     InsertImpella,
     SetInfusion,
     InjectFault,
+    OrderCXR,
     OrderLabPanel,
     SetECMO,
     RemoveDevice,
@@ -71,6 +73,9 @@ from app.models.telemetry import (
     CannulaeOut,
     CannulaOut,
     CircuitNodes,
+    CRRTLimb,
+    CXRFindings,
+    CXRStudy,
     DistalPerfusionOut,
     ECMOCircuitMap,
     MixingZone,
@@ -192,6 +197,8 @@ class MCSSimulation:
         self._apnoea_s = 0.0
         self._va_before_disconnect = 1.0
         self.last_lab: LabReport | None = None
+        self.cxr_tracker = CXRTracker()
+        self.cxr_studies: list[tuple[int, float, float, CXRFindings]] = []  # id, shot at, resulted at, findings
         self._refill_pending_ml = 0.0
         self.last_cannula_change: str | None = None
         self.time_origin = 0.0  # sim time of scenario T+00:00 (after warm-up); lab/gas times are shown from here
@@ -495,6 +502,7 @@ class MCSSimulation:
         self.gas.update(inputs, elapsed_s=T)
         self._update_lactate(h.total_systemic_flow, T)
         self.labs.update(self, T)
+        self.cxr_tracker.update(self, T)
         self._renal_beat(h, T)
 
         self._update_drugs_and_fluids(T)
@@ -691,7 +699,13 @@ class MCSSimulation:
             mixing = MixingZone(position=round(pos, 3), label=label, native_fraction=round(frac, 3),
                                 native_so2=round(saturation(g.po2_native), 3), circuit_so2=None if post is None else round(post, 3),
                                 native_perfused=perfused)
-        return ECMOCircuitMap(cannulae=cannulae, nodes=nodes, mixing=mixing, upper_body_so2=round(g.spo2_upper, 3),
+        crrt = None
+        k = self.crrt
+        if k is not None and k.state != "stopped" and k.access == "ecmo":
+            crrt = CRRTLimb(state=k.state, modality=k.modality, blood_flow_lpm=round(k.blood_flow / 1000.0, 3),
+                            p_access=round(k.p_access), p_return=round(k.p_return),
+                            alarm=any(a.priority is AlarmPriority.HIGH or a.priority is AlarmPriority.MEDIUM for a in k.alarms()))
+        return ECMOCircuitMap(cannulae=cannulae, nodes=nodes, mixing=mixing, crrt=crrt, upper_body_so2=round(g.spo2_upper, 3),
                               lower_body_so2=round(g.spo2_lower, 3), mixed_venous_so2=round(g.svo2, 3))
 
     def _update_lactate(self, systemic_flow_lpm: float, elapsed_s: float) -> None:
@@ -925,7 +939,22 @@ class MCSSimulation:
             labs=self.labs_live(),
             crrt=self.crrt.status(self.labs.hemoglobin * 3.0 / 100.0) if self.crrt is not None and self.crrt.state != "stopped" else None,
             renal=self.renal.status() if self.hemodynamics is not None else None,
+            cxr_resulted=sum(1 for c in self.cxr_studies if c[2] <= self.time),
+            cxr_pending=sum(1 for c in self.cxr_studies if c[2] > self.time),
         )
+
+    def order_cxr(self) -> CXRStudy:
+        findings = cxr_findings(self)
+        now = self.time
+        sid = len(self.cxr_studies) + 1
+        self.cxr_studies.append((sid, now, now + CXR_TURNAROUND_S, findings))
+        return self.cxr_out(self.cxr_studies[-1])
+
+    def cxr_out(self, study: tuple[int, float, float, CXRFindings]) -> CXRStudy:
+        sid, shot, ready, findings = study
+        done = ready <= self.time
+        o = self.time_origin
+        return CXRStudy(id=sid, ordered_at_s=round(shot - o, 1), result_at_s=round(ready - o, 1), resulted=done, findings=findings if done else None)
 
     def lab_report_out(self, report: LabReport) -> LabReportOut:
         done = report.resulted(self.time)
@@ -1173,6 +1202,8 @@ class MCSSimulation:
                 self.last_abg = self.blood_gas(cmd.site)
             case OrderLabPanel():
                 self.last_lab = self.labs.order(self, cmd.panel, cmd.stat)
+            case OrderCXR():
+                self.order_cxr()
             case TransfuseBloodProduct():
                 ml = PRODUCT_ML[cmd.product] * cmd.units
                 c.add_volume(ml)

@@ -243,6 +243,7 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     runner.t0 = sim.time
     sim.time_origin = sim.time
     sim.renal.recapture()
+    sim.cxr_tracker.oedema = None  # the case opens with an established picture: no radiographic lag
     return runner
 
 
