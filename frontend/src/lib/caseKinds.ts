@@ -7,12 +7,11 @@ export type CaseKind = "scenario" | "drill" | "sandbox";
 
 export const CASE_KINDS: { kind: CaseKind; label: string; short: string; blurb: string; bestFor: string }[] = [
   {
-    kind: "scenario",
-    label: "Evolving scenarios",
-    short: "Starts before things go wrong",
-    blurb:
-      "The patient starts on support and looks manageable, then changes over time on a scripted timeline: deterioration, a new complication, a handoff or a call from the team. Recognising the problem is part of the test, so your team has to notice, diagnose and escalate before it fixes anything.",
-    bestFor: "Full team training with a structured debrief. Allow 15 to 30 minutes plus the debrief.",
+    kind: "sandbox",
+    label: "Sandbox",
+    short: "Stable patient, no scripted problem",
+    blurb: "A healthy adult with nothing going wrong. Change any setting and see what the model does.",
+    bestFor: "Learning the screen, and trying 'what if' changes before a session.",
   },
   {
     kind: "drill",
@@ -23,11 +22,12 @@ export const CASE_KINDS: { kind: CaseKind; label: string; short: string; blurb: 
     bestFor: "Warm-ups, device skills, repeat practice and demos. About 5 to 10 minutes each.",
   },
   {
-    kind: "sandbox",
-    label: "Sandbox",
-    short: "Stable patient, no scripted problem",
-    blurb: "A healthy adult with nothing going wrong. Change any setting and see what the model does.",
-    bestFor: "Learning the screen, and trying 'what if' changes before a session.",
+    kind: "scenario",
+    label: "Evolving scenarios",
+    short: "Starts before things go wrong",
+    blurb:
+      "The patient starts on support and looks manageable, then changes over time on a scripted timeline: deterioration, a new complication, a handoff or a call from the team. Recognising the problem is part of the test, so your team has to notice, diagnose and escalate before it fixes anything.",
+    bestFor: "Full team training with a structured debrief. Allow 15 to 30 minutes plus the debrief.",
   },
 ];
 
