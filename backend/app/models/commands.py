@@ -102,6 +102,49 @@ class InsertTemporaryVAD(_Cmd):
     inflow_site: Literal["ra", "la", "lv"] | None = None
 
 
+class StartCRRT(_Cmd):
+    """Start continuous renal replacement therapy (physician order; the bedside RN runs the machine).
+    access ``catheter`` = dialysis catheter; ``ecmo`` = in line with the ECMO circuit."""
+
+    type: Literal["start_crrt"] = "start_crrt"
+    access: Literal["catheter", "ecmo"] = "catheter"
+    modality: Literal["CVVH", "CVVHD", "CVVHDF", "SCUF"] = "CVVHDF"
+    blood_flow_ml_min: float = Field(default=150, ge=50, le=400)
+    dialysate_ml_h: float = Field(default=1000, ge=0, le=6000)
+    replacement_ml_h: float = Field(default=1000, ge=0, le=6000)
+    replacement_site: Literal["pre", "post"] = "pre"
+    net_uf_ml_h: float = Field(default=0, ge=0, le=1000, description="Net fluid removal, mL/h.")
+    anticoagulation: Literal["none", "systemic_heparin", "regional_citrate"] = "systemic_heparin"
+
+
+class SetCRRT(_Cmd):
+    """Change the CRRT prescription. Only the fields given change."""
+
+    type: Literal["set_crrt"] = "set_crrt"
+    modality: Literal["CVVH", "CVVHD", "CVVHDF", "SCUF"] | None = None
+    blood_flow_ml_min: float | None = Field(default=None, ge=50, le=400)
+    dialysate_ml_h: float | None = Field(default=None, ge=0, le=6000)
+    replacement_ml_h: float | None = Field(default=None, ge=0, le=6000)
+    replacement_site: Literal["pre", "post"] | None = None
+    net_uf_ml_h: float | None = Field(default=None, ge=0, le=1000)
+    anticoagulation: Literal["none", "systemic_heparin", "regional_citrate"] | None = None
+
+
+class CRRTAction(_Cmd):
+    """CRRT bedside actions. stop_return_blood / stop_no_return disconnect the circuit."""
+
+    type: Literal["crrt_action"] = "crrt_action"
+    action: Literal["pause", "resume", "change_filter", "clear_air", "reverse_lines", "reposition_catheter", "stop_return_blood", "stop_no_return"]
+
+
+class AdministerDiuretic(_Cmd):
+    """IV loop diuretic bolus (furosemide; bumetanide 1 mg ~ furosemide 40 mg)."""
+
+    type: Literal["administer_diuretic"] = "administer_diuretic"
+    drug: Literal["furosemide", "bumetanide"] = "furosemide"
+    dose_mg: float = Field(gt=0, le=250)
+
+
 class SetIABP(_Cmd):
     """Console timing offsets are relative to the ideal landmarks (dicrotic notch for inflation,
     just before the systolic upstroke for deflation); negative = earlier. The console range is
@@ -203,6 +246,7 @@ class SetPatient(_Cmd):
     peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
     alveolar_ventilation_lpm: float | None = Field(default=None, ge=0, le=20)
     rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block"] | None = None
+    renal_injury: float | None = Field(default=None, ge=0, le=0.95, description="Acute kidney injury 0 (none) to 0.95 (anuric).")
 
 
 class SetVentilator(_Cmd):
@@ -276,6 +320,11 @@ class InjectFault(_Cmd):
         "rvad_oxygenator_clot",
         "rvad_sweep_failure",
         "temp_lvad_circuit_thrombus",
+        "crrt_filter_clotting",
+        "crrt_access_obstruction",
+        "crrt_return_occlusion",
+        "crrt_air",
+        "acute_kidney_injury",
     ]
     severity: float = Field(default=1.0, ge=0, le=1)
 
@@ -289,6 +338,10 @@ Command = Annotated[
     | InsertImpella
     | SetTemporaryVAD
     | InsertTemporaryVAD
+    | StartCRRT
+    | SetCRRT
+    | CRRTAction
+    | AdministerDiuretic
     | SetIABP
     | InsertIABP
     | SetHeartMate3

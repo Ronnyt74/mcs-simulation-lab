@@ -32,9 +32,13 @@ ELSO_ANEMIA = "ELSO / transfusion practice on ECMO: transfuse red cells when ana
 ISHLT_RV_MCS = "2023 ISHLT MCS guideline / SCAI: acute RV failure with low output despite inotropes is supported with a percutaneous RA-to-PA pump; titrate support to CVP, cardiac output and MAP and confirm position on imaging (placement signal, fluoroscopy)."
 ISHLT_TVAD = "2023 ISHLT MCS guideline: on temporary centrifugal VADs, low flow with inflow chatter means under-filling (bleeding, tamponade, over-pumping); reduce speed, restore volume, image for tamponade and re-explore; keep RVAD flow at or below LVAD flow."
 STS_TAMPONADE = "Post-cardiotomy care (STS / EACTS): rising filling pressures that equalise with falling device flow after cardiac surgery is tamponade until proven otherwise; re-explore promptly."
+KDIGO_RRT = "KDIGO AKI guideline / ADQI consensus: start renal replacement therapy urgently for life-threatening hyperkalaemia, acidosis or fluid overload with oliguria that does not respond to diuretics; deliver an effluent dose of 20-25 mL/kg/h (prescribe a little more to allow for downtime)."
+ELSO_CRRT = "ELSO / ECMO-CRRT practice: CRRT can run in line with the ECMO circuit (set the access/return alarm limits for positive pressures, never connect to a negative-pressure limb that can entrain air) or through its own catheter; remove fluid at a rate the circulation tolerates and watch MAP, CVP and ECMO flow."
+CRRT_CIRCUIT = "CRRT circuit care: rising pre-filter pressure and TMP mean the filter is clotting; return the blood and change the set before it clots to avoid losing the circuit blood, and review anticoagulation (regional citrate or systemic heparin)."
 CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
 
 REFERENCES = [
+    "KDIGO Clinical Practice Guideline for Acute Kidney Injury (Kidney Int Suppl 2012) and ADQI consensus on CRRT prescription and delivery.",
     "ELSO Interim Guidelines for Venoarterial ECMO in Adult Cardiac Patients (Lorusso et al., ASAIO J 2021).",
     "ELSO Adult Respiratory Failure (VV-ECMO) Guideline (Tonna et al., ASAIO J 2021).",
     "2023 ISHLT Guidelines for Mechanical Circulatory Support (Saeed et al., J Heart Lung Transplant 2023).",
@@ -604,6 +608,115 @@ def oxygen_rubric(session: dict) -> list[RubricItem]:
     if "anemia" in keys:
         out.append(OXYGEN_ITEMS["anemia"])
     return out
+
+
+# ------------------------------------------------------------------ kidneys & CRRT
+def _human(a: dict) -> bool:
+    return (a.get("actor") or {}).get("kind") != "system"
+
+
+def _k_checked(log: dict, m: dict) -> Result:
+    """Potassium / chemistry checked early: blood gas (K on every gas) or the chemistry panel."""
+    d = _labs_after(log, 0.0, ("abg", "labs"), None)
+    if d is None:
+        return "missed", ["No blood gas or chemistry panel during the drill: potassium never checked."]
+    ev = [f"{d['t']} {(d.get('panel') or d['type']).replace('_', ' ')} by {d['actor'].get('name', '?')}."]
+    return ("pass" if d["t_s"] <= 180 else "partial" if d["t_s"] <= 420 else "missed"), ev
+
+
+def _crrt_started(log: dict, m: dict) -> Result:
+    a = next((x for x in log["actions"] if x["command_type"] == "start_crrt" and _human(x)), None)
+    if a is None:
+        return "missed", ["CRRT never started despite anuria, hyperkalaemia and overload."]
+    c = a["command"]
+    ev = [f"{a['t']} {_who(a)} started CRRT ({c.get('modality', 'CVVHDF')}, {'via the ECMO circuit' if c.get('access') == 'ecmo' else 'dialysis catheter'})."]
+    diuretics = [x for x in log["actions"] if x["command_type"] == "administer_diuretic" and x["t_s"] < a["t_s"]]
+    if len(diuretics) >= 2:
+        ev.append(f"{len(diuretics)} more diuretic doses first, with no filtration to act on.")
+    return ("pass" if a["t_s"] <= 360 else "partial" if a["t_s"] <= 600 else "missed"), ev
+
+
+def _crrt_dose(log: dict, m: dict) -> Result:
+    doses = [r["crrt_dose"] for r in log.get("trends", []) if r.get("crrt_dose") is not None]
+    if not doses:
+        return "missed", ["No CRRT prescription to assess."]
+    d = doses[-1]
+    ev = [f"Effluent dose {d:.0f} mL/kg/h at the end of the drill (target 20-25 delivered, prescribe 25-30)."]
+    if 20 <= d <= 35:
+        return "pass", ev
+    return "partial", ev + (["Under-dosed: clearance too low for hyperkalaemia and acidosis."] if d < 20 else ["Above 35 mL/kg/h: no benefit, more electrolyte and drug losses."])
+
+
+def _crrt_fluid_removed(log: dict, m: dict) -> Result:
+    rows = [r for r in log.get("trends", []) if (r.get("crrt_net_uf") or 0) > 0]
+    if not rows:
+        return "missed", ["No net fluid removal set, although the patient was several litres overloaded."]
+    first = rows[0]
+    return "pass", [f"{fmt_t(first['t_s'])} net ultrafiltration running at {first['crrt_net_uf']:.0f} mL/h."]
+
+
+def _crrt_uf_safe(log: dict, m: dict) -> Result:
+    bad = [r for r in log.get("trends", []) if (r.get("crrt_net_uf") or 0) > 0 and (r.get("map") or 99) < 65]
+    if not bad:
+        return "pass", ["MAP stayed at or above 65 mmHg while fluid was being removed."]
+    ev = [f"{fmt_t(bad[0]['t_s'])} MAP {bad[0]['map']:.0f} with net UF {bad[0]['crrt_net_uf']:.0f} mL/h still running."]
+    return ("partial" if len(bad) <= 30 else "missed"), ev
+
+
+def _crrt_filter_saved(log: dict, m: dict) -> Result:
+    b = _breach(log, "crrt_filter_clotting")
+    lost = _breach(log, "crrt_clotted")
+    if b is None and lost is None:
+        return "pass", ["Filter pressures stayed normal."]
+    start = (b or lost)["onset_s"]  # type: ignore[index]
+    ev = [f"{(b or lost)['onset']} {(b or lost)['label']}."]  # type: ignore[index]
+    act = next((x for x in log["actions"] if x["t_s"] >= start - 0.01 and x["command_type"] == "crrt_action"
+                and x["command"].get("action") in ("change_filter", "stop_return_blood") and _human(x)), None)
+    if lost is not None and (act is None or act["t_s"] > lost["onset_s"]):
+        return "missed", ev + [f"{lost['onset']} filter clotted: about 180 mL of blood lost with the circuit."]
+    if act is None:
+        return "partial", ev + ["Filter not changed before the drill ended."]
+    return "pass", ev + [_act_line(act) + " before it clotted."]
+
+
+CRRT_PRESET = [
+    RubricItem("crrt_k_checked", "Check potassium and acid-base (gas or chemistry) within 3 min", KDIGO_RRT, "physician", "Hemodynamic Recognition", _k_checked),
+    RubricItem("crrt_started", "Start CRRT within 6 min for diuretic-resistant oliguric AKI with hyperkalaemia and overload", KDIGO_RRT, "physician",
+               "Device & Circuit Management", _crrt_started),
+    RubricItem("crrt_dose", "Prescribe an effluent dose of 20-35 mL/kg/h", KDIGO_RRT, "physician", "Device & Circuit Management", _crrt_dose),
+    RubricItem("crrt_fluid_removal", "Set net ultrafiltration to treat the fluid overload", ELSO_CRRT, "physician", "Device & Circuit Management", _crrt_fluid_removed),
+    RubricItem("crrt_uf_safe", "Do not keep removing fluid while MAP is below 65", ELSO_CRRT, "nursing", "Safety & Complications Avoidance", _crrt_uf_safe),
+    RubricItem("crrt_filter_saved", "Return the blood and change the filter before it clots", CRRT_CIRCUIT, "nursing", "Safety & Complications Avoidance", _crrt_filter_saved),
+]
+
+
+def _k_after_breach(log: dict, m: dict) -> Result:
+    b = _breach(log, "hyperkalemia")
+    if b is None:
+        return "pass", ["Potassium stayed at or below 6.0."]
+    ev = [f"{b['onset']} potassium rose above 6.0 mmol/L."]
+    d = _labs_after(log, b["onset_s"], ("abg", "labs"), None)
+    if d is None:
+        return "missed", ev + ["No gas or chemistry afterwards: the rise went unseen."]
+    dt = d["t_s"] - b["onset_s"]
+    ev.append(f"{d['t']} {(d.get('panel') or d['type']).replace('_', ' ')} ({fmt_duration(dt)} later).")
+    return ("pass" if dt <= 300 else "partial"), ev
+
+
+SCENARIO_RUBRICS["preset_crrt_aki_overload"] = CRRT_PRESET
+
+RENAL_ITEMS = {
+    "hyperkalemia": RubricItem("k_recognised", "Recognise rising potassium (gas or chemistry) within 5 min", KDIGO_RRT, "physician",
+                               "Hemodynamic Recognition", _k_after_breach),
+}
+
+
+def renal_rubric(session: dict) -> list[RubricItem]:
+    """Kidney items added to any scenario's rubric only when their trigger state occurred."""
+    if session.get("scenario_id") in SCENARIO_RUBRICS and SCENARIO_RUBRICS[session["scenario_id"]] is CRRT_PRESET:
+        return []
+    keys = {b["key"] for b in session.get("breaches", [])}
+    return [RENAL_ITEMS["hyperkalemia"]] if "hyperkalemia" in keys else []
 
 
 def rubric_for(scenario_id: str) -> list[RubricItem]:

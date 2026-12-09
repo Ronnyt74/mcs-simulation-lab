@@ -394,6 +394,68 @@ export interface LabReport {
   values: Record<string, number | string | null | Record<string, number | string>> | null;
 }
 
+export type CrrtModality = "CVVH" | "CVVHD" | "CVVHDF" | "SCUF";
+export type CrrtAnticoag = "none" | "systemic_heparin" | "regional_citrate";
+export type CrrtAction =
+  | "pause" | "resume" | "change_filter" | "clear_air" | "reverse_lines" | "reposition_catheter" | "stop_return_blood" | "stop_no_return";
+
+export interface CRRTStatus {
+  state: "priming" | "running" | "paused" | "clotted" | "changing_filter" | "stopped";
+  pause_reason: string | null;
+  state_remaining_s: number | null;
+  access: "catheter" | "ecmo";
+  modality: CrrtModality;
+  blood_flow_set_ml_min: number;
+  blood_flow_ml_min: number;
+  dialysate_ml_h: number;
+  replacement_ml_h: number;
+  replacement_site: "pre" | "post";
+  net_uf_ml_h: number;
+  anticoagulation: CrrtAnticoag;
+  effluent_ml_h: number;
+  dose_ml_kg_h: number;
+  clearance_ml_min: number;
+  filtration_fraction: number;
+  p_access: number;
+  p_return: number;
+  p_prefilter: number;
+  p_effluent: number;
+  tmp: number;
+  filter_drop: number;
+  clot: number;
+  filter_hours: number;
+  net_removed_ml: number;
+  lines_reversed: boolean;
+  air: boolean;
+}
+
+export interface RenalStatus {
+  urine_ml_h: number;
+  urine_ml_kg_h: number;
+  urine_total_ml: number;
+  intake_ml: number;
+  output_ml: number;
+  net_balance_ml: number;
+  crrt_uf_total_ml: number;
+  maintenance_ml_h: number;
+  gfr_ml_min: number;
+  renal_perfusion_pressure: number;
+  injury: number;
+  diuretic_effect: number;
+  time_scale: number;
+  weight_kg?: number;
+}
+
+export interface CrrtSettings {
+  modality?: CrrtModality;
+  blood_flow_ml_min?: number;
+  dialysate_ml_h?: number;
+  replacement_ml_h?: number;
+  replacement_site?: "pre" | "post";
+  net_uf_ml_h?: number;
+  anticoagulation?: CrrtAnticoag;
+}
+
 export interface TelemetryFrame {
   sim_time_s: number;
   beat_index: number;
@@ -412,6 +474,8 @@ export interface TelemetryFrame {
   alarms: Alarm[];
   waveforms: WaveformChunk;
   labs?: LabsLive | null;
+  crrt?: CRRTStatus | null;
+  renal?: RenalStatus | null;
 }
 
 export type HumanRole = "attending" | "fellow" | "perfusionist" | "app" | "nurse" | "instructor";
@@ -470,6 +534,10 @@ export type Command =
   | { type: "set_iabp" } & IabpChanges
   | { type: "insert_iabp"; balloon_volume_ml: 30 | 40 | 50; ratio: 1 | 2 | 3 }
   | { type: "set_heartmate3" } & Hm3Changes
+  | ({ type: "start_crrt"; access: "catheter" | "ecmo" } & CrrtSettings)
+  | ({ type: "set_crrt" } & CrrtSettings)
+  | { type: "crrt_action"; action: CrrtAction }
+  | { type: "administer_diuretic"; drug: "furosemide" | "bumetanide"; dose_mg: number }
   | { type: "remove_device"; device: "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }

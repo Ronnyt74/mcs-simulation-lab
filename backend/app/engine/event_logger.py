@@ -150,6 +150,10 @@ def _alarm(code: str, value: Callable[[TelemetryFrame], float]) -> Callable[[Tel
     return lambda f: value(f) if any(a.code == code for a in f.alarms) else None
 
 
+def _hyperkalemia(f: TelemetryFrame) -> float | None:
+    return f.labs.potassium if f.labs and f.labs.potassium > 6.0 else None
+
+
 BREACHES: tuple[BreachDef, ...] = (
     BreachDef("map_low", "MAP < 55 mmHg", _map_low, "min"),
     BreachDef("pcwp_high", "PCWP > 25 mmHg", _pcwp_high, "max"),
@@ -171,6 +175,10 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("tvad_suction", "Temporary VAD inflow suction / chatter", _tvad("chatter"), "min"),
     BreachDef("tvad_power_failure", "Temporary VAD stopped (power failure)", _tvad_power, "min"),
     BreachDef("rvad_malposition", "RVAD outflow out of the PA", _rvad_malposition, "min"),
+    BreachDef("hyperkalemia", "Potassium > 6.0 mmol/L", _hyperkalemia, "max"),
+    BreachDef("crrt_filter_clotting", "CRRT filter clotting (rising TMP / filter pressure drop)",
+              _alarm("crrt.filter_clotting", lambda f: f.crrt.clot if f.crrt else 0.0), "max"),
+    BreachDef("crrt_clotted", "CRRT filter clotted (circuit lost)", _alarm("crrt.clotted", lambda f: 1.0), "max"),
     BreachDef("rvad_sweep_off", "RVAD oxygenator sweep off", _alarm("rvad.sweep_off", lambda f: f.oxygenation.spo2_right_radial * 100), "min"),
 )
 BREACH_LABEL = {b.key: b.label for b in BREACHES}
@@ -213,6 +221,13 @@ def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
         ("set_temporary_vad", "low_flow_alarm_lpm"): lambda: (f.rvad if cmd.get("vad") == "rvad" else f.temp_lvad).low_flow_alarm_lpm,
         ("set_temporary_vad", "sweep_lpm"): lambda: f.rvad.sweep_lpm,
         ("set_temporary_vad", "fio2"): lambda: f.rvad.fio2,
+        ("set_crrt", "blood_flow_ml_min"): lambda: f.crrt.blood_flow_set_ml_min,
+        ("set_crrt", "dialysate_ml_h"): lambda: f.crrt.dialysate_ml_h,
+        ("set_crrt", "replacement_ml_h"): lambda: f.crrt.replacement_ml_h,
+        ("set_crrt", "net_uf_ml_h"): lambda: f.crrt.net_uf_ml_h,
+        ("set_crrt", "modality"): lambda: f.crrt.modality,
+        ("set_crrt", "anticoagulation"): lambda: f.crrt.anticoagulation,
+        ("set_crrt", "replacement_site"): lambda: f.crrt.replacement_site,
         ("set_iabp", "pumping"): lambda: f.iabp.pumping,
         ("set_iabp", "ratio"): lambda: f.iabp.ratio,
         ("set_iabp", "inflate_offset_ms"): lambda: f.iabp.inflate_offset_ms,
@@ -333,7 +348,10 @@ class SessionEventLogger:
                     "cvp": frame.vitals.cvp,
                     "pulse_pressure": frame.vitals.systolic_bp - frame.vitals.diastolic_bp,
                     **({"do2i": frame.labs.do2i, "o2er": frame.labs.o2er, "lactate": frame.labs.lactate, "hgb": frame.labs.hgb,
-                        "pfhb": frame.labs.pfhb} if frame.labs else {}),
+                        "pfhb": frame.labs.pfhb, "k": frame.labs.potassium} if frame.labs else {}),
+                    **({"urine_ml_h": frame.renal.urine_ml_h, "net_balance_ml": frame.renal.net_balance_ml} if frame.renal else {}),
+                    **({"crrt_net_uf": frame.crrt.net_uf_ml_h if frame.crrt.state == "running" else 0, "crrt_dose": frame.crrt.dose_ml_kg_h}
+                       if frame.crrt else {}),
                 }
             )
         snap = None

@@ -535,6 +535,98 @@ def _cannula(clause: str) -> Intent | None:
     return None
 
 
+def _litres_or_ml(v: float) -> float:
+    return v * 1000.0 if v <= 10 else v
+
+
+def _after_word(clause: str, pattern: str) -> float | None:
+    m = re.search(pattern, clause)
+    return None if m is None else _num(clause[m.end():])
+
+
+CRRT_WORDS = r"\b(crrt|cvvh\w*|scuf|dialysis|dialyze|dialyse|renal replacement|hemofiltration|haemofiltration|the filter|filter set|net uf|ultrafiltration|uf)\b"
+
+
+def _crrt(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """CRRT machine (bedside RN), loop diuretics and urine output / fluid balance questions."""
+    m = re.search(r"\b(furosemide|lasix|bumetanide|bumex)\b", clause)
+    if m:
+        drug = "bumetanide" if m.group(1) in ("bumetanide", "bumex") else "furosemide"
+        dose = _num(clause[m.end():]) or _num(clause[:m.start()])
+        if dose is None:
+            return Clarify(AI_NURSE, f"How much {drug}, in milligrams?")
+        return ToolIntent("administer_diuretic", {"drug": drug, "dose_mg": dose})
+    if re.search(r"\b(urine|urine output|uop|u/o|ins and outs|i ?& ?o|fluid balance|how much has he made|making urine|foley|urimeter)\b", clause):
+        return ToolIntent("request_diagnostic_update", {"type": "renal_check"})
+    c = frame.crrt if frame else None
+    crrt_named = re.search(CRRT_WORDS, clause) or (c is not None and re.search(r"\b(pull|take off|net negative|blood flow|dialysate|replacement)\b", clause)
+                                                    and not re.search(r"\b(ecmo|rpm|sweep|impella|vad|balloon)\b", clause))
+    if not crrt_named:
+        return None
+    args: dict[str, Any] = {}
+    if c is None:
+        if not re.search(r"\b(start|begin|initiate|put|need|go on|set up|hook|connect|run)\b", clause):
+            return Clarify(AI_NURSE, "CRRT is not running; do you want me to start it?")
+        args["start"] = True
+        if re.search(r"\b(ecmo|circuit|in ?line|inline|off the circuit)\b", clause):
+            args["access"] = "ecmo"
+        elif re.search(r"\b(catheter|line|quinton|trialysis|shiley|vascath)\b", clause):
+            args["access"] = "catheter"
+    else:
+        actions = [
+            (r"\b(stop|end|come off|disconnect|discontinue)\b.*\b(without|don'?t) return", "stop_no_return"),
+            (r"\b(stop|end|come off|disconnect|discontinue|take (him|her|them) off)\b", "stop_return_blood"),
+            (r"\b(change|replace|new)\b.*\b(filter|set|circuit)\b", "change_filter"),
+            (r"\b(clear|remove)\b.*\bair\b", "clear_air"),
+            (r"\b(reverse|swap|flip)\b.*\blines?\b", "reverse_lines"),
+            (r"\b(reposition|adjust|pull back|advance)\b.*\b(catheter|line)\b", "reposition_catheter"),
+            (r"\b(pause|hold)\b", "pause"),
+            (r"\b(resume|restart|continue)\b", "resume"),
+        ]
+        for pat, act in actions:
+            if re.search(pat, clause):
+                args["action"] = act
+                break
+    if re.search(r"\b(cvvhdf)\b", clause):
+        args["modality"] = "CVVHDF"
+    elif re.search(r"\b(cvvhd)\b", clause):
+        args["modality"] = "CVVHD"
+    elif re.search(r"\b(cvvh)\b", clause):
+        args["modality"] = "CVVH"
+    elif re.search(r"\bscuf\b", clause):
+        args["modality"] = "SCUF"
+    if re.search(r"\bcitrate\b", clause):
+        args["anticoagulation"] = "regional_citrate"
+    elif re.search(r"\b(no|without) (anticoag\w*|heparin)\b", clause):
+        args["anticoagulation"] = "none"
+    elif re.search(r"\bheparin\b", clause):
+        args["anticoagulation"] = "systemic_heparin"
+    if re.search(r"\bpre-?(dilution|filter)\b", clause):
+        args["replacement_site"] = "pre"
+    elif re.search(r"\bpost-?(dilution|filter)\b", clause):
+        args["replacement_site"] = "post"
+    v = _after_word(clause, r"\b(blood flow|qb|blood pump)\b")
+    if v is not None:
+        args["blood_flow_ml_min"] = v
+    v = _after_word(clause, r"\b(dialysate|qd)\b")
+    if v is not None:
+        args["dialysate_ml_h"] = _litres_or_ml(v)
+    v = _after_word(clause, r"\b(replacement|qr|pre-?filter fluid|post-?filter fluid)\b")
+    if v is not None:
+        args["replacement_ml_h"] = _litres_or_ml(v)
+    v = _after_word(clause, r"\b(net uf|net ultrafiltration|ultrafiltration|uf|net negative|pull|take off|remove)\b")
+    if v is not None:
+        args["net_uf_ml_h"] = _litres_or_ml(v) if v <= 1 else v
+    elif re.search(r"\b(even|net zero|zero balance|no fluid removal)\b", clause):
+        args["net_uf_ml_h"] = 0.0
+    if not args:
+        if c is not None and re.search(r"\b(check|read|numbers|status|how|pressures?)\b", clause):
+            return ToolIntent("request_diagnostic_update", {"type": "renal_check"})
+        if c is not None:
+            return Clarify(AI_NURSE, f"CRRT {c.modality}: blood flow {c.blood_flow_set_ml_min}, dialysate {c.dialysate_ml_h}, replacement {c.replacement_ml_h}, net UF {c.net_uf_ml_h} mL/h; what change?")
+    return ToolIntent("adjust_crrt", args)
+
+
 def _diagnostic(clause: str) -> Intent | None:
     if re.search(r"\b(abg|blood gas|art(erial)? gas|gas|vbg)\b", clause) and not re.search(r"\bsweep\b", clause):
         site = "femoral" if re.search(r"\bfem(oral)?\b|lower body|groin", clause) else "right_radial"
@@ -561,7 +653,8 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
         return out
     for clause in split_clauses(t):
         intent = (
-            _oxy_rvad(clause, frame)
+            _crrt(clause, frame)
+            or _oxy_rvad(clause, frame)
             or _cannula(clause)
             or _vent(clause, frame)
             or _labs(clause)

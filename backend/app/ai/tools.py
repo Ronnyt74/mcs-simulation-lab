@@ -23,6 +23,10 @@ from pydantic import ValidationError
 from app.engine.pharmacology import Drug
 from app.models.commands import (
     AdministerBolus,
+    AdministerDiuretic,
+    CRRTAction,
+    SetCRRT,
+    StartCRRT,
     Command,
     AdjustCannula,
     DrawABG,
@@ -53,7 +57,7 @@ DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin",
 LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport"]
 BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
 FluidType = Literal["crystalloid", "albumin", "prbc"]
-DiagnosticType = Literal["abg", "tee_status", "circuit_check"]
+DiagnosticType = Literal["abg", "tee_status", "circuit_check", "renal_check"]
 IabpRatio = Literal["1:1", "1:2", "1:3"]
 IABP_OFFSET_LIMIT_MS = 100
 HM3_TYPICAL_RPM = (4800, 6200)
@@ -79,6 +83,9 @@ TOOL_OWNER: dict[str, Actor] = {
     "ecmo_circuit_procedure": AI_PERFUSIONIST,
     "adjust_temporary_vad": AI_PERFUSIONIST,
     "relieve_tamponade": AI_NURSE,
+    "adjust_crrt": AI_NURSE,
+    "administer_diuretic": AI_NURSE,
+    "request_diagnostic_update:renal_check": AI_NURSE,
 }
 
 
@@ -529,8 +536,12 @@ class ToolBridge:
                     extra += f" Ramp step {hm.ramp.step} of {hm.ramp.steps} at {hm.ramp.target_rpm:.0f} RPM."
             text = f"Echo: {av}, LV {size} and {function}.{extra}"
             return await self._say("result", ToolResult("info", owner, text.strip()))
+        if type == "renal_check":
+            return await self._say("result", ToolResult("info", owner, renal_summary(frame)))
         # circuit_check
         support = support_summary(frame)
+        if frame.crrt is not None:
+            support = (support + " " if support else "") + crrt_summary(frame)
         e = frame.ecmo
         if e is None and support:
             return await self._say("result", ToolResult("info", owner, support))
@@ -644,6 +655,80 @@ class ToolBridge:
         cmd = EcmoCircuitAction(action=action)
         readback = "Clamping and changing out the oxygenator, about 45 seconds off pump." if action == "exchange_oxygenator" else "Clamped, de-airing the circuit and restarting the pump."
         return await self._run("ecmo_circuit_procedure", args, [cmd], readback, confirmed, owner)
+
+    async def adjust_crrt(
+        self,
+        start: bool = False,
+        access: Literal["catheter", "ecmo"] | None = None,
+        modality: Literal["CVVH", "CVVHD", "CVVHDF", "SCUF"] | None = None,
+        blood_flow_ml_min: float | None = None,
+        dialysate_ml_h: float | None = None,
+        replacement_ml_h: float | None = None,
+        replacement_site: Literal["pre", "post"] | None = None,
+        net_uf_ml_h: float | None = None,
+        anticoagulation: Literal["none", "systemic_heparin", "regional_citrate"] | None = None,
+        action: Literal["pause", "resume", "change_filter", "clear_air", "reverse_lines", "reposition_catheter", "stop_return_blood", "stop_no_return"] | None = None,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """RN: start CRRT, change the prescription, or a circuit action. Only the fields given change."""
+        owner = TOOL_OWNER["adjust_crrt"]
+        frame = self.port.frame()
+        c = frame.crrt if frame else None
+        settings = {k: v for k, v in dict(modality=modality, blood_flow_ml_min=blood_flow_ml_min, dialysate_ml_h=dialysate_ml_h,
+                                           replacement_ml_h=replacement_ml_h, replacement_site=replacement_site, net_uf_ml_h=net_uf_ml_h,
+                                           anticoagulation=anticoagulation).items() if v is not None}
+        args: dict[str, Any] = {**settings, **({"start": True} if start else {}), **({"access": access} if access else {}),
+                                **({"action": action} if action else {})}
+        cmds: list[Command] = []
+        try:
+            if start:
+                if c is not None:
+                    return await self._say("clarify", ToolResult("refused", owner, "CRRT is already running."))
+                acc = access or ("ecmo" if frame is not None and frame.ecmo is not None else "catheter")
+                cmds.append(StartCRRT(access=acc, **settings))
+                p = cmds[0]
+                assert isinstance(p, StartCRRT)
+                via = "in line with the ECMO circuit" if acc == "ecmo" else "through the dialysis catheter"
+                readback = (f"Starting {p.modality} {via}: blood flow {p.blood_flow_ml_min:g}, dialysate {p.dialysate_ml_h:g}, "
+                            f"replacement {p.replacement_ml_h:g} {p.replacement_site}-filter, net UF {p.net_uf_ml_h:g} mL/h, "
+                            f"{p.anticoagulation.replace('_', ' ')}. Priming, about 30 seconds.")
+            else:
+                if c is None:
+                    return await self._say("clarify", ToolResult("needs_confirmation", owner, "CRRT is not running; do you want me to start it?"))
+                parts = []
+                if settings:
+                    cmds.append(SetCRRT(**settings))
+                    names = {"blood_flow_ml_min": ("blood flow", c.blood_flow_set_ml_min, "mL/min"), "dialysate_ml_h": ("dialysate", c.dialysate_ml_h, "mL/h"),
+                             "replacement_ml_h": ("replacement", c.replacement_ml_h, "mL/h"), "net_uf_ml_h": ("net UF", c.net_uf_ml_h, "mL/h")}
+                    for k, v in settings.items():
+                        if k in names:
+                            n, cur, unit = names[k]
+                            parts.append(f"{n} from {cur} to {v:g} {unit}")
+                        else:
+                            parts.append(f"{k.replace('_', ' ')} {str(v).replace('_', ' ')}")
+                if action:
+                    cmds.append(CRRTAction(action=action))
+                    parts.append({"pause": "pausing the CRRT", "resume": "resuming the CRRT", "change_filter": "returning the blood and changing the filter set, about a minute",
+                                  "clear_air": "clearing the air from the return line", "reverse_lines": "reversing the catheter lines",
+                                  "reposition_catheter": "repositioning the dialysis catheter", "stop_return_blood": "returning the blood and stopping CRRT",
+                                  "stop_no_return": "stopping CRRT without returning the circuit blood"}[action])
+                if not cmds:
+                    return await self._say("clarify", ToolResult("needs_confirmation", owner,
+                                                                 f"CRRT {c.modality} at blood flow {c.blood_flow_set_ml_min}, net UF {c.net_uf_ml_h} mL/h; what change?"))
+                readback = "CRRT: " + ", ".join(parts) + "."
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        return await self._run("adjust_crrt", args, cmds, _cap(readback), confirmed, owner)
+
+    async def administer_diuretic(self, drug: Literal["furosemide", "bumetanide"] = "furosemide", dose_mg: float = 40.0,
+                                  confirmed: bool = False) -> ToolResult:
+        """RN: IV loop diuretic bolus."""
+        owner = TOOL_OWNER["administer_diuretic"]
+        try:
+            cmd = AdministerDiuretic(drug=drug, dose_mg=dose_mg)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        return await self._run("administer_diuretic", {"drug": drug, "dose_mg": dose_mg}, [cmd], f"{drug.capitalize()} {dose_mg:g} mg IV going in now.", confirmed, owner)
 
     async def adjust_ventilator(
         self,
@@ -772,6 +857,34 @@ def circuit_summary(frame: TelemetryFrame) -> str:
     return " ".join(parts)
 
 
+def renal_summary(frame: TelemetryFrame) -> str:
+    """RN: urimeter and fluid balance readout (starts with 'Urine:' for the debrief). No lab values."""
+    r = frame.renal
+    if r is None:
+        return "Urine: no reading yet."
+    text = (f"Urine: {r.urine_ml_h} mL per hour, {r.urine_ml_kg_h:.1f} mL/kg/h. Balance since the start of the shift "
+            f"{'+' if r.net_balance_ml >= 0 else ''}{r.net_balance_ml} mL: in {r.intake_ml}, out {r.output_ml}"
+            + (f" including {r.crrt_uf_total_ml} mL off on CRRT" if r.crrt_uf_total_ml else "") + ".")
+    if frame.crrt is not None:
+        text += " " + crrt_summary(frame)
+    return text
+
+
+def crrt_summary(frame: TelemetryFrame) -> str:
+    """Spoken CRRT console readout."""
+    c = frame.crrt
+    if c is None:
+        return ""
+    state = {"running": "running", "priming": f"priming, {c.state_remaining_s or 0:.0f} s", "paused": f"PAUSED ({c.pause_reason})",
+             "clotted": "FILTER CLOTTED", "changing_filter": f"filter change, {c.state_remaining_s or 0:.0f} s"}.get(c.state, c.state)
+    text = (f"CRRT {c.modality} {state}{' via the ECMO circuit' if c.access == 'ecmo' else ''}: blood flow {c.blood_flow_set_ml_min}, "
+            f"dialysate {c.dialysate_ml_h}, replacement {c.replacement_ml_h} {c.replacement_site}, net UF {c.net_uf_ml_h} mL/h, "
+            f"dose {c.dose_ml_kg_h:.0f} mL/kg/h. Access {c.p_access}, return {c.p_return}, pre-filter {c.p_prefilter}, TMP {c.tmp}.")
+    if c.tmp > 200 or c.filter_drop > 150:
+        text += " Filter pressures climbing, it is clotting."
+    return text
+
+
 def lab_summary(r: LabReportOut) -> str:
     """One spoken sentence for a resulted lab report."""
     v = r.values or {}
@@ -883,6 +996,17 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
                        "reposition_cannula": "boolean", "low_flow_alarm_lpm": "number", "oxygenator": "boolean",
                        "sweep_gas": "number 0-10 L/min", "fdo2": "number 0.21-1.0", "exchange_oxygenator": "boolean", "confirmed": "boolean"},
     },
+    "adjust_crrt": {
+        "description": "Bedside RN. CRRT: start=true starts it (access ecmo = in line with the ECMO circuit, catheter = dialysis catheter); otherwise change the prescription (modality, blood flow mL/min, dialysate / replacement mL/h, replacement site, net UF mL/h, anticoagulation) or do a circuit action (pause, resume, change_filter, clear_air, reverse_lines, reposition_catheter, stop_return_blood, stop_no_return).",
+        "parameters": {"start": "boolean", "access": "catheter|ecmo", "modality": "CVVH|CVVHD|CVVHDF|SCUF", "blood_flow_ml_min": "number 50-400",
+                       "dialysate_ml_h": "number 0-6000", "replacement_ml_h": "number 0-6000", "replacement_site": "pre|post",
+                       "net_uf_ml_h": "number 0-1000", "anticoagulation": "none|systemic_heparin|regional_citrate",
+                       "action": "pause|resume|change_filter|clear_air|reverse_lines|reposition_catheter|stop_return_blood|stop_no_return", "confirmed": "boolean"},
+    },
+    "administer_diuretic": {
+        "description": "Bedside RN. IV loop diuretic bolus (furosemide or bumetanide, mg).",
+        "parameters": {"drug": "furosemide|bumetanide", "dose_mg": "number", "confirmed": "boolean"},
+    },
     "adjust_iabp_settings": {
         "description": "Bedside RN. IABP assist ratio, inflation/deflation timing offsets (ms around the dicrotic notch / systolic upstroke, negative = earlier, -100..100), standby or resume.",
         "parameters": {
@@ -936,7 +1060,7 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"action": "exchange_oxygenator|deair_circuit", "confirmed": "boolean"},
     },
     "request_diagnostic_update": {
-        "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP console).",
-        "parameters": {"type": "abg|tee_status|circuit_check", "site": "right_radial|femoral (abg only)"},
+        "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP / CRRT console), renal_check (RN reads the urine output, fluid balance and CRRT).",
+        "parameters": {"type": "abg|tee_status|circuit_check|renal_check", "site": "right_radial|femoral (abg only)"},
     },
 }

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import AdministerBolus, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
+from app.models.commands import AdministerBolus, AdministerDiuretic, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
@@ -196,6 +196,33 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
         case EcmoCircuitAction():
             if cmd.action == "exchange_oxygenator":
                 return Concern("confirm", "An oxygenator exchange takes the patient off pump for about 45 seconds. Ventilator and pressors ready? Confirm.")
+        case StartCRRT() | SetCRRT():
+            if isinstance(cmd, StartCRRT) and cmd.access == "ecmo" and (frame is None or frame.ecmo is None):
+                return Concern("refuse", "There is no ECMO circuit to connect the CRRT to; we need a dialysis catheter.")
+            mapv = frame.vitals.mean_arterial_pressure if frame and frame.vitals else None
+            uf = cmd.net_uf_ml_h
+            if uf is not None and uf > 0 and mapv is not None and mapv < 65:
+                return Concern("confirm", f"MAP is {mapv}; taking off {uf:g} mL/h now could drop it further. Confirm the net UF?")
+            if uf is not None and uf > 400:
+                return Concern("confirm", f"Net UF {uf:g} mL/h is a lot of fluid per hour. Confirm, and what MAP or CVP do we stop at?")
+            if cmd.anticoagulation == "none":
+                return Concern("confirm", "No anticoagulation for the CRRT circuit: the filter will clot early. Confirm?")
+            c = frame.crrt if frame else None
+            if c is not None and isinstance(cmd, SetCRRT) and c.dose_ml_kg_h > 0:
+                weight = c.effluent_ml_h / c.dose_ml_kg_h
+                eff = ((cmd.dialysate_ml_h if cmd.dialysate_ml_h is not None else c.dialysate_ml_h)
+                       + (cmd.replacement_ml_h if cmd.replacement_ml_h is not None else c.replacement_ml_h)
+                       + (cmd.net_uf_ml_h if cmd.net_uf_ml_h is not None else c.net_uf_ml_h))
+                dose = eff / weight
+                if dose < 15 or dose > 40:
+                    return Concern("confirm", f"That makes the effluent dose about {dose:.0f} mL/kg/h (we usually run 20 to 30). Confirm?")
+        case CRRTAction():
+            if cmd.action == "stop_no_return":
+                return Concern("confirm", "Stopping without returning the blood discards about 180 mL in the circuit. Confirm?")
+        case AdministerDiuretic():
+            mg = cmd.dose_mg * (40.0 if cmd.drug == "bumetanide" else 1.0)
+            if mg > 200:
+                return Concern("confirm", f"That is about {mg:.0f} mg of furosemide equivalent in one dose. Confirm?")
         case TransfuseBloodProduct():
             hgb = frame.labs.hgb if frame and frame.labs else None
             if cmd.product == "prbc" and hgb is not None and hgb >= 10.0:

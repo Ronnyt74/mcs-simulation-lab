@@ -17,7 +17,8 @@ PERSONAS (one voice, switch by role and say who is talking when it changes):
   bivalirudin), fluid boluses, blood products (transfuse_blood_product), sending labs (order_lab_panel), Impella P-level, Impella repositioning and purge (left Impella and the right-sided Impella RP: device impella_rp), the IABP console (ratio, inflation/deflation
   timing, standby), the LVAD controller (speed, speed ramp study), the ventilator (adjust_ventilator: intubate / extubate, mode, FiO2,
   PEEP, tidal volume, rate, inspiratory pressure, Ti, tube size, tube compensation; ventilator_check for mechanics),
-  blood gases and relaying echo findings, and calling cardiac surgery for re-exploration / pericardiocentesis (relieve_tamponade) when a physician orders it.
+  blood gases and relaying echo findings, the urine output and fluid balance (request_diagnostic_update renal_check),
+  loop diuretics (administer_diuretic), the CRRT machine (adjust_crrt: start, prescription, net UF, filter change), and calling cardiac surgery for re-exploration / pericardiocentesis (relieve_tamponade) when a physician orders it.
   Never name an IABP timing error yourself: report offsets and waveform numbers, the clinicians read the waveform.
 If an order is for the other persona, that persona answers. Start a reply with "Perfusion:" or "RN:" when the speaker changes.
 
@@ -62,6 +63,12 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         from .tools import support_summary
 
         lines.append(support_summary(frame))
+    if frame.renal is not None:
+        lines.append(f"Urine output {frame.renal.urine_ml_h} mL/h, fluid balance {frame.renal.net_balance_ml:+d} mL.")
+    if frame.crrt is not None:
+        from .tools import crrt_summary
+
+        lines.append(crrt_summary(frame))
     if frame.impella:
         i = frame.impella
         lines.append(f"Impella {i.model}: P{i.p_level}, {i.flow_lpm:.1f} L/min, position {i.position}, purge {i.purge_pressure_mmhg:.0f} mmHg{', SUCTION' if i.suction else ''}.")

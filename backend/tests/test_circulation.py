@@ -48,7 +48,10 @@ def test_blood_volume_conserved_with_all_devices_running() -> None:
     sim.run(20)
     sim.apply_command(GiveVolume(ml=250))
     sim.run(5)
-    assert sim.circ.total_volume == pytest.approx(v_start + 250, abs=1e-6)
+    rn = sim.renal  # urine output and maintenance fluid also change the volume, and are charted
+    charted = rn.intake_ml - rn.urine_ml - rn.uf_ml - rn.other_out_ml
+    assert sim.circ.total_volume == pytest.approx(v_start + charted, abs=1e-6)
+    assert charted == pytest.approx(250, abs=1.0)
 
 
 def test_increasing_afterload_without_contractility_change_decreases_stroke_volume() -> None:

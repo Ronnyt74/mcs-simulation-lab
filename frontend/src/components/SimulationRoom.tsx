@@ -9,6 +9,7 @@ import IabpConsole from "@/components/consoles/IabpConsole";
 import ImpellaConsole from "@/components/consoles/ImpellaConsole";
 import TemporaryVadConsole from "@/components/consoles/TemporaryVadConsole";
 import VentilatorPanel from "@/components/consoles/VentilatorPanel";
+import CrrtConsole from "@/components/consoles/CrrtConsole";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
 import LabsAndOxygenationDrawer from "@/components/diagnostics/LabsAndOxygenationDrawer";
@@ -186,6 +187,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
           <BedsideMonitor />
           <BedsideInfusionsPanel />
           <VentilatorPanel />
+          <CrrtConsole />
         </section>
         <section aria-label="Imaging and device consoles" className="min-w-0 space-y-4">
           {teeOpen && (

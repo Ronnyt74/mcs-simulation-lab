@@ -25,7 +25,7 @@ class Alarm(_Frozen):
     code: str = Field(description="Stable machine-readable alarm id, e.g. 'impella.suction'.")
     message: str
     priority: AlarmPriority
-    source: str = Field(description="'patient', 'ecmo', 'impella', 'impella_rp', 'iabp', 'heartmate3', 'rvad', 'temp_lvad' or 'ventilator'.")
+    source: str = Field(description="'patient', 'ecmo', 'impella', 'impella_rp', 'iabp', 'heartmate3', 'rvad', 'temp_lvad', 'crrt' or 'ventilator'.")
 
 
 class Hemodynamics(_Frozen):
@@ -260,6 +260,57 @@ class TemporaryVADStatus(_Frozen):
     post_oxygenator_saturation: float | None = None
 
 
+class CRRTStatus(_Frozen):
+    """Continuous renal replacement therapy console (pressures in mmHg, flows as prescribed)."""
+
+    state: Literal["priming", "running", "paused", "clotted", "changing_filter", "stopped"]
+    pause_reason: str | None = None
+    state_remaining_s: float | None = Field(default=None, description="Seconds left of priming / filter change.")
+    access: Literal["catheter", "ecmo"] = Field(description="Dialysis catheter, or in line with the ECMO circuit.")
+    modality: Literal["CVVH", "CVVHD", "CVVHDF", "SCUF"]
+    blood_flow_set_ml_min: int
+    blood_flow_ml_min: int
+    dialysate_ml_h: int
+    replacement_ml_h: int
+    replacement_site: Literal["pre", "post"]
+    net_uf_ml_h: int
+    anticoagulation: Literal["none", "systemic_heparin", "regional_citrate"]
+    effluent_ml_h: int
+    dose_ml_kg_h: float = Field(description="Effluent dose, mL/kg/h (target 20-25 delivered).")
+    clearance_ml_min: float = Field(description="Small-solute clearance delivered now, mL/min.")
+    filtration_fraction: float
+    p_access: int
+    p_return: int
+    p_prefilter: int
+    p_effluent: int
+    tmp: int = Field(description="Transmembrane pressure, mmHg.")
+    filter_drop: int = Field(description="Pressure drop along the filter (pre-filter minus return), mmHg.")
+    clot: float = Field(description="Filter clot burden 0-1 (ground truth).")
+    filter_hours: float
+    net_removed_ml: float = Field(description="Prescribed net UF delivered since connection (real time), mL.")
+    lines_reversed: bool = False
+    air: bool = False
+
+
+class RenalStatus(_Frozen):
+    """Kidney surrogate and fluid balance. Urine output is what the bedside nurse reads off the urimeter."""
+
+    urine_ml_h: int
+    urine_ml_kg_h: float
+    urine_total_ml: int
+    intake_ml: int
+    output_ml: int
+    net_balance_ml: int = Field(description="Intake minus urine, CRRT net UF and losses since T+00:00 (time-compressed).")
+    crrt_uf_total_ml: int
+    maintenance_ml_h: int
+    gfr_ml_min: float = Field(description="Ground truth (not shown to learners).")
+    renal_perfusion_pressure: int = Field(description="MAP - CVP, mmHg.")
+    injury: float = Field(description="Acute kidney injury 0-0.95 (ground truth).")
+    diuretic_effect: float
+    time_scale: float = Field(description="Fluid balance and renal time course run this many times faster than real time.")
+    weight_kg: float = 80.0
+
+
 class WaveformChunk(_Frozen):
     """Samples recorded since the previous frame, at ``sample_rate_hz``."""
 
@@ -407,6 +458,8 @@ class TelemetryFrame(_Frozen):
     alarms: list[Alarm]
     waveforms: WaveformChunk
     labs: LabsLive | None = None
+    crrt: CRRTStatus | None = None
+    renal: RenalStatus | None = None
 
 
 # ----------------------------------------------------------------- WebSocket messages

@@ -50,6 +50,8 @@ const ORDERS = [
   ["“Norepi to 0.1” / “Give 250 of albumin”", "AI bedside RN titrates a drip or gives a bolus"],
   ["“Balloon to 1:2”", "IABP assist ratio"],
   ["“Send a blood gas” / “Get me a TEE”", "Labs and on-demand echo; results land in the transcript"],
+  ["“What's the urine output?” / “Lasix 80”", "AI bedside RN reports urine output and fluid balance, or gives a loop diuretic"],
+  ["“Start CRRT through the ECMO circuit, net UF 150”", "AI bedside RN primes and starts CRRT (CVVHDF by default); “CRRT blood flow 200”, “change the filter” and “stop CRRT” work too"],
   ["“Circuit check”", "Spoken readout of the device numbers"],
 ];
 
@@ -141,7 +143,7 @@ export default function GuidePage() {
 
             <Step id="bedside" title="4. Read the bedside">
               <p>
-                The left side is the bedside: the monitor (ECG, arterial, PA and CVP traces with SpO2 and SvO2), bedside infusions and fluids, and the airway or ventilator. Red alarms are high priority and yellow ones are advisory. <Ui>🔊 Mute all alarms</Ui> silences the sound for everyone at your screen without hiding the alarm.
+                The left side is the bedside: the monitor (ECG, arterial, PA and CVP traces with SpO2 and SvO2), bedside infusions and fluids, the airway or ventilator, and <strong className="text-white">Kidneys &amp; CRRT</strong> (hourly urine output from the Foley, net fluid balance since the case started, and loop diuretics). Urine output follows renal perfusion pressure (MAP minus CVP), cardiac output and venous congestion, and falls further when the kidneys are injured. Red alarms are high priority and yellow ones are advisory. <Ui>🔊 Mute all alarms</Ui> silences the sound for everyone at your screen without hiding the alarm.
               </p>
               <p>
                 Every number comes from a live model of the heart, lungs and devices. If you change something, the patient answers, sometimes in ways you did not intend. Watch the trend, not just one value.
@@ -151,6 +153,9 @@ export default function GuidePage() {
             <Step id="consoles" title="5. Work the devices">
               <p>
                 The right side shows a console for each device in place, plus escalation options (for example an Impella can be inserted on an ECMO patient). Console changes are <strong className="text-white">staged</strong>: step the value, check it, then press <Ui>Confirm</Ui>. This mirrors closed-loop practice and avoids accidental changes.
+              </p>
+              <p>
+                <strong className="text-white">CRRT</strong> starts from <Ui>Start CRRT…</Ui> in the Kidneys panel. Choose the access (a dialysis catheter, or in line with the ECMO circuit: access after the oxygenator and return before it, so access pressure reads positive), the modality (CVVHDF, CVVHD, CVVH or SCUF), blood flow, dialysate, replacement and its site, net ultrafiltration and anticoagulation. The console shows access, return, pre-filter and effluent pressures, TMP, filtration fraction, delivered dose and fluid removed. Watch TMP and the filter pressure drop: a clotting filter can be saved by returning the blood and changing the set before it clots.
               </p>
               <p>Procedures such as an oxygenator exchange or re-exploration ask for a confirmation first and take time to happen, as they would in real life.</p>
             </Step>
@@ -184,6 +189,7 @@ export default function GuidePage() {
               <ul className="list-disc space-y-1.5 pl-5">
                 <li><Ui>Labs &amp; DO₂</Ui> opens blood gases, chemistry, coagulation and oxygen delivery. Point-of-care tests come back at once, lab panels take a minute or two.</li>
                 <li><Ui>Request TEE</Ui> opens an echo view that follows the physiology (LV size, aortic valve opening, smoke, cannula position).</li>
+                <li>Fluid balance, urine output, creatinine and potassium move faster than in real life (about six times) so that a session can show the effect of diuresis or CRRT.</li>
                 <li><Ui>Case summary</Ui> brings back the briefing at any point.</li>
               </ul>
             </Step>

@@ -52,6 +52,10 @@ class PatientOverrides(_Model):
     initial_lactate: float | None = Field(default=None, ge=0, le=25, description="mmol/L at scenario start (prior shock).")
     hemoglobin: float | None = Field(default=None, ge=4, le=18, description="g/dL at scenario start.")
     intubated: bool | None = Field(default=None, description="None = intubated if on ECMO or with a large shunt.")
+    renal_injury: float | None = Field(default=None, ge=0, le=0.95, description="Established acute kidney injury at start (0-0.95).")
+    creatinine: float | None = Field(default=None, ge=0.3, le=12, description="mg/dL at scenario start.")
+    potassium: float | None = Field(default=None, ge=2.5, le=8, description="mmol/L at scenario start.")
+    hco3_base: float | None = Field(default=None, ge=8, le=35, description="Bicarbonate at baseline lactate (lower = metabolic acidosis).")
 
 
 class ECMOConfig(_Model):
@@ -90,6 +94,17 @@ class TemporaryVADConfig(_Model):
     fio2: float = Field(default=1.0, ge=0.21, le=1.0)
 
 
+class CRRTConfig(_Model):
+    access: str = Field(default="catheter", pattern="^(catheter|ecmo)$")
+    modality: str = Field(default="CVVHDF", pattern="^(CVVH|CVVHD|CVVHDF|SCUF)$")
+    blood_flow_ml_min: float = Field(default=150, ge=50, le=400)
+    dialysate_ml_h: float = Field(default=1000, ge=0, le=6000)
+    replacement_ml_h: float = Field(default=1000, ge=0, le=6000)
+    replacement_site: str = Field(default="pre", pattern="^(pre|post)$")
+    net_uf_ml_h: float = Field(default=0, ge=0, le=1000)
+    anticoagulation: str = Field(default="systemic_heparin", pattern="^(none|systemic_heparin|regional_citrate)$")
+
+
 class Devices(_Model):
     ecmo: ECMOConfig | None = None
     impella: ImpellaConfig | None = None
@@ -98,6 +113,7 @@ class Devices(_Model):
     impella_rp: ImpellaRPConfig | None = None
     temporary_rvad: TemporaryVADConfig | None = None
     temporary_lvad: TemporaryVADConfig | None = None
+    crrt: CRRTConfig | None = None
 
 
 class ScenarioEvent(_Model):
@@ -204,6 +220,17 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
             rvad.set_fio2(d.temporary_rvad.fio2)
     if d.temporary_lvad:
         sim.attach_temporary_vad("LVAD", d.temporary_lvad.speed_rpm, d.temporary_lvad.inflow_site)
+    if o.renal_injury is not None:
+        sim.renal.set_injury(o.renal_injury)
+    if o.creatinine is not None:
+        sim.labs.creatinine = o.creatinine
+    if o.potassium is not None:
+        sim.labs.potassium = o.potassium
+    if o.hco3_base is not None:
+        sim.hco3_base = o.hco3_base
+    if d.crrt:
+        crrt = sim.attach_crrt(**d.crrt.model_dump())
+        crrt.state, crrt.state_remaining_s = "running", 0.0  # already connected at scenario start
     if scenario.definition is not None:
         from app.engine.scenario_loader import prepare_simulation
 
@@ -215,6 +242,7 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         sim.lactate = max(o.initial_lactate, sim.lactate or 0.0)
     runner.t0 = sim.time
     sim.time_origin = sim.time
+    sim.renal.recapture()
     return runner
 
 

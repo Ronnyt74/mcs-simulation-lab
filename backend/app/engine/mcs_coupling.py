@@ -23,6 +23,7 @@ from collections import deque
 from dataclasses import replace
 
 from app.engine.circulation import LA, RA, CirculationParams, ExternalFlows
+from app.engine.devices.crrt import CIRCUIT_VOLUME_ML, CRRT
 from app.engine.devices.heartmate3 import HeartMate3
 from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
@@ -31,6 +32,7 @@ from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, EXCHANG
 from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
+from app.engine.renal import FLUID_TIME_SCALE, RenalModel
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
 from app.engine.ventilator import LungMechanics, VentilatorModel, VentSettings
 from app.models.commands import (
@@ -57,6 +59,10 @@ from app.models.commands import (
     SetPatient,
     SetVentilator,
     TransfuseBloodProduct,
+    StartCRRT,
+    SetCRRT,
+    CRRTAction,
+    AdministerDiuretic,
 )
 from app.models.telemetry import (
     Alarm,
@@ -198,6 +204,9 @@ class MCSSimulation:
         self.impella_rp: Impella | None = None
         self.rvad: TemporaryVAD | None = None
         self.temp_lvad: TemporaryVAD | None = None
+        self.crrt: CRRT | None = None
+        self.renal = RenalModel()
+        self._circuit_held_ml = 0.0  # patient blood sitting in the CRRT circuit (not charted as output)
         self.hemodynamics: Hemodynamics | None = None
         self.history: deque[Hemodynamics] = deque(maxlen=30)
         self._acc = _BeatAccumulator()
@@ -261,6 +270,15 @@ class MCSSimulation:
                 raise ValueError("Not with a durable LVAD in place")
             self.temp_lvad = vad
         return vad
+
+    def attach_crrt(self, access: str = "catheter", **settings: object) -> CRRT:
+        """CRRT through a dialysis catheter, or in line with the ECMO circuit (access='ecmo')."""
+        if self.crrt is not None and self.crrt.state != "stopped":
+            raise ValueError("CRRT is already running")
+        if access == "ecmo" and self.ecmo is None:
+            raise ValueError("No ECMO circuit to connect the CRRT to; use a dialysis catheter")
+        self.crrt = CRRT(access=access, weight_kg=self.labs.weight_kg, **settings)  # type: ignore[arg-type]
+        return self.crrt
 
     def remove_device(self, name: str) -> None:
         if name not in ("ecmo", "impella", "iabp", "hm3", "impella_rp", "rvad", "temp_lvad"):
@@ -477,6 +495,7 @@ class MCSSimulation:
         self.gas.update(inputs, elapsed_s=T)
         self._update_lactate(h.total_systemic_flow, T)
         self.labs.update(self, T)
+        self._renal_beat(h, T)
 
         self._update_drugs_and_fluids(T)
         notch = a.notch_t if not closed else None
@@ -484,6 +503,40 @@ class MCSSimulation:
         if self.iabp is not None:
             upstroke = a.notch_t - a.av_open_t if not closed else None
             self.iabp.on_beat_start(c.t, c.period, notch, h.pulse_pressure, upstroke)
+
+    def _renal_beat(self, h: Hemodynamics, elapsed_s: float) -> None:
+        """Kidneys, maintenance fluid and CRRT: volume changes (time-compressed) and circuit blood shifts."""
+        r = self.renal
+        r.weight_kg = self.labs.weight_kg
+        dv = r.update(self, elapsed_s)
+        crrt = self.crrt
+        if crrt is not None and crrt.state != "stopped":
+            e = self.ecmo
+            shift = crrt.tick(elapsed_s, h.cvp, self.labs.hemoglobin * 3.0 / 100.0, self.labs.act, self.labs.anti_xa,
+                              e.mean_pre if e is not None else None, e.mean_post if e is not None else None)
+            if shift:
+                self._circuit_blood(shift)
+            cl = crrt.clearance_ml_min(self.labs.hemoglobin * 3.0 / 100.0)
+            if cl > 0.0:  # bicarbonate-buffered fluids correct metabolic acidosis
+                w = cl / (cl + 15.0)
+                self.hco3_base += (25.0 - self.hco3_base) * w * (1.0 - math.exp(-elapsed_s / 600.0))
+            uf = crrt.actual_net_uf_ml_h() * FLUID_TIME_SCALE * elapsed_s / 3600.0
+            r.uf_ml += uf
+            dv -= uf
+        if abs(dv) > 1e-9:
+            self.circ.add_volume(dv)
+            self.labs.on_volume_change(dv, "free", self.circ.total_volume)
+
+    def _circuit_blood(self, ml: float) -> None:
+        """Blood entering (negative) or returning from (positive) an extracorporeal circuit."""
+        self.circ.add_volume(ml)
+        self.labs.on_volume_change(ml, "blood" if ml < 0 else "returned_blood", self.circ.total_volume)
+        # Priming and returning the circuit is not charted on the I&O; only blood that is never
+        # returned (a clotted set, a disconnect without return) counts as a loss.
+        self._circuit_held_ml = max(0.0, self._circuit_held_ml - ml)
+        if self._circuit_held_ml > CIRCUIT_VOLUME_ML:
+            self.renal.other_out_ml += self._circuit_held_ml - CIRCUIT_VOLUME_ML
+            self._circuit_held_ml = CIRCUIT_VOLUME_ML
 
     def _ecmo_beat(self, lv_output_lpm: float, h: Hemodynamics, elapsed_s: float) -> None:
         e = self.ecmo
@@ -811,6 +864,10 @@ class MCSSimulation:
         for dev in (self.ecmo, self.impella, self.iabp, self.hm3, self.impella_rp, self.rvad, self.temp_lvad):
             if dev is not None:
                 out.extend(dev.alarms())
+        if self.crrt is not None and self.crrt.state != "stopped":
+            out.extend(self.crrt.alarms())
+        if h is not None and self.renal.urine_ml_h is not None and self.renal.urine_ml_h / max(self.labs.weight_kg, 1.0) < 0.3:
+            out.append(Alarm(code="patient.oliguria", message=f"Urine output {self.renal.urine_ml_h:.0f} mL/h (< 0.3 mL/kg/h): oliguria.", priority=AlarmPriority.ADVISORY, source="patient"))
         out.extend(self.ventilator_alarms())
         return out
 
@@ -866,6 +923,8 @@ class MCSSimulation:
             alarms=self.alarms(),
             waveforms=chunk,
             labs=self.labs_live(),
+            crrt=self.crrt.status(self.labs.hemoglobin * 3.0 / 100.0) if self.crrt is not None and self.crrt.state != "stopped" else None,
+            renal=self.renal.status() if self.hemodynamics is not None else None,
         )
 
     def lab_report_out(self, report: LabReport) -> LabReportOut:
@@ -1052,9 +1111,11 @@ class MCSSimulation:
                     self._refill_pending_ml += REFILL_FRACTION * -cmd.ml
                 c.add_volume(cmd.ml)
                 self.labs.on_volume_change(cmd.ml, "blood" if cmd.ml < 0 else "free", c.total_volume)
+                self.renal.chart(cmd.ml)
             case AdministerBolus():
                 c.add_volume(cmd.ml)
                 self.labs.on_volume_change(cmd.ml, "prbc" if cmd.fluid == "prbc" else "free", c.total_volume)
+                self.renal.chart(cmd.ml)
                 if cmd.fluid == "crystalloid":
                     self._crystalloid_excess_ml += cmd.ml * (1.0 - CRYSTALLOID_RETAINED_FRACTION)
             case SetInfusion():
@@ -1076,6 +1137,8 @@ class MCSSimulation:
                     changes["pericardial_pressure"] = cmd.pericardial_pressure
                 if cmd.rhythm is not None:
                     changes["rhythm"] = cmd.rhythm
+                if cmd.renal_injury is not None:
+                    self.renal.set_injury(cmd.renal_injury)
                 if changes:
                     self._set_baseline(**changes)
                 r = self.gas.params
@@ -1114,7 +1177,30 @@ class MCSSimulation:
                 ml = PRODUCT_ML[cmd.product] * cmd.units
                 c.add_volume(ml)
                 self.labs.on_volume_change(ml, cmd.product, c.total_volume)
+                self.renal.chart(ml)
                 self.labs.transfused[cmd.product] += cmd.units
+            case StartCRRT():
+                self.attach_crrt(cmd.access, modality=cmd.modality, blood_flow_ml_min=cmd.blood_flow_ml_min, dialysate_ml_h=cmd.dialysate_ml_h,
+                                 replacement_ml_h=cmd.replacement_ml_h, replacement_site=cmd.replacement_site, net_uf_ml_h=cmd.net_uf_ml_h,
+                                 anticoagulation=cmd.anticoagulation)
+            case SetCRRT():
+                if self.crrt is None or self.crrt.state == "stopped":
+                    raise ValueError("CRRT is not running")
+                self.crrt.configure(**cmd.model_dump(exclude={"type"}, exclude_none=True))
+            case CRRTAction():
+                if self.crrt is None or self.crrt.state == "stopped":
+                    raise ValueError("CRRT is not running")
+                if cmd.action in ("stop_return_blood", "stop_no_return"):
+                    back = self.crrt.stop(return_blood=cmd.action == "stop_return_blood")
+                else:
+                    back = self.crrt.action(cmd.action)
+                if back:
+                    self._circuit_blood(back)
+                if self.crrt.state == "stopped":  # whatever was not returned is lost
+                    self.renal.other_out_ml += self._circuit_held_ml
+                    self._circuit_held_ml = 0.0
+            case AdministerDiuretic():
+                self.renal.give_diuretic(cmd.dose_mg * (40.0 if cmd.drug == "bumetanide" else 1.0))
             case InjectFault():
                 self._inject_fault(cmd)
 
@@ -1160,6 +1246,18 @@ class MCSSimulation:
             self.rvad.sweep_lpm = 0.0 if s > 0 else 2.0
         elif cmd.fault in ("rvad_circuit_thrombus", "temp_lvad_circuit_thrombus") and (vad := self.rvad if cmd.fault.startswith("rvad") else self.temp_lvad):
             vad.thrombus = s
+        elif cmd.fault == "crrt_filter_clotting" and self.crrt and self.crrt.state != "stopped":
+            self.crrt.clot_rate_extra = s / 360.0  # clots over ~6 min at full severity
+        elif cmd.fault == "crrt_access_obstruction" and self.crrt and self.crrt.access == "catheter":
+            self.crrt.access_obstruction = s
+        elif cmd.fault == "crrt_return_occlusion" and self.crrt and self.crrt.state != "stopped":
+            self.crrt.return_occlusion = s
+        elif cmd.fault == "crrt_air" and self.crrt and self.crrt.state != "stopped":
+            self.crrt.air = s > 0
+        elif cmd.fault.startswith("crrt_"):
+            pass  # scripted CRRT fault while no CRRT is running: nothing to break
+        elif cmd.fault == "acute_kidney_injury":
+            self.renal.set_injury(max(self.renal.injury, s))
         elif cmd.fault == "hit":
             if s > 0:
                 self.labs.start_hit()

@@ -245,6 +245,50 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             return (await bridge.adjust_impella_settings(p_level, reposition_cannula, reset_purge, device=device, confirmed=confirmed)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
+        async def adjust_crrt(
+            self,
+            start: bool = False,
+            access: str | None = None,
+            modality: str | None = None,
+            blood_flow_ml_min: float | None = None,
+            dialysate_ml_h: float | None = None,
+            replacement_ml_h: float | None = None,
+            replacement_site: str | None = None,
+            net_uf_ml_h: float | None = None,
+            anticoagulation: str | None = None,
+            action: str | None = None,
+            confirmed: bool = False,
+        ) -> str:
+            """RN. CRRT: start it, change the prescription, or a circuit action. Only the fields given change.
+
+            Args:
+                start: true to start CRRT (prime and connect)
+                access: "ecmo" (in line with the ECMO circuit) or "catheter" (dialysis catheter), start only
+                modality: CVVH, CVVHD, CVVHDF or SCUF
+                blood_flow_ml_min: CRRT blood pump, 50-400 mL/min
+                dialysate_ml_h: dialysate rate, mL/h
+                replacement_ml_h: replacement fluid rate, mL/h
+                replacement_site: "pre" or "post" filter
+                net_uf_ml_h: net fluid removal, mL/h
+                anticoagulation: none, systemic_heparin or regional_citrate
+                action: pause, resume, change_filter, clear_air, reverse_lines, reposition_catheter, stop_return_blood or stop_no_return
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            return (await bridge.adjust_crrt(start, access, modality, blood_flow_ml_min, dialysate_ml_h, replacement_ml_h,  # type: ignore[arg-type]
+                                             replacement_site, net_uf_ml_h, anticoagulation, action, confirmed)).for_llm()
+
+        @function_tool()
+        async def administer_diuretic(self, drug: str = "furosemide", dose_mg: float = 40.0, confirmed: bool = False) -> str:
+            """RN. IV loop diuretic bolus.
+
+            Args:
+                drug: furosemide or bumetanide
+                dose_mg: dose in mg
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            return (await bridge.administer_diuretic(drug, dose_mg, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
         async def relieve_tamponade(self, method: str = "surgical_reexploration", confirmed: bool = False) -> str:
             """RN, on the physician's order. Call cardiac surgery for bedside re-exploration, or set up pericardiocentesis.
 
@@ -351,15 +395,16 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
 
         @function_tool()
         async def request_diagnostic_update(self, type: str, site: str = "right_radial") -> str:  # noqa: A002
-            """Get a diagnostic: abg (RN draws an arterial blood gas), tee_status (current echo findings)
-            or circuit_check (Perfusion reads out the ECMO circuit; without ECMO the RN reads the LVAD or IABP console).
+            """Get a diagnostic: abg (RN draws an arterial blood gas), tee_status (current echo findings),
+            circuit_check (Perfusion reads out the ECMO circuit; without ECMO the RN reads the LVAD, IABP or CRRT console)
+            or renal_check (RN reads the urine output, fluid balance and CRRT).
 
             Args:
-                type: abg, tee_status or circuit_check
+                type: abg, tee_status, circuit_check or renal_check
                 site: right_radial or femoral, for abg only
             """
-            if type not in ("abg", "tee_status", "circuit_check"):
-                return "NOT executed. Ask whether they want an ABG, echo status or a circuit check."
+            if type not in ("abg", "tee_status", "circuit_check", "renal_check"):
+                return "NOT executed. Ask whether they want an ABG, echo status, a circuit check or the urine output."
             site_ = "femoral" if site.startswith("fem") else "right_radial"
             return (await bridge.request_diagnostic_update(type, site_)).for_llm()  # type: ignore[arg-type]
 

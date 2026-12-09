@@ -16,7 +16,8 @@ leaves the vessels concentrates them again, and blood products add them. Hb feed
 into gas exchange (``RespiratoryParams.hemoglobin``), so anaemia lowers CaO2, SvO2 and DO2 and
 raises lactate through the existing extraction-driven lactate model.
 
-Time scales: haemolysis markers, heparin / bivalirudin levels, creatinine and transaminases are
+Time scales: haemolysis markers, heparin / bivalirudin levels, creatinine (driven by GFR + CRRT
+clearance from app.engine.renal) and transaminases are
 deliberately compressed (minutes instead of hours) so they move within a 15-30 minute drill. The
 constants are teaching approximations, not validated pharmacokinetics; see the README.
 
@@ -77,6 +78,10 @@ PFHB_CLEAR_TAU_S = 1800.0
 LDH_TAU_S = 600.0
 BILI_TAU_S = 2400.0
 K_TAU_S = 90.0
+CREATININE_BASELINE = 1.0  # mg/dL with normal GFR
+CREATININE_K = 0.02 / 60.0 / 100.0  # per (mL/min x s): compressed kinetics, anuric rise 0.02 mg/dL/min
+CRRT_BATH_K = 4.0
+CRRT_K_TAU_S = 480.0
 HIT_TAU_S = 600.0
 AST_DECAY_TAU_S = 3 * 3600.0
 
@@ -251,6 +256,12 @@ class LabEngine:
             self.plt_amount *= 1.0 - frac
             self.fib_mg *= 1.0 - frac
             self.factor_amount *= 1.0 - frac
+        elif composition == "returned_blood" and ml > 0:
+            frac = ml / max(before, 1.0)  # blood from an extracorporeal circuit, same composition as the patient's
+            self.hb_g *= 1.0 + frac
+            self.plt_amount *= 1.0 + frac
+            self.fib_mg *= 1.0 + frac
+            self.factor_amount *= 1.0 + frac
         elif composition == "prbc":
             self.hb_g += PRBC_HB_G * ml / PRBC_UNIT_ML
         elif composition == "platelets":
@@ -308,11 +319,13 @@ class LabEngine:
         free_hb_excess = max(0.0, self.pfhb - 3.0)
 
         # End-organ markers (compressed time scale)
-        hypoperfused = tr.do2i < DO2I_CRITICAL or h.mean_arterial_pressure < 65
-        if hypoperfused:
-            self.creatinine += 0.02 * mins
-        if self.pfhb > 50:
-            self.creatinine += 0.01 * mins
+        # Creatinine follows filtration (native GFR + CRRT clearance), see app.engine.renal.
+        crrt = sim.crrt
+        crrt_cl = crrt.clearance_ml_min(self.hemoglobin * 3.0 / 100.0) if crrt is not None and crrt.state != "stopped" else 0.0
+        clearance = sim.renal.gfr + crrt_cl
+        # Generation (100 at normal GFR, Cr 1.0) minus clearance x concentration; anuria adds ~0.02 mg/dL per minute.
+        self.creatinine += CREATININE_K * (100.0 * CREATININE_BASELINE - clearance * self.creatinine) * dt
+        self.creatinine = min(12.0, max(0.3, self.creatinine))
         if tr.do2i < DO2I_CRITICAL or h.mean_arterial_pressure < 55 or h.cvp > 18:
             self.ast += 40.0 * mins
             self.alt += 25.0 * mins
@@ -324,9 +337,15 @@ class LabEngine:
         bili_target = 0.7 + 0.015 * free_hb_excess
         self.bilirubin += (bili_target - self.bilirubin) * (1.0 - math.exp(-dt / BILI_TAU_S))
         ph, _ = sim.acid_base()
+        uo_kg = (sim.renal.urine_ml_h or 80.0) / max(self.weight_kg, 1.0)
         k_target = (4.0 + 0.6 * max(0.0, (7.4 - ph) / 0.1) + 0.012 * free_hb_excess
-                    + 0.4 * max(0.0, self.creatinine - 1.2) + 0.05 * self.transfused["prbc"])
-        self.potassium += (k_target - self.potassium) * (1.0 - math.exp(-dt / K_TAU_S))
+                    + 0.4 * max(0.0, self.creatinine - 1.2) + 0.05 * self.transfused["prbc"]
+                    + 0.9 * max(0.0, 0.5 - uo_kg) / 0.5)
+        if crrt_cl > 0.0:  # dialysate / replacement fluid (K 4) pulls K toward the bath
+            w = crrt_cl / (crrt_cl + 15.0)
+            k_target = k_target * (1.0 - w) + CRRT_BATH_K * w
+        k_tau = K_TAU_S if crrt_cl <= 0.0 else CRRT_K_TAU_S  # dialysis lowers total-body K over (compressed) hours
+        self.potassium += (k_target - self.potassium) * (1.0 - math.exp(-dt / k_tau))
 
         # Platelets: slow circuit consumption, faster with haemolysis / pump thrombus; HIT drops them fast.
         consumption_per_h = (0.03 if sim.ecmo is not None else 0.0) + (0.02 if sim.impella is not None else 0.0)

@@ -63,6 +63,7 @@ function OxygenationBar() {
   const impella = useSimStore((s) => s.readouts?.impella);
   const iabp = useSimStore((s) => s.readouts?.iabp);
   const hm3 = useSimStore((s) => s.readouts?.heartmate3);
+  const renal = useSimStore((s) => s.readouts?.renal);
   const c = TRACE_COLORS.spo2;
   return (
     <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-t border-white/15 px-4 py-2" style={{ color: c }}>
@@ -108,6 +109,16 @@ function OxygenationBar() {
             {Math.round(hm3.speed_set_rpm)} rpm · {hm3.flow_lpm.toFixed(1)} L/min
             <div>
               PI {hm3.pulsatility_index.toFixed(1)} · {hm3.power_w.toFixed(1)} W
+            </div>
+          </div>
+        )}
+        {renal && (
+          <div className="font-mono text-sm leading-5" title="Urine output (Foley) and net fluid balance since the case started">
+            <div className="text-xs font-semibold text-white/60">Urine / balance</div>
+            <span className={renal.urine_ml_kg_h < 0.5 ? "text-amber-300" : undefined}>{Math.round(renal.urine_ml_h)} mL/h</span>
+            <div>
+              {renal.net_balance_ml >= 0 ? "+" : "−"}
+              {Math.abs(Math.round(renal.net_balance_ml))} mL net
             </div>
           </div>
         )}

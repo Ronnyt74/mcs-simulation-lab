@@ -8,7 +8,7 @@ from app.engine.scenario_loader import scenario_catalog
 from app.scenarios.loader import list_scenarios, load_scenario
 
 # Words that would give away a scripted event or the expected fix if they appeared in a briefing.
-SPOILERS = ("suction", "tamponade", "thrombus", "thrombosis", "helium", "migrat", "distend", "distension",
+SPOILERS = ("clot", "air in", "suction", "tamponade", "thrombus", "thrombosis", "helium", "migrat", "distend", "distension",
             "harlequin", "recirculat", "clot", "vent the", "re-explor", "speed ramp")
 
 
