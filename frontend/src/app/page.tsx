@@ -1,7 +1,6 @@
 import ScenarioPicker from "@/components/ScenarioPicker";
 import SimulationRoom from "@/components/SimulationRoom";
 import Landing from "@/components/site/Landing";
-import { loadDevicePhotos } from "@/lib/devicePhotos";
 import { loadScenarios } from "@/lib/scenarios";
 
 /** "/" is the landing page; "/?room=<id>&scenario=<id>" is a live simulation room. */
@@ -13,7 +12,7 @@ export default async function Home({
   const { room, scenario } = await searchParams;
   const scenarios = await loadScenarios();
   if (!room) {
-    return <Landing scenarioCount={scenarios.length} photos={await loadDevicePhotos()} />;
+    return <Landing scenarioCount={scenarios.length} />;
   }
   return (
     <main className="mx-auto max-w-[1920px] p-4">

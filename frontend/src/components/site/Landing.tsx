@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import DeviceGallery from "@/components/site/DeviceGallery";
-import type { DevicePhoto } from "@/lib/devicePhotos";
+import ProductShowcase from "@/components/site/ProductShowcase";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteNav from "@/components/site/SiteNav";
 
@@ -39,7 +38,7 @@ function Section({ id, eyebrow, title, children }: { id?: string; eyebrow: strin
 }
 
 /** Public landing page: what the lab is, what it trains, who it is for, and how a session runs. */
-export default function Landing({ scenarioCount, photos }: { scenarioCount: number; photos: DevicePhoto[] }) {
+export default function Landing({ scenarioCount }: { scenarioCount: number }) {
   return (
     <div className="relative overflow-hidden">
       {/* Background glow and grid */}
@@ -72,7 +71,7 @@ export default function Landing({ scenarioCount, photos }: { scenarioCount: numb
             <Stat k="30 Hz" v="live telemetry" />
           </dl>
         </div>
-        <DeviceGallery photos={photos} />
+        <ProductShowcase />
       </section>
 
       <Section eyebrow="How a session runs" title="From case briefing to debrief in four steps">
