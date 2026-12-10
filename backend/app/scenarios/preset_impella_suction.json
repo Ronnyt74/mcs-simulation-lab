@@ -1,0 +1,38 @@
+{
+  "id": "preset_impella_suction",
+  "title": "Preset 2: Impella suction event",
+  "description": "ECPELLA (VA-ECMO + Impella CP at P8) in a hypovolaemic patient with a lagging RV. The LV is underfilled, the Impella sucks against the wall and flow drops. Expected fix: reduce the P-level and give a volume bolus.",
+  "learning_objectives": [
+    "Recognise suction on the Impella console and on TEE (small LV, septum pulled in)",
+    "Respond: reduce P-level, give volume, support the RV"
+  ],
+  "case_summary": {
+    "one_liner": "ECPELLA patient after a night of diuresis, with the Impella console alarming.",
+    "presentation": "A 64-year-old woman in cardiogenic shock is on femoral VA-ECMO with an Impella CP venting the LV (ECPELLA). She was diuresed hard overnight for pulmonary oedema. Her RV has been sluggish on echo.",
+    "history": [
+      "Cardiogenic shock, day 2 on support",
+      "Negative fluid balance of several litres overnight",
+      "RV moderately impaired",
+      "Lactate 3.8"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 3,200 RPM, sweep 3 L/min",
+      "Impella CP at P8",
+      "Intubated: FiO2 40%"
+    ],
+    "situation": "The Impella console is alarming and its flow keeps dropping. The MAP is in the low 50s and the nurse calls the team to the bedside.",
+    "think_about": [
+      "What does the Impella need in order to pump?",
+      "Which numbers tell you about the patient's volume status?",
+      "What is the risk of turning the Impella up?"
+    ]
+  },
+  "identity": {"synthetic_id": "SIM-PRE-102", "display_name": "Synthetic Patient Lima", "age_years": 64, "sex": "F", "weight_kg": 68},
+  "preset": "cardiogenic_shock",
+  "overrides": {"extra_volume_ml": -500, "rv_ees": 0.22, "initial_lactate": 3.8, "ventilator_fio2": 0.4},
+  "devices": {
+    "ecmo": {"mode": "VA", "rpm": 3200, "sweep_lpm": 3.0},
+    "impella": {"model": "CP", "p_level": 8}
+  },
+  "events": []
+}

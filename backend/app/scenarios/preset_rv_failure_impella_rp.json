@@ -1,0 +1,40 @@
+{
+  "id": "preset_rv_failure_impella_rp",
+  "title": "Preset 6: RV infarct shock on Impella RP",
+  "description": "Inferior STEMI with right ventricular infarction after primary PCI. Hypotension with a high CVP, low PA pressures and a low PCWP despite volume. A right-sided Impella was placed in the cath lab at a low P-level. The team must titrate right-sided support to CVP, output and MAP, then recognise and correct pump migration (outlet falling back into the RV) from the placement signal and imaging.",
+  "learning_objectives": [
+    "Recognise isolated RV failure: CVP above PCWP, low PA pulsatility, low output, LV underfilled",
+    "Titrate RA-to-PA support (P-level) to CVP, cardiac output and MAP; avoid suction",
+    "Recognise Impella RP migration from the placement signal (RV-shaped) and lost effect, and reposition under fluoroscopy"
+  ],
+  "case_summary": {
+    "one_liner": "Inferior STEMI with RV infarction, supported by an Impella RP after PCI.",
+    "presentation": "A 63-year-old woman presented with an inferior STEMI. The right coronary artery was stented, but she stayed hypotensive with a high CVP despite fluids. A right-sided Impella (RA to PA) was placed in the cath lab at a low setting and she has come to the CICU.",
+    "history": [
+      "Inferior STEMI with RV infarction, RCA stented today",
+      "Hypotension despite about 2 L of fluid",
+      "LV function preserved",
+      "Lactate 3.4"
+    ],
+    "support": [
+      "Impella RP at P2",
+      "Breathing room air",
+      "Arterial line and PA catheter"
+    ],
+    "situation": "On arrival the MAP is in the high 50s, the CVP is high and the wedge pressure is low. The perfusionist and nurse are setting up the console.",
+    "think_about": [
+      "Why is the CVP high when the wedge is low?",
+      "What does a right-sided pump add, and how do you judge enough support?",
+      "How do you confirm the pump is in the right place?"
+    ]
+  },
+  "identity": {"synthetic_id": "SIM-PRE-106", "display_name": "Synthetic Patient Petra", "age_years": 63, "sex": "F", "weight_kg": 74},
+  "preset": "healthy_adult",
+  "overrides": {"heart_rate": 95, "lv_ees": 1.2, "rv_ees": 0.03, "pvr": 0.2, "extra_volume_ml": 500, "initial_lactate": 3.4},
+  "devices": {
+    "impella_rp": {"p_level": 2}
+  },
+  "events": [
+    {"at_s": 120, "note": "Impella RP outlet migrates back across the pulmonic valve", "command": {"type": "inject_fault", "fault": "impella_rp_migration", "severity": 1.0}}
+  ]
+}

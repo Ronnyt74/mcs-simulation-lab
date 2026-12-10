@@ -1,0 +1,1417 @@
+"""Closed-loop coupling of the patient circulation with mechanical support devices.
+
+Every integration step (default 0.5 ms):
+1. IABP balloon volume is updated (it displaces volume inside the aorta).
+2. Compartment pressures are read from the physiology backend.
+3. Each device computes its instantaneous flow from those pressures (and LV
+   volume, for inlet suction): Impella and HeartMate 3 move blood LV -> aorta,
+   VA-ECMO moves it systemic veins -> aorta, VV-ECMO is volume-neutral.
+4. The backend integrates native + device flows. Blood volume is conserved.
+
+At each beat boundary, beat metrics (MAP, LVEDP, PCWP, aortic valve opening,
+...) are computed, devices update their beat statistics/alarms, and gas exchange
+(including Harlequin physiology and VV recirculation) is updated.
+
+Nothing here is scripted: device interactions such as LV distension on VA-ECMO
+or ECPELLA unloading emerge from the pressure-flow equations.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+from dataclasses import replace
+
+from app.engine.circulation import LA, RA, CirculationParams, ExternalFlows
+from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
+from app.engine.devices.crrt import CIRCUIT_VOLUME_ML, CRRT
+from app.engine.devices.heartmate3 import HeartMate3
+from app.engine.devices.iabp import IABP
+from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
+from app.engine.devices.temporary_pacemaker import TemporaryPacemaker
+from app.engine.devices.temporary_vad import TemporaryVAD
+from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, EXCHANGE_DURATION_S, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
+from app.engine.pharmacology import Drug, Pharmacology
+from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
+from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
+from app.engine.renal import FLUID_TIME_SCALE, RenalModel
+from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
+from app.engine.ventilator import LungMechanics, VentilatorModel, VentSettings
+from app.models.commands import (
+    AdjustCannula,
+    AdministerBolus,
+    EcmoCircuitAction,
+    Command,
+    DrawABG,
+    GiveVolume,
+    InsertIABP,
+    ChestTube,
+    ConnectPacemaker,
+    PacemakerAction,
+    SetPacemaker,
+    InsertImpella,
+    SetInfusion,
+    InjectFault,
+    OrderCXR,
+    OrderLabPanel,
+    SetECMO,
+    RemoveDevice,
+    SetHeartMate3,
+    SetIABP,
+    SetImpella,
+    SetImpellaPurge,
+    SetTemporaryVAD,
+    InsertTemporaryVAD,
+    RelieveTamponade,
+    SetPatient,
+    SetVentilator,
+    TransfuseBloodProduct,
+    StartCRRT,
+    SetCRRT,
+    CRRTAction,
+    AdministerDiuretic,
+)
+from app.models.telemetry import (
+    Alarm,
+    AlarmPriority,
+    BloodGas,
+    CannulaeOut,
+    CannulaOut,
+    CircuitNodes,
+    CRRTLimb,
+    CXRFindings,
+    CXRStudy,
+    DistalPerfusionOut,
+    ECMOCircuitMap,
+    MixingZone,
+    Hemodynamics,
+    LabReportOut,
+    LabsLive,
+    Oxygenation,
+    TelemetryFrame,
+    TemporaryVADStatus,
+    Ventilator,
+    Vitals,
+    WaveformChunk,
+)
+
+ML_S_TO_LPM = 60.0 / 1000.0
+AV_OPEN_FLOW_THRESHOLD = 1.0  # mL/s
+STASIS_BEATS = 3
+ASYSTOLE_S = 4.0  # no ventricular beat for this long: monitor heart rate 0, asystole alarm
+TAMPONADE_RELIEF_DELAY_S = 60.0  # set-up time before a re-exploration / drain relieves tamponade
+CRYSTALLOID_RETAINED_FRACTION = 0.3  # fraction of a crystalloid bolus that stays intravascular
+CRYSTALLOID_REDISTRIBUTION_TAU_S = 600.0
+# Lactate: steady state rises once O2 extraction exceeds ~35% (supply-dependent VO2).
+LACTATE_BASELINE = 1.0  # mmol/L
+LACTATE_RISE_TAU_S = 300.0
+LACTATE_CLEAR_TAU_S = 900.0
+LACTATE_CLEAR_TAU_HYPOTENSIVE_S = 1800.0  # hepatic clearance slows while MAP < 65
+# Transcapillary refill after haemorrhage: a share of the lost volume returns as cell-free plasma.
+REFILL_FRACTION = 0.3
+REFILL_TAU_S = 900.0
+
+
+def steady_state_lactate(o2_extraction: float) -> float:
+    return min(20.0, LACTATE_BASELINE + 40.0 * max(0.0, o2_extraction - 0.35) ** 1.5)
+
+
+def dicrotic_notch(tau: float, amplitude: float) -> float:
+    """Arterial-line incisura and dicrotic wave after aortic valve closure (mmHg added to the trace).
+
+    The lumped single-compartment aorta has no inertance, so the incisura (brief backflow that shuts
+    the valve) and the reflected dicrotic wave are added to the displayed arterial waveform, scaled by
+    how briskly the ventricle ejected. No ejection (closed valve on full VA-ECMO / LVAD) = no notch.
+    """
+    if tau < 0.0 or tau > 0.35 or amplitude <= 0.0:
+        return 0.0
+    onset = 1.0 - math.exp(-tau / 0.004)
+    dip = -math.exp(-(((tau - 0.016) / 0.011) ** 2))
+    wave = 0.55 * math.exp(-(((tau - 0.065) / 0.035) ** 2))
+    return amplitude * onset * (dip + wave)
+
+
+NOTCH_MMHG_PER_ML_S = 0.016  # incisura depth per mL/s of peak aortic flow (~6 mmHg in a healthy heart)
+NOTCH_MAX_MMHG = 9.0
+
+
+class _BeatAccumulator:
+    __slots__ = (
+        "t", "sa_sum", "sa_max", "sa_min", "sv_sum", "pa_sum", "pa_max", "pa_min", "pv_sum",
+        "lv_pmax", "lv_vmin", "av_volume", "av_open_t", "notch_t", "pulmonic_volume",
+        "systemic_volume", "lv_out_volume", "edp", "edv", "pa_device_volume", "aortic_peak",
+    )
+
+    def __init__(self) -> None:
+        self.t = 0.0
+        self.sa_sum = 0.0
+        self.sa_max = float("-inf")
+        self.sa_min = float("inf")
+        self.sv_sum = 0.0
+        self.pa_sum = 0.0
+        self.pa_max = float("-inf")
+        self.pa_min = float("inf")
+        self.pv_sum = 0.0
+        self.lv_pmax = float("-inf")
+        self.lv_vmin = float("inf")
+        self.av_volume = 0.0
+        self.av_open_t = 0.0
+        self.notch_t: float | None = None
+        self.pulmonic_volume = 0.0
+        self.systemic_volume = 0.0
+        self.lv_out_volume = 0.0
+        self.pa_device_volume = 0.0  # RA -> PA pumped by an Impella RP / temporary RVAD
+        self.aortic_peak = 0.0  # peak forward aortic valve flow this beat, mL/s
+        self.edp: float | None = None
+        self.edv: float | None = None
+
+
+class MCSSimulation:
+    def __init__(
+        self,
+        circulation: CirculationParams | None = None,
+        respiratory: RespiratoryParams | None = None,
+        dt: float = 0.0005,
+        waveform_rate_hz: float = 125.0,
+        backend: str = "lumped",
+    ) -> None:
+        self.dt = dt
+        self.circ: PhysiologyBackend = create_physiology_backend(circulation, backend)  # type: ignore[arg-type]
+        self.gas = GasExchange(respiratory)
+        self.baseline_params = self.circ.params  # patient's own physiology, before drug effects
+        self.drugs = Pharmacology()
+        self._crystalloid_excess_ml = 0.0
+        self.lactate: float | None = None  # mmol/L, set at the first completed beat
+        self.hco3_base = 24.0  # mEq/L at baseline lactate (lower = pre-existing metabolic acidosis)
+        self.last_abg: BloodGas | None = None
+        self.labs = LabEngine(hemoglobin=self.gas.params.hemoglobin)
+        self.vent = VentilatorModel(VentSettings(tidal_volume_ml=self.gas.params.tidal_volume_ml),
+                                    LungMechanics(compliance_ml_cmh2o=self.gas.params.compliance_ml_cmh2o))
+        self._apnoea_s = 0.0
+        self._va_before_disconnect = 1.0
+        self.last_lab: LabReport | None = None
+        self.cxr_tracker = CXRTracker()
+        self.chest_tubes: dict[str, str] = {}  # site -> route (subxiphoid | lateral); radiographic only
+        self.cxr_studies: list[tuple[int, float, float, CXRFindings]] = []  # id, shot at, resulted at, findings
+        self._refill_pending_ml = 0.0
+        self.last_cannula_change: str | None = None
+        self.time_origin = 0.0  # sim time of scenario T+00:00 (after warm-up); lab/gas times are shown from here
+        self._pre_bleed_volume_ml = 0.0
+        self.ecmo: ECMOCircuit | None = None
+        self.impella: Impella | None = None
+        self.iabp: IABP | None = None
+        self.hm3: HeartMate3 | None = None
+        self.tamponade_relief_at: float | None = None  # sim time when a re-exploration / drain takes effect
+        self.impella_rp: Impella | None = None
+        self.rvad: TemporaryVAD | None = None
+        self.temp_lvad: TemporaryVAD | None = None
+        self.crrt: CRRT | None = None
+        self.renal = RenalModel()
+        self._circuit_held_ml = 0.0  # patient blood sitting in the CRRT circuit (not charted as output)
+        self.hemodynamics: Hemodynamics | None = None
+        self.history: deque[Hemodynamics] = deque(maxlen=30)
+        self._acc = _BeatAccumulator()
+        self._closed_beats = 0
+        self._last_notch: float | None = None
+        self.pacemaker: TemporaryPacemaker | None = None
+        self._av_was_open = False
+        self._notch_at: float | None = None  # sim time of the last aortic valve closure
+        self._notch_amp = 0.0
+        self._paw_mean: float | None = None
+        self._last_v_beat_t = 0.0
+        self._steps_per_sample = max(1, round(1.0 / (waveform_rate_hz * dt)))
+        self.waveform_rate_hz = 1.0 / (self._steps_per_sample * dt)
+        self._step_count = 0
+        self._wave: dict[str, deque[float]] = {}
+        self._wave_max = int(2.0 * self.waveform_rate_hz)  # keep at most 2 s if nobody drains frames
+        self._reset_waveforms()
+
+    # ------------------------------------------------------------ devices
+    def attach_ecmo(
+        self,
+        mode: ECMOMode | str = ECMOMode.VA,
+        rpm: float = 3500.0,
+        sweep_lpm: float = 3.0,
+        fio2: float = 1.0,
+        cannula_resistance_scale: float = 1.0,
+        return_site: str = "femoral",
+    ) -> ECMOCircuit:
+        """cannula_resistance_scale > 1 models smaller cannulae (less flow per RPM)."""
+        params = ECMOCircuitParams()
+        for name in ("r_drain", "k_drain", "r_return", "k_return"):
+            setattr(params, name, getattr(params, name) * cannula_resistance_scale)
+        self.ecmo = ECMOCircuit(ECMOMode(mode), rpm=rpm, sweep_lpm=sweep_lpm, fio2=fio2, params=params)
+        if return_site not in ("femoral", "axillary", "central"):
+            raise ValueError(f"Unknown ECMO return site {return_site}")
+        self.ecmo.return_site = return_site
+        return self.ecmo
+
+    def attach_impella(self, model: ImpellaModel | str = ImpellaModel.CP, p_level: int = 2) -> Impella:
+        self.impella = Impella(ImpellaModel(model), p_level=p_level)
+        return self.impella
+
+    def attach_iabp(self, balloon_volume_ml: float = 40.0, ratio: int = 1) -> IABP:
+        self.iabp = IABP(balloon_volume_ml, ratio)
+        return self.iabp
+
+    def attach_heartmate3(self, speed_rpm: float = 5400.0) -> HeartMate3:
+        self.hm3 = HeartMate3(speed_rpm)
+        return self.hm3
+
+    def attach_impella_rp(self, p_level: int = 4) -> Impella:
+        """Right-sided axial pump: inflow IVC / RA -> outflow pulmonary artery."""
+        if self.rvad is not None:
+            raise ValueError("A temporary RVAD is already supporting the RV")
+        self.impella_rp = Impella(ImpellaModel.RP, p_level=p_level)
+        return self.impella_rp
+
+    def attach_temporary_vad(self, config: str, speed_rpm: float = 3200.0, inflow_site: str | None = None) -> TemporaryVAD:
+        """Temporary centrifugal VAD. RVAD: RA -> PA (dual-lumen); LVAD: LA or LV apex -> aorta."""
+        vad = TemporaryVAD(config, speed_rpm, inflow_site)
+        if config == "RVAD":
+            if self.impella_rp is not None:
+                raise ValueError("An Impella RP is already supporting the RV")
+            self.rvad = vad
+        else:
+            if self.hm3 is not None:
+                raise ValueError("Not with a durable LVAD in place")
+            self.temp_lvad = vad
+        return vad
+
+    def attach_crrt(self, access: str = "catheter", **settings: object) -> CRRT:
+        """CRRT through a dialysis catheter, or in line with the ECMO circuit (access='ecmo')."""
+        if self.crrt is not None and self.crrt.state != "stopped":
+            raise ValueError("CRRT is already running")
+        if access == "ecmo" and self.ecmo is None:
+            raise ValueError("No ECMO circuit to connect the CRRT to; use a dialysis catheter")
+        self.crrt = CRRT(access=access, weight_kg=self.labs.weight_kg, **settings)  # type: ignore[arg-type]
+        return self.crrt
+
+    def attach_pacemaker(self, lead_type: str = "epicardial", atrial_wires: bool | None = None, **settings: object) -> TemporaryPacemaker:
+        """Temporary pacemaker on epicardial wires (post-cardiotomy) or a transvenous RV wire."""
+        if self.pacemaker is not None:
+            raise ValueError("A temporary pacemaker is already connected")
+        pm = TemporaryPacemaker(lead_type, atrial_wires, t_now=self.circ.t, **settings)  # type: ignore[arg-type]
+        self.pacemaker = pm
+        self.circ.conduction.pacer = pm
+        return pm
+
+    def remove_device(self, name: str) -> None:
+        if name not in ("ecmo", "impella", "iabp", "hm3", "impella_rp", "rvad", "temp_lvad", "pacemaker"):
+            raise ValueError(name)
+        setattr(self, name, None)
+        if name == "pacemaker":
+            self.circ.conduction.pacer = None
+        if name == "iabp":
+            self.circ.arterial_displacement = 0.0
+            self.circ.outflow_impedance = 0.0
+
+    # -------------------------------------------------------------- stepping
+    @property
+    def time(self) -> float:
+        return self.circ.t
+
+    def step(self) -> None:
+        c = self.circ
+        dt = self.dt
+        if self.iabp is not None:
+            c.arterial_displacement = self.iabp.update(c.t, dt)
+            c.outflow_impedance = self.iabp.outflow_impedance
+        pr = c.pressures()
+        f = c.native_flows(pr)
+        ext = ExternalFlows()
+        v_lv = c.lv_volume()
+        lv_v0 = c.params.lv.v0
+        if self.impella is not None:
+            ext.lv_to_sa += self.impella.compute_flow(pr.lv, pr.sa, v_lv, lv_v0, dt)
+            self.impella.accumulate(dt)
+        if self.hm3 is not None:
+            ext.lv_to_sa += self.hm3.compute_flow(pr.lv, pr.sa, v_lv, lv_v0, c.t)
+            self.hm3.accumulate(dt)
+        ra_v0 = c.params.ra.v0
+        if self.impella_rp is not None:
+            rp = self.impella_rp
+            ext.ra_to_pa += rp.compute_flow(pr.ra, pr.pa, c.v[RA], ra_v0, dt)
+            if rp.position is ImpellaPosition.OUTLET_IN_RV:
+                rp.placement_signal = pr.rv  # outlet pressure lumen now sits in the RV
+            rp.accumulate(dt)
+        if self.rvad is not None:
+            rv_ = self.rvad
+            if rv_.delivers_to_pa:
+                ext.ra_to_pa += rv_.compute_flow(pr.ra, pr.pa, c.v[RA], ra_v0, dt)
+            else:
+                ext.ra_to_rv += rv_.compute_flow(pr.ra, pr.rv, c.v[RA], ra_v0, dt)
+            rv_.accumulate(dt)
+        if self.temp_lvad is not None:
+            tl = self.temp_lvad
+            if tl.inflow_site == "la":
+                ext.la_to_sa += tl.compute_flow(pr.la, pr.sa, c.v[LA], c.params.la.v0, dt)
+            else:
+                ext.lv_to_sa += tl.compute_flow(pr.lv, pr.sa, v_lv, lv_v0, dt)
+            tl.accumulate(dt)
+        if self.ecmo is not None:
+            if self.ecmo.mode is ECMOMode.VA:
+                # V-AV: the jugular limb returns to the systemic veins (no net venous drainage).
+                ext.sv_to_sa = self.ecmo.compute_flow(pr.sv, pr.sa) * (1.0 - self.ecmo.venous_return_fraction)
+            else:
+                ext.sv_to_sv = self.ecmo.compute_flow(pr.sv, pr.sv)
+            self.ecmo.accumulate(dt)
+
+        # Arterial line (radial / aortic root) pressure: proximal to any IABP occlusion.
+        p_art = pr.sa + f.aortic * c.outflow_impedance
+        a = self._acc
+        if a.edp is None:
+            a.edp = pr.lv
+            a.edv = v_lv
+        a.t += dt
+        a.sa_sum += p_art * dt
+        a.sa_max = max(a.sa_max, p_art)
+        a.sa_min = min(a.sa_min, p_art)
+        a.sv_sum += pr.ra * dt  # CVP = right atrial pressure
+        a.pa_sum += pr.pa * dt
+        a.pa_max = max(a.pa_max, pr.pa)
+        a.pa_min = min(a.pa_min, pr.pa)
+        a.pv_sum += pr.la * dt  # PCWP = left atrial pressure
+        a.lv_pmax = max(a.lv_pmax, pr.lv)
+        a.lv_vmin = min(a.lv_vmin, v_lv)
+        av_open = f.aortic > AV_OPEN_FLOW_THRESHOLD
+        if av_open:
+            a.av_open_t += dt
+            a.notch_t = c.t_in_beat + dt
+            a.aortic_peak = max(a.aortic_peak, f.aortic)
+        elif self._av_was_open:
+            amp = min(NOTCH_MAX_MMHG, NOTCH_MMHG_PER_ML_S * a.aortic_peak)
+            if self.iabp is not None and self.iabp.nominal_volume > 0:
+                amp *= max(0.0, 1.0 - self.iabp.volume / self.iabp.nominal_volume)  # early inflation hides the notch
+            self._notch_at, self._notch_amp = c.t, amp
+        self._av_was_open = av_open
+        a.av_volume += f.aortic * dt
+        a.pulmonic_volume += f.pulmonic * dt
+        a.systemic_volume += (f.systemic + f.bronchial) * dt
+        a.lv_out_volume += (f.aortic + ext.lv_to_sa + ext.la_to_sa) * dt
+        a.pa_device_volume += ext.ra_to_pa * dt
+        if self.iabp is not None:
+            self.iabp.observe(p_art, c.t_in_beat, av_open)
+
+        if self._step_count % self._steps_per_sample == 0:
+            w = self._wave
+            w["ecg"].append(round(c.conduction.ecg(c.t, c.params.rhythm), 3))
+            notch = dicrotic_notch(c.t - self._notch_at, self._notch_amp) if self._notch_at is not None else 0.0
+            w["abp"].append(round(p_art + notch, 1))
+            w["pap"].append(round(pr.pa, 1))
+            w["cvp"].append(round(pr.ra, 2))
+            w["lvp"].append(round(pr.lv, 1))
+            w["lv_volume"].append(round(v_lv, 1))
+            w["rv_volume"].append(round(c.rv_volume(), 1))
+            w["rv_pressure"].append(round(pr.rv, 1))
+            w["aortic_flow"].append(round(f.aortic, 1))
+            w["mitral_flow"].append(round(f.mitral, 1))
+            w["ra_volume"].append(round(c.v[RA], 1))
+            w["la_volume"].append(round(c.v[LA], 1))
+            w["tricuspid_flow"].append(round(f.tricuspid, 1))
+            w["pulmonic_flow"].append(round(f.pulmonic, 1))
+            if self.impella is not None:
+                w["impella_motor_current"].append(round(self.impella.motor_current, 0))
+                w["impella_placement_signal"].append(round(self.impella.placement_signal, 1))
+            if self.iabp is not None:
+                w["iabp_balloon_volume"].append(round(self.iabp.volume, 1))
+                w["iabp_balloon_pressure"].append(round(self.iabp.balloon_pressure, 1))
+            if self.hm3 is not None:
+                w["hm3_flow"].append(round(self.hm3.flow * ML_S_TO_LPM, 2))
+                w["hm3_power"].append(round(self.hm3.power, 2))
+            if self.impella_rp is not None:
+                w["impella_rp_motor_current"].append(round(self.impella_rp.motor_current, 0))
+                w["impella_rp_placement_signal"].append(round(self.impella_rp.placement_signal, 1))
+            if self.rvad is not None:
+                w["rvad_flow"].append(round(self.rvad.flow * ML_S_TO_LPM, 2))
+            if self.temp_lvad is not None:
+                w["temp_lvad_flow"].append(round(self.temp_lvad.flow * ML_S_TO_LPM, 2))
+            paw, vflow, vvol, _ = self.vent.sample(c.t)
+            w["paw"].append(round(paw, 1))
+            w["vent_flow"].append(round(vflow, 1))
+            w["vent_volume"].append(round(vvol))
+            self._update_variability(paw)
+        self._step_count += 1
+
+        if c.step(dt, f, ext):
+            self._end_beat()
+
+    def _update_variability(self, paw_cmh2o: float) -> None:
+        """Zero-mean physiological fluctuations: respiratory swings in pleural pressure (ventilator
+        breaths or spontaneous breathing) and slow vasomotor drift of systemic vascular tone."""
+        c = self.circ
+        k = c.params.variability
+        if k <= 0.0:
+            c.itp_dynamic, c.svr_scale = 0.0, 1.0
+            return
+        t = c.t
+        v = self.vent
+        if v.intubated and not v.mechanics.disconnected:
+            c.conduction.resp_period = 60.0 / max(v.settings.rate, 4.0)
+            self._paw_mean = paw_cmh2o if self._paw_mean is None else self._paw_mean + (paw_cmh2o - self._paw_mean) * 0.002
+            # ~35% of the airway pressure swing reaches the pleural space (cmH2O -> mmHg)
+            c.itp_dynamic = k * 0.35 * 0.735 * (paw_cmh2o - self._paw_mean)
+        else:
+            self._paw_mean = None
+            rp = 60.0 / 14.0
+            c.conduction.resp_period = rp
+            ph = (t % rp) / rp
+            insp = math.sin(math.pi * ph / 0.4) ** 2 if ph < 0.4 else 0.0
+            c.itp_dynamic = -k * 3.0 * (insp - 0.2)  # spontaneous inspiration lowers pleural pressure
+        c.svr_scale = 1.0 + k * (0.012 * math.sin(2.0 * math.pi * t / 10.5)
+                                 + 0.025 * math.sin(2.0 * math.pi * t / 97.0 + 2.1)
+                                 + 0.018 * math.sin(2.0 * math.pi * t / 263.0 + 0.5))
+
+    def _end_beat(self) -> None:
+        a = self._acc
+        c = self.circ
+        T = a.t
+        av_open_ms = a.av_open_t * 1000.0
+        closed = a.av_open_t < 0.001
+        self._closed_beats = self._closed_beats + 1 if closed else 0
+        edv = a.edv if a.edv is not None else c.lv_volume()
+        sv_native = a.av_volume
+        pause = c.last_boundary_pause
+        since_v = c.t - c.conduction.t_last_v
+        hr = 60.0 / c.conduction.last_rr if not pause else (0.0 if since_v >= ASYSTOLE_S else 60.0 / since_v)
+        h = Hemodynamics(
+            heart_rate=round(hr, 1),
+            systolic_bp=a.sa_max,
+            diastolic_bp=a.sa_min,
+            mean_arterial_pressure=a.sa_sum / T,
+            pulse_pressure=a.sa_max - a.sa_min,
+            cvp=a.sv_sum / T,
+            pa_systolic=a.pa_max,
+            pa_diastolic=a.pa_min,
+            pa_mean=a.pa_sum / T,
+            pcwp=a.pv_sum / T,
+            lvedp=a.edp if a.edp is not None else 0.0,
+            lv_peak_systolic_pressure=a.lv_pmax,
+            lvedv=edv,
+            lvesv=a.lv_vmin,
+            lv_ejection_fraction=max(0.0, (edv - a.lv_vmin) / edv) if edv > 0 else 0.0,
+            native_stroke_volume=sv_native,
+            native_cardiac_output=sv_native / T * ML_S_TO_LPM,
+            rv_output=a.pulmonic_volume / T * ML_S_TO_LPM,
+            total_systemic_flow=a.systemic_volume / T * ML_S_TO_LPM,
+            aortic_valve_open_ms=av_open_ms,
+            aortic_valve_closed=closed,
+            lv_stasis=self._closed_beats >= STASIS_BEATS,
+            pericardial_pressure=c.params.pericardial_pressure,
+        )
+        self.hemodynamics = h
+        self.history.append(h)
+        lv_output_lpm = a.lv_out_volume / T * ML_S_TO_LPM
+
+        if self.impella is not None:
+            self.impella.end_beat(T)
+        if self.hm3 is not None:
+            self.hm3.end_beat(T)
+            self.hm3.ramp_tick(c.t, h)
+        if self.impella_rp is not None:
+            self.impella_rp.end_beat(T)
+        for vad in (self.rvad, self.temp_lvad):
+            if vad is not None:
+                vad.end_beat()
+        if self.ecmo is not None:
+            self.ecmo.end_beat(lv_output_lpm)
+            self._ecmo_beat(lv_output_lpm, h, T)
+        if self.iabp is not None:
+            self.iabp.end_beat()
+
+        if self.tamponade_relief_at is not None and c.t >= self.tamponade_relief_at:
+            self.tamponade_relief_at = None
+            self._set_baseline(pericardial_pressure=0.0)
+        self._ventilator_beat()
+        ecmo = self.ecmo
+        pulmonary_flow = h.rv_output + a.pa_device_volume / T * ML_S_TO_LPM
+        oxy_rvad = self.rvad if self.rvad is not None and self.rvad.oxygenator else None
+        if oxy_rvad is not None:
+            oxy_rvad.tick_exchange(T)
+        if ecmo is None and oxy_rvad is not None and oxy_rvad.gas_exchange_active:
+            # Oxy-RVAD: RA blood is oxygenated and returned to the PA (or RV if migrated), i.e. VV
+            # physiology without recirculation (inflow and outflow separated by the RV).
+            inputs = GasExchangeInputs(
+                lv_output_lpm=lv_output_lpm,
+                pulmonary_flow_lpm=pulmonary_flow,
+                ecmo_flow_lpm=oxy_rvad.flow_lpm,
+                ecmo_mode="VV",
+                oxygenator_po2=oxy_rvad.post_oxygenator_po2,
+                membrane_co2_clearance_lpm=oxy_rvad.co2_clearance_lpm(),
+                recirculation=0.0,
+            )
+        else:
+            inputs = GasExchangeInputs(
+                lv_output_lpm=lv_output_lpm,
+                pulmonary_flow_lpm=pulmonary_flow,
+                ecmo_flow_lpm=ecmo.flow_lpm if ecmo else 0.0,
+                ecmo_mode=ecmo.mode.value if ecmo else None,
+                oxygenator_po2=ecmo.post_oxygenator_po2 if ecmo else None,
+                membrane_co2_clearance_lpm=ecmo.co2_clearance_lpm() if ecmo else 0.0,
+                recirculation=ecmo.recirculation if ecmo else 0.0,
+                vav_fraction=ecmo.venous_return_fraction if ecmo else 0.0,
+                upper_body_return=bool(ecmo and ecmo.return_site != "femoral"),
+            )
+        self.gas.update(inputs, elapsed_s=T)
+        self._update_lactate(h.total_systemic_flow, T)
+        self.labs.update(self, T)
+        self.cxr_tracker.update(self, T)
+        self._renal_beat(h, T)
+
+        self._update_drugs_and_fluids(T)
+        notch = a.notch_t if not closed else None
+        self._acc = _BeatAccumulator()
+        if self.iabp is not None and not pause:
+            upstroke = a.notch_t - a.av_open_t if not closed else None
+            self.iabp.on_beat_start(c.t, c.period, notch, h.pulse_pressure, upstroke)
+
+    def _renal_beat(self, h: Hemodynamics, elapsed_s: float) -> None:
+        """Kidneys, maintenance fluid and CRRT: volume changes (time-compressed) and circuit blood shifts."""
+        r = self.renal
+        r.weight_kg = self.labs.weight_kg
+        dv = r.update(self, elapsed_s)
+        crrt = self.crrt
+        if crrt is not None and crrt.state != "stopped":
+            e = self.ecmo
+            shift = crrt.tick(elapsed_s, h.cvp, self.labs.hemoglobin * 3.0 / 100.0, self.labs.act, self.labs.anti_xa,
+                              e.mean_pre if e is not None else None, e.mean_post if e is not None else None)
+            if shift:
+                self._circuit_blood(shift)
+            cl = crrt.clearance_ml_min(self.labs.hemoglobin * 3.0 / 100.0)
+            if cl > 0.0:  # bicarbonate-buffered fluids correct metabolic acidosis
+                w = cl / (cl + 15.0)
+                self.hco3_base += (25.0 - self.hco3_base) * w * (1.0 - math.exp(-elapsed_s / 600.0))
+            uf = crrt.actual_net_uf_ml_h() * FLUID_TIME_SCALE * elapsed_s / 3600.0
+            r.uf_ml += uf
+            dv -= uf
+        if abs(dv) > 1e-9:
+            self.circ.add_volume(dv)
+            self.labs.on_volume_change(dv, "free", self.circ.total_volume)
+
+    def _circuit_blood(self, ml: float) -> None:
+        """Blood entering (negative) or returning from (positive) an extracorporeal circuit."""
+        self.circ.add_volume(ml)
+        self.labs.on_volume_change(ml, "blood" if ml < 0 else "returned_blood", self.circ.total_volume)
+        # Priming and returning the circuit is not charted on the I&O; only blood that is never
+        # returned (a clotted set, a disconnect without return) counts as a loss.
+        self._circuit_held_ml = max(0.0, self._circuit_held_ml - ml)
+        if self._circuit_held_ml > CIRCUIT_VOLUME_ML:
+            self.renal.other_out_ml += self._circuit_held_ml - CIRCUIT_VOLUME_ML
+            self._circuit_held_ml = CIRCUIT_VOLUME_ML
+
+    def _ecmo_beat(self, lv_output_lpm: float, h: Hemodynamics, elapsed_s: float) -> None:
+        e = self.ecmo
+        assert e is not None
+        self._lv_output_lpm = lv_output_lpm
+        if e.exchange_remaining_s > 0.0:
+            e.exchange_remaining_s = max(0.0, e.exchange_remaining_s - elapsed_s)
+            if e.exchange_remaining_s == 0.0:
+                e.membrane_clot = 0.0
+        # Cannulated-limb NIRS (femoral VA): a large arterial cannula without a patent DPC starves the leg.
+        c = e.cannulae
+        if e.mode is ECMOMode.VA and e.return_site == "femoral":
+            base = 72.0 * min(1.0, self.gas.spo2_lower / 0.97) - 0.5 * max(0.0, 60.0 - h.mean_arterial_pressure)
+            dpc_ok = c.dpc is not None and c.dpc.present and c.dpc.patent
+            if not dpc_ok and c.ret.size_fr >= 19.0:
+                target = min(base, 36.0)
+            elif not dpc_ok and c.ret.size_fr >= 17.0:
+                target = base - 12.0
+            elif not dpc_ok:
+                target = base - 5.0
+            else:
+                target = base
+            target = min(85.0, max(15.0, target))
+            if e.limb_nirs is None:
+                e.limb_nirs = target
+            e.limb_nirs += (target - e.limb_nirs) * (1.0 - math.exp(-elapsed_s / 60.0))
+        else:
+            e.limb_nirs = None
+
+    def _ventilator_beat(self) -> None:
+        """Recompute the steady breath if anything changed and push its effects into gas exchange and the circulation."""
+        v, r = self.vent, self.gas.params
+        if v.intubated is None:
+            v.intubated = self.ecmo is not None or r.shunt_fraction >= 0.3
+        if not v.intubated:
+            r.ventilation_scale, r.peep_delivered = 1.0, None
+            b = self.baseline_params
+            if b.intrathoracic_pressure != 0.0 or b.pvr_lung_factor != 1.0:
+                self._set_baseline(intrathoracic_pressure=0.0, pvr_lung_factor=1.0)
+            return
+        if v._ref is None:
+            v.settings.tidal_volume_ml = r.tidal_volume_ml  # scenario loaders set these before the first beat
+        v.mechanics.compliance_ml_cmh2o = r.compliance_ml_cmh2o
+        if v.mechanics.disconnected:
+            # Apnoea: lung O2 stores and CO2 buffering soften the first minutes, so effective
+            # ventilation decays over ~2 min (time-compressed) instead of stopping at once.
+            self._apnoea_s += self._acc.t
+            r.ventilation_scale = self._va_before_disconnect * math.exp(-self._apnoea_s / 120.0)
+        else:
+            self._apnoea_s = 0.0
+        if not v.update(r.peep):
+            return
+        k = v.coupling()
+        if v.mechanics.disconnected:
+            k.va_scale = r.ventilation_scale
+        else:
+            self._va_before_disconnect = k.va_scale
+        r.ventilation_scale = k.va_scale
+        r.peep_delivered = k.peep_delivered
+        b = self.baseline_params
+        if abs(b.intrathoracic_pressure - k.intrathoracic_mmhg) > 1e-6 or abs(b.pvr_lung_factor - k.pvr_factor) > 1e-6:
+            self._set_baseline(intrathoracic_pressure=k.intrathoracic_mmhg, pvr_lung_factor=k.pvr_factor)
+
+    def ventilator_out(self) -> Ventilator:
+        g, v = self.gas, self.vent
+        s, cyc = v.settings, v.cycle
+        rd = lambda x, n=1: None if x is None else round(x, n)  # noqa: E731
+        period = 60.0 / max(s.rate, 1.0)
+        ti = min(s.ti_s, 0.8 * period)
+        return Ventilator(
+            fio2=round(g.params.fio2, 2), peep=round(g.params.peep, 1),
+            compliance_ml_cmh2o=round(v.mechanics.compliance_ml_cmh2o, 1),
+            plateau_pressure=rd(cyc.plateau) if cyc else None,
+            mode=s.mode, set_rate=round(s.rate), measured_rate=0 if v.mechanics.disconnected else round(s.rate),
+            set_tidal_volume_ml=round(s.tidal_volume_ml), inspiratory_pressure=round(s.inspiratory_pressure, 1),
+            ti_s=round(ti, 2), ie_ratio=f"1:{(period - ti) / ti:.1f}", ett_id_mm=s.ett_id_mm, atc_percent=round(s.atc_percent),
+            airway_resistance=round(v.mechanics.airway_resistance, 1),
+            peak_pressure=rd(cyc.peak) if cyc else None, mean_pressure=rd(cyc.mean) if cyc else None,
+            total_peep=rd(cyc.total_peep) if cyc else None, auto_peep=rd(cyc.auto_peep) if cyc else None,
+            exhaled_tidal_volume_ml=round(cyc.vte_ml) if cyc else None,
+            minute_ventilation_lpm=rd(cyc.minute_ventilation_lpm) if cyc else None,
+            peak_flow_lpm=round(cyc.peak_flow_lpm) if cyc else None,
+            static_compliance=rd(cyc.static_compliance) if cyc else None,
+            dynamic_compliance=rd(cyc.dynamic_compliance) if cyc else None,
+            resistance=rd(cyc.resistance) if cyc else None,
+            driving_pressure=rd(cyc.driving_pressure) if cyc else None,
+            peak_tracheal_pressure=rd(max(cyc.p_trach)) if cyc and cyc.p_trach else None,
+            disconnected=v.mechanics.disconnected, ett_obstruction=round(v.mechanics.ett_obstruction, 2),
+            intubated=bool(v.intubated),
+        )
+
+    def ventilator_alarms(self) -> list[Alarm]:
+        v, cyc = self.vent, self.vent.cycle
+        out: list[Alarm] = []
+        if not v.intubated:
+            return out
+        if v.mechanics.disconnected:
+            return [Alarm(code="vent.disconnect", message="Ventilator: circuit disconnect / apnoea, no exhaled volume.", priority=AlarmPriority.HIGH, source="ventilator")]
+        if cyc is None:
+            return out
+        if cyc.peak > 40.0:
+            out.append(Alarm(code="vent.high_peak", message=f"Ventilator: high airway pressure {cyc.peak:.0f} cmH2O.", priority=AlarmPriority.HIGH, source="ventilator"))
+        if cyc.plateau > 30.0:
+            out.append(Alarm(code="vent.high_plateau", message=f"Plateau {cyc.plateau:.0f} cmH2O (> 30).", priority=AlarmPriority.MEDIUM, source="ventilator"))
+        if cyc.auto_peep > 5.0:
+            out.append(Alarm(code="vent.auto_peep", message=f"Intrinsic PEEP {cyc.auto_peep:.0f} cmH2O: incomplete exhalation.", priority=AlarmPriority.MEDIUM, source="ventilator"))
+        if v.settings.mode == "PC" and cyc.vte_ml < 250.0:
+            out.append(Alarm(code="vent.low_vte", message=f"Low exhaled tidal volume {cyc.vte_ml:.0f} mL.", priority=AlarmPriority.MEDIUM, source="ventilator"))
+        return out
+
+    def ecmo_circuit_map(self) -> ECMOCircuitMap | None:
+        e = self.ecmo
+        if e is None:
+            return None
+        g = self.gas
+        c = e.cannulae
+        pre = None if g.pre_oxy_po2 is None else saturation(g.pre_oxy_po2)
+        post = None if g.post_oxy_po2 is None else saturation(g.post_oxy_po2)
+        vent = None
+        vent_flow = None
+        config = c.configuration
+        if e.mode is ECMOMode.VA and e.venous_return_fraction > 0:
+            vent, vent_flow, config = "v_av", round(e.flow_lpm * e.venous_return_fraction, 2), "V_AV_Hybrid"
+        elif self.impella is not None:
+            vent, vent_flow = "impella", round(self.impella.status().flow_lpm, 2)
+        cannulae = CannulaeOut(
+            configuration=config,  # type: ignore[arg-type]
+            drainage=CannulaOut(site=c.drainage.site, size_fr=c.drainage.size_fr, tip=c.drainage.tip, depth_offset_cm=c.drainage.depth_offset_cm),
+            ret=CannulaOut(site=c.ret.site, size_fr=c.ret.size_fr, tip=c.ret.tip, depth_offset_cm=c.ret.depth_offset_cm),
+            dpc=DistalPerfusionOut(present=c.dpc.present, size_fr=c.dpc.size_fr, patent=c.dpc.patent) if c.dpc else None,
+            drainage_max_flow_lpm=round(e.max_drainage_flow_lpm(), 2),
+            tip_separation_cm=round(c.tip_separation_cm, 1) if e.mode is ECMOMode.VV else None,
+            limb_nirs=None if e.limb_nirs is None else round(e.limb_nirs),
+            vent_limb=vent,  # type: ignore[arg-type]
+            vent_limb_flow_lpm=vent_flow,
+        )
+        nodes = CircuitNodes(
+            venous_p=round(e.mean_inlet, 1), venous_so2=None if pre is None else round(pre, 3),
+            chatter=e.mean_inlet < CHATTER_PVEN or e.mean_capped > 0.2 or e.min_drainage_fraction < 0.8,
+            pump_rpm=e.rpm, pump_flow_lpm=round(e.flow_lpm, 2), cavitation=e.mean_inlet < CAVITATION_PVEN, air=e.air_in_circuit,
+            p_int=round(e.mean_pre, 1), p_post=round(e.mean_post, 1), delta_p=round(e.transmembrane_pressure, 1),
+            post_so2=None if post is None else round(post, 3), clot=e.transmembrane_pressure > 50.0,
+            exchange_remaining_s=round(e.exchange_remaining_s), p_art=round(e.mean_post, 1),
+            return_so2=None if post is None else round(post, 3),
+        )
+        mixing = None
+        if e.mode is ECMOMode.VA and e.return_site == "femoral":
+            q_lv = max(0.0, getattr(self, "_lv_output_lpm", 0.0))
+            q_art = max(0.0, e.flow_lpm * (1.0 - e.venous_return_fraction))
+            frac = q_lv / max(q_lv + q_art, 1e-6) if q_lv + q_art > 0.05 else 1.0
+            pos, label, perfused = aortic_watershed(frac)
+            mixing = MixingZone(position=round(pos, 3), label=label, native_fraction=round(frac, 3),
+                                native_so2=round(saturation(g.po2_native), 3), circuit_so2=None if post is None else round(post, 3),
+                                native_perfused=perfused)
+        crrt = None
+        k = self.crrt
+        if k is not None and k.state != "stopped" and k.access == "ecmo":
+            crrt = CRRTLimb(state=k.state, modality=k.modality, blood_flow_lpm=round(k.blood_flow / 1000.0, 3),
+                            p_access=round(k.p_access), p_return=round(k.p_return),
+                            alarm=any(a.priority is AlarmPriority.HIGH or a.priority is AlarmPriority.MEDIUM for a in k.alarms()))
+        return ECMOCircuitMap(cannulae=cannulae, nodes=nodes, mixing=mixing, crrt=crrt, upper_body_so2=round(g.spo2_upper, 3),
+                              lower_body_so2=round(g.spo2_lower, 3), mixed_venous_so2=round(g.svo2, 3))
+
+    def _update_lactate(self, systemic_flow_lpm: float, elapsed_s: float) -> None:
+        g = self.gas
+        hb = g.params.hemoglobin
+        up = g.params.upper_body_flow_fraction
+        cao2 = up * content(g.po2_upper, hb) + (1.0 - up) * content(g.po2_lower, hb)  # mL O2/dL
+        do2 = cao2 * 10.0 * max(systemic_flow_lpm, 0.1)  # mL O2/min
+        target = steady_state_lactate(g.params.vo2_ml_min / do2)
+        if self.lactate is None:
+            self.lactate = LACTATE_BASELINE
+        if target > self.lactate:
+            tau = LACTATE_RISE_TAU_S
+        else:
+            h = self.hemodynamics
+            tau = LACTATE_CLEAR_TAU_HYPOTENSIVE_S if h is not None and h.mean_arterial_pressure < 65 else LACTATE_CLEAR_TAU_S
+        self.lactate += (target - self.lactate) * (1.0 - math.exp(-elapsed_s / tau))
+
+    def acid_base(self) -> tuple[float, float]:
+        """(arterial pH, HCO3-): lactic acid consumes bicarbonate; PaCO2 from gas exchange."""
+        lactate = self.lactate if self.lactate is not None else LACTATE_BASELINE
+        hco3 = max(6.0, self.hco3_base - 0.9 * (lactate - LACTATE_BASELINE))
+        paco2 = max(self.gas.paco2, 5.0)
+        return 6.1 + math.log10(hco3 / (0.0307 * paco2)), hco3
+
+    def site_po2(self, site: str) -> float:
+        g = self.gas
+        if site == "right_radial":
+            return g.po2_upper
+        if site == "left_radial":
+            # Left subclavian sits in the arch mixing zone on femoral VA-ECMO: half native, half circuit blood.
+            hb = g.params.hemoglobin
+            return po2_from_content(0.5 * (content(g.po2_upper, hb) + content(g.po2_lower, hb)), hb)
+        return g.po2_lower
+
+    def blood_gas(self, site: str = "right_radial") -> BloodGas:
+        """Arterial blood gas from the current state. Lactic acid consumes bicarbonate."""
+        lactate = self.lactate if self.lactate is not None else LACTATE_BASELINE
+        ph, hco3 = self.acid_base()
+        paco2 = max(self.gas.paco2, 5.0)
+        be = 0.93 * (hco3 - 24.4 + 14.8 * (ph - 7.4))
+        pao2 = self.site_po2(site)
+        return BloodGas(
+            site=site,  # type: ignore[arg-type]
+            sim_time_s=round(self.time - self.time_origin, 1),
+            ph=round(ph, 2),
+            paco2=round(paco2, 0),
+            pao2=round(pao2, 0),
+            sao2=round(saturation(pao2), 3),
+            hco3=round(hco3, 1),
+            base_excess=round(be, 1),
+            lactate=round(lactate, 1),
+        )
+
+    def _update_drugs_and_fluids(self, elapsed_s: float) -> None:
+        if self.drugs.active:
+            self.drugs.advance(elapsed_s)
+            self.circ.params = self.drugs.apply(self.baseline_params)
+        if self._crystalloid_excess_ml > 0.5:
+            leave = self._crystalloid_excess_ml * (1.0 - math.exp(-elapsed_s / CRYSTALLOID_REDISTRIBUTION_TAU_S))
+            self._crystalloid_excess_ml -= leave
+            self.circ.add_volume(-leave)
+        if self._refill_pending_ml > 0.5:
+            back = self._refill_pending_ml * (1.0 - math.exp(-elapsed_s / REFILL_TAU_S))
+            self._refill_pending_ml -= back
+            # Refill is driven by the volume deficit: it stops once fluids have restored the pre-bleed volume.
+            back = min(back, max(0.0, self._pre_bleed_volume_ml - self.circ.total_volume))
+            if back > 0.0:
+                self.circ.add_volume(back)
+
+    def _set_baseline(self, **changes: object) -> None:
+        self.baseline_params = replace(self.baseline_params, **changes)  # type: ignore[arg-type]
+        self.circ.params = self.drugs.apply(self.baseline_params) if self.drugs.active else self.baseline_params
+
+    def run(self, seconds: float) -> None:
+        for _ in range(int(round(seconds / self.dt))):
+            self.step()
+
+    def run_beats(self, n: int) -> None:
+        target = self.circ.beat_index + n
+        while self.circ.beat_index < target:
+            self.step()
+
+    def advance(self, seconds: float) -> TelemetryFrame:
+        """Advance the simulation and return a telemetry frame (used by the 30 Hz broadcaster)."""
+        self.run(seconds)
+        return self.frame()
+
+    # ------------------------------------------------------------- telemetry
+    def clear_waveforms(self) -> None:
+        """Discard buffered samples (e.g. after scenario warm-up, before the first broadcast)."""
+        self._reset_waveforms()
+
+    def _reset_waveforms(self) -> None:
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "impella_rp_motor_current", "impella_rp_placement_signal", "rvad_flow", "temp_lvad_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "ra_volume", "la_volume", "tricuspid_flow", "pulmonic_flow", "paw", "vent_flow", "vent_volume"]
+        self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
+
+    def oxygenation(self) -> Oxygenation:
+        g = self.gas
+        return Oxygenation(
+            spo2_right_radial=round(g.spo2_upper, 4),
+            spo2_lower_body=round(g.spo2_lower, 4),
+            pao2_right_radial=round(g.po2_upper, 1),
+            pao2_lower_body=round(g.po2_lower, 1),
+            paco2=round(g.paco2, 1),
+            svo2=round(g.svo2, 4),
+            pre_oxygenator_saturation=None if g.pre_oxy_po2 is None else round(saturation(g.pre_oxy_po2), 4),
+            post_oxygenator_saturation=None if g.post_oxy_po2 is None else round(saturation(g.post_oxy_po2), 4),
+        )
+
+    def _rvad_status(self) -> TemporaryVADStatus:
+        assert self.rvad is not None
+        g = self.gas
+        if self.rvad.oxygenator and self.ecmo is None and g.pre_oxy_po2 is not None and g.post_oxy_po2 is not None:
+            return self.rvad.status(round(saturation(g.pre_oxy_po2), 4), round(saturation(g.post_oxy_po2), 4))
+        return self.rvad.status()
+
+    def vitals(self) -> Vitals | None:
+        h = self.hemodynamics
+        if h is None:
+            return None
+        g = self.gas
+        # Monitor heart rate: averaged over the last few beats, as bedside monitors do.
+        recent = [x.heart_rate for x in list(self.history)[-4:]]
+        hr = 0.0 if h.heart_rate == 0.0 else sum(recent) / len(recent)
+        return Vitals(
+            heart_rate=round(hr),
+            systolic_bp=round(h.systolic_bp),
+            diastolic_bp=round(h.diastolic_bp),
+            mean_arterial_pressure=round(h.mean_arterial_pressure),
+            pa_systolic=round(h.pa_systolic),
+            pa_diastolic=round(h.pa_diastolic),
+            pa_mean=round(h.pa_mean),
+            cvp=round(h.cvp),
+            pcwp=round(h.pcwp),
+            spo2=round(100 * g.spo2_upper),
+            spo2_lower_body=round(100 * g.spo2_lower),
+            svo2=round(100 * g.svo2),
+            cardiac_output_lpm=round(h.total_systemic_flow, 1),
+            lvef_percent=round(100 * h.lv_ejection_fraction),
+            rhythm=self.circ.params.rhythm,  # type: ignore[arg-type]
+            paced=self.circ.conduction.v_kind == "paced",
+        )
+
+    @property
+    def lv_device_flow_lpm(self) -> float:
+        """Blood pumped out of the LV by an Impella or durable LVAD (beat-averaged, L/min)."""
+        q = 0.0
+        if self.impella is not None:
+            q += max(0.0, self.impella.flow_lpm)
+        if self.hm3 is not None:
+            q += max(0.0, self.hm3.flow_lpm)
+        if self.temp_lvad is not None and self.temp_lvad.inflow_site == "lv":
+            # LA drainage does not wash the LV: a closed aortic valve then means true LV stasis.
+            q += max(0.0, self.temp_lvad.flow_lpm)
+        return q
+
+    def alarms(self) -> list[Alarm]:
+        out: list[Alarm] = []
+        h = self.hemodynamics
+        if h is not None:
+            if h.mean_arterial_pressure < 60.0:
+                out.append(Alarm(code="patient.map_low", message=f"MAP {h.mean_arterial_pressure:.0f} mmHg", priority=AlarmPriority.HIGH, source="patient"))
+            if h.lv_stasis:
+                if self.lv_device_flow_lpm >= 1.0:
+                    # A running Impella/LVAD washes the LV; the residual concern is aortic root stasis.
+                    out.append(Alarm(code="patient.av_closed_vented", message="Aortic valve closed on LV device support: watch aortic root stasis, consider allowing some ejection.", priority=AlarmPriority.ADVISORY, source="patient"))
+                else:
+                    out.append(Alarm(code="patient.av_closed", message="Aortic valve not opening: LV stasis / thrombus risk. Consider LV venting.", priority=AlarmPriority.HIGH, source="patient"))
+            if h.pcwp > 25.0:
+                out.append(Alarm(code="patient.pcwp_high", message=f"PCWP {h.pcwp:.0f} mmHg: pulmonary oedema risk.", priority=AlarmPriority.MEDIUM, source="patient"))
+        if self.gas.spo2_upper < 0.88:
+            out.append(Alarm(code="patient.spo2_low", message=f"Right radial SpO2 {self.gas.spo2_upper * 100:.0f}%", priority=AlarmPriority.HIGH, source="patient"))
+        if h is not None:
+            if h.heart_rate == 0.0:
+                out.append(Alarm(code="patient.asystole", message="ASYSTOLE: no ventricular complexes.", priority=AlarmPriority.HIGH, source="patient"))
+            elif h.heart_rate < 40.0:
+                out.append(Alarm(code="patient.brady", message=f"Extreme bradycardia, HR {h.heart_rate:.0f}.", priority=AlarmPriority.HIGH, source="patient"))
+        for dev in (self.ecmo, self.impella, self.iabp, self.hm3, self.impella_rp, self.rvad, self.temp_lvad, self.pacemaker):
+            if dev is not None:
+                out.extend(dev.alarms())
+        if self.crrt is not None and self.crrt.state != "stopped":
+            out.extend(self.crrt.alarms())
+        if h is not None and self.renal.urine_ml_h is not None and self.renal.urine_ml_h / max(self.labs.weight_kg, 1.0) < 0.3:
+            out.append(Alarm(code="patient.oliguria", message=f"Urine output {self.renal.urine_ml_h:.0f} mL/h (< 0.3 mL/kg/h): oliguria.", priority=AlarmPriority.ADVISORY, source="patient"))
+        out.extend(self.ventilator_alarms())
+        return out
+
+    def frame(self) -> TelemetryFrame:
+        w = self._wave
+        chunk = WaveformChunk(
+            sample_rate_hz=self.waveform_rate_hz,
+            ecg=list(w["ecg"]),
+            abp=list(w["abp"]),
+            pap=list(w["pap"]),
+            cvp=list(w["cvp"]),
+            lvp=list(w["lvp"]),
+            impella_motor_current=list(w["impella_motor_current"]) if self.impella else None,
+            impella_placement_signal=list(w["impella_placement_signal"]) if self.impella else None,
+            iabp_balloon_volume=list(w["iabp_balloon_volume"]) if self.iabp else None,
+            iabp_balloon_pressure=list(w["iabp_balloon_pressure"]) if self.iabp else None,
+            hm3_flow=list(w["hm3_flow"]) if self.hm3 else None,
+            hm3_power=list(w["hm3_power"]) if self.hm3 else None,
+            impella_rp_motor_current=list(w["impella_rp_motor_current"]) if self.impella_rp else None,
+            impella_rp_placement_signal=list(w["impella_rp_placement_signal"]) if self.impella_rp else None,
+            rvad_flow=list(w["rvad_flow"]) if self.rvad else None,
+            temp_lvad_flow=list(w["temp_lvad_flow"]) if self.temp_lvad else None,
+            lv_volume=list(w["lv_volume"]),
+            rv_volume=list(w["rv_volume"]),
+            rv_pressure=list(w["rv_pressure"]),
+            aortic_flow=list(w["aortic_flow"]),
+            mitral_flow=list(w["mitral_flow"]),
+            ra_volume=list(w["ra_volume"]),
+            la_volume=list(w["la_volume"]),
+            tricuspid_flow=list(w["tricuspid_flow"]),
+            pulmonic_flow=list(w["pulmonic_flow"]),
+            paw=list(w["paw"]),
+            vent_flow=list(w["vent_flow"]),
+            vent_volume=list(w["vent_volume"]),
+        )
+        self._reset_waveforms()
+        g = self.gas
+        return TelemetryFrame(
+            sim_time_s=round(self.time, 4),
+            beat_index=self.circ.beat_index,
+            vitals=self.vitals(),
+            hemodynamics=self.hemodynamics,
+            oxygenation=self.oxygenation(),
+            ecmo=self.ecmo.status(
+                None if g.pre_oxy_po2 is None else saturation(g.pre_oxy_po2),
+                None if g.post_oxy_po2 is None else saturation(g.post_oxy_po2),
+                self.ecmo_circuit_map(),
+            ) if self.ecmo else None,
+            impella=self.impella.status() if self.impella else None,
+            iabp=self.iabp.status() if self.iabp else None,
+            heartmate3=self.hm3.status() if self.hm3 else None,
+            impella_rp=self.impella_rp.status() if self.impella_rp else None,
+            rvad=self._rvad_status() if self.rvad else None,
+            temp_lvad=self.temp_lvad.status() if self.temp_lvad else None,
+            ventilator=self.ventilator_out(),
+            infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
+            alarms=self.alarms(),
+            waveforms=chunk,
+            labs=self.labs_live(),
+            crrt=self.crrt.status(self.labs.hemoglobin * 3.0 / 100.0) if self.crrt is not None and self.crrt.state != "stopped" else None,
+            renal=self.renal.status() if self.hemodynamics is not None else None,
+            pacemaker=self.pacemaker.status() if self.pacemaker is not None else None,
+            cxr_resulted=sum(1 for c in self.cxr_studies if c[2] <= self.time),
+            cxr_pending=sum(1 for c in self.cxr_studies if c[2] > self.time),
+        )
+
+    def order_cxr(self) -> CXRStudy:
+        findings = cxr_findings(self)
+        now = self.time
+        sid = len(self.cxr_studies) + 1
+        self.cxr_studies.append((sid, now, now + CXR_TURNAROUND_S, findings))
+        return self.cxr_out(self.cxr_studies[-1])
+
+    def cxr_out(self, study: tuple[int, float, float, CXRFindings]) -> CXRStudy:
+        sid, shot, ready, findings = study
+        done = ready <= self.time
+        o = self.time_origin
+        return CXRStudy(id=sid, ordered_at_s=round(shot - o, 1), result_at_s=round(ready - o, 1), resulted=done, findings=findings if done else None)
+
+    def lab_report_out(self, report: LabReport) -> LabReportOut:
+        done = report.resulted(self.time)
+        o = self.time_origin
+        return LabReportOut(id=report.id, panel=report.panel, label=report.label, ordered_at_s=round(report.ordered_at_s - o, 1),
+                            result_at_s=round(report.result_at_s - o, 1), stat=report.stat, status="resulted" if done else "pending",
+                            values=report.values if done else None)
+
+    def lab_reports(self) -> list[LabReportOut]:
+        return [self.lab_report_out(r) for r in self.labs.reports]
+
+    def labs_live(self) -> LabsLive | None:
+        live = self.labs.live()
+        if live is None:
+            return None
+        return LabsLive(resulted_count=self.labs.resulted_count(self.time), pending_count=len(self.labs.reports) - self.labs.resulted_count(self.time),
+                        lactate=round(self.lactate or LACTATE_BASELINE, 1), **live)
+
+    # -------------------------------------------------------------- commands
+    def apply_command(self, cmd: Command) -> None:
+        c = self.circ
+        match cmd:
+            case SetECMO():
+                if self.ecmo is None:
+                    raise ValueError("No ECMO circuit attached")
+                if cmd.rpm is not None:
+                    self.ecmo.rpm = cmd.rpm
+                if cmd.sweep_lpm is not None:
+                    self.ecmo.sweep_lpm = cmd.sweep_lpm
+                if cmd.fio2 is not None:
+                    self.ecmo.fio2 = cmd.fio2
+                if cmd.venous_return_fraction is not None and cmd.venous_return_fraction > 0 and self.ecmo.mode is not ECMOMode.VA:
+                    raise ValueError("V-AV conversion needs a VA circuit")
+                if cmd.clamped is not None:
+                    self.ecmo.clamped = cmd.clamped
+                if cmd.venous_return_fraction is not None:
+                    self.ecmo.venous_return_fraction = cmd.venous_return_fraction
+            case AdjustCannula():
+                if self.ecmo is None:
+                    raise ValueError("No ECMO circuit attached")
+                self.last_cannula_change = self.ecmo.adjust_cannula(cmd.cannula, cmd.action)
+            case EcmoCircuitAction():
+                if self.ecmo is None:
+                    raise ValueError("No ECMO circuit attached")
+                if cmd.action == "exchange_oxygenator":
+                    if self.ecmo.exchange_remaining_s > 0:
+                        raise ValueError("Oxygenator exchange already in progress")
+                    self.ecmo.exchange_remaining_s = EXCHANGE_DURATION_S
+                else:
+                    self.ecmo.air_in_circuit = False
+            case SetImpella():
+                imp = self.impella_rp if cmd.device == "impella_rp" else self.impella
+                if imp is None:
+                    raise ValueError("No Impella RP attached" if cmd.device == "impella_rp" else "No Impella attached")
+                if cmd.p_level is not None:
+                    imp.set_p_level(cmd.p_level)
+                if cmd.position is not None:
+                    is_rp = imp.model is ImpellaModel.RP
+                    if is_rp and cmd.position in ("too_deep", "in_aorta"):
+                        raise ValueError("Impella RP positions: correct, inlet_against_wall, outlet_in_rv")
+                    if not is_rp and cmd.position == "outlet_in_rv":
+                        raise ValueError("outlet_in_rv applies to the Impella RP only")
+                    imp.position = ImpellaPosition(cmd.position)
+            case SetImpellaPurge():
+                imp = self.impella_rp if cmd.device == "impella_rp" else self.impella
+                if imp is None:
+                    raise ValueError("No Impella attached")
+                if cmd.action == "flush" and not imp.flush_purge():
+                    raise ValueError("Purge fully blocked: flushing failed, replace the purge cassette")
+                if cmd.action == "replace_cassette":
+                    imp.replace_purge_cassette()
+                if cmd.dextrose_percent is not None:
+                    imp.purge_dextrose_percent = cmd.dextrose_percent
+                    imp._update_purge(0.0)
+                if cmd.purge_resistance is not None:
+                    imp.purge_resistance = cmd.purge_resistance
+                if cmd.purge_leak is not None:
+                    imp.purge_leak = cmd.purge_leak
+            case InsertImpella():
+                if cmd.model == "RP":
+                    if self.impella_rp is not None:
+                        raise ValueError("An Impella RP is already in place")
+                    self.attach_impella_rp(cmd.p_level)
+                    return
+                if self.impella is not None:
+                    raise ValueError("An Impella is already in place")
+                self.attach_impella(cmd.model, p_level=cmd.p_level)
+            case SetTemporaryVAD():
+                vad = self.rvad if cmd.vad == "rvad" else self.temp_lvad
+                if vad is None:
+                    raise ValueError(f"No temporary {cmd.vad.upper()} in place")
+                if cmd.speed_rpm is not None:
+                    vad.set_speed(cmd.speed_rpm)
+                if cmd.low_flow_alarm_lpm is not None:
+                    vad.low_flow_alarm_lpm = cmd.low_flow_alarm_lpm
+                if cmd.restore_power:
+                    vad.powered, vad.hand_crank = True, False
+                if cmd.hand_crank is not None:
+                    if cmd.hand_crank and vad.powered:
+                        raise ValueError("Console has power: the hand crank is only for a power failure")
+                    vad.hand_crank = cmd.hand_crank
+                if cmd.reposition:
+                    if vad.config != "RVAD":
+                        raise ValueError("Reposition applies to the dual-lumen RVAD cannula")
+                    vad.position = "correct"
+                if cmd.oxygenator is not None:
+                    if cmd.oxygenator and self.ecmo is not None:
+                        raise ValueError("Already on ECMO: the ECMO membrane is doing the gas exchange")
+                    vad.set_oxygenator(cmd.oxygenator)
+                if cmd.sweep_lpm is not None:
+                    vad.set_sweep(cmd.sweep_lpm)
+                if cmd.fio2 is not None:
+                    vad.set_fio2(cmd.fio2)
+                if cmd.exchange_oxygenator:
+                    vad.start_oxygenator_exchange()
+            case InsertTemporaryVAD():
+                if (self.rvad if cmd.config == "RVAD" else self.temp_lvad) is not None:
+                    raise ValueError(f"A temporary {cmd.config} is already in place")
+                self.attach_temporary_vad(cmd.config, cmd.speed_rpm, cmd.inflow_site)
+            case SetIABP():
+                if self.iabp is None:
+                    raise ValueError("No IABP attached")
+                if cmd.pumping is not None:
+                    self.iabp.set_pumping(cmd.pumping)
+                if cmd.ratio is not None:
+                    self.iabp.ratio = cmd.ratio
+                if cmd.trigger is not None:
+                    self.iabp.set_trigger(cmd.trigger)
+                if cmd.augmentation_pct is not None:
+                    self.iabp.set_augmentation(cmd.augmentation_pct)
+                self.iabp.set_timing(cmd.inflate_offset_ms, cmd.deflate_offset_ms)
+            case InsertIABP():
+                if self.iabp is not None:
+                    raise ValueError("An IABP is already in place")
+                if self.hm3 is not None:
+                    raise ValueError("Not with a durable LVAD in place")
+                self.attach_iabp(cmd.balloon_volume_ml, cmd.ratio)
+            case ChestTube():
+                if cmd.action == "remove":
+                    if cmd.site not in self.chest_tubes:
+                        raise ValueError(f"No {cmd.site.replace('_', ' ')} chest tube in place")
+                    del self.chest_tubes[cmd.site]
+                else:
+                    if cmd.site in self.chest_tubes:
+                        raise ValueError(f"A {cmd.site.replace('_', ' ')} chest tube is already in place")
+                    self.chest_tubes[cmd.site] = cmd.route or ("lateral" if cmd.site.endswith("pleural") else "subxiphoid")
+            case SetHeartMate3():
+                if self.hm3 is None:
+                    raise ValueError("No HeartMate 3 attached")
+                speed = cmd.speed_rpm if cmd.speed_rpm is not None else self.hm3.speed_set
+                if cmd.speed_ramp == "abort":
+                    self.hm3.abort_ramp()
+                if cmd.reconnect_driveline:
+                    self.hm3.driveline_connected = True
+                if cmd.power_source is not None:
+                    self.hm3.power_source = cmd.power_source
+                if cmd.low_flow_alarm_lpm is not None:
+                    self.hm3.low_flow_threshold = cmd.low_flow_alarm_lpm
+                if cmd.speed_ramp == "start":
+                    self.hm3.start_ramp(c.t)
+                    return
+                if cmd.speed_rpm is None and cmd.low_speed_limit_rpm is None:
+                    if cmd.artificial_pulse is not None:
+                        self.hm3.artificial_pulse = cmd.artificial_pulse
+                    return
+                if self.hm3.ramp is not None and self.hm3.ramp.state == "running":
+                    raise ValueError("Speed ramp running: abort it before changing the speed")
+                if cmd.low_speed_limit_rpm is not None:
+                    low = cmd.low_speed_limit_rpm
+                elif cmd.speed_rpm is not None:
+                    low = speed - 400.0
+                else:
+                    low = self.hm3.low_speed_limit
+                if low > speed:
+                    raise ValueError("Low speed limit must not exceed the set speed")
+                self.hm3.set_speed(speed, low)
+                if cmd.artificial_pulse is not None:
+                    self.hm3.artificial_pulse = cmd.artificial_pulse
+            case RelieveTamponade():
+                if self.baseline_params.pericardial_pressure <= 0.5:
+                    raise ValueError("No pericardial collection under pressure to drain")
+                if self.tamponade_relief_at is None:
+                    self.tamponade_relief_at = c.t + TAMPONADE_RELIEF_DELAY_S
+            case ConnectPacemaker():
+                self.attach_pacemaker(cmd.lead_type, cmd.atrial_wires, mode=cmd.mode, rate=cmd.rate,
+                                      a_output_ma=cmd.a_output_ma, v_output_ma=cmd.v_output_ma, pacing_on=cmd.pacing_on)
+            case SetPacemaker():
+                if self.pacemaker is None:
+                    raise ValueError("No temporary pacemaker connected")
+                self.pacemaker.program(**cmd.model_dump(exclude={"type"}))
+            case PacemakerAction():
+                pm = self.pacemaker
+                if pm is None:
+                    raise ValueError("No temporary pacemaker connected")
+                if cmd.action == "threshold_test":
+                    pm.threshold_test(cmd.chamber)
+                elif cmd.action == "sensing_test":
+                    pm.sensing_test(cmd.chamber)
+                elif cmd.action == "emergency_pacing":
+                    pm.emergency_pacing()
+                elif cmd.action == "change_battery":
+                    pm.change_battery()
+                elif cmd.action == "reconnect_cables":
+                    pm.reconnect()
+                else:
+                    pm.reposition_lead()
+            case RemoveDevice():
+                if getattr(self, cmd.device) is None:
+                    raise ValueError(f"No {cmd.device} in place")
+                self.remove_device(cmd.device)
+            case GiveVolume():
+                if cmd.ml < 0:
+                    if self._refill_pending_ml <= 0.5:
+                        self._pre_bleed_volume_ml = c.total_volume
+                    self._refill_pending_ml += REFILL_FRACTION * -cmd.ml
+                c.add_volume(cmd.ml)
+                self.labs.on_volume_change(cmd.ml, "blood" if cmd.ml < 0 else "free", c.total_volume)
+                self.renal.chart(cmd.ml)
+            case AdministerBolus():
+                c.add_volume(cmd.ml)
+                self.labs.on_volume_change(cmd.ml, "prbc" if cmd.fluid == "prbc" else "free", c.total_volume)
+                self.renal.chart(cmd.ml)
+                if cmd.fluid == "crystalloid":
+                    self._crystalloid_excess_ml += cmd.ml * (1.0 - CRYSTALLOID_RETAINED_FRACTION)
+            case SetInfusion():
+                self.drugs.set_rate(Drug(cmd.drug), cmd.dose)
+            case SetPatient():
+                p = self.baseline_params
+                changes: dict[str, object] = {}
+                if cmd.heart_rate is not None:
+                    changes["heart_rate"] = cmd.heart_rate
+                if cmd.lv_contractility is not None:
+                    changes["lv"] = replace(p.lv, ees=cmd.lv_contractility)
+                if cmd.rv_contractility is not None:
+                    changes["rv"] = replace(p.rv, ees=cmd.rv_contractility)
+                if cmd.svr is not None:
+                    changes["svr"] = cmd.svr
+                if cmd.pvr is not None:
+                    changes["pvr"] = cmd.pvr
+                if cmd.pericardial_pressure is not None:
+                    changes["pericardial_pressure"] = cmd.pericardial_pressure
+                if cmd.rhythm is not None:
+                    changes["rhythm"] = cmd.rhythm
+                if cmd.renal_injury is not None:
+                    self.renal.set_injury(cmd.renal_injury)
+                if cmd.variability is not None:
+                    changes["variability"] = cmd.variability
+                if changes:
+                    self._set_baseline(**changes)
+                r = self.gas.params
+                if cmd.shunt_fraction is not None:
+                    r.shunt_fraction = cmd.shunt_fraction
+                if cmd.ventilator_fio2 is not None:
+                    r.fio2 = cmd.ventilator_fio2
+                if cmd.peep is not None:
+                    r.peep = cmd.peep
+                if cmd.alveolar_ventilation_lpm is not None:
+                    r.alveolar_ventilation_lpm = cmd.alveolar_ventilation_lpm
+            case SetVentilator():
+                r = self.gas.params
+                if cmd.fio2 is not None:
+                    r.fio2 = cmd.fio2
+                if cmd.peep is not None:
+                    r.peep = cmd.peep
+                changes = {k: getattr(cmd, k) for k in ("mode", "rate", "tidal_volume_ml", "inspiratory_pressure", "ti_s", "ett_id_mm", "atc_percent") if getattr(cmd, k) is not None}
+                if changes:
+                    self.vent.change(**changes)
+                    if "tidal_volume_ml" in changes:
+                        r.tidal_volume_ml = changes["tidal_volume_ml"]  # type: ignore[assignment]
+                if cmd.intubate is not None and cmd.intubate != bool(self.vent.intubated):
+                    self.vent.intubated = cmd.intubate
+                    self.vent.mechanics.disconnected = False
+                    self.vent.reset_reference()
+                if cmd.reconnect:
+                    self.vent.mechanics.disconnected = False
+                if cmd.suction_ett:
+                    self.vent.mechanics.ett_obstruction = 0.0
+            case DrawABG():
+                self.last_abg = self.blood_gas(cmd.site)
+            case OrderLabPanel():
+                self.last_lab = self.labs.order(self, cmd.panel, cmd.stat)
+            case OrderCXR():
+                self.order_cxr()
+            case TransfuseBloodProduct():
+                ml = PRODUCT_ML[cmd.product] * cmd.units
+                c.add_volume(ml)
+                self.labs.on_volume_change(ml, cmd.product, c.total_volume)
+                self.renal.chart(ml)
+                self.labs.transfused[cmd.product] += cmd.units
+            case StartCRRT():
+                self.attach_crrt(cmd.access, modality=cmd.modality, blood_flow_ml_min=cmd.blood_flow_ml_min, dialysate_ml_h=cmd.dialysate_ml_h,
+                                 replacement_ml_h=cmd.replacement_ml_h, replacement_site=cmd.replacement_site, net_uf_ml_h=cmd.net_uf_ml_h,
+                                 anticoagulation=cmd.anticoagulation)
+            case SetCRRT():
+                if self.crrt is None or self.crrt.state == "stopped":
+                    raise ValueError("CRRT is not running")
+                self.crrt.configure(**cmd.model_dump(exclude={"type"}, exclude_none=True))
+            case CRRTAction():
+                if self.crrt is None or self.crrt.state == "stopped":
+                    raise ValueError("CRRT is not running")
+                if cmd.action in ("stop_return_blood", "stop_no_return"):
+                    back = self.crrt.stop(return_blood=cmd.action == "stop_return_blood")
+                else:
+                    back = self.crrt.action(cmd.action)
+                if back:
+                    self._circuit_blood(back)
+                if self.crrt.state == "stopped":  # whatever was not returned is lost
+                    self.renal.other_out_ml += self._circuit_held_ml
+                    self._circuit_held_ml = 0.0
+            case AdministerDiuretic():
+                self.renal.give_diuretic(cmd.dose_mg * (40.0 if cmd.drug == "bumetanide" else 1.0))
+            case InjectFault():
+                self._inject_fault(cmd)
+
+    def _inject_fault(self, cmd: InjectFault) -> None:
+        s = cmd.severity
+        if cmd.fault == "ecmo_membrane_clot" and self.ecmo:
+            self.ecmo.membrane_clot = s
+        elif cmd.fault == "vv_cannula_malposition" and self.ecmo:
+            # Graded: severity 1 = tips ~close together (35% positional recirculation), 0 = well placed.
+            self.ecmo.cannula_malposition = s > 0
+            self.ecmo.base_recirculation = 0.05 + 0.30 * s
+        elif cmd.fault == "iabp_helium_leak" and self.iabp:
+            self.iabp.helium_leak_ml_per_s = 2.0 * s
+        elif cmd.fault == "iabp_trigger_loss" and self.iabp:
+            self.iabp.ecg_lead_off = s > 0
+        elif cmd.fault == "hm3_driveline_disconnect" and self.hm3:
+            self.hm3.driveline_connected = s <= 0
+        elif cmd.fault == "hm3_outflow_twist" and self.hm3:
+            self.hm3.outflow_obstruction = s
+        elif cmd.fault == "hm3_thrombosis" and self.hm3:
+            self.hm3.thrombus_burden = s
+        elif cmd.fault == "dpc_occlusion" and self.ecmo and self.ecmo.cannulae.dpc is not None:
+            self.ecmo.cannulae.dpc.patent = s <= 0
+        elif cmd.fault == "vent_disconnect":
+            self.vent.mechanics.disconnected = s > 0
+        elif cmd.fault == "ett_obstruction":
+            self.vent.mechanics.ett_obstruction = s
+        elif cmd.fault == "bronchospasm":
+            self.vent.mechanics.airway_resistance = 8.0 + 32.0 * s
+        elif cmd.fault == "circuit_air" and self.ecmo:
+            self.ecmo.air_in_circuit = s > 0
+        elif cmd.fault == "impella_rp_migration" and self.impella_rp:
+            self.impella_rp.position = ImpellaPosition.OUTLET_IN_RV if s > 0 else ImpellaPosition.CORRECT
+        elif cmd.fault == "rvad_outflow_migration" and self.rvad:
+            self.rvad.position = "outlet_in_rv" if s > 0 else "correct"
+        elif cmd.fault in ("rvad_power_failure", "temp_lvad_power_failure") and (vad := self.rvad if cmd.fault.startswith("rvad") else self.temp_lvad):
+            vad.powered = s <= 0
+            if vad.powered:
+                vad.hand_crank = False
+        elif cmd.fault == "rvad_oxygenator_clot" and self.rvad and self.rvad.oxygenator:
+            self.rvad.membrane_clot = s
+        elif cmd.fault == "rvad_sweep_failure" and self.rvad and self.rvad.oxygenator:
+            self.rvad.sweep_lpm = 0.0 if s > 0 else 2.0
+        elif cmd.fault in ("rvad_circuit_thrombus", "temp_lvad_circuit_thrombus") and (vad := self.rvad if cmd.fault.startswith("rvad") else self.temp_lvad):
+            vad.thrombus = s
+        elif cmd.fault == "crrt_filter_clotting" and self.crrt and self.crrt.state != "stopped":
+            self.crrt.clot_rate_extra = s / 360.0  # clots over ~6 min at full severity
+        elif cmd.fault == "crrt_access_obstruction" and self.crrt and self.crrt.access == "catheter":
+            self.crrt.access_obstruction = s
+        elif cmd.fault == "crrt_return_occlusion" and self.crrt and self.crrt.state != "stopped":
+            self.crrt.return_occlusion = s
+        elif cmd.fault == "crrt_air" and self.crrt and self.crrt.state != "stopped":
+            self.crrt.air = s > 0
+        elif cmd.fault.startswith("crrt_"):
+            pass  # scripted CRRT fault while no CRRT is running: nothing to break
+        elif cmd.fault.startswith("pacing_"):
+            pm = self.pacemaker
+            if pm is None:
+                return  # scripted pacing fault with no pacemaker connected: nothing to break
+            if cmd.fault == "pacing_threshold_rise":
+                pm.threshold_rise = 1.0 + 5.0 * s  # severity 1: a 2.5 mA epicardial threshold climbs to 15 mA
+            elif cmd.fault == "pacing_oversensing":
+                pm.noise_mv = 4.0 * s
+            elif cmd.fault == "pacing_undersensing":
+                pm.undersensing = s
+            elif cmd.fault == "pacing_lead_dislodgement":
+                pm.dislodged = s > 0 and pm.lead_type == "transvenous"
+                if pm.lead_type == "epicardial" and s > 0:
+                    pm.threshold_rise = max(pm.threshold_rise, 1.0 + 7.0 * s)  # wire pulled out of the myocardium
+            elif cmd.fault == "pacing_cable_disconnect":
+                pm.cable_disconnected = s > 0
+            elif cmd.fault == "pacing_battery_depletion":
+                pm.battery_pct = max(0.0, 100.0 * (1.0 - s))
+        elif cmd.fault == "acute_kidney_injury":
+            self.renal.set_injury(max(self.renal.injury, s))
+        elif cmd.fault == "hit":
+            if s > 0:
+                self.labs.start_hit()
+            else:
+                self.labs.hit = False
+        else:
+            raise ValueError(f"Fault {cmd.fault} needs its device attached")

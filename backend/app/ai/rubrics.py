@@ -1,0 +1,938 @@
+"""Scenario rubrics: gold-standard critical actions with deterministic detectors.
+
+Each item cites the guideline principle it rests on (ELSO, ISHLT, AHA/ACC-SCAI
+cardiogenic shock). Statuses and evidence come only from the session log, so the
+checklist is reproducible and an LLM cannot change it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from app.engine.event_logger import fmt_duration, fmt_t, is_suction_correction, is_venting_action
+
+Result = tuple[str, list[str]]  # (status, evidence)
+INOTROPE_DRUGS = ("dobutamine", "epinephrine")
+
+ELSO_LV = "ELSO VA-ECMO guideline: recognise LV distension (no AV opening, rising PCWP, pulmonary oedema) and decompress the LV promptly (Impella/IABP, inotropes, flow reduction)."
+ELSO_HARLEQUIN = "ELSO: in femoral VA-ECMO with recovering LV and poor lung function, monitor right radial gases for differential hypoxaemia; optimise ventilation or reconfigure (V-AV / upper-body return)."
+ELSO_VV = "ELSO VV-ECMO: rising pre-oxygenator saturation with falling SaO2 suggests recirculation; reduce flow / reposition cannulae; monitor membrane delta-P."
+ISHLT_SUCTION = "ISHLT MCS guideline: suction from under-filling or malposition is treated by reducing pump speed/support, restoring preload and confirming position by echo."
+ISHLT_HM3 = "ISHLT LVAD guideline: low flow/PI with suction calls for volume assessment and echo; rising power with falling flow suggests pump thrombosis needing anticoagulation review and escalation."
+AHA_SHOCK = "AHA/ACC scientific statement on cardiogenic shock: early haemodynamic assessment, lactate trending and timely escalation of MCS."
+IABP_TIMING = "IABP timing: inflate at the dicrotic notch, deflate just before systole; verify on the arterial waveform at 1:2."
+IABP_LEAK = "IABP safety: a helium leak or blood in the gas line means balloon rupture; stop pumping, remove the balloon promptly (gas embolism and entrapment risk) and escalate haemodynamic support."
+AHA_IABP = "AHA/SCAI cardiogenic shock: a malfunctioning or removed balloon in a patient who still needs support calls for escalation (inotropes or a higher-support device)."
+ISHLT_RAMP = "2023 ISHLT MCS guideline: an echo-guided speed ramp study helps evaluate suspected pump malfunction or outflow obstruction and optimise speed (LV size, septal position, aortic valve opening)."
+ISHLT_RV = "2023 ISHLT MCS guideline: early RV failure after LVAD implant is treated with inotropes, RV afterload reduction and careful volume management; avoid raising pump speed into suction."
+ELSO_DO2 = "ELSO / shock physiology: on MCS a normal MAP does not mean adequate perfusion; track DO2 (flow x CaO2), SvO2 / O2 extraction and lactate, and restore delivery (flow, haemoglobin, oxygenation) when DO2I falls toward ~280 mL/min/m2 or extraction exceeds ~50%."
+ELSO_HEMOLYSIS = "ELSO anticoagulation and haemolysis guidance: check plasma-free Hb / LDH when shear is suspected (Impella suction, very negative ECMO drainage pressure, pump thrombus); pfHb > 40-50 mg/dL calls for correcting the cause."
+ELSO_ANEMIA = "ELSO / transfusion practice on ECMO: transfuse red cells when anaemia limits O2 delivery (low DO2I, high extraction, rising lactate), not to a fixed number alone."
+ISHLT_RV_MCS = "2023 ISHLT MCS guideline / SCAI: acute RV failure with low output despite inotropes is supported with a percutaneous RA-to-PA pump; titrate support to CVP, cardiac output and MAP and confirm position on imaging (placement signal, fluoroscopy)."
+ISHLT_TVAD = "2023 ISHLT MCS guideline: on temporary centrifugal VADs, low flow with inflow chatter means under-filling (bleeding, tamponade, over-pumping); reduce speed, restore volume, image for tamponade and re-explore; keep RVAD flow at or below LVAD flow."
+STS_TAMPONADE = "Post-cardiotomy care (STS / EACTS): rising filling pressures that equalise with falling device flow after cardiac surgery is tamponade until proven otherwise; re-explore promptly."
+KDIGO_RRT = "KDIGO AKI guideline / ADQI consensus: start renal replacement therapy urgently for life-threatening hyperkalaemia, acidosis or fluid overload with oliguria that does not respond to diuretics; deliver an effluent dose of 20-25 mL/kg/h (prescribe a little more to allow for downtime)."
+ELSO_CRRT = "ELSO / ECMO-CRRT practice: CRRT can run in line with the ECMO circuit (set the access/return alarm limits for positive pressures, never connect to a negative-pressure limb that can entrain air) or through its own catheter; remove fluid at a rate the circulation tolerates and watch MAP, CVP and ECMO flow."
+CRRT_CIRCUIT = "CRRT circuit care: rising pre-filter pressure and TMP mean the filter is clotting; return the blood and change the set before it clots to avoid losing the circuit blood, and review anticoagulation (regional citrate or systemic heparin)."
+PACING_MODE = "ACC/AHA/HRS bradycardia guideline (2018) and post-cardiotomy pacing practice: AV block after cardiac surgery is treated with temporary pacing through the epicardial wires; dual-chamber (DDD) pacing preserves AV synchrony and output better than VVI."
+PACING_CAPTURE = "Temporary pacing safety (AACN / cardiac surgery practice): confirm capture on the ECG and pulse, check thresholds daily, set the output at least 2-3x the capture threshold; rising epicardial thresholds call for backup (transvenous wire)."
+PACING_SENSING = "Temporary pacing troubleshooting: pauses without pacing spikes mean oversensing (noise, T waves): reduce sensitivity (raise the mV number) or pace asynchronously, and check the connections; spikes ignoring native beats mean undersensing."
+CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
+
+REFERENCES = [
+    "2018 ACC/AHA/HRS Guideline on the Evaluation and Management of Patients With Bradycardia and Cardiac Conduction Delay (Kusumoto et al., Circulation 2019).",
+    "KDIGO Clinical Practice Guideline for Acute Kidney Injury (Kidney Int Suppl 2012) and ADQI consensus on CRRT prescription and delivery.",
+    "ELSO Interim Guidelines for Venoarterial ECMO in Adult Cardiac Patients (Lorusso et al., ASAIO J 2021).",
+    "ELSO Adult Respiratory Failure (VV-ECMO) Guideline (Tonna et al., ASAIO J 2021).",
+    "2023 ISHLT Guidelines for Mechanical Circulatory Support (Saeed et al., J Heart Lung Transplant 2023).",
+    "Contemporary Management of Cardiogenic Shock: AHA Scientific Statement (van Diepen et al., Circulation 2017) and SCAI SHOCK stage classification (2022 update).",
+]
+
+
+@dataclass(frozen=True)
+class RubricItem:
+    id: str
+    action: str
+    guideline: str
+    owner: str  # physician | perfusionist | nursing
+    domain: str
+    evaluate: Callable[[dict, dict], Result]
+    weight: float = 1.0
+
+
+def _breach(log: dict, *keys: str) -> dict | None:
+    eps = [b for b in log["breaches"] if b["key"] in keys]
+    return min(eps, key=lambda b: b["onset_s"]) if eps else None
+
+
+def _who(a: dict) -> str:
+    actor = a.get("actor") or {}
+    return actor.get("name", "unknown")
+
+
+def _act_line(a: dict) -> str:
+    parts = []
+    for k, d in a["delta"].items():
+        parts.append(f"{k} {d['from']}→{d['to']}" if d.get("from") is not None else f"{k} {d['to']}")
+    cmd = a["command_type"] + (f" {a['command'].get('drug')}" if a["command"].get("drug") else "")
+    return f"{a['t']} {_who(a)}: {cmd} ({', '.join(parts) or 'no params'})"
+
+
+def _timed(metric: dict, onset_label: str, ok_s: float, late_s: float, log: dict, pred: Callable[[dict], bool]) -> Result:
+    if not metric["applicable"]:
+        return "pass", [f"{onset_label} never occurred."]
+    ev = [f"{fmt_t(metric['onset_s'])} {onset_label}."]
+    if metric["seconds"] is None:
+        return "missed", ev + ["No corrective action before the drill ended."]
+    act = next(a for a in log["actions"] if a["t_s"] == metric["action_s"] and pred(a))
+    ev.append(_act_line(act) + f" after {fmt_duration(metric['seconds'])}.")
+    if metric["seconds"] <= ok_s:
+        return "pass", ev
+    return ("partial" if metric["seconds"] <= late_s else "missed"), ev
+
+
+def _resolved(keys: tuple[str, ...], label: str) -> Callable[[dict, dict], Result]:
+    def ev(log: dict, m: dict) -> Result:
+        eps = [b for b in log["breaches"] if b["key"] in keys]
+        if not eps:
+            return "pass", [f"{label} did not occur."]
+        lines = [f"{b['onset']} {b['label']} began" + (f", resolved {b['resolved']}" if b["resolved"] else ", still active at the end") + "." for b in eps]
+        if all(b["resolved_s"] is not None for b in eps):
+            return "pass", lines
+        return ("partial" if any(b["resolved_s"] is not None for b in eps) else "missed"), lines
+    return ev
+
+
+def _diagnostic_within(types: tuple[str, ...], keys: tuple[str, ...], ok_s: float, label: str) -> Callable[[dict, dict], Result]:
+    def ev(log: dict, m: dict) -> Result:
+        b = _breach(log, *keys)
+        if b is None:
+            return "pass", [f"{label}: trigger state never occurred."]
+        d = next((x for x in log["diagnostics"] if x["type"] in types and x["t_s"] >= b["onset_s"] - 0.01), None)
+        ev_ = [f"{b['onset']} {b['label']}."]
+        if d is None:
+            return "missed", ev_ + ["No " + "/".join(types).upper() + " check afterwards."]
+        dt = d["t_s"] - b["onset_s"]
+        ev_.append(f"{d['t']} {d['type'].upper()} by {d['actor'].get('name', '?')} ({fmt_duration(dt)} after onset).")
+        return ("pass" if dt <= ok_s else "partial"), ev_
+    return ev
+
+
+def _no_fluid_during(keys: tuple[str, ...]) -> Callable[[dict, dict], Result]:
+    def ev(log: dict, m: dict) -> Result:
+        eps = [b for b in log["breaches"] if b["key"] in keys]
+        boluses = [a for a in log["actions"] if a["command_type"] in ("administer_bolus",)
+                   and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+        if not boluses:
+            return "pass", ["No fluid bolus given while the LV was distended."]
+        return "missed", [_act_line(a) + " while the LV was distended." for a in boluses]
+    return ev
+
+
+def _closed_loop(log: dict, m: dict) -> Result:
+    c = m["closed_loop_compliance"]
+    if not c["verbal_orders"]:
+        return "partial", ["No verbal orders recorded: the team did not use the closed-loop channel."]
+    ev = [f"{c['explicit_orders']}/{c['verbal_orders']} verbal orders named the drug/parameter and a target ({round(c['rate'] * 100)}%)."]
+    ev += [f"Non-explicit: \"{t}\"" for t in c["non_explicit_examples"][:3]]
+    return ("pass" if c["rate"] >= 0.8 else "partial" if c["rate"] >= 0.5 else "missed"), ev
+
+
+def _no_ignored_alarms(log: dict, m: dict) -> Result:
+    calls = [c for c in log["communications"] if c["kind"] == "callout"]
+    if not calls:
+        return "pass", ["No critical alarm went 20 s without a response."]
+    ev = [f"{c['t']} {c['actor']['name']} had to escalate: \"{c['text']}\"" for c in calls[:4]]
+    return ("partial" if len(calls) == 1 else "missed"), ev
+
+
+def _setting_changed(command_type: str, label: str, pred: Callable[[dict], bool] = lambda a: True) -> Callable[[dict, dict], Result]:
+    def ev(log: dict, m: dict) -> Result:
+        acts = [a for a in log["actions"] if a["command_type"] == command_type and pred(a)]
+        if not acts:
+            return "missed", [f"No {label}."]
+        return "pass", [_act_line(a) for a in acts[:3]]
+    return ev
+
+
+def _harlequin_fix(a: dict) -> bool:
+    if a["command_type"] == "set_patient":
+        return any(k in a["delta"] for k in ("ventilator_fio2", "peep"))
+    if a["command_type"] == "set_ecmo":
+        return (a["command"].get("venous_return_fraction") or 0) > 0
+    return False
+
+
+# ------------------------------------------------------------------ problem rubrics
+def _lv(log: dict, m: dict) -> Result:
+    return _timed(m["time_to_lv_venting"], "LV distension (aortic valve closed / PCWP > 25)", 180, 420, log, is_venting_action)
+
+
+def _suction_fix(log: dict, m: dict) -> Result:
+    return _timed(m["time_to_suction_correction"], "Impella suction", 120, 300, log, is_suction_correction)
+
+
+LV_DISTENSION = [
+    RubricItem("lv_recognise", "Confirm LV distension with echo or a gas within 2 min", ELSO_LV, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "abg"), ("aortic_valve_closed", "pcwp_high"), 120, "LV distension")),
+    RubricItem("lv_vent", "Vent / unload the LV within 3 min (Impella, inotrope, flow or afterload reduction)", ELSO_LV, "physician",
+               "Device & Circuit Management", _lv),
+    RubricItem("lv_no_fluid", "Avoid fluid boluses while the LV is distended", ELSO_LV, "nursing", "Safety & Complications Avoidance",
+               _no_fluid_during(("aortic_valve_closed", "pcwp_high"))),
+    RubricItem("lv_resolved", "Restore aortic valve opening / PCWP below 25", ELSO_LV, "perfusionist", "Device & Circuit Management",
+               _resolved(("aortic_valve_closed", "pcwp_high"), "LV distension")),
+]
+SUCTION = [
+    RubricItem("suction_fix", "Reduce P-level or restore preload within 2 min of suction", ISHLT_SUCTION, "nursing",
+               "Device & Circuit Management", _suction_fix),
+    RubricItem("suction_echo", "Check LV filling and pump position on echo", ISHLT_SUCTION, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee",), ("impella_suction",), 180, "Suction")),
+    RubricItem("suction_no_escalation", "Do not escalate the P-level during suction", ISHLT_SUCTION, "nursing", "Safety & Complications Avoidance",
+               lambda log, m: _no_p_up_in_suction(log)),
+    RubricItem("suction_resolved", "Suction resolved and flow restored", ISHLT_SUCTION, "nursing", "Device & Circuit Management",
+               _resolved(("impella_suction",), "Suction")),
+]
+HARLEQUIN = [
+    RubricItem("harlequin_gas", "Right radial gas to detect differential hypoxaemia", ELSO_HARLEQUIN, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("abg",), ("harlequin_hypoxemia",), 180, "Upper-body hypoxaemia")),
+    RubricItem("harlequin_fix", "Raise ventilator FiO2/PEEP or convert to V-AV", ELSO_HARLEQUIN, "physician", "Device & Circuit Management",
+               lambda log, m: _any_action(log, _harlequin_fix, "ventilator FiO2/PEEP or V-AV change")),
+    RubricItem("harlequin_resolved", "Upper-body saturation restored", ELSO_HARLEQUIN, "perfusionist", "Device & Circuit Management",
+               _resolved(("harlequin_hypoxemia",), "Harlequin hypoxaemia")),
+]
+VV = [
+    RubricItem("vv_circuit", "Circuit check (pre/post saturations, delta-P)", ELSO_VV, "perfusionist", "Hemodynamic Recognition",
+               lambda log, m: ("pass", [f"{d['t']} circuit check by {d['actor'].get('name')}" for d in log["diagnostics"] if d["type"] == "circuit"][:2])
+               if any(d["type"] == "circuit" for d in log["diagnostics"]) else ("missed", ["No circuit check."])),
+    RubricItem("vv_adjust", "Adjust flow / sweep for recirculation", ELSO_VV, "perfusionist", "Device & Circuit Management",
+               _setting_changed("set_ecmo", "ECMO adjustment")),
+    RubricItem("vv_membrane", "Recognise membrane failure (delta-P > 50)", ELSO_VV, "perfusionist", "Safety & Complications Avoidance",
+               _resolved(("delta_p_high",), "Membrane delta-P rise")),
+]
+IABP = [
+    RubricItem("iabp_timing", "Correct inflation/deflation timing", IABP_TIMING, "nursing", "Device & Circuit Management",
+               _setting_changed("set_iabp", "IABP timing change",
+                                lambda a: "inflate_offset_ms" in a["delta"] or "deflate_offset_ms" in a["delta"])),
+    RubricItem("iabp_leak", "Stop pumping / remove balloon after a helium leak", IABP_TIMING, "nursing", "Safety & Complications Avoidance",
+               lambda log, m: _helium(log)),
+]
+HM3 = [
+    RubricItem("hm3_assess", "Assess volume / echo for low flow", ISHLT_HM3, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "abg"), ("hm3_low_flow", "map_low"), 180, "Low flow")),
+    RubricItem("hm3_treat", "Treat the cause (volume, anticoagulation, speed review)", ISHLT_HM3, "nursing", "Device & Circuit Management",
+               lambda log, m: _any_action(log, lambda a: a["command_type"] in ("administer_bolus", "set_infusion", "set_heartmate3"),
+                                          "volume, heparin or LVAD speed change")),
+    RubricItem("hm3_resolved", "Low-flow state resolved", ISHLT_HM3, "physician", "Device & Circuit Management",
+               _resolved(("hm3_low_flow", "map_low"), "Low flow / hypotension")),
+]
+GENERIC = [
+    RubricItem("shock_assess", "Early haemodynamic assessment after a critical alarm", AHA_SHOCK, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("abg", "tee", "circuit"), ("map_low", "pcwp_high", "aortic_valve_closed", "impella_suction",
+                                                          "harlequin_hypoxemia", "hm3_low_flow", "delta_p_high", "iabp_helium_leak"), 120, "Critical alarm")),
+    RubricItem("shock_map", "Hypotension (MAP < 55) corrected", AHA_SHOCK, "physician", "Safety & Complications Avoidance",
+               _resolved(("map_low",), "Hypotension")),
+]
+TEAM = [
+    RubricItem("crm_closed_loop", "Closed-loop orders (drug/parameter + target) at least 80% of the time", CRM, "physician",
+               "Crisis Resource Management & Closed-Loop Communication", _closed_loop),
+    RubricItem("crm_alarms", "No critical alarm left unaddressed until escalated", CRM, "nursing",
+               "Crisis Resource Management & Closed-Loop Communication", _no_ignored_alarms),
+]
+
+
+def _any_action(log: dict, pred: Callable[[dict], bool], label: str) -> Result:
+    acts = [a for a in log["actions"] if pred(a) and (a.get("actor") or {}).get("kind") != "system"]
+    return ("pass", [_act_line(a) for a in acts[:3]]) if acts else ("missed", [f"No {label}."])
+
+
+def _no_p_up_in_suction(log: dict) -> Result:
+    eps = [b for b in log["breaches"] if b["key"] == "impella_suction"]
+    bad = [a for a in log["actions"] if a["command_type"] == "set_impella"
+           and (a["delta"].get("p_level", {}).get("to") or 0) > (a["delta"].get("p_level", {}).get("from") or 99)
+           and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+    if not bad:
+        return "pass", ["P-level never increased during suction."]
+    return "missed", [_act_line(a) + " during suction." for a in bad]
+
+
+def _helium(log: dict) -> Result:
+    """The console stops pumping by itself on gas loss; the team must remove the balloon."""
+    b = _breach(log, "iabp_helium_leak")
+    if b is None:
+        return "pass", ["No helium leak occurred."]
+    after = [a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01]
+    removal = next((a for a in after if a["command_type"] == "remove_device" and a["command"].get("device") == "iabp"), None)
+    standby = next((a for a in after if a["command_type"] == "set_iabp" and a["command"].get("pumping") is False), None)
+    if removal is None:
+        if standby is not None:
+            return "partial", [f"{b['onset']} helium leak.", _act_line(standby) + "; balloon left in place."]
+        return "missed", [f"{b['onset']} helium leak; balloon never removed."]
+    dt = removal["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 60 else "partial"), [f"{b['onset']} helium leak.", _act_line(removal) + f" after {fmt_duration(dt)}."]
+
+
+def _ratio_check(log: dict, m: dict) -> Result:
+    b = _breach(log, "iabp_timing_error")
+    if b is None:
+        return "pass", ["No timing error occurred."]
+    a = next((a for a in log["actions"] if a["command_type"] == "set_iabp" and a["command"].get("ratio") == 2 and a["t_s"] >= b["onset_s"] - 0.01), None)
+    if a is None:
+        return "missed", [f"{b['onset']} timing error; never switched to 1:2 to compare assisted and unassisted beats."]
+    dt = a["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 120 else "partial"), [f"{b['onset']} timing error.", _act_line(a) + f" after {fmt_duration(dt)}."]
+
+
+def _timing_fixed(log: dict, m: dict) -> Result:
+    t = m["time_to_iabp_timing_correction"]
+    if not t["applicable"]:
+        return "pass", ["No timing error occurred."]
+    b = _breach(log, "iabp_timing_error")
+    ev = [f"{fmt_t(t['onset_s'])} inflation/deflation off the landmarks (worst offset {b['worst'] if b else '?'} ms)."]
+    fixes = [_act_line(a) for a in log["actions"] if a["command_type"] == "set_iabp" and
+             ("inflate_offset_ms" in a["delta"] or "deflate_offset_ms" in a["delta"])][:3]
+    if t["seconds"] is None:
+        return "missed", ev + fixes + ["Timing still wrong at the end of the drill."]
+    ev += fixes + [f"Waveform correct at {fmt_t(t['action_s'])} ({fmt_duration(t['seconds'])})."]
+    return ("pass" if t["seconds"] <= 180 else "partial" if t["seconds"] <= 420 else "missed"), ev
+
+
+def _escalate_after_leak(log: dict, m: dict) -> Result:
+    b = _breach(log, "iabp_helium_leak")
+    if b is None:
+        return "pass", ["No helium leak occurred."]
+
+    def esc(a: dict) -> bool:
+        if a["command_type"] in ("insert_impella", "insert_iabp"):
+            return True
+        if a["command_type"] == "set_infusion":
+            f, t = (a["delta"].get("rate") or {}).get("from"), (a["delta"].get("rate") or {}).get("to")
+            return t is not None and (f or 0) < t
+        return False
+    a = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and esc(a)), None)
+    calls = [c for c in log["communications"] if c["t_s"] >= b["onset_s"] and c["kind"] == "order"
+             and any(w in c["text"].lower() for w in ("impella", "escalat", "call", "shock team", "surgeon", "cath"))]
+    if a is not None:
+        dt = a["t_s"] - b["onset_s"]
+        return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} balloon lost.", _act_line(a) + f" after {fmt_duration(dt)}."]
+    if calls:
+        return "partial", [f"{b['onset']} balloon lost.", f"{calls[0]['t']} \"{calls[0]['text']}\" (verbal escalation, no support change)."]
+    return "missed", [f"{b['onset']} balloon lost; support never escalated."]
+
+
+def _ramp_done(log: dict, m: dict) -> Result:
+    b = _breach(log, "hm3_low_flow", "hm3_suction")
+    if b is None:
+        return "pass", ["Low-flow state never occurred."]
+    r = next((d for d in log["diagnostics"] if d["type"] == "ramp" and d["t_s"] >= b["onset_s"] - 0.01), None)
+    if r is None:
+        return "missed", [f"{b['onset']} {b['label']}; no speed ramp study."]
+    dt = r["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 300 else "partial"), [f"{b['onset']} {b['label']}.", f"{r['t']} speed ramp started by {r['actor'].get('name', '?')} ({fmt_duration(dt)} after onset)."]
+
+
+def _no_speed_up(log: dict, m: dict) -> Result:
+    eps = [b for b in log["breaches"] if b["key"] in ("hm3_low_flow", "hm3_suction")]
+    bad = [a for a in log["actions"] if a["command_type"] == "set_heartmate3" and not a["command"].get("speed_ramp")
+           and (a["delta"].get("speed_rpm", {}).get("to") or 0) > (a["delta"].get("speed_rpm", {}).get("from") or 1e9)
+           and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+    if not bad:
+        return "pass", ["Pump speed never raised while preload-limited."]
+    return "missed", [_act_line(a) + " while the pump was preload-limited." for a in bad]
+
+
+def _rv_support(log: dict, m: dict) -> Result:
+    b = _breach(log, "hm3_low_flow", "hm3_suction", "map_low")
+    if b is None:
+        return "pass", ["No low-output state occurred."]
+    after = [a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and (a.get("actor") or {}).get("kind") != "system"]
+    ino = next((a for a in after if a["command_type"] == "set_infusion" and a["command"].get("drug") in ("dobutamine", "epinephrine")
+                and ((a["delta"].get("rate") or {}).get("to") or 0) > ((a["delta"].get("rate") or {}).get("from") or 0)), None)
+    other = next((a for a in after if a["command_type"] in ("administer_bolus",) or
+                  (a["command_type"] == "set_heartmate3" and (a["delta"].get("speed_rpm", {}).get("to") or 1e9) < (a["delta"].get("speed_rpm", {}).get("from") or 0))), None)
+    if ino is not None:
+        dt = ino["t_s"] - b["onset_s"]
+        return ("pass" if dt <= 300 else "partial"), [f"{b['onset']} {b['label']}.", _act_line(ino) + f" after {fmt_duration(dt)}."]
+    if other is not None:
+        return "partial", [f"{b['onset']} {b['label']}.", _act_line(other) + " (no inotropic RV support)."]
+    return "missed", [f"{b['onset']} {b['label']}; no RV support, volume or speed reduction."]
+
+
+IABP_PRESET = [
+    RubricItem("iabp_ratio", "Switch to 1:2 to read assisted vs unassisted beats", IABP_TIMING, "nursing", "Hemodynamic Recognition", _ratio_check),
+    RubricItem("iabp_timing_fix", "Correct early inflation / late deflation within 3 min", IABP_TIMING, "nursing", "Device & Circuit Management", _timing_fixed),
+    RubricItem("iabp_leak", "Remove the balloon within 60 s of a helium leak", IABP_LEAK, "physician", "Safety & Complications Avoidance", lambda log, m: _helium(log)),
+    RubricItem("iabp_escalate", "Escalate support after losing the balloon", AHA_IABP, "physician", "Device & Circuit Management", _escalate_after_leak),
+]
+HM3_PRESET = [
+    RubricItem("hm3_assess", "Echo / gas within 3 min of low flow", ISHLT_HM3, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "abg"), ("hm3_low_flow", "hm3_suction", "map_low"), 180, "Low flow")),
+    RubricItem("hm3_ramp", "Echo-guided speed ramp to tell RV failure / tamponade from graft obstruction", ISHLT_RAMP, "physician",
+               "Hemodynamic Recognition", _ramp_done),
+    RubricItem("hm3_no_speed_up", "Do not raise pump speed while preload-limited", ISHLT_RV, "nursing", "Safety & Complications Avoidance", _no_speed_up),
+    RubricItem("hm3_rv_support", "Support the RV (inotrope) and correct preload", ISHLT_RV, "physician", "Device & Circuit Management", _rv_support),
+    RubricItem("hm3_resolved", "Low-flow state resolved", ISHLT_HM3, "physician", "Device & Circuit Management",
+               _resolved(("hm3_low_flow",), "Low flow")),
+]
+
+def _rp_escalated(log: dict, m: dict) -> Result:
+    b = _breach(log, "map_low", "do2_critical")
+    if b is None:
+        return "pass", ["No low-output state occurred."]
+    def up(a: dict) -> bool:
+        if a["command_type"] == "set_impella" and a["command"].get("device") == "impella_rp":
+            d = a["delta"].get("p_level") or {}
+            return (d.get("to") or 0) > (d.get("from") or 99)
+        return a["command_type"] == "set_infusion" and a["command"].get("drug") in INOTROPE_DRUGS and \
+            ((a["delta"].get("rate") or {}).get("to") or 0) > ((a["delta"].get("rate") or {}).get("from") or 0)
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and up(a)), None)
+    if act is None:
+        return "missed", [f"{b['onset']} {b['label']}; Impella RP support / RV inotropy never increased."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} {b['label']}.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+def _rp_repositioned(log: dict, m: dict) -> Result:
+    b = _breach(log, "impella_rp_malposition")
+    if b is None:
+        return "pass", ["Impella RP never migrated."]
+    fix = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "set_impella"
+                and a["command"].get("device") == "impella_rp" and a["command"].get("position") == "correct"), None)
+    if fix is None:
+        return "missed", [f"{b['onset']} Impella RP outlet fell back into the RV; never repositioned."]
+    dt = fix["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} Impella RP outlet fell back into the RV.", _act_line(fix) + f" after {fmt_duration(dt)}."]
+
+
+def _no_tvad_speed_up(log: dict, m: dict) -> Result:
+    eps = [b for b in log["breaches"] if b["key"] in ("tvad_suction",)]
+    bad = [a for a in log["actions"] if a["command_type"] == "set_temporary_vad"
+           and (a["delta"].get("speed_rpm", {}).get("to") or 0) > (a["delta"].get("speed_rpm", {}).get("from") or 1e9)
+           and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+    if not bad:
+        return "pass", ["Pump speed never raised during inflow chatter."]
+    return "missed", [_act_line(a) + " during inflow chatter." for a in bad]
+
+
+def _tvad_volume(log: dict, m: dict) -> Result:
+    b = _breach(log, "tvad_suction")
+    if b is None:
+        return "pass", ["No inflow chatter occurred."]
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and (a.get("actor") or {}).get("kind") != "system"
+                and (a["command_type"] in ("transfuse_blood_product", "administer_bolus") or
+                     (a["command_type"] == "set_temporary_vad" and (a["delta"].get("speed_rpm", {}).get("to") or 1e9) < (a["delta"].get("speed_rpm", {}).get("from") or 0)))), None)
+    if act is None:
+        return "missed", [f"{b['onset']} inflow chatter; no volume, blood or speed reduction."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} inflow chatter.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+def _tamponade_relieved(log: dict, m: dict) -> Result:
+    b = _breach(log, "tamponade")
+    if b is None:
+        return "pass", ["No tamponade occurred."]
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "relieve_tamponade"), None)
+    if act is None:
+        return "missed", [f"{b['onset']} tamponade; re-exploration never called."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 240 else "partial"), [f"{b['onset']} tamponade.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+RP_PRESET = [
+    RubricItem("rp_assess", "Echo / gas within 3 min of low output", ISHLT_RV_MCS, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "abg", "circuit"), ("map_low", "do2_critical"), 180, "Low output")),
+    RubricItem("rp_escalate", "Increase right-sided support (Impella RP P-level or RV inotrope) within 3 min", ISHLT_RV_MCS, "physician",
+               "Device & Circuit Management", _rp_escalated),
+    RubricItem("rp_check_position", "Check the placement signal / imaging within 2 min of RP migration", ISHLT_RV_MCS, "nursing", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "circuit"), ("impella_rp_malposition",), 120, "Impella RP migration")),
+    RubricItem("rp_reposition", "Reposition the Impella RP outlet into the PA", ISHLT_RV_MCS, "physician", "Device & Circuit Management", _rp_repositioned),
+    RubricItem("rp_suction", "Impella RP suction resolved", ISHLT_SUCTION, "nursing", "Safety & Complications Avoidance",
+               _resolved(("impella_rp_suction",), "Impella RP suction")),
+]
+TVAD_PRESET = [
+    RubricItem("tvad_assess", "Echo / console check within 2 min of inflow chatter", ISHLT_TVAD, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "circuit"), ("tvad_suction",), 120, "Inflow chatter")),
+    RubricItem("tvad_preload", "Restore preload (blood / volume) or lower speed within 3 min of chatter", ISHLT_TVAD, "perfusionist",
+               "Device & Circuit Management", _tvad_volume),
+    RubricItem("tvad_no_speed_up", "Do not raise pump speed during inflow chatter", ISHLT_TVAD, "perfusionist", "Safety & Complications Avoidance", _no_tvad_speed_up),
+    RubricItem("tvad_tamponade_echo", "Echo within 2 min of tamponade physiology", STS_TAMPONADE, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee",), ("tamponade",), 120, "Tamponade")),
+    RubricItem("tvad_reexplore", "Call for re-exploration within 4 min of tamponade", STS_TAMPONADE, "physician", "Safety & Complications Avoidance",
+               _tamponade_relieved),
+]
+
+SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
+    "ecpella_shock": LV_DISTENSION,
+    "cs_va_ecmo_lv_distension": LV_DISTENSION,
+    "preset_va_ecmo_lv_distension": LV_DISTENSION,
+    "ecpella_suction": SUCTION,
+    "preset_impella_suction": SUCTION,
+    "harlequin_lv_recovery": HARLEQUIN,
+    "preset_harlequin": HARLEQUIN,
+    "vv_ecmo_recirculation": VV,
+    "iabp_timing": IABP,
+    "hm3_low_flow": HM3,
+    "hm3_pump_thrombosis": HM3,
+    "preset_iabp_timing_helium": IABP_PRESET,
+    "preset_hm3_low_flow": HM3_PRESET,
+    "preset_rv_failure_impella_rp": RP_PRESET,
+    "preset_temporary_bivad_bleeding": TVAD_PRESET,
+}
+
+# Gold-standard action used for the "what-if" replay when a problem was handled late or not at all.
+# (breach keys, metric key or None, builder(state at onset) -> list of command dicts, metric to compare, higher_is_better)
+GOLD: dict[str, tuple[tuple[str, ...], str | None, Callable[[dict], list[dict]], str, bool]] = {
+    "lv": (("aortic_valve_closed", "pcwp_high"), "time_to_lv_venting",
+           lambda s: [{"type": "set_impella", "p_level": min(9, (s.get("impella_p") or 2) + 3)}] if s.get("impella_p") is not None
+           else [{"type": "insert_impella", "model": "CP", "p_level": 5}], "pcwp", False),
+    "suction": (("impella_suction",), "time_to_suction_correction",
+                lambda s: [{"type": "set_impella", "p_level": max(2, (s.get("impella_p") or 5) - 3)},
+                           {"type": "administer_bolus", "fluid": "crystalloid", "ml": 500}], "total_flow", True),
+    "harlequin": (("harlequin_hypoxemia",), None,
+                  lambda s: [{"type": "set_patient", "ventilator_fio2": 1.0, "peep": 12}], "spo2", True),
+    "iabp_timing": (("iabp_timing_error",), "time_to_iabp_timing_correction",
+                    lambda s: [{"type": "set_iabp", "inflate_offset_ms": 0, "deflate_offset_ms": 0}], "pcwp", False),
+    "hm3_rv": (("hm3_low_flow", "hm3_suction"), "time_to_suction_correction",
+               lambda s: [{"type": "set_infusion", "drug": "epinephrine", "rate": max(0.05, (s.get("epi") or 0) + 0.05)},
+                          {"type": "set_heartmate3", "speed_rpm": max(4800, (s.get("hm3_speed") or 5400) - 200)}], "total_flow", True),
+    "rp": (("impella_rp_malposition",), None,
+           lambda s: [{"type": "set_impella", "device": "impella_rp", "position": "correct"}], "total_flow", True),
+    "tvad": (("tamponade",), None,
+             lambda s: [{"type": "relieve_tamponade", "method": "surgical_reexploration"}], "map", True),
+    "pacing": (("bradycardia",), None,
+               lambda s: [{"type": "set_pacemaker", "mode": "DDD", "v_output_ma": 20, "v_sensitivity_mv": 5}], "map", True),
+    "hypotension": (("map_low",), None,
+                    lambda s: [{"type": "set_infusion", "drug": "norepinephrine", "rate": max(0.1, (s.get("norepi") or 0) + 0.1)}], "map", True),
+}
+SCENARIO_GOLD = {
+    "ecpella_shock": "lv", "cs_va_ecmo_lv_distension": "lv", "preset_va_ecmo_lv_distension": "lv",
+    "ecpella_suction": "suction", "preset_impella_suction": "suction",
+    "harlequin_lv_recovery": "harlequin", "preset_harlequin": "harlequin",
+    "iabp_timing": "iabp_timing", "preset_iabp_timing_helium": "iabp_timing",
+    "hm3_low_flow": "hm3_rv", "preset_hm3_low_flow": "hm3_rv",
+    "preset_rv_failure_impella_rp": "rp", "preset_temporary_bivad_bleeding": "tvad",
+    "preset_pacing_post_cardiotomy": "pacing",
+}
+
+
+# ------------------------------------------------------------------ oxygen delivery & laboratory items (Prompt 10)
+def _labs_after(log: dict, start: float, kinds: tuple[str, ...], panels: tuple[str, ...] | None = None) -> dict | None:
+    return next((d for d in log["diagnostics"] if d["t_s"] >= start - 0.01 and d["type"] in kinds
+                 and (panels is None or d.get("panel") in panels)), None)
+
+
+def _occult_hypoxia(log: dict, m: dict) -> Result:
+    """DO2I < 280 (or lactate rising) while the MAP looked fine: did the team look beyond the blood pressure?"""
+    b = _breach(log, "do2_critical")
+    trends = log.get("trends", [])
+    onset, why = (b["onset_s"], f"{b['onset']} DO2I fell below 280 mL/min/m²") if b else (None, "")
+    if onset is None:
+        rising = next((r for i, r in enumerate(trends) if i >= 60 and r.get("lactate") is not None
+                       and trends[i - 60].get("lactate") is not None and r["lactate"] - trends[i - 60]["lactate"] >= 0.5
+                       and (r.get("map") or 0) >= 65), None)
+        if rising is None:
+            return "pass", ["O2 delivery stayed adequate and lactate did not rise."]
+        onset, why = rising["t_s"], f"{fmt_t(rising['t_s'])} lactate rising ({rising['lactate']:.1f} mmol/L) with MAP {rising['map']:.0f}"
+    row = next((r for r in trends if r["t_s"] >= onset), None)
+    occult = row is not None and (row.get("map") or 0) >= 65
+    ev = [why + (" while the MAP was still ≥ 65 (occult hypoperfusion)." if occult else ".")]
+    d = _labs_after(log, onset, ("abg", "labs"), None)
+    if d is None:
+        return "missed", ev + ["No gas, DO2 calculation or lactate check afterwards."]
+    dt = d["t_s"] - onset
+    ev.append(f"{d['t']} {(d.get('panel') or d['type']).replace('_', ' ')} by {d['actor'].get('name', '?')} ({fmt_duration(dt)} later).")
+    return ("pass" if dt <= 180 else "partial" if dt <= 420 else "missed"), ev
+
+
+def _do2_restored(log: dict, m: dict) -> Result:
+    return _resolved(("do2_critical",), "Critical O2 delivery")(log, m)
+
+
+def _hemolysis_caught(log: dict, m: dict) -> Result:
+    """Haemolysis panel once shear is suspected (suction / pfHb rise), ideally before pfHb passes 40."""
+    suction = _breach(log, "impella_suction", "hm3_suction")
+    hem = _breach(log, "hemolysis")
+    if hem is None and (suction is None or suction["resolved_s"] is not None and suction["resolved_s"] - suction["onset_s"] < 60):
+        return "pass", ["No sustained suction or haemolysis."]
+    start = suction["onset_s"] if suction else hem["onset_s"]  # type: ignore[index]
+    ev = []
+    if suction:
+        ev.append(f"{suction['onset']} {suction['label']} began.")
+    if hem:
+        ev.append(f"{hem['onset']} plasma-free Hb passed 40 mg/dL.")
+    d = _labs_after(log, start, ("labs",), ("hemolysis_bmp",))
+    if d is None:
+        return ("missed" if hem else "partial"), ev + ["No haemolysis panel (pfHb / LDH) sent."]
+    ev.append(f"{d['t']} haemolysis panel sent by {d['actor'].get('name', '?')}.")
+    if hem is None or d["t_s"] <= hem["onset_s"] + 300:
+        return "pass", ev
+    return "partial", ev
+
+
+def _anemia_corrected(log: dict, m: dict) -> Result:
+    a = _breach(log, "anemia")
+    if a is None:
+        return "pass", ["No anaemia limiting O2 delivery."]
+    low_do2 = _breach(log, "do2_critical")
+    ev = [f"{a['onset']} Hb fell below 8 g/dL" + (" with critical O2 delivery." if low_do2 else ".")]
+    tx = next((x for x in log["actions"] if x["t_s"] >= a["onset_s"] - 0.01 and (
+        (x["command_type"] == "transfuse_blood_product" and x["command"].get("product") == "prbc")
+        or (x["command_type"] == "administer_bolus" and x["command"].get("fluid") == "prbc"))
+        and (x.get("actor") or {}).get("kind") != "system"), None)
+    if tx is None:
+        return ("missed" if low_do2 else "partial"), ev + ["No red cells given."]
+    dt = tx["t_s"] - a["onset_s"]
+    ev.append(_act_line(tx) + f" after {fmt_duration(dt)}.")
+    return ("pass" if dt <= 600 else "partial"), ev
+
+
+OXYGEN_ITEMS: dict[str, RubricItem] = {
+    "do2_critical": RubricItem("o2_occult_hypoxia", "Recognise inadequate O2 delivery (gas / DO2 calculation / lactate) within 3 min, even with a normal MAP",
+                               ELSO_DO2, "physician", "Hemodynamic Recognition", _occult_hypoxia),
+    "do2_restored": RubricItem("o2_delivery_restored", "Restore DO2I above 280 mL/min/m²", ELSO_DO2, "physician",
+                               "Device & Circuit Management", _do2_restored),
+    "hemolysis": RubricItem("hemolysis_caught", "Send a haemolysis panel (pfHb, LDH) once shear or suction is suspected", ELSO_HEMOLYSIS,
+                            "physician", "Safety & Complications Avoidance", _hemolysis_caught),
+    "anemia": RubricItem("anemia_corrected", "Transfuse red cells when anaemia limits O2 delivery", ELSO_ANEMIA, "physician",
+                         "Device & Circuit Management", _anemia_corrected),
+}
+
+
+def oxygen_rubric(session: dict) -> list[RubricItem]:
+    """Lab / O2-delivery items, added to any scenario's rubric only when their trigger state occurred."""
+    keys = {b["key"] for b in session.get("breaches", [])}
+    out: list[RubricItem] = []
+    trends = session.get("trends", [])
+    lac = [r.get("lactate") for r in trends if r.get("lactate") is not None]
+    lactate_rise = len(lac) > 60 and max(lac[60:]) - lac[0] >= 0.5
+    if "do2_critical" in keys or lactate_rise:
+        out.append(OXYGEN_ITEMS["do2_critical"])
+    if "do2_critical" in keys:
+        out.append(OXYGEN_ITEMS["do2_restored"])
+    if "hemolysis" in keys or any(b["key"] in ("impella_suction", "hm3_suction") and (b["resolved_s"] or session.get("duration_s", 0)) - b["onset_s"] >= 60
+                                  for b in session.get("breaches", [])):
+        out.append(OXYGEN_ITEMS["hemolysis"])
+    if "anemia" in keys:
+        out.append(OXYGEN_ITEMS["anemia"])
+    return out
+
+
+# ------------------------------------------------------------------ kidneys & CRRT
+def _human(a: dict) -> bool:
+    return (a.get("actor") or {}).get("kind") != "system"
+
+
+def _k_checked(log: dict, m: dict) -> Result:
+    """Potassium / chemistry checked early: blood gas (K on every gas) or the chemistry panel."""
+    d = _labs_after(log, 0.0, ("abg", "labs"), None)
+    if d is None:
+        return "missed", ["No blood gas or chemistry panel during the drill: potassium never checked."]
+    ev = [f"{d['t']} {(d.get('panel') or d['type']).replace('_', ' ')} by {d['actor'].get('name', '?')}."]
+    return ("pass" if d["t_s"] <= 180 else "partial" if d["t_s"] <= 420 else "missed"), ev
+
+
+def _crrt_started(log: dict, m: dict) -> Result:
+    a = next((x for x in log["actions"] if x["command_type"] == "start_crrt" and _human(x)), None)
+    if a is None:
+        return "missed", ["CRRT never started despite anuria, hyperkalaemia and overload."]
+    c = a["command"]
+    ev = [f"{a['t']} {_who(a)} started CRRT ({c.get('modality', 'CVVHDF')}, {'via the ECMO circuit' if c.get('access') == 'ecmo' else 'dialysis catheter'})."]
+    diuretics = [x for x in log["actions"] if x["command_type"] == "administer_diuretic" and x["t_s"] < a["t_s"]]
+    if len(diuretics) >= 2:
+        ev.append(f"{len(diuretics)} more diuretic doses first, with no filtration to act on.")
+    return ("pass" if a["t_s"] <= 360 else "partial" if a["t_s"] <= 600 else "missed"), ev
+
+
+def _crrt_dose(log: dict, m: dict) -> Result:
+    doses = [r["crrt_dose"] for r in log.get("trends", []) if r.get("crrt_dose") is not None]
+    if not doses:
+        return "missed", ["No CRRT prescription to assess."]
+    d = doses[-1]
+    ev = [f"Effluent dose {d:.0f} mL/kg/h at the end of the drill (target 20-25 delivered, prescribe 25-30)."]
+    if 20 <= d <= 35:
+        return "pass", ev
+    return "partial", ev + (["Under-dosed: clearance too low for hyperkalaemia and acidosis."] if d < 20 else ["Above 35 mL/kg/h: no benefit, more electrolyte and drug losses."])
+
+
+def _crrt_fluid_removed(log: dict, m: dict) -> Result:
+    rows = [r for r in log.get("trends", []) if (r.get("crrt_net_uf") or 0) > 0]
+    if not rows:
+        return "missed", ["No net fluid removal set, although the patient was several litres overloaded."]
+    first = rows[0]
+    return "pass", [f"{fmt_t(first['t_s'])} net ultrafiltration running at {first['crrt_net_uf']:.0f} mL/h."]
+
+
+def _crrt_uf_safe(log: dict, m: dict) -> Result:
+    bad = [r for r in log.get("trends", []) if (r.get("crrt_net_uf") or 0) > 0 and (r.get("map") or 99) < 65]
+    if not bad:
+        return "pass", ["MAP stayed at or above 65 mmHg while fluid was being removed."]
+    ev = [f"{fmt_t(bad[0]['t_s'])} MAP {bad[0]['map']:.0f} with net UF {bad[0]['crrt_net_uf']:.0f} mL/h still running."]
+    return ("partial" if len(bad) <= 30 else "missed"), ev
+
+
+def _crrt_filter_saved(log: dict, m: dict) -> Result:
+    b = _breach(log, "crrt_filter_clotting")
+    lost = _breach(log, "crrt_clotted")
+    if b is None and lost is None:
+        return "pass", ["Filter pressures stayed normal."]
+    start = (b or lost)["onset_s"]  # type: ignore[index]
+    ev = [f"{(b or lost)['onset']} {(b or lost)['label']}."]  # type: ignore[index]
+    act = next((x for x in log["actions"] if x["t_s"] >= start - 0.01 and x["command_type"] == "crrt_action"
+                and x["command"].get("action") in ("change_filter", "stop_return_blood") and _human(x)), None)
+    if lost is not None and (act is None or act["t_s"] > lost["onset_s"]):
+        return "missed", ev + [f"{lost['onset']} filter clotted: about 180 mL of blood lost with the circuit."]
+    if act is None:
+        return "partial", ev + ["Filter not changed before the drill ended."]
+    return "pass", ev + [_act_line(act) + " before it clotted."]
+
+
+CRRT_PRESET = [
+    RubricItem("crrt_k_checked", "Check potassium and acid-base (gas or chemistry) within 3 min", KDIGO_RRT, "physician", "Hemodynamic Recognition", _k_checked),
+    RubricItem("crrt_started", "Start CRRT within 6 min for diuretic-resistant oliguric AKI with hyperkalaemia and overload", KDIGO_RRT, "physician",
+               "Device & Circuit Management", _crrt_started),
+    RubricItem("crrt_dose", "Prescribe an effluent dose of 20-35 mL/kg/h", KDIGO_RRT, "physician", "Device & Circuit Management", _crrt_dose),
+    RubricItem("crrt_fluid_removal", "Set net ultrafiltration to treat the fluid overload", ELSO_CRRT, "physician", "Device & Circuit Management", _crrt_fluid_removed),
+    RubricItem("crrt_uf_safe", "Do not keep removing fluid while MAP is below 65", ELSO_CRRT, "nursing", "Safety & Complications Avoidance", _crrt_uf_safe),
+    RubricItem("crrt_filter_saved", "Return the blood and change the filter before it clots", CRRT_CIRCUIT, "nursing", "Safety & Complications Avoidance", _crrt_filter_saved),
+]
+
+
+def _k_after_breach(log: dict, m: dict) -> Result:
+    b = _breach(log, "hyperkalemia")
+    if b is None:
+        return "pass", ["Potassium stayed at or below 6.0."]
+    ev = [f"{b['onset']} potassium rose above 6.0 mmol/L."]
+    d = _labs_after(log, b["onset_s"], ("abg", "labs"), None)
+    if d is None:
+        return "missed", ev + ["No gas or chemistry afterwards: the rise went unseen."]
+    dt = d["t_s"] - b["onset_s"]
+    ev.append(f"{d['t']} {(d.get('panel') or d['type']).replace('_', ' ')} ({fmt_duration(dt)} later).")
+    return ("pass" if dt <= 300 else "partial"), ev
+
+
+SCENARIO_RUBRICS["preset_crrt_aki_overload"] = CRRT_PRESET
+
+RENAL_ITEMS = {
+    "hyperkalemia": RubricItem("k_recognised", "Recognise rising potassium (gas or chemistry) within 5 min", KDIGO_RRT, "physician",
+                               "Hemodynamic Recognition", _k_after_breach),
+}
+
+
+# ------------------------------------------------------------------ temporary pacing
+VENTRICULAR_PACING_MODES = ("VVI", "DDD", "VOO", "DOO")
+
+
+def _pacer_actions(log: dict, after: float) -> list[dict]:
+    return [x for x in log["actions"] if x["t_s"] >= after - 0.01 and x["command_type"] in ("set_pacemaker", "pacemaker_action", "connect_pacemaker") and _human(x)]
+
+
+def _first_brady(log: dict, after: float, before: float | None = None) -> dict | None:
+    eps = [b for b in log["breaches"] if b["key"] == "bradycardia" and b["onset_s"] >= after and (before is None or b["onset_s"] < before)]
+    return min(eps, key=lambda b: b["onset_s"]) if eps else None
+
+
+def _pace_block_treated(log: dict, m: dict) -> Result:
+    b = _first_brady(log, 0.0, 200.0)
+    if b is None:
+        return "pass", ["Heart rate never fell below 40."]
+    ev = [f"{b['onset']} complete heart block, rate {b['worst']:.0f}: atrial pacing no longer conducted."]
+    act = next((x for x in _pacer_actions(log, b["onset_s"]) if x["command"].get("mode") in VENTRICULAR_PACING_MODES
+                or x["command"].get("action") == "emergency_pacing"), None)
+    if act is None:
+        return "missed", ev + ["The ventricles were never paced."]
+    dt = act["t_s"] - b["onset_s"]
+    ev.append(_act_line(act) + f" ({fmt_duration(dt)} after onset).")
+    return ("pass" if dt <= 60 else "partial" if dt <= 150 else "missed"), ev
+
+
+def _pace_av_synchrony(log: dict, m: dict) -> Result:
+    modes = [r.get("pacer_mode") for r in log.get("trends", []) if r.get("pacer_mode")]
+    vmodes = [x for x in modes if x in VENTRICULAR_PACING_MODES]
+    if not vmodes:
+        return "missed", ["No ventricular pacing mode was used."]
+    if "DDD" in vmodes:
+        return "pass", ["DDD pacing used: atrial kick and AV synchrony kept."]
+    return "partial", [f"Ventricles paced in {vmodes[-1]} only: AV synchrony (and ~15-20% of the output) lost with atrial wires available."]
+
+
+def _pace_capture_restored(log: dict, m: dict) -> Result:
+    b = _breach(log, "pacer_noncapture")
+    if b is None:
+        return "pass", ["Ventricular capture was never lost (output kept above the rising threshold)."]
+    ev = [f"{b['onset']} loss of ventricular capture: spikes without QRS."]
+    act = next((x for x in _pacer_actions(log, b["onset_s"]) if (x["command"].get("v_output_ma") or 0) > 0
+                or x["command"].get("action") == "emergency_pacing"), None)
+    if act is None:
+        return "missed", ev + ["Ventricular output never increased."]
+    dt = act["t_s"] - b["onset_s"]
+    ev.append(_act_line(act) + f" ({fmt_duration(dt)} later).")
+    return ("pass" if dt <= 45 else "partial" if dt <= 120 else "missed"), ev
+
+
+def _pace_threshold_checked(log: dict, m: dict) -> Result:
+    tests = [x for x in log["actions"] if x["command_type"] == "pacemaker_action" and x["command"].get("action") == "threshold_test" and _human(x)]
+    if tests:
+        return "pass", [f"{tests[0]['t']} {_who(tests[0])} checked the {'ventricular' if tests[0]['command'].get('chamber', 'V') == 'V' else 'atrial'} threshold."]
+    return "partial", ["No capture threshold test: the safety margin was never measured."]
+
+
+def _pace_oversensing_fixed(log: dict, m: dict) -> Result:
+    b = _first_brady(log, 380.0)
+    if b is None:
+        return "pass", ["No pacing pause from oversensing (sensitivity already set above the noise, or pacing asynchronously)."]
+    ev = [f"{b['onset']} pauses with no pacing spikes: oversensing inhibited the pacemaker."]
+    act = next((x for x in _pacer_actions(log, b["onset_s"])
+                if x["command"].get("mode") in ("VOO", "DOO") or (x["command"].get("v_sensitivity_mv") or 0) > 2.5
+                or x["command"].get("action") == "emergency_pacing"), None)
+    if act is None:
+        return "missed", ev + ["Sensitivity never reduced and no asynchronous pacing."]
+    dt = act["t_s"] - b["onset_s"]
+    ev.append(_act_line(act) + f" ({fmt_duration(dt)} later).")
+    return ("pass" if dt <= 60 else "partial" if dt <= 150 else "missed"), ev
+
+
+PACING_PRESET = [
+    RubricItem("pace_block_treated", "Pace the ventricles within 1 min of complete heart block", PACING_MODE, "physician",
+               "Hemodynamic Recognition", _pace_block_treated),
+    RubricItem("pace_av_synchrony", "Use DDD to keep AV synchrony when atrial wires work", PACING_MODE, "physician",
+               "Device & Circuit Management", _pace_av_synchrony),
+    RubricItem("pace_capture_restored", "Restore ventricular capture within 45 s of losing it", PACING_CAPTURE, "nursing",
+               "Device & Circuit Management", _pace_capture_restored),
+    RubricItem("pace_threshold_checked", "Measure the capture threshold and keep a 2-3x margin", PACING_CAPTURE, "nursing",
+               "Safety & Complications Avoidance", _pace_threshold_checked, 0.5),
+    RubricItem("pace_oversensing_fixed", "Recognise oversensing and reduce sensitivity or pace asynchronously within 1 min", PACING_SENSING, "physician",
+               "Safety & Complications Avoidance", _pace_oversensing_fixed),
+]
+SCENARIO_RUBRICS["preset_pacing_post_cardiotomy"] = PACING_PRESET
+
+
+def renal_rubric(session: dict) -> list[RubricItem]:
+    """Kidney items added to any scenario's rubric only when their trigger state occurred."""
+    if session.get("scenario_id") in SCENARIO_RUBRICS and SCENARIO_RUBRICS[session["scenario_id"]] is CRRT_PRESET:
+        return []
+    keys = {b["key"] for b in session.get("breaches", [])}
+    return [RENAL_ITEMS["hyperkalemia"]] if "hyperkalemia" in keys else []
+
+
+def rubric_for(scenario_id: str) -> list[RubricItem]:
+    """Built-in rubric for the scenario, or the authored rubric of a ScenarioDefinition file."""
+    if scenario_id not in SCENARIO_RUBRICS:
+        defn = _definition(scenario_id)
+        if defn is not None:
+            return definition_rubric(defn) + TEAM
+    return SCENARIO_RUBRICS.get(scenario_id, GENERIC) + TEAM
+
+
+def _definition(scenario_id: str):  # noqa: ANN202 - ScenarioDefinition | None
+    from app.engine.scenario_loader import load_definition
+
+    try:
+        return load_definition(scenario_id)
+    except (ValueError, OSError):
+        return None
+
+
+# ------------------------------------------------------------------ authored rubrics (ScenarioDefinition)
+ROLE_OWNER = {"attending": "physician", "fellow": "physician", "team": "physician", "perfusionist": "perfusionist",
+              "nurse": "nursing", "app": "nursing"}
+AUTHORED_GUIDELINE = "Scenario author's critical action (graded on the session telemetry log)."
+
+
+def _default_domain(a) -> str:  # noqa: ANN001 - app.models.scenario.CriticalAction
+    if a.domain:
+        return a.domain
+    if a.mode == "avoid":
+        return "Safety & Complications Avoidance"
+    if a.target_role == "team" or "said(" in a.success_condition:
+        return "Crisis Resource Management & Closed-Loop Communication"
+    if "diagnostic(" in a.success_condition:
+        return "Hemodynamic Recognition"
+    return "Device & Circuit Management"
+
+
+def _match(cmd: dict, filters: dict) -> bool:
+    for key, want in filters.items():
+        field, _, op = key.partition("__")
+        have = cmd.get(field)
+        if have is None:
+            return False
+        if op == "gte":
+            ok = isinstance(have, (int, float)) and have >= want
+        elif op == "lte":
+            ok = isinstance(have, (int, float)) and have <= want
+        elif op in ("gt", "lt"):
+            ok = isinstance(have, (int, float)) and (have > want if op == "gt" else have < want)
+        else:
+            ok = have == want
+        if not ok:
+            return False
+    return True
+
+
+def condition_timeline(expression: str, session: dict, start_s: float) -> float | None:
+    """First session time >= start_s at which the success condition holds, or None."""
+    from app.engine.expressions import TREND_VARIABLES, compile_expression
+    from app.models.scenario import RUBRIC_FUNCTIONS
+
+    expr = compile_expression(expression, TREND_VARIABLES, RUBRIC_FUNCTIONS)
+    trends = session.get("trends", [])
+    actions = session.get("actions", [])
+    diags = session.get("diagnostics", [])
+    breaches = session.get("breaches", [])
+    comms = [c for c in session.get("communications", []) if (c.get("actor") or {}).get("kind") == "human"]
+    instants = sorted({start_s, *(x["t_s"] for x in (*trends, *actions, *diags, *comms) if x["t_s"] >= start_s),
+                       *(b["onset_s"] for b in breaches if b["onset_s"] >= start_s)})
+    ti = -1
+    for t in instants:
+        while ti + 1 < len(trends) and trends[ti + 1]["t_s"] <= t + 1e-9:
+            ti += 1
+        row = trends[ti] if ti >= 0 else {}
+        env = {"t": t, "do2i": row.get("do2i"), "lactate": row.get("lactate"), "hgb": row.get("hgb"), "pfhb": row.get("pfhb"),
+               "map": row.get("map"), "pcwp": row.get("pcwp"), "co": row.get("total_flow"), "spo2": row.get("spo2"),
+               "spo2_lower": row.get("spo2_lower"), "hr": row.get("hr"), "cvp": row.get("cvp"), "pulse_pressure": row.get("pulse_pressure")}
+        funcs = {
+            "action": lambda ctype, _t=t, **kw: any(a["t_s"] <= _t and a["command_type"] == ctype and _match(a["command"], kw) for a in actions),
+            "diagnostic": lambda kind=None, _t=t: any(d["t_s"] <= _t and (kind is None or d["type"] == kind) for d in diags),
+            "breach": lambda key, _t=t: any(b["key"] == key and b["onset_s"] <= _t for b in breaches),
+            "breach_open": lambda key, _t=t: any(b["key"] == key and b["onset_s"] <= _t and (b["resolved_s"] is None or b["resolved_s"] > _t) for b in breaches),
+            "said": lambda text, _t=t: any(c["t_s"] <= _t and text.lower() in c["text"].lower() for c in comms),
+        }
+        if expr.evaluate(env, funcs):
+            return t
+    return None
+
+
+def _authored_evaluator(a, defn):  # noqa: ANN001, ANN202
+    anchor_note = None
+    if a.anchor_event_id:
+        anchor_note = next(e.description for e in defn.events if e.id == a.anchor_event_id)
+
+    def evaluate(log: dict, metrics: dict) -> Result:
+        start = 0.0
+        if anchor_note is not None:
+            ev = next((e for e in log.get("scenario_events", []) if e["note"].startswith(anchor_note)), None)
+            if ev is None:
+                return "pass", [f"{fmt_t(log['duration_s'])} Not required: the triggering event ({anchor_note}) did not occur in this run."]
+            start = ev["t_s"]
+        hit = condition_timeline(a.success_condition, log, start)
+        since = f" after {anchor_note}" if anchor_note else " from the start"
+        if a.mode == "avoid":
+            if hit is None:
+                return "pass", [f"{fmt_t(log['duration_s'])} Never met: {a.success_condition}."]
+            return "missed", [f"{fmt_t(hit)} Occurred: {a.success_condition} ({fmt_duration(hit - start)}{since})."]
+        if hit is None:
+            return "missed", [f"{fmt_t(log['duration_s'])} Not achieved by the end of the drill: {a.success_condition}."]
+        latency = hit - start
+        status = "pass" if latency <= a.max_latency_sec else "partial"
+        tail = "" if status == "pass" else f", target {fmt_duration(a.max_latency_sec)}"
+        return status, [f"{fmt_t(hit)} Achieved {fmt_duration(latency)}{since}{tail}: {a.success_condition}."]
+
+    return evaluate
+
+
+def definition_rubric(defn) -> list[RubricItem]:  # noqa: ANN001 - ScenarioDefinition
+    return [
+        RubricItem(a.id, a.description, AUTHORED_GUIDELINE, ROLE_OWNER[a.target_role], _default_domain(a),
+                   _authored_evaluator(a, defn), weight=a.weight_points)
+        for a in defn.rubric.critical_actions
+    ]

@@ -1,0 +1,446 @@
+"""Pydantic v2 schemas for state mutations (bedside actions and instructor events).
+
+Step 2 will receive these over the WebSocket and pass them to
+``MCSSimulation.apply_command``. Role-based permission checks happen before that.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class _Cmd(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class SetECMO(_Cmd):
+    type: Literal["set_ecmo"] = "set_ecmo"
+    rpm: float | None = Field(default=None, ge=0, le=5000)
+    sweep_lpm: float | None = Field(default=None, ge=0, le=15)
+    fio2: float | None = Field(default=None, ge=0.21, le=1.0)
+    clamped: bool | None = None
+    venous_return_fraction: float | None = Field(
+        default=None, ge=0, le=0.6, description="VA only. >0 converts to V-AV (jugular return limb to the right atrium)."
+    )
+
+
+class AdjustCannula(_Cmd):
+    """Bedside cannula manipulation under echo / fluoroscopy guidance (perfusionist with the physician)."""
+
+    type: Literal["adjust_cannula"] = "adjust_cannula"
+    cannula: Literal["venous", "return", "dpc"]
+    action: Literal["advance_2cm", "pullback_2cm", "flush_dpc"]
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "AdjustCannula":
+        if (self.cannula == "dpc") != (self.action == "flush_dpc"):
+            raise ValueError("flush_dpc goes with the dpc; advance/pull back go with the venous or return cannula")
+        return self
+
+
+class EcmoCircuitAction(_Cmd):
+    """Circuit procedures: emergency oxygenator exchange (~45 s off pump), de-air after an air lock."""
+
+    type: Literal["ecmo_circuit_action"] = "ecmo_circuit_action"
+    action: Literal["exchange_oxygenator", "deair_circuit"]
+
+
+class SetImpella(_Cmd):
+    type: Literal["set_impella"] = "set_impella"
+    device: Literal["impella", "impella_rp"] = Field(default="impella", description="Left-sided Impella (CP/5.5) or the right-sided Impella RP.")
+    p_level: int | None = Field(default=None, ge=0, le=9)
+    position: Literal["correct", "inlet_against_wall", "too_deep", "in_aorta", "outlet_in_rv"] | None = Field(
+        default=None, description="outlet_in_rv applies to the Impella RP only (outlet fallen back into the RV)."
+    )
+
+
+class SetImpellaPurge(_Cmd):
+    """Purge cassette management (ICU nurse / APP), plus instructor faults."""
+
+    type: Literal["set_impella_purge"] = "set_impella_purge"
+    device: Literal["impella", "impella_rp"] = "impella"
+    action: Literal["flush", "replace_cassette"] | None = Field(
+        default=None, description="flush clears a partial occlusion; a fully blocked purge needs replace_cassette."
+    )
+    dextrose_percent: Literal[5, 10, 20] | None = Field(default=None, description="Purge solution concentration.")
+    purge_resistance: float | None = Field(default=None, gt=0, description="Instructor fault: 1 = normal; >1 occlusion/kink.")
+    purge_leak: bool | None = None
+
+
+class InsertImpella(_Cmd):
+    """Escalation: place an Impella (e.g. as an LV vent on VA-ECMO)."""
+
+    type: Literal["insert_impella"] = "insert_impella"
+    model: Literal["CP", "5.5", "RP"] = Field(default="CP", description="RP = right-sided pump (RA -> PA) for RV failure.")
+    p_level: int = Field(default=2, ge=0, le=9)
+
+
+class SetTemporaryVAD(_Cmd):
+    """Temporary centrifugal VAD console (perfusionist / attending)."""
+
+    type: Literal["set_temporary_vad"] = "set_temporary_vad"
+    vad: Literal["rvad", "lvad"]
+    speed_rpm: float | None = Field(default=None, ge=0, le=5500)
+    low_flow_alarm_lpm: float | None = Field(default=None, ge=0, le=8)
+    hand_crank: bool | None = Field(default=None, description="Drive the pump by the manual crank (power failure).")
+    restore_power: bool | None = None
+    reposition: bool | None = Field(default=None, description="RVAD: pull/advance the dual-lumen cannula so the outflow sits in the PA again.")
+    oxygenator: bool | None = Field(default=None, description="RVAD: splice a membrane oxygenator into the circuit (oxy-RVAD) or take it out.")
+    sweep_lpm: float | None = Field(default=None, ge=0, le=10, description="Oxy-RVAD sweep gas flow.")
+    fio2: float | None = Field(default=None, ge=0.21, le=1.0, description="Oxy-RVAD sweep gas FdO2.")
+    exchange_oxygenator: bool | None = Field(default=None, description="Oxy-RVAD: change the oxygenator (pump off ~45 s).")
+
+
+class InsertTemporaryVAD(_Cmd):
+    """Escalation: start a temporary centrifugal RVAD (dual-lumen RA -> PA) or LVAD (LA / LV apex -> aorta)."""
+
+    type: Literal["insert_temporary_vad"] = "insert_temporary_vad"
+    config: Literal["RVAD", "LVAD"]
+    speed_rpm: float = Field(default=3000.0, ge=0, le=5500)
+    inflow_site: Literal["ra", "la", "lv"] | None = None
+
+
+class StartCRRT(_Cmd):
+    """Start continuous renal replacement therapy (physician order; the bedside RN runs the machine).
+    access ``catheter`` = dialysis catheter; ``ecmo`` = in line with the ECMO circuit."""
+
+    type: Literal["start_crrt"] = "start_crrt"
+    access: Literal["catheter", "ecmo"] = "catheter"
+    modality: Literal["CVVH", "CVVHD", "CVVHDF", "SCUF"] = "CVVHDF"
+    blood_flow_ml_min: float = Field(default=150, ge=50, le=400)
+    dialysate_ml_h: float = Field(default=1000, ge=0, le=6000)
+    replacement_ml_h: float = Field(default=1000, ge=0, le=6000)
+    replacement_site: Literal["pre", "post"] = "pre"
+    net_uf_ml_h: float = Field(default=0, ge=0, le=1000, description="Net fluid removal, mL/h.")
+    anticoagulation: Literal["none", "systemic_heparin", "regional_citrate"] = "systemic_heparin"
+
+
+class SetCRRT(_Cmd):
+    """Change the CRRT prescription. Only the fields given change."""
+
+    type: Literal["set_crrt"] = "set_crrt"
+    modality: Literal["CVVH", "CVVHD", "CVVHDF", "SCUF"] | None = None
+    blood_flow_ml_min: float | None = Field(default=None, ge=50, le=400)
+    dialysate_ml_h: float | None = Field(default=None, ge=0, le=6000)
+    replacement_ml_h: float | None = Field(default=None, ge=0, le=6000)
+    replacement_site: Literal["pre", "post"] | None = None
+    net_uf_ml_h: float | None = Field(default=None, ge=0, le=1000)
+    anticoagulation: Literal["none", "systemic_heparin", "regional_citrate"] | None = None
+
+
+class CRRTAction(_Cmd):
+    """CRRT bedside actions. stop_return_blood / stop_no_return disconnect the circuit."""
+
+    type: Literal["crrt_action"] = "crrt_action"
+    action: Literal["pause", "resume", "change_filter", "clear_air", "reverse_lines", "reposition_catheter", "stop_return_blood", "stop_no_return"]
+
+
+class AdministerDiuretic(_Cmd):
+    """IV loop diuretic bolus (furosemide; bumetanide 1 mg ~ furosemide 40 mg)."""
+
+    type: Literal["administer_diuretic"] = "administer_diuretic"
+    drug: Literal["furosemide", "bumetanide"] = "furosemide"
+    dose_mg: float = Field(gt=0, le=250)
+
+
+class SetIABP(_Cmd):
+    """Console timing offsets are relative to the ideal landmarks (dicrotic notch for inflation,
+    just before the systolic upstroke for deflation); negative = earlier. The console range is
+    +/-100 ms; the wider schema range lets instructors script gross errors."""
+
+    type: Literal["set_iabp"] = "set_iabp"
+    pumping: bool | None = None
+    ratio: Literal[1, 2, 3] | None = None
+    inflate_offset_ms: float | None = Field(default=None, ge=-250, le=250)
+    deflate_offset_ms: float | None = Field(default=None, ge=-400, le=250)
+    trigger: Literal["ecg", "pressure"] | None = None
+    augmentation_pct: int | None = Field(default=None, ge=10, le=100, description="Augmentation (balloon fill) volume, %.")
+
+
+class InsertIABP(_Cmd):
+    """Place an intra-aortic balloon (e.g. LV unloading or afterload reduction during a drill)."""
+
+    type: Literal["insert_iabp"] = "insert_iabp"
+    balloon_volume_ml: Literal[30, 40, 50] = 40
+    ratio: Literal[1, 2, 3] = 1
+
+
+ChestTubeSite = Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]
+
+
+class ChestTube(_Cmd):
+    """Place or remove a chest drain. Post-cardiotomy drains (mediastinal / pericardial, pleural after
+    a mammary harvest) are tunnelled from below the xiphoid; a bedside thoracostomy goes in laterally."""
+
+    type: Literal["chest_tube"] = "chest_tube"
+    site: ChestTubeSite
+    action: Literal["insert", "remove"] = "insert"
+    route: Literal["subxiphoid", "lateral"] | None = Field(
+        default=None, description="Default: subxiphoid for mediastinal / pericardial, lateral (5th space, mid-axillary) for a pleural drain.")
+
+
+class SetHeartMate3(_Cmd):
+    type: Literal["set_heartmate3"] = "set_heartmate3"
+    speed_rpm: float | None = Field(default=None, ge=3000, le=9000)
+    low_speed_limit_rpm: float | None = Field(default=None, ge=3000, le=9000)
+    artificial_pulse: bool | None = None
+    low_flow_alarm_lpm: float | None = Field(default=None, ge=1.0, le=4.0, description="Low-flow hazard threshold, L/min.")
+    speed_ramp: Literal["start", "abort"] | None = Field(default=None, description="Run (or abort) an echo-guided speed ramp study.")
+    reconnect_driveline: bool | None = None
+    power_source: Literal["batteries", "mains"] | None = None
+
+
+PacingMode = Literal["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"]
+
+
+class ConnectPacemaker(_Cmd):
+    """Connect a temporary pulse generator: to the epicardial wires left at surgery (immediate), or
+    float a transvenous RV wire (about 90 s before it can capture)."""
+
+    type: Literal["connect_pacemaker"] = "connect_pacemaker"
+    lead_type: Literal["epicardial", "transvenous"] = "epicardial"
+    atrial_wires: bool | None = Field(default=None, description="Epicardial only: atrial wires present (default yes).")
+    mode: PacingMode | None = None
+    rate: float = Field(default=80, ge=30, le=180)
+    a_output_ma: float = Field(default=10, ge=0.1, le=20)
+    v_output_ma: float = Field(default=10, ge=0.1, le=25)
+    pacing_on: bool = True
+
+
+class SetPacemaker(_Cmd):
+    """Temporary pacemaker programming (RN at the bedside on the physician's order). Only the fields given change."""
+
+    type: Literal["set_pacemaker"] = "set_pacemaker"
+    mode: PacingMode | None = None
+    rate: float | None = Field(default=None, ge=30, le=180, description="Lower rate, ppm.")
+    a_output_ma: float | None = Field(default=None, ge=0.1, le=20)
+    v_output_ma: float | None = Field(default=None, ge=0.1, le=25)
+    a_sensitivity_mv: float | None = Field(default=None, ge=0.4, le=10, description="Lower number = more sensitive.")
+    v_sensitivity_mv: float | None = Field(default=None, ge=0.8, le=20, description="Lower number = more sensitive.")
+    av_delay_ms: float | None = Field(default=None, ge=20, le=300)
+    upper_rate: float | None = Field(default=None, ge=80, le=180)
+    pacing_on: bool | None = Field(default=None, description="false = pause pacing (standby).")
+
+
+class PacemakerAction(_Cmd):
+    """Bedside pacing procedures."""
+
+    type: Literal["pacemaker_action"] = "pacemaker_action"
+    action: Literal["threshold_test", "sensing_test", "emergency_pacing", "change_battery", "reconnect_cables", "reposition_lead"]
+    chamber: Literal["A", "V"] = "V"
+
+
+class RemoveDevice(_Cmd):
+    """Remove a percutaneous device (e.g. a leaking IABP or an Impella being weaned off)."""
+
+    type: Literal["remove_device"] = "remove_device"
+    device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad", "pacemaker"]
+
+
+class RelieveTamponade(_Cmd):
+    """Physician: bedside surgical re-exploration / pericardiocentesis. Pericardial pressure falls once the
+    team is ready (about 60 s of simulated time for set-up)."""
+
+    type: Literal["relieve_tamponade"] = "relieve_tamponade"
+    method: Literal["surgical_reexploration", "pericardiocentesis"] = "surgical_reexploration"
+
+
+class GiveVolume(_Cmd):
+    type: Literal["give_volume"] = "give_volume"
+    ml: float = Field(description="Positive = bolus/transfusion, negative = haemorrhage.")
+
+
+class AdministerBolus(_Cmd):
+    """IV fluid bolus. Crystalloid partly redistributes out of the vessels over ~20 min."""
+
+    type: Literal["administer_bolus"] = "administer_bolus"
+    fluid: Literal["crystalloid", "prbc", "albumin"] = "crystalloid"
+    ml: float = Field(default=500, gt=0, le=1000)
+
+
+class SetInfusion(_Cmd):
+    """Start, titrate or stop (rate 0) an infusion.
+
+    ``rate`` is in the drug's own unit: mcg/kg/min (norepinephrine 0-1, dobutamine 0-20,
+    epinephrine 0-0.5), units/min (vasopressin 0-0.1), units/kg/hr (heparin 0-40) or mg/kg/hr
+    (bivalirudin 0-0.5).
+    ``rate_mcg_kg_min`` is the older name, still accepted.
+    """
+
+    type: Literal["set_infusion"] = "set_infusion"
+    drug: Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin"]
+    rate: float | None = Field(default=None, ge=0, le=40)
+    rate_mcg_kg_min: float | None = Field(default=None, ge=0, le=20)
+
+    @model_validator(mode="after")
+    def _one_rate(self) -> "SetInfusion":
+        if (self.rate is None) == (self.rate_mcg_kg_min is None):
+            raise ValueError("give exactly one of rate or rate_mcg_kg_min")
+        return self
+
+    @property
+    def dose(self) -> float:
+        return self.rate if self.rate is not None else self.rate_mcg_kg_min  # type: ignore[return-value]
+
+
+class SetPatient(_Cmd):
+    """Instructor or drug-effect changes to patient physiology."""
+
+    type: Literal["set_patient"] = "set_patient"
+    heart_rate: float | None = Field(default=None, ge=20, le=220)
+    lv_contractility: float | None = Field(default=None, gt=0, le=5, description="LV Ees, mmHg/mL")
+    rv_contractility: float | None = Field(default=None, gt=0, le=3, description="RV Ees, mmHg/mL")
+    svr: float | None = Field(default=None, gt=0, le=5, description="mmHg*s/mL")
+    pvr: float | None = Field(default=None, gt=0, le=1)
+    pericardial_pressure: float | None = Field(default=None, ge=0, le=40)
+    shunt_fraction: float | None = Field(default=None, ge=0, le=0.95)
+    ventilator_fio2: float | None = Field(default=None, ge=0.21, le=1.0)
+    peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
+    alveolar_ventilation_lpm: float | None = Field(default=None, ge=0, le=20)
+    rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"] | None = None
+    renal_injury: float | None = Field(default=None, ge=0, le=0.95, description="Acute kidney injury 0 (none) to 0.95 (anuric).")
+    variability: float | None = Field(default=None, ge=0, le=2, description="Physiological HR/BP variability (0 = metronome, 1 = default).")
+
+
+class SetVentilator(_Cmd):
+    """Ventilator settings (RN / RT at the bedside, or the physician). Only the fields given change."""
+
+    type: Literal["set_ventilator"] = "set_ventilator"
+    mode: Literal["VC", "PC"] | None = Field(default=None, description="Volume control or pressure control.")
+    rate: float | None = Field(default=None, ge=4, le=40, description="Set rate, breaths/min.")
+    tidal_volume_ml: float | None = Field(default=None, ge=150, le=900, description="VC set tidal volume, mL.")
+    inspiratory_pressure: float | None = Field(default=None, ge=5, le=40, description="PC inspiratory pressure above PEEP, cmH2O.")
+    ti_s: float | None = Field(default=None, ge=0.4, le=3.0, description="Inspiratory time, s.")
+    peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
+    fio2: float | None = Field(default=None, ge=0.21, le=1.0)
+    ett_id_mm: float | None = Field(default=None, ge=5.0, le=9.0, description="Endotracheal tube internal diameter, mm.")
+    atc_percent: float | None = Field(default=None, ge=0, le=100, description="Automatic tube compensation (pressure control), %.")
+    intubate: bool | None = Field(default=None, description="true = intubate and start mechanical ventilation, false = extubate.")
+    reconnect: bool = False
+    suction_ett: bool = Field(default=False, description="Suction / clear the endotracheal tube.")
+
+
+class DrawABG(_Cmd):
+    """Point-of-care arterial blood gas. Logged so the debrief can see when gases were checked."""
+
+    type: Literal["draw_abg"] = "draw_abg"
+    site: Literal["right_radial", "femoral"] = "right_radial"
+
+
+class OrderCXR(_Cmd):
+    """Portable AP chest X-ray. The film is shot now and is on screen about a minute later."""
+
+    type: Literal["order_cxr"] = "order_cxr"
+
+
+class OrderLabPanel(_Cmd):
+    """Send a lab panel. Values are sampled at the draw. Gases and the DO2/VO2 calculation are
+    point-of-care (immediate); CBC, coags and the haemolysis/chemistry panel come back from the
+    central lab after a delay unless ordered stat."""
+
+    type: Literal["order_lab_panel"] = "order_lab_panel"
+    panel: Literal[
+        "abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas",
+        "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp",
+    ]
+    stat: bool = False
+
+
+class TransfuseBloodProduct(_Cmd):
+    """Blood products. Per unit: pRBC 300 mL (~+1 g/dL Hb), apheresis platelets 250 mL (~+30 k/uL),
+    FFP 250 mL (factors, fibrinogen), cryoprecipitate one 100 mL pooled dose (~1.5 g fibrinogen)."""
+
+    type: Literal["transfuse_blood_product"] = "transfuse_blood_product"
+    product: Literal["prbc", "platelets", "ffp", "cryo"]
+    units: int = Field(default=1, ge=1, le=4)
+
+
+class InjectFault(_Cmd):
+    type: Literal["inject_fault"] = "inject_fault"
+    fault: Literal[
+        "ecmo_membrane_clot",
+        "vv_cannula_malposition",
+        "iabp_helium_leak",
+        "iabp_trigger_loss",
+        "hm3_outflow_twist",
+        "hm3_driveline_disconnect",
+        "hm3_thrombosis",
+        "hit",
+        "dpc_occlusion",
+        "circuit_air",
+        "vent_disconnect",
+        "ett_obstruction",
+        "bronchospasm",
+        "impella_rp_migration",
+        "rvad_outflow_migration",
+        "rvad_power_failure",
+        "temp_lvad_power_failure",
+        "rvad_circuit_thrombus",
+        "rvad_oxygenator_clot",
+        "rvad_sweep_failure",
+        "temp_lvad_circuit_thrombus",
+        "crrt_filter_clotting",
+        "crrt_access_obstruction",
+        "crrt_return_occlusion",
+        "crrt_air",
+        "acute_kidney_injury",
+        "pacing_threshold_rise",
+        "pacing_oversensing",
+        "pacing_undersensing",
+        "pacing_lead_dislodgement",
+        "pacing_cable_disconnect",
+        "pacing_battery_depletion",
+    ]
+    severity: float = Field(default=1.0, ge=0, le=1)
+
+
+Command = Annotated[
+    SetECMO
+    | AdjustCannula
+    | EcmoCircuitAction
+    | SetImpella
+    | SetImpellaPurge
+    | InsertImpella
+    | SetTemporaryVAD
+    | InsertTemporaryVAD
+    | StartCRRT
+    | SetCRRT
+    | CRRTAction
+    | AdministerDiuretic
+    | SetIABP
+    | InsertIABP
+    | ChestTube
+    | SetHeartMate3
+    | ConnectPacemaker
+    | SetPacemaker
+    | PacemakerAction
+    | RemoveDevice
+    | RelieveTamponade
+    | GiveVolume
+    | AdministerBolus
+    | SetInfusion
+    | SetPatient
+    | SetVentilator
+    | DrawABG
+    | OrderLabPanel
+    | OrderCXR
+    | TransfuseBloodProduct
+    | InjectFault,
+    Field(discriminator="type"),
+]
+
+
+class ClientMessage(BaseModel):
+    """Client -> server envelope on /ws/room/{room_id}."""
+
+    model_config = ConfigDict(extra="forbid")
+    request_id: str | None = Field(default=None, max_length=64)
+    command: Command
+    actor: "Actor | None" = Field(default=None, description="Who gave the order (timeline attribution).")
+
+
+from app.models.timeline import Actor  # noqa: E402  (after Command to avoid a cycle)
+
+ClientMessage.model_rebuild()

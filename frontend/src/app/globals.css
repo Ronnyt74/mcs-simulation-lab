@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+html,
+body {
+  background: #0b0d10;
+  color: #e5e7eb;
+}
+
+/* Debrief "Download PDF": print only the debrief, dark-on-white. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .debrief-overlay,
+  .debrief-overlay * {
+    visibility: visible;
+  }
+  .debrief-overlay {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100%;
+    overflow: visible !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  .debrief-print,
+  .debrief-print * {
+    color: #111 !important;
+    background-color: transparent !important;
+    border-color: #bbb !important;
+    box-shadow: none !important;
+  }
+  .debrief-print svg text {
+    fill: #333 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+
+/* Landing hero: beating heart and the travelling ECG pen in the banner. */
+.hero-heartbeat {
+  transform-box: fill-box;
+  transform-origin: 50% 55%;
+  animation: hero-heartbeat 1.1s ease-in-out infinite;
+}
+@keyframes hero-heartbeat {
+  0%, 40%, 100% { transform: scale(1); }
+  12% { transform: scale(1.035); }
+  24% { transform: scale(0.995); }
+  30% { transform: scale(1.02); }
+}
+.hero-ecg-pen {
+  stroke-dasharray: 90 910;
+  animation: hero-ecg-pen 5s linear infinite;
+  filter: drop-shadow(0 0 4px #7cc4ff);
+}
+@keyframes hero-ecg-pen {
+  from { stroke-dashoffset: 90; }
+  to { stroke-dashoffset: -910; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-heartbeat,
+  .hero-ecg-pen {
+    animation: none;
+  }
+  .hero-ecg-pen {
+    stroke-dasharray: none;
+    opacity: 0.6;
+  }
+}

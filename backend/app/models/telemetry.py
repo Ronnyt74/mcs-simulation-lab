@@ -1,0 +1,584 @@
+"""Pydantic v2 schemas for telemetry broadcast to clients (30 Hz in Step 2)."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Any, Literal
+
+from app.models.timeline import TimelineEntry
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class AlarmPriority(StrEnum):
+    """Bedside alarm priority. HIGH renders red; MEDIUM and ADVISORY render yellow."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    ADVISORY = "advisory"
+
+
+class Alarm(_Frozen):
+    code: str = Field(description="Stable machine-readable alarm id, e.g. 'impella.suction'.")
+    message: str
+    priority: AlarmPriority
+    source: str = Field(description="'patient', 'ecmo', 'impella', 'impella_rp', 'iabp', 'heartmate3', 'rvad', 'temp_lvad', 'crrt' or 'ventilator'.")
+
+
+class Hemodynamics(_Frozen):
+    """Beat-averaged values from the last completed cardiac cycle."""
+
+    heart_rate: float
+    systolic_bp: float
+    diastolic_bp: float
+    mean_arterial_pressure: float
+    pulse_pressure: float
+    cvp: float
+    pa_systolic: float
+    pa_diastolic: float
+    pa_mean: float
+    pcwp: float
+    lvedp: float
+    lv_peak_systolic_pressure: float
+    lvedv: float
+    lvesv: float
+    lv_ejection_fraction: float
+    native_stroke_volume: float = Field(description="Volume ejected through the aortic valve per beat (mL).")
+    native_cardiac_output: float = Field(description="Aortic-valve output (L/min).")
+    rv_output: float = Field(description="Pulmonary blood flow through the pulmonic valve (L/min).")
+    total_systemic_flow: float = Field(description="Native + all device flow reaching the systemic circulation (L/min).")
+    aortic_valve_open_ms: float
+    aortic_valve_closed: bool = Field(description="True when the aortic valve did not open during the last beat.")
+    lv_stasis: bool = Field(description="Aortic valve closed for several consecutive beats: spontaneous echo contrast ('smoke') expected on TEE.")
+    pericardial_pressure: float = Field(default=0.0, description="Ground truth pericardial pressure, mmHg (tamponade when > ~5); echo and debrief only.")
+
+
+class Oxygenation(_Frozen):
+    spo2_right_radial: float = Field(description="Upper-body (right radial) saturation, 0-1.")
+    spo2_lower_body: float = Field(description="Lower-body (femoral) saturation, 0-1.")
+    pao2_right_radial: float
+    pao2_lower_body: float
+    paco2: float
+    svo2: float
+    pre_oxygenator_saturation: float | None = None
+    post_oxygenator_saturation: float | None = None
+
+
+class CannulaOut(_Frozen):
+    site: str
+    size_fr: float
+    tip: str
+    depth_offset_cm: float = Field(description="From the intended tip position; + advanced, - pulled back.")
+
+
+class DistalPerfusionOut(_Frozen):
+    present: bool
+    size_fr: float
+    patent: bool
+
+
+class CannulaeOut(_Frozen):
+    configuration: Literal["VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Dual_Lumen"]
+    drainage: CannulaOut
+    ret: CannulaOut = Field(description="Return cannula (arterial on VA, venous on VV).")
+    dpc: DistalPerfusionOut | None
+    drainage_max_flow_lpm: float = Field(description="Flow ceiling of the drainage cannula (chatter beyond it).")
+    tip_separation_cm: float | None = Field(default=None, description="VV: drainage-to-return tip distance.")
+    limb_nirs: float | None = Field(default=None, description="Cannulated (ipsilateral) limb rSO2, % (femoral VA).")
+    vent_limb: Literal["v_av", "impella"] | None = None
+    vent_limb_flow_lpm: float | None = None
+
+
+class CircuitNodes(_Frozen):
+    venous_p: float
+    venous_so2: float | None
+    chatter: bool = Field(description="P_ven < -85 mmHg or flow held at the drainage cannula ceiling.")
+    pump_rpm: float
+    pump_flow_lpm: float
+    cavitation: bool
+    air: bool
+    p_int: float
+    p_post: float
+    delta_p: float
+    post_so2: float | None
+    clot: bool = Field(description="Delta-P > 50 mmHg: clot / fibrin burden.")
+    exchange_remaining_s: float
+    p_art: float
+    return_so2: float | None
+
+
+class MixingZone(_Frozen):
+    """Femoral VA: where retrograde circuit flow meets antegrade native LV ejection in the aorta."""
+
+    position: float = Field(description="0 = aortic root, 1 = iliac bifurcation.")
+    label: str
+    native_fraction: float = Field(description="Share of systemic flow from the LV (aortic valve + Impella/LVAD).")
+    native_so2: float
+    circuit_so2: float | None
+    native_perfused: list[str] = Field(description="Branches supplied by native (lung-oxygenated) blood.")
+
+
+class CRRTLimb(_Frozen):
+    """CRRT connected in line with the ECMO circuit: access after the oxygenator, return before it."""
+
+    state: str
+    modality: str
+    blood_flow_lpm: float
+    p_access: float
+    p_return: float
+    access_node: Literal["post_oxygenator"] = "post_oxygenator"
+    return_node: Literal["pre_oxygenator"] = "pre_oxygenator"
+    alarm: bool = False
+
+
+class ECMOCircuitMap(_Frozen):
+    cannulae: CannulaeOut
+    nodes: CircuitNodes
+    mixing: MixingZone | None = None
+    crrt: CRRTLimb | None = None
+    upper_body_so2: float
+    lower_body_so2: float
+    mixed_venous_so2: float
+
+
+class ECMOStatus(_Frozen):
+    """Console readout (generic centrifugal ECMO console naming)."""
+
+    mode: str
+    rpm: float
+    flow_lpm: float
+    sweep_lpm: float
+    fio2: float
+    clamped: bool
+    p_ven: float = Field(description="Venous (drainage / pump inlet) pressure, mmHg. Negative when draining.")
+    p_int: float = Field(description="Internal (pre-oxygenator) pressure, mmHg.")
+    p_art: float = Field(description="Arterial (post-oxygenator, return line) pressure, mmHg.")
+    transmembrane_pressure: float
+    oxygenator_efficiency: float
+    recirculation_fraction: float
+    return_site: Literal["femoral", "axillary", "central"] = "femoral"
+    venous_return_fraction: float = Field(default=0.0, description="V-AV: share of return flow sent to the right atrium (0 = plain VA).")
+    circuit: ECMOCircuitMap | None = None
+
+
+class ImpellaStatus(_Frozen):
+    model: str
+    p_level: int
+    rpm: float
+    flow_lpm: float
+    flow_min_lpm: float = Field(description="Lowest instantaneous flow in the last beat, L/min.")
+    flow_max_lpm: float = Field(description="Highest instantaneous flow in the last beat, L/min.")
+    position: str
+    motor_current_ma: float
+    motor_current_min_ma: float
+    motor_current_max_ma: float
+    placement_signal_systolic: float
+    placement_signal_diastolic: float
+    suction: bool
+    purge_flow_ml_hr: float
+    purge_pressure_mmhg: float
+    purge_dextrose_percent: int
+
+
+class IABPStatus(_Frozen):
+    pumping: bool
+    ratio: int
+    trigger: str = Field(default="ecg", description="'ecg' or 'pressure'.")
+    trigger_lost: bool = False
+    augmentation_pct: int = 100
+    gas_loss: bool = Field(default=False, description="Console detected helium loss and stopped pumping (latched until removal).")
+    retrograde_coronary_flow_risk: bool = Field(default=False, description="Ground truth for debriefing (early deflation); not shown on the console.")
+    dicrotic_notch: float | None = None
+    inflate_offset_ms: float
+    deflate_offset_ms: float
+    balloon_volume_ml: float
+    nominal_volume_ml: float
+    helium_volume_ml: float
+    timing: str = Field(description="'correct', 'early_inflation', 'late_inflation', 'early_deflation', 'late_deflation' or combinations.")
+    diastolic_augmentation: float | None
+    assisted_systole: float | None
+    unassisted_systole: float | None
+    assisted_aortic_end_diastolic: float | None
+    unassisted_aortic_end_diastolic: float | None
+
+
+class HM3RampRow(_Frozen):
+    rpm: float
+    flow_lpm: float
+    pulsatility_index: float
+    power_w: float
+    map_mmhg: float
+    lvedd_cm: float = Field(description="Schematic LV end-diastolic diameter from LV volume (Teichholz).")
+    aortic_valve_open_ms: float
+    septum: str = Field(description="'midline', 'bowed into LV' or 'bowed into RV'.")
+    suction: bool = False
+
+
+class HM3Ramp(_Frozen):
+    state: str = Field(description="'running', 'complete', 'stopped_suction' or 'aborted'.")
+    step: int
+    steps: int
+    target_rpm: float | None = None
+    rows: list[HM3RampRow] = Field(default_factory=list)
+    interpretation: str | None = None
+
+
+class HeartMate3Status(_Frozen):
+    speed_set_rpm: float
+    speed_rpm: float
+    flow_lpm: float
+    pulsatility_index: float
+    power_w: float
+    suction_events: int
+    artificial_pulse: bool
+    low_speed_limit_rpm: float
+    low_flow_alarm_lpm: float = 2.5
+    pi_event: bool = False
+    driveline_connected: bool = True
+    power_source: str = "mains"
+    battery_pct: float = 100.0
+    ramp: HM3Ramp | None = None
+
+
+class TemporaryVADStatus(_Frozen):
+    """Temporary extracorporeal centrifugal VAD (RVAD: RA -> PA, LVAD: LA/LV -> aorta)."""
+
+    config: Literal["RVAD", "LVAD"]
+    cannula: str = Field(description="RVAD_Dual_Lumen, LA_to_aorta or LV_apex_to_aorta (generic names).")
+    inflow_site: str = Field(description="'ra', 'la' or 'lv'.")
+    speed_set_rpm: float
+    speed_rpm: float
+    flow_lpm: float
+    flow_min_lpm: float
+    flow_max_lpm: float
+    inlet_pressure_mmhg: float = Field(description="Pump inlet pressure (negative = suction).")
+    outlet_pressure_mmhg: float
+    low_flow_alarm_lpm: float
+    chatter: bool = Field(description="Inlet suction / line chatter in the last beat.")
+    suction_events: int
+    position: str = Field(description="'correct' or (RVAD) 'outlet_in_rv'.")
+    powered: bool
+    hand_crank: bool
+    thrombus: float
+    oxygenator: bool = Field(default=False, description="RVAD only: membrane oxygenator in the circuit (oxy-RVAD).")
+    sweep_lpm: float | None = None
+    fio2: float | None = Field(default=None, description="Sweep gas FdO2 (0.21-1.0).")
+    pre_membrane_pressure_mmhg: float | None = None
+    post_membrane_pressure_mmhg: float | None = None
+    transmembrane_pressure_mmhg: float | None = Field(default=None, description="Pre minus post membrane; > 50 = clotting.")
+    oxygenator_exchange_remaining_s: float | None = None
+    pre_oxygenator_saturation: float | None = None
+    post_oxygenator_saturation: float | None = None
+
+
+class CRRTStatus(_Frozen):
+    """Continuous renal replacement therapy console (pressures in mmHg, flows as prescribed)."""
+
+    state: Literal["priming", "running", "paused", "clotted", "changing_filter", "stopped"]
+    pause_reason: str | None = None
+    state_remaining_s: float | None = Field(default=None, description="Seconds left of priming / filter change.")
+    access: Literal["catheter", "ecmo"] = Field(description="Dialysis catheter, or in line with the ECMO circuit.")
+    modality: Literal["CVVH", "CVVHD", "CVVHDF", "SCUF"]
+    blood_flow_set_ml_min: int
+    blood_flow_ml_min: int
+    dialysate_ml_h: int
+    replacement_ml_h: int
+    replacement_site: Literal["pre", "post"]
+    net_uf_ml_h: int
+    anticoagulation: Literal["none", "systemic_heparin", "regional_citrate"]
+    effluent_ml_h: int
+    dose_ml_kg_h: float = Field(description="Effluent dose, mL/kg/h (target 20-25 delivered).")
+    clearance_ml_min: float = Field(description="Small-solute clearance delivered now, mL/min.")
+    filtration_fraction: float
+    p_access: int
+    p_return: int
+    p_prefilter: int
+    p_effluent: int
+    tmp: int = Field(description="Transmembrane pressure, mmHg.")
+    filter_drop: int = Field(description="Pressure drop along the filter (pre-filter minus return), mmHg.")
+    clot: float = Field(description="Filter clot burden 0-1 (ground truth).")
+    filter_hours: float
+    net_removed_ml: float = Field(description="Prescribed net UF delivered since connection (real time), mL.")
+    lines_reversed: bool = False
+    air: bool = False
+
+
+class RenalStatus(_Frozen):
+    """Kidney surrogate and fluid balance. Urine output is what the bedside nurse reads off the urimeter."""
+
+    urine_ml_h: int
+    urine_ml_kg_h: float
+    urine_total_ml: int
+    intake_ml: int
+    output_ml: int
+    net_balance_ml: int = Field(description="Intake minus urine, CRRT net UF and losses since T+00:00 (time-compressed).")
+    crrt_uf_total_ml: int
+    maintenance_ml_h: int
+    gfr_ml_min: float = Field(description="Ground truth (not shown to learners).")
+    renal_perfusion_pressure: int = Field(description="MAP - CVP, mmHg.")
+    injury: float = Field(description="Acute kidney injury 0-0.95 (ground truth).")
+    diuretic_effect: float
+    time_scale: float = Field(description="Fluid balance and renal time course run this many times faster than real time.")
+    weight_kg: float = 80.0
+
+
+class WaveformChunk(_Frozen):
+    """Samples recorded since the previous frame, at ``sample_rate_hz``."""
+
+    sample_rate_hz: float
+    ecg: list[float] = Field(description="Lead II ECG, mV (synthesised from the engine's cardiac cycle).")
+    abp: list[float]
+    pap: list[float]
+    cvp: list[float]
+    lvp: list[float]
+    impella_motor_current: list[float] | None = None
+    impella_placement_signal: list[float] | None = None
+    iabp_balloon_volume: list[float] | None = None
+    iabp_balloon_pressure: list[float] | None = Field(default=None, description="Balloon shuttle-gas pressure, mmHg.")
+    hm3_flow: list[float] | None = None
+    hm3_power: list[float] | None = None
+    impella_rp_motor_current: list[float] | None = None
+    impella_rp_placement_signal: list[float] | None = None
+    rvad_flow: list[float] | None = Field(default=None, description="Temporary RVAD flow, L/min.")
+    temp_lvad_flow: list[float] | None = Field(default=None, description="Temporary LVAD flow, L/min.")
+    lv_volume: list[float] = Field(default_factory=list, description="LV volume, mL (drives the echo view).")
+    rv_volume: list[float] = Field(default_factory=list, description="RV volume, mL.")
+    rv_pressure: list[float] = Field(default_factory=list, description="RV pressure, mmHg.")
+    aortic_flow: list[float] = Field(default_factory=list, description="Native aortic valve flow, mL/s.")
+    mitral_flow: list[float] = Field(default_factory=list, description="Mitral valve flow, mL/s.")
+    ra_volume: list[float] = Field(default_factory=list, description="Right atrial volume, mL (echo).")
+    la_volume: list[float] = Field(default_factory=list, description="Left atrial volume, mL (echo).")
+    tricuspid_flow: list[float] = Field(default_factory=list, description="Tricuspid valve flow, mL/s (echo).")
+    pulmonic_flow: list[float] = Field(default_factory=list, description="Pulmonic valve flow, mL/s (echo).")
+    paw: list[float] = Field(default_factory=list, description="Ventilator airway pressure, cmH2O.")
+    vent_flow: list[float] = Field(default_factory=list, description="Ventilator flow, L/min (+ inspiratory).")
+    vent_volume: list[float] = Field(default_factory=list, description="Ventilator volume above end-expiration, mL.")
+
+
+class Vitals(_Frozen):
+    """Bedside monitor numerics (rounded for display)."""
+
+    heart_rate: int
+    systolic_bp: int
+    diastolic_bp: int
+    mean_arterial_pressure: int
+    pa_systolic: int
+    pa_diastolic: int
+    pa_mean: int
+    cvp: int
+    pcwp: int
+    spo2: int = Field(description="Right radial SpO2, %.")
+    spo2_lower_body: int = Field(description="Lower-body SpO2, %.")
+    svo2: int = Field(description="Mixed venous saturation, %.")
+    cardiac_output_lpm: float = Field(description="Total systemic flow (native + devices), L/min.")
+    lvef_percent: int
+    rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"] = "sinus"
+    paced: bool = Field(default=False, description="The last ventricular beat was paced.")
+
+
+class PacemakerStatus(_Frozen):
+    """Temporary pacemaker console (what the pulse generator shows; capture is read off the ECG)."""
+
+    lead_type: Literal["epicardial", "transvenous"]
+    atrial_wires: bool
+    mode: Literal["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"]
+    pacing_on: bool
+    emergency: bool = False
+    rate: int
+    a_output_ma: float
+    v_output_ma: float
+    a_sensitivity_mv: float
+    v_sensitivity_mv: float
+    av_delay_ms: int
+    upper_rate: int
+    battery_pct: int
+    placement_remaining_s: int = Field(default=0, description="Transvenous wire still being floated.")
+    a_pace: bool = False
+    v_pace: bool = False
+    a_sense: bool = False
+    v_sense: bool = False
+    v_paced_percent: int = 0
+    last_test: str | None = None
+
+
+class Ventilator(_Frozen):
+    """Ventilator settings and the measured / derived respiratory mechanics of the steady breath."""
+
+    fio2: float
+    peep: float
+    compliance_ml_cmh2o: float = Field(default=50.0, description="Patient respiratory-system compliance (model input).")
+    plateau_pressure: float | None = Field(default=None, description="End-inspiratory alveolar (plateau) pressure, cmH2O.")
+    mode: Literal["VC", "PC"] = "VC"
+    set_rate: int = 16
+    measured_rate: int = 16
+    set_tidal_volume_ml: int = 420
+    inspiratory_pressure: float = 15.0
+    ti_s: float = 1.0
+    ie_ratio: str = "1:2.8"
+    ett_id_mm: float = 7.5
+    atc_percent: int = 0
+    airway_resistance: float | None = Field(default=None, description="Patient airway resistance below the tube (model input), cmH2O/L/s.")
+    peak_pressure: float | None = None
+    mean_pressure: float | None = None
+    total_peep: float | None = None
+    auto_peep: float | None = None
+    exhaled_tidal_volume_ml: int | None = None
+    minute_ventilation_lpm: float | None = None
+    peak_flow_lpm: int | None = None
+    static_compliance: float | None = Field(default=None, description="Vte / (Pplat - total PEEP), mL/cmH2O.")
+    dynamic_compliance: float | None = Field(default=None, description="Vte / (Ppeak - total PEEP), mL/cmH2O.")
+    resistance: float | None = Field(default=None, description="(Ppeak - Pplat) / inspiratory flow incl. tube, cmH2O/L/s (VC).")
+    driving_pressure: float | None = None
+    peak_tracheal_pressure: float | None = Field(default=None, description="Calculated tracheal pressure (airway minus tube drop), cmH2O.")
+    disconnected: bool = False
+    ett_obstruction: float = 0.0
+    intubated: bool = Field(default=True, description="False: breathing spontaneously (supplemental O2 at fio2), no ventilator.")
+
+
+class BloodGas(_Frozen):
+    """Point-of-care arterial blood gas. On femoral VA-ECMO the sampling site matters."""
+
+    site: Literal["right_radial", "left_radial", "femoral"]
+    sim_time_s: float
+    ph: float
+    paco2: float
+    pao2: float
+    sao2: float
+    hco3: float
+    base_excess: float
+    lactate: float
+
+
+class LabsLive(_Frozen):
+    """Lab-engine ground truth, every tick. The learner UI shows only ordered results
+    (``resulted_count`` tells it when to fetch /api/rooms/{id}/labs); the debrief and the
+    instructor use the live values."""
+
+    resulted_count: int
+    pending_count: int
+    do2i: float = Field(description="Indexed O2 delivery, mL/min/m2 (critical < 280)")
+    vo2i: float
+    o2er: float = Field(description="O2 extraction ratio, % (critical > 50)")
+    q_total: float
+    hgb: float
+    pfhb: float = Field(description="Plasma-free haemoglobin, mg/dL")
+    platelets: float
+    anti_xa: float
+    act: float
+    potassium: float
+    creatinine: float
+    lactate: float
+
+
+class LabReportOut(_Frozen):
+    id: int
+    panel: str
+    label: str
+    ordered_at_s: float
+    result_at_s: float
+    stat: bool
+    status: Literal["pending", "resulted"]
+    values: dict[str, Any] | None = Field(default=None, description="Sampled at the draw; withheld until resulted.")
+
+
+class CXRDevice(_Frozen):
+    kind: str = Field(description="Renderer key, e.g. ett, impella_cp, ecmo_drainage_fem, iabp, lvad.")
+    label: str
+    tip: str
+    ok: bool = Field(description="False when the film shows a malposition.")
+    offset_cm: float | None = None
+    position: str | None = None
+
+
+class CXRFindings(_Frozen):
+    """What a portable AP chest film shows (drawn by the browser)."""
+
+    ctr: float = Field(description="Cardiothoracic ratio.")
+    silhouette: Literal["normal", "enlarged", "globular"]
+    oedema: float = Field(description="0 none, 1 venous diversion / interstitial, 2 interstitial, 3 alveolar.")
+    ards: float = Field(description="0-1 diffuse bilateral airspace opacity.")
+    effusion_right: float
+    effusion_left: float
+    inflation: float = Field(description="Relative lung volume (PEEP).")
+    sex: Literal["M", "F"] = "M"
+    devices: list[CXRDevice]
+    impression: list[str]
+
+
+class CXRStudy(_Frozen):
+    id: int
+    ordered_at_s: float
+    result_at_s: float
+    resulted: bool
+    findings: CXRFindings | None = Field(default=None, description="Present once resulted.")
+
+
+class TelemetryFrame(_Frozen):
+    sim_time_s: float
+    beat_index: int
+    vitals: Vitals | None
+    hemodynamics: Hemodynamics | None
+    oxygenation: Oxygenation
+    ecmo: ECMOStatus | None = None
+    impella: ImpellaStatus | None = None
+    iabp: IABPStatus | None = None
+    heartmate3: HeartMate3Status | None = None
+    impella_rp: ImpellaStatus | None = None
+    rvad: TemporaryVADStatus | None = None
+    temp_lvad: TemporaryVADStatus | None = None
+    ventilator: Ventilator | None = None
+    infusions: dict[str, float] = Field(default_factory=dict, description="Running infusions in each drug's unit (see SetInfusion).")
+    alarms: list[Alarm]
+    waveforms: WaveformChunk
+    labs: LabsLive | None = None
+    crrt: CRRTStatus | None = None
+    renal: RenalStatus | None = None
+    pacemaker: PacemakerStatus | None = None
+    cxr_resulted: int = 0
+    cxr_pending: int = 0
+
+
+# ----------------------------------------------------------------- WebSocket messages
+class SimTick(_Frozen):
+    """Server -> client, broadcast at 30 Hz on /ws/room/{room_id} and Redis."""
+
+    type: Literal["tick"] = "tick"
+    room_id: str
+    tick: int
+    frame: TelemetryFrame
+
+
+class RoomWelcome(_Frozen):
+    type: Literal["welcome"] = "welcome"
+    room_id: str
+    scenario_id: str
+    scenario_title: str
+    tick_hz: float
+    tick: int
+    timeline: list[TimelineEntry] = Field(default_factory=list, description="Recent closed-loop timeline for late joiners.")
+    paused: bool = False
+
+
+class RoomState(_Frozen):
+    """Broadcast when the case is paused or resumed."""
+
+    type: Literal["room_state"] = "room_state"
+    paused: bool
+
+
+class CommandAck(_Frozen):
+    type: Literal["ack"] = "ack"
+    request_id: str | None
+    command_type: str
+    applied_at_tick: int
+    result: BloodGas | LabReportOut | PacemakerStatus | None = Field(
+        default=None, description="draw_abg: the sampled blood gas; order_lab_panel: the lab report (values once resulted); pacemaker_action: the box with the test result.")
+
+
+class CommandError(_Frozen):
+    type: Literal["error"] = "error"
+    request_id: str | None
+    detail: str

@@ -1,0 +1,56 @@
+{
+  "id": "cs_va_ecmo_lv_distension",
+  "title": "Cardiogenic shock on VA-ECMO: LV distension",
+  "description": "Synthetic 58-year-old with acute MI and biventricular failure, peripherally cannulated (femoral) VA-ECMO. As flow is escalated the non-ejecting LV distends: rising PCWP, narrowing pulse pressure, aortic valve closure and TEE smoke.",
+  "learning_objectives": [
+    "Recognise LV distension on VA-ECMO (pulse pressure, PCWP, aortic valve opening)",
+    "Choose an LV venting strategy (Impella / ECPELLA)",
+    "Balance ECMO flow against LV afterload"
+  ],
+  "case_summary": {
+    "one_liner": "Acute MI with biventricular failure, just placed on femoral VA-ECMO.",
+    "presentation": "A 58-year-old man with a large acute myocardial infarction developed cardiogenic shock with failure of both ventricles. He was cannulated in the cath lab for peripheral VA-ECMO through the femoral vessels and has just arrived in the CICU.",
+    "history": [
+      "Acute MI, culprit vessel treated in the cath lab",
+      "Biventricular failure on echo",
+      "Hypertension, smoker"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 3,500 RPM, sweep 3 L/min, FdO2 100%",
+      "Intubated and ventilated",
+      "Arterial line and PA catheter"
+    ],
+    "situation": "He is settling onto the circuit. Blood pressure is soft and the arterial pulse pressure is narrow. The team at the bedside is discussing whether to turn the ECMO flow up to support the pressure.",
+    "think_about": [
+      "What does more VA-ECMO flow do to the left ventricle?",
+      "Which signs on the monitor and echo tell you the LV is still ejecting?",
+      "Who watches what as the flow changes?"
+    ]
+  },
+  "identity": {
+    "synthetic_id": "SIM-VA-001",
+    "display_name": "Synthetic Patient Alpha",
+    "age_years": 58,
+    "sex": "M",
+    "weight_kg": 82
+  },
+  "preset": "cardiogenic_shock",
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 3500,
+      "sweep_lpm": 3.0,
+      "fio2": 1.0
+    }
+  },
+  "events": [
+    {
+      "at_s": 60,
+      "note": "Perfusionist increases flow per team request",
+      "command": {
+        "type": "set_ecmo",
+        "rpm": 4300
+      }
+    }
+  ]
+}

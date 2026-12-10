@@ -1,0 +1,92 @@
+{
+  "id": "preset_pacing_post_cardiotomy",
+  "title": "Preset 9: Heart block on epicardial pacing wires after cardiac surgery",
+  "description": "Evening of surgery after aortic valve replacement and bypass grafting. Atrial and ventricular epicardial wires are connected to a temporary pacemaker pacing the atrium (AAI) for post-bypass sinus bradycardia. The AV node fails: complete heart block with a slow escape. The team must recognise that atrial pacing no longer reaches the ventricles and switch to a ventricular-capable mode (DDD keeps the atrial kick), then deal with a rising ventricular capture threshold and, later, oversensing that inhibits the pacemaker.",
+  "learning_objectives": [
+    "Read the rhythm strip: atrial spikes with P waves but no conducted QRS means AV block, not pacemaker failure",
+    "Choose the pacing mode: DDD keeps AV synchrony (atrial kick, no cannon a waves); VVI is the fallback with ventricular wires only",
+    "Recognise loss of ventricular capture (spikes without a wide QRS) and fix it: raise the output, check the threshold, keep a 2-3x safety margin",
+    "Recognise oversensing (pauses with no spikes) and fix it: make the channel less sensitive (higher mV) or pace asynchronously",
+    "Know when epicardial wires are failing and a transvenous wire is needed as backup"
+  ],
+  "case_summary": {
+    "one_liner": "Evening of surgery after valve replacement and bypass, on epicardial pacing.",
+    "presentation": "A 71-year-old woman had a surgical aortic valve replacement for severe aortic stenosis and two bypass grafts this morning. She came off bypass with a slow sinus rhythm, so the surgeons left atrial and ventricular pacing wires and she is being paced from the atrium.",
+    "history": [
+      "Severe calcific aortic stenosis, mild LV dysfunction (EF about 40%)",
+      "Coronary disease, two grafts",
+      "Hypertension, type 2 diabetes",
+      "Sinus bradycardia around 50 after bypass"
+    ],
+    "support": [
+      "Temporary pacemaker on epicardial wires: AAI 80, atrial output 10 mA",
+      "Ventricular wires connected to the same box",
+      "Extubated, nasal cannula oxygen",
+      "Mediastinal and left pleural drains, arterial line, PA catheter"
+    ],
+    "situation": "The bedside nurse calls you in: the monitor has just started alarming.",
+    "think_about": [
+      "On the strip, does every pacing spike have a P wave and does every P wave have a QRS?",
+      "Which pacing mode keeps the atrium and the ventricle working together?",
+      "How do you check a capture threshold, and what output margin is safe?",
+      "What does a pause without pacing spikes tell you about sensing?"
+    ]
+  },
+  "identity": {
+    "synthetic_id": "SIM-PRE-109",
+    "display_name": "Synthetic Patient Helena",
+    "age_years": 71,
+    "sex": "F",
+    "weight_kg": 68
+  },
+  "preset": "healthy_adult",
+  "overrides": {
+    "heart_rate": 50,
+    "rhythm": "sinus",
+    "lv_ees": 1.3,
+    "intubated": false,
+    "hemoglobin": 9.8
+  },
+  "devices": {
+    "pacemaker": {
+      "lead_type": "epicardial",
+      "atrial_wires": true,
+      "mode": "AAI",
+      "rate": 80,
+      "a_output_ma": 10,
+      "v_output_ma": 10,
+      "a_threshold_ma": 3.0,
+      "v_threshold_ma": 2.5
+    },
+    "chest_tubes": ["mediastinal", "left_pleural"]
+  },
+  "events": [
+    {
+      "at_s": 30,
+      "note": "AV node fails: complete heart block, ventricular escape about 32/min",
+      "command": {
+        "type": "set_patient",
+        "rhythm": "complete_heart_block",
+        "heart_rate": 32
+      }
+    },
+    {
+      "at_s": 210,
+      "note": "Ventricular capture threshold rising on the epicardial wires (if pacing the ventricle at 10 mA it will lose capture)",
+      "command": {
+        "type": "inject_fault",
+        "fault": "pacing_threshold_rise",
+        "severity": 0.7
+      }
+    },
+    {
+      "at_s": 390,
+      "note": "Noise on the ventricular wire (loose connector): oversensing inhibits ventricular pacing",
+      "command": {
+        "type": "inject_fault",
+        "fault": "pacing_oversensing",
+        "severity": 0.6
+      }
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "preset_crrt_aki_overload",
+  "title": "Preset 8: Oliguric AKI and fluid overload on VA-ECMO",
+  "description": "Femoral VA-ECMO on day 3 for post-MI cardiogenic shock. The kidneys have failed: anuric despite diuretics, potassium 6.2, metabolic acidosis, 6 L positive with high filling pressures. The team must recognise that diuretics will not work with this little filtration, start CRRT (through the ECMO circuit or a dialysis catheter) with an adequate dose and anticoagulation, remove fluid at a rate the circulation tolerates, and keep the filter running when its pressures change.",
+  "learning_objectives": [
+    "Read urine output as a perfusion and kidney marker; recognise diuretic-resistant oliguric AKI",
+    "Indications for urgent renal replacement therapy: hyperkalaemia, acidosis, fluid overload with oliguria",
+    "Prescribe CRRT: modality, blood flow, effluent dose 20-25 mL/kg/h, anticoagulation, net ultrafiltration",
+    "Connect CRRT to an ECMO circuit safely (positive access pressure, air risk) or through a catheter",
+    "Remove fluid without causing hypotension; watch CVP, MAP and ECMO flow as volume comes off",
+    "Recognise rising filter and transmembrane pressures and act before the circuit is lost"
+  ],
+  "case_summary": {
+    "one_liner": "Day 3 of femoral VA-ECMO for cardiogenic shock, with the kidneys not keeping up.",
+    "presentation": "A 64-year-old man had an anterior STEMI and was placed on femoral VA-ECMO three days ago. His heart is slowly improving, but his urine output has fallen to almost nothing over the last 12 hours, and he is very swollen.",
+    "history": [
+      "Anterior STEMI, stented; cardiogenic shock, VA-ECMO day 3",
+      "Diabetes, chronic kidney disease stage 3 (baseline creatinine 1.4)",
+      "Furosemide 80 mg IV twice overnight with little response",
+      "Morning labs: creatinine 3.6, potassium 6.2, bicarbonate 17",
+      "About 6 L positive since admission"
+    ],
+    "support": [
+      "Femoral VA-ECMO at 3,600 RPM",
+      "Intubated and ventilated",
+      "Heparin infusion for the circuit",
+      "Arterial line, PA catheter, urinary catheter"
+    ],
+    "situation": "Morning rounds. Nephrology has been called. The bedside nurse empties the urimeter: almost nothing since the last check.",
+    "think_about": [
+      "When do diuretics stop being the answer?",
+      "What makes renal replacement urgent rather than elective?",
+      "How would you connect CRRT to a patient already on ECMO, and what changes on both machines?",
+      "How fast can you take fluid off this circulation?"
+    ]
+  },
+  "identity": {
+    "synthetic_id": "SIM-PRE-108",
+    "display_name": "Synthetic Patient Rafael",
+    "age_years": 64,
+    "sex": "M",
+    "weight_kg": 92
+  },
+  "preset": "cardiogenic_shock",
+  "overrides": {
+    "extra_volume_ml": 1300,
+    "lv_ees": 0.7,
+    "initial_lactate": 2.2,
+    "intubated": true,
+    "renal_injury": 0.85,
+    "creatinine": 3.6,
+    "potassium": 6.2,
+    "hco3_base": 17.0,
+    "svr": 0.45,
+    "rv_ees": 0.3
+  },
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 3200,
+      "sweep_lpm": 1.5,
+      "fio2": 0.7
+    }
+  },
+  "events": [
+    {
+      "at_s": 1,
+      "note": "Heparin infusion running",
+      "command": {
+        "type": "set_infusion",
+        "drug": "heparin",
+        "rate": 12
+      }
+    },
+    {
+      "at_s": 300,
+      "note": "CRRT filter starting to clot (if CRRT is running)",
+      "command": {
+        "type": "inject_fault",
+        "fault": "crrt_filter_clotting",
+        "severity": 1.0
+      }
+    }
+  ]
+}

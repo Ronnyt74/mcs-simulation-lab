@@ -1,0 +1,62 @@
+{
+  "id": "iabp_timing",
+  "title": "IABP timing errors",
+  "description": "Synthetic patient with LV failure on IABP 1:2. Timing drifts to early inflation; trainees must recognise and correct it.",
+  "learning_objectives": [
+    "Identify correct IABP timing landmarks on the arterial waveform",
+    "Recognise early/late inflation and deflation",
+    "Respond to a helium leak alarm"
+  ],
+  "case_summary": {
+    "one_liner": "LV failure on an intra-aortic balloon pump at 1:2, newly arrived in the CICU.",
+    "presentation": "A 70-year-old man with acute decompensated ischaemic cardiomyopathy and low output. An intra-aortic balloon pump was placed through the femoral artery in the cath lab, and he has just been transferred to the CICU.",
+    "history": [
+      "Ischaemic cardiomyopathy, EF about 25%",
+      "Chronic kidney disease, stage 3",
+      "On diuretics at home"
+    ],
+    "support": [
+      "IABP at 1:2 with ECG trigger",
+      "Breathing room air",
+      "Arterial line and PA catheter"
+    ],
+    "situation": "The receiving nurse is taking over the balloon console and checking the arterial waveform to confirm the balloon is working as it should.",
+    "think_about": [
+      "Where on the arterial waveform should the balloon inflate and deflate?",
+      "Why is 1:2 useful when you check timing?",
+      "What would a balloon problem look like on the console?"
+    ]
+  },
+  "identity": {
+    "synthetic_id": "SIM-IABP-005",
+    "display_name": "Synthetic Patient Echo",
+    "age_years": 70,
+    "sex": "M",
+    "weight_kg": 78
+  },
+  "preset": "moderate_lv_failure",
+  "devices": {
+    "iabp": {
+      "ratio": 2
+    }
+  },
+  "events": [
+    {
+      "at_s": 30,
+      "note": "Timing drifts",
+      "command": {
+        "type": "set_iabp",
+        "inflate_offset_ms": -100
+      }
+    },
+    {
+      "at_s": 120,
+      "note": "Balloon rupture",
+      "command": {
+        "type": "inject_fault",
+        "fault": "iabp_helium_leak",
+        "severity": 0.5
+      }
+    }
+  ]
+}

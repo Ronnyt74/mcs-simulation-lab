@@ -1,0 +1,7 @@
+# AI care-team voice worker (LiveKit Agents + OpenAI Realtime / Gemini Live).
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt requirements-voice.txt ./
+RUN pip install --no-cache-dir -r requirements-voice.txt
+COPY app ./app
+CMD ["python", "-m", "app.ai.voice_agent", "start"]

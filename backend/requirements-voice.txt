@@ -1,0 +1,4 @@
+# LiveKit realtime voice worker (app/ai/voice_agent.py). Not needed by the API server.
+-r requirements.txt
+livekit-agents[openai,google]~=1.9
+aiohttp>=3.9

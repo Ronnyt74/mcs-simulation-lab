@@ -1,0 +1,207 @@
+"""Plain-language text for executed simulator commands (timeline and read-backs)."""
+
+from __future__ import annotations
+
+from app.engine.pharmacology import UNITS, Drug
+from app.models.commands import (
+    ChestTube,
+    SetVentilator,
+    AdministerBolus,
+    Command,
+    DrawABG,
+    GiveVolume,
+    InjectFault,
+    InsertIABP,
+    InsertImpella,
+    RemoveDevice,
+    SetECMO,
+    SetHeartMate3,
+    SetIABP,
+    SetImpella,
+    SetImpellaPurge,
+    SetInfusion,
+    SetPatient,
+    OrderLabPanel,
+    TransfuseBloodProduct,
+    AdjustCannula,
+    EcmoCircuitAction,
+    InsertTemporaryVAD,
+    RelieveTamponade,
+    SetTemporaryVAD,
+)
+from app.engine.labs_and_oxygenation import PANEL_LABEL
+
+PRODUCT_LABEL = {"prbc": "packed red cells", "platelets": "platelets", "ffp": "FFP", "cryo": "cryoprecipitate"}
+
+DRUG_LABEL = {
+    "norepinephrine": "Norepinephrine",
+    "dobutamine": "Dobutamine",
+    "epinephrine": "Epinephrine",
+    "vasopressin": "Vasopressin",
+    "heparin": "Heparin",
+    "bivalirudin": "Bivalirudin",
+}
+FLUID_LABEL = {"crystalloid": "crystalloid", "albumin": "5% albumin", "prbc": "packed red cells"}
+POSITION_LABEL = {
+    "correct": "correct position",
+    "inlet_against_wall": "inlet against the wall",
+    "too_deep": "too deep",
+    "in_aorta": "pulled back into the aorta",
+    "outlet_in_rv": "outlet fallen back into the RV",
+}
+REMOVED_LABEL = {"iabp": "IABP", "impella": "Impella", "impella_rp": "Impella RP", "rvad": "Temporary RVAD", "temp_lvad": "Temporary LVAD"}
+
+
+def fmt_rate(drug: str, rate: float) -> str:
+    unit = UNITS[Drug(drug)]
+    if drug == "vasopressin":
+        num = f"{rate:.2f}".rstrip("0").rstrip(".") if rate else "0"
+    elif drug in ("dobutamine", "heparin"):
+        num = f"{rate:g}"
+    elif drug == "bivalirudin":
+        num = f"{rate:g}"
+    else:
+        num = f"{rate:.2f}".rstrip("0").rstrip(".") if rate else "0"
+    return f"{num} {unit}"
+
+
+def fdo2_pct(fio2: float) -> str:
+    return f"{round(fio2 * 100)}%"
+
+
+def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
+    match cmd:
+        case SetECMO():
+            parts = []
+            if cmd.rpm is not None:
+                parts.append(f"pump {cmd.rpm:.0f} RPM")
+            if cmd.sweep_lpm is not None:
+                parts.append(f"sweep {cmd.sweep_lpm:g} L/min")
+            if cmd.fio2 is not None:
+                parts.append(f"FdO2 {fdo2_pct(cmd.fio2)}")
+            if cmd.clamped is not None:
+                parts.append("circuit clamped" if cmd.clamped else "clamps off")
+            if cmd.venous_return_fraction is not None:
+                parts.append(f"V-AV split {round(cmd.venous_return_fraction * 100)}% to the RA")
+            return "ECMO: " + ", ".join(parts) if parts else "ECMO: no change"
+        case SetImpella():
+            parts = []
+            if cmd.p_level is not None:
+                parts.append(f"P{cmd.p_level}")
+            if cmd.position is not None:
+                parts.append("repositioned" if cmd.position == "correct" else POSITION_LABEL[cmd.position])
+            return ("Impella RP: " if cmd.device == "impella_rp" else "Impella: ") + ", ".join(parts)
+        case SetImpellaPurge():
+            name = "Impella RP" if cmd.device == "impella_rp" else "Impella"
+            if cmd.action == "flush":
+                return f"{name} purge flushed"
+            if cmd.action == "replace_cassette":
+                return f"{name} purge cassette replaced"
+            if cmd.dextrose_percent is not None:
+                return f"{name} purge solution D{cmd.dextrose_percent}"
+            return f"{name} purge fault (instructor)"
+        case InsertImpella():
+            return f"Impella {cmd.model} inserted at P{cmd.p_level}"
+        case SetTemporaryVAD():
+            name = "RVAD" if cmd.vad == "rvad" else "Temporary LVAD"
+            parts = []
+            if cmd.restore_power:
+                parts.append("power restored")
+            if cmd.hand_crank is not None:
+                parts.append("hand crank" if cmd.hand_crank else "off hand crank")
+            if cmd.speed_rpm is not None:
+                parts.append(f"{cmd.speed_rpm:.0f} RPM")
+            if cmd.reposition:
+                parts.append("cannula repositioned into the PA")
+            if cmd.low_flow_alarm_lpm is not None:
+                parts.append(f"low-flow alarm {cmd.low_flow_alarm_lpm:g} L/min")
+            if cmd.oxygenator is not None:
+                parts.append("oxygenator spliced in" if cmd.oxygenator else "oxygenator removed")
+            if cmd.sweep_lpm is not None:
+                parts.append(f"oxygenator sweep {cmd.sweep_lpm:g} L/min")
+            if cmd.fio2 is not None:
+                parts.append(f"oxygenator FdO2 {round(cmd.fio2 * 100)}%")
+            if cmd.exchange_oxygenator:
+                parts.append("oxygenator exchange")
+            return f"{name}: " + (", ".join(parts) or "no change")
+        case InsertTemporaryVAD():
+            where = {"RVAD": "RA to PA dual-lumen", "LVAD": "left atrium to aorta"}[cmd.config]
+            if cmd.config == "LVAD" and cmd.inflow_site == "lv":
+                where = "LV apex to aorta"
+            return f"Temporary {cmd.config} started ({where}) at {cmd.speed_rpm:.0f} RPM"
+        case RelieveTamponade():
+            return "Cardiac surgery called: " + ("bedside re-exploration" if cmd.method == "surgical_reexploration" else "pericardiocentesis")
+        case SetIABP():
+            parts = []
+            if cmd.pumping is not None:
+                parts.append("pumping" if cmd.pumping else "standby")
+            if cmd.ratio is not None:
+                parts.append(f"1:{cmd.ratio}")
+            if cmd.inflate_offset_ms is not None:
+                parts.append(f"inflation {cmd.inflate_offset_ms:+.0f} ms")
+            if cmd.deflate_offset_ms is not None:
+                parts.append(f"deflation {cmd.deflate_offset_ms:+.0f} ms")
+            if cmd.trigger is not None:
+                parts.append(f"{cmd.trigger.upper() if cmd.trigger == 'ecg' else 'pressure'} trigger")
+            if cmd.augmentation_pct is not None:
+                parts.append(f"augmentation {cmd.augmentation_pct}%")
+            return "IABP: " + ", ".join(parts)
+        case ChestTube():
+            where = cmd.site.replace("_", " ")
+            return f"{where.capitalize()} chest tube " + ("removed" if cmd.action == "remove" else "placed")
+        case InsertIABP():
+            return f"IABP {cmd.balloon_volume_ml} mL inserted, 1:{cmd.ratio}"
+        case SetVentilator():
+            from app.ai.tools import describe_vent_change
+
+            return "Ventilator " + describe_vent_change(cmd, None)
+        case SetHeartMate3():
+            parts = []
+            if cmd.speed_rpm is not None:
+                parts.append(f"speed {cmd.speed_rpm:.0f} RPM")
+            if cmd.low_speed_limit_rpm is not None:
+                parts.append(f"low speed limit {cmd.low_speed_limit_rpm:.0f} RPM")
+            if cmd.artificial_pulse is not None:
+                parts.append("artificial pulse " + ("on" if cmd.artificial_pulse else "off"))
+            if cmd.low_flow_alarm_lpm is not None:
+                parts.append(f"low-flow alarm {cmd.low_flow_alarm_lpm:g} L/min")
+            if cmd.speed_ramp is not None:
+                parts.append("speed ramp study started" if cmd.speed_ramp == "start" else "speed ramp aborted")
+            if cmd.reconnect_driveline:
+                parts.append("driveline reconnected")
+            if cmd.power_source is not None:
+                parts.append(f"on {cmd.power_source}")
+            return "LVAD: " + ", ".join(parts)
+        case RemoveDevice():
+            return f"{REMOVED_LABEL[cmd.device]} removed"
+        case GiveVolume():
+            return f"Volume {cmd.ml:+.0f} mL" if cmd.ml >= 0 else f"Blood loss {-cmd.ml:.0f} mL"
+        case AdministerBolus():
+            return f"{cmd.ml:.0f} mL {FLUID_LABEL[cmd.fluid]} bolus"
+        case SetInfusion():
+            label = DRUG_LABEL[cmd.drug]
+            return f"{label} stopped" if cmd.dose == 0 else f"{label} at {fmt_rate(cmd.drug, cmd.dose)}"
+        case SetPatient():
+            fields = [k for k, v in cmd.model_dump(exclude={"type"}).items() if v is not None]
+            if fields == ["ventilator_fio2"]:
+                return f"Ventilator FiO2 {fdo2_pct(cmd.ventilator_fio2)}"  # type: ignore[arg-type]
+            if fields == ["peep"]:
+                return f"PEEP {cmd.peep:g} cmH2O"
+            return "Patient change: " + ", ".join(fields)
+        case DrawABG():
+            return f"ABG drawn ({cmd.site.replace('_', ' ')})"
+        case AdjustCannula():
+            if cmd.action == "flush_dpc":
+                return "Distal perfusion cannula flushed"
+            which = "Drainage" if cmd.cannula == "venous" else "Return"
+            return f"{which} cannula {'advanced' if cmd.action == 'advance_2cm' else 'pulled back'} 2 cm"
+        case EcmoCircuitAction():
+            return "Emergency oxygenator exchange started" if cmd.action == "exchange_oxygenator" else "Circuit de-aired, pump restarted"
+        case OrderLabPanel():
+            return f"Lab sent: {PANEL_LABEL[cmd.panel]}" + (" (stat)" if cmd.stat else "")
+        case TransfuseBloodProduct():
+            unit = "pooled dose" if cmd.product == "cryo" else "unit"
+            return f"Transfusing {cmd.units} {unit}{'s' if cmd.units > 1 else ''} of {PRODUCT_LABEL[cmd.product]}"
+        case InjectFault():
+            return f"Fault: {cmd.fault.replace('_', ' ')} (severity {cmd.severity:g})"
+    return cmd.type  # pragma: no cover

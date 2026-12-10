@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "scenario_id": "vv_ards_membrane_failure",
+  "title": "VV-ECMO for severe ARDS: oxygenator failure",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 15,
+  "clinical_vignette": "Handoff: 46-year-old man, day 4 of VV-ECMO for influenza ARDS, femoral drainage and right internal jugular return. Lung-protective settings, FiO2 50%, PEEP 10, plateau in the high 30s. ECMO 3,000 rpm with about 4 litres of flow, sweep 4, FDO2 100%. Heparin infusing, last anti-Xa in range. Norepinephrine 0.05. He has been stable overnight.",
+  "learning_objectives": [
+    "Recognise oxygenator failure from a rising transmembrane pressure and falling post-oxygenator saturation",
+    "Distinguish membrane failure from recirculation and native lung deterioration",
+    "Coordinate a safe circuit or oxygenator change with the perfusionist while supporting oxygenation"
+  ],
+  "case_summary": {
+    "one_liner": "Day 4 of VV-ECMO for influenza ARDS, stable overnight.",
+    "presentation": "A 46-year-old man with severe influenza ARDS, on VV-ECMO since day 1 of his ICU stay. Drainage is from the femoral vein and return into the right internal jugular.",
+    "history": [
+      "Influenza A pneumonia with severe ARDS",
+      "VV-ECMO day 4",
+      "Heparin infusion, last anti-Xa in range"
+    ],
+    "support": [
+      "VV-ECMO, 3,000 RPM, about 4 L/min, sweep 4 L/min, FdO2 100%",
+      "Lung-protective ventilation: FiO2 50%, PEEP 10",
+      "Norepinephrine 0.05 mcg/kg/min"
+    ],
+    "situation": "Morning handoff at the bedside. He has been stable overnight. The perfusionist is starting the daily circuit check.",
+    "think_about": [
+      "On VV-ECMO, what decides the patient's oxygen saturation?",
+      "Which circuit pressures does the perfusionist trend, and why?",
+      "What would you do if the circuit had to stop?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 46,
+    "sex": "M",
+    "weight_kg": 85.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 100.0,
+    "lvef_percent": 55.0,
+    "rvef_percent": 45.0,
+    "svr_dynes": 1000.0,
+    "pvr_dynes": 220.0,
+    "blood_volume_ml": 4800.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 18.0,
+    "shunt_fraction": 0.65,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.8,
+    "baseline_hco3_meq": 24.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 3000.0,
+      "sweep_gas_lpm": 4.0,
+      "fdo2": 1.0,
+      "recirculation_fraction": 0.08
+    },
+    "active_infusions": {
+      "norepinephrine": 0.05,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "membrane_clot",
+      "description": "Oxygenator clotting: transmembrane pressure rising",
+      "trigger_time_sec": 120.0,
+      "changes": [
+        {
+          "parameter": "ecmo_delta_p",
+          "operation": "set",
+          "value": 70.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "My delta-P across the oxygenator is climbing, now over 70, and the post-oxygenator gas looks worse. I can see fibrin on the membrane."
+      }
+    },
+    {
+      "id": "membrane_failing",
+      "description": "Oxygenator failing",
+      "trigger_time_sec": 240.0,
+      "changes": [
+        {
+          "parameter": "ecmo_delta_p",
+          "operation": "set",
+          "value": 90.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Delta-P is about 90 now and the post-oxygenator gas is getting worse. We need to change this oxygenator."
+      }
+    },
+    {
+      "id": "desaturation",
+      "description": "Desaturation callout",
+      "trigger_condition": "spo2 < 92",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Sats are dropping, he is in the low eighties now."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "check_circuit",
+        "description": "Check the circuit (pre/post-oxygenator pressures and gases)",
+        "target_role": "perfusionist",
+        "max_latency_sec": 90.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('circuit') or diagnostic('abg')",
+        "mode": "achieve",
+        "anchor_event_id": "membrane_clot",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "support_oxygenation",
+        "description": "Support oxygenation (raise FiO2 or sweep) while the change is prepared",
+        "target_role": "fellow",
+        "max_latency_sec": 180.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_patient', ventilator_fio2__gte=0.8) or action('set_ecmo', sweep_lpm__gte=6)",
+        "mode": "achieve",
+        "anchor_event_id": "membrane_clot"
+      },
+      {
+        "id": "call_for_change",
+        "description": "Call for an oxygenator change",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 5.0,
+        "success_condition": "said('oxygenator') or said('membrane')",
+        "mode": "achieve",
+        "anchor_event_id": "membrane_clot"
+      },
+      {
+        "id": "avoid_hypotension",
+        "description": "Avoid sustained hypotension",
+        "target_role": "nurse",
+        "max_latency_sec": 600.0,
+        "weight_points": 5.0,
+        "success_condition": "breach('map_low')",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

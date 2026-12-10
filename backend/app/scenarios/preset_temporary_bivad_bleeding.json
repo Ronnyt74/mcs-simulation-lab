@@ -1,0 +1,45 @@
+{
+  "id": "preset_temporary_bivad_bleeding",
+  "title": "Preset 7: Temporary BiVAD after cardiac surgery: bleeding and tamponade",
+  "description": "Post-cardiotomy biventricular failure, 4 hours after surgery, on a temporary centrifugal BiVAD: a percutaneous dual-lumen RVAD (right atrium to pulmonary artery) and a surgical LVAD draining the left atrium into the aorta. Mediastinal bleeding starts, then the chest tubes stop draining. The team must read falling pump flows, inflow chatter and very negative inlet pressures as under-filling, give blood rather than more speed, keep the right pump below the left, and recognise clot tamponade (equalising filling pressures, both pumps chattering) that needs re-exploration.",
+  "learning_objectives": [
+    "Interpret temporary centrifugal VAD flow, speed and inlet pressure; recognise inflow chatter as under-filling",
+    "Restore preload with blood products and reduce speed; never chase low flow with more speed",
+    "Balance a BiVAD: RVAD flow at or below LVAD flow to avoid flooding the left atrium",
+    "Recognise post-cardiotomy tamponade on support and call for re-exploration"
+  ],
+  "case_summary": {
+    "one_liner": "Post-cardiotomy biventricular failure on a temporary centrifugal BiVAD, 4 hours after surgery.",
+    "presentation": "A 57-year-old man had cardiac surgery today and could not be weaned from cardiopulmonary bypass because both ventricles failed. He left the OR on a temporary BiVAD: a surgical LVAD draining the left atrium into the aorta, and a percutaneous dual-lumen RVAD from the right atrium to the PA.",
+    "history": [
+      "Cardiac surgery today; post-cardiotomy biventricular failure",
+      "Long bypass run; coagulopathy treated in the OR",
+      "Hemoglobin 9",
+      "Lactate 2.8"
+    ],
+    "support": [
+      "Temporary LVAD (left atrium to aorta) at 3,600 RPM",
+      "Temporary RVAD (dual-lumen, RA to PA) at 2,700 RPM",
+      "Intubated and ventilated",
+      "Chest tubes, arterial line, central line"
+    ],
+    "situation": "Four hours post-op. The pumps are running and the chest tubes are draining. The perfusionist and bedside nurse are doing their hourly check together.",
+    "think_about": [
+      "How do you balance a right pump against a left pump?",
+      "What do inlet pressures tell you about filling?",
+      "What are the early dangers after cardiac surgery on mechanical support?"
+    ]
+  },
+  "identity": {"synthetic_id": "SIM-PRE-107", "display_name": "Synthetic Patient Quentin", "age_years": 57, "sex": "M", "weight_kg": 82},
+  "preset": "cardiogenic_shock",
+  "overrides": {"extra_volume_ml": 400, "initial_lactate": 2.8, "hemoglobin": 9.0, "intubated": true},
+  "devices": {
+    "chest_tubes": ["mediastinal", "pericardial", "right_pleural", "left_pleural"],
+    "temporary_lvad": {"speed_rpm": 3600, "inflow_site": "la"},
+    "temporary_rvad": {"speed_rpm": 2700}
+  },
+  "events": [
+    {"at_s": 40, "note": "Chest tube output rising: 700 mL over the last few minutes", "command": {"type": "give_volume", "ml": -700}},
+    {"at_s": 150, "note": "Chest tubes have stopped draining", "command": {"type": "set_patient", "pericardial_pressure": 12}}
+  ]
+}

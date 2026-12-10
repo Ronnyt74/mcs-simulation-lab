@@ -1,0 +1,60 @@
+{
+  "id": "harlequin_lv_recovery",
+  "title": "Harlequin syndrome during LV recovery",
+  "description": "Femoral VA-ECMO for cardiogenic shock with concurrent ARDS. The LV recovers and ejects deoxygenated blood to the aortic arch: right radial SpO2 falls while femoral saturation stays high.",
+  "learning_objectives": [
+    "Use right radial vs femoral saturation to detect differential hypoxaemia",
+    "Discuss options: ventilator optimisation, increased flow, VAV conversion, upper-body return cannula"
+  ],
+  "case_summary": {
+    "one_liner": "Femoral VA-ECMO for cardiogenic shock with severe lung injury, on morning rounds.",
+    "presentation": "A 41-year-old man with fulminant cardiogenic shock was placed on femoral VA-ECMO. His course has been complicated by severe ARDS, so his lungs are doing very little gas exchange.",
+    "history": [
+      "Cardiogenic shock, LV severely impaired at cannulation",
+      "Severe ARDS: very stiff, poorly ventilated lungs",
+      "Previously healthy"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 3,500 RPM, sweep 4 L/min",
+      "Ventilated on FiO2 100%",
+      "Right radial arterial line and a lower-limb saturation probe"
+    ],
+    "situation": "Morning rounds. Overnight was quiet and the team is reviewing whether the heart is showing any signs of recovery.",
+    "think_about": [
+      "Where in the aorta does ECMO blood meet blood ejected by the heart?",
+      "Why does it matter which arm the arterial line is in?",
+      "What would you expect to see as the heart recovers?"
+    ]
+  },
+  "identity": {
+    "synthetic_id": "SIM-HQ-003",
+    "display_name": "Synthetic Patient Charlie",
+    "age_years": 41,
+    "sex": "M",
+    "weight_kg": 90
+  },
+  "preset": "cardiogenic_shock",
+  "overrides": {
+    "lv_ees": 0.2,
+    "shunt_fraction": 0.75,
+    "ventilator_fio2": 1.0,
+    "alveolar_ventilation_lpm": 2.0
+  },
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 3500,
+      "sweep_lpm": 4.0
+    }
+  },
+  "events": [
+    {
+      "at_s": 45,
+      "note": "Myocardial recovery",
+      "command": {
+        "type": "set_patient",
+        "lv_contractility": 0.8
+      }
+    }
+  ]
+}

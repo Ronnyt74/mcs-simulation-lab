@@ -1,0 +1,329 @@
+"""Closed-loop lumped-parameter model of the adult cardiovascular system.
+
+Eight compartments in series form a closed loop, so blood volume is conserved:
+
+    systemic veins -> RA -> RV -> pulmonary arteries -> pulmonary veins -> LA
+    -> LV -> systemic arteries -> systemic veins
+
+* Atria are small time-varying-elastance chambers. Their contraction follows the P wave
+  (PR interval) in sinus rhythm, is absent in atrial fibrillation (loss of atrial kick) and
+  runs at its own rate in AV dissociation (complete heart block, VT), so an atrial beat that
+  falls while the AV valve is shut produces a cannon a wave. Venous inflow to the atria is
+  valveless, so atrial pressure waves (a, v; x and y descents) reach the CVP trace.
+
+* Ventricles use a time-varying elastance model (Suga/Sagawa): the end-systolic
+  pressure-volume relation (ESPVR) is linear with slope ``ees`` (contractility),
+  the end-diastolic relation (EDPVR) is exponential. Pericardial pressure
+  (tamponade) is added to both ventricles.
+* Vessels are linear compliances; resistances connect them; valves are ideal
+  diodes with a small forward resistance (optional aortic regurgitation).
+* A bronchial/Thebesian shunt from the systemic arteries to the pulmonary veins
+  keeps filling the LV even when the RV is fully bypassed (the mechanism behind
+  LV distension on VA-ECMO).
+
+Units: volume mL, pressure mmHg, flow mL/s, time s, resistance mmHg*s/mL,
+compliance mL/mmHg, elastance mmHg/mL.
+
+Mechanical support devices do not live here. They are coupled in
+``mcs_coupling.py`` as extra flows between compartments, passed to ``step``.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field, replace
+
+from app.engine.rhythm import (  # noqa: F401  (re-exported for older imports)
+    ATRIAL_ESCAPE_PERIOD_S,
+    PACED_BEAT_CONTRACTILITY,
+    PAUSE_BOUNDARY_S,
+    PR_INTERVAL_S,
+    ConductionSystem,
+    afib_rr_factor,
+)
+
+DEFAULT_VARIABILITY = 1.0  # physiological HR/BP variability for new patients (tests pin it to 0)
+
+# Compartment indices (atria appended so the original indices are unchanged)
+SV, RV, PA, PV, LV, SA, RA, LA = range(8)
+COMPARTMENTS = ("systemic_veins", "rv", "pulmonary_arteries", "pulmonary_veins", "lv", "systemic_arteries", "ra", "la")
+
+@dataclass(frozen=True)
+class VentricleParams:
+    ees: float  # end-systolic elastance (contractility), mmHg/mL
+    v0: float  # unstressed volume, mL
+    edpvr_a: float  # EDPVR scale, mmHg
+    edpvr_b: float  # EDPVR stiffness exponent, 1/mL
+
+
+@dataclass(frozen=True)
+class AtriumParams:
+    e_min: float  # passive (relaxed) elastance, mmHg/mL
+    e_max: float  # peak active elastance, mmHg/mL
+    v0: float  # unstressed volume, mL
+
+
+@dataclass(frozen=True)
+class CirculationParams:
+    heart_rate: float = 75.0
+    lv: VentricleParams = field(default_factory=lambda: VentricleParams(ees=2.3, v0=15.0, edpvr_a=0.45, edpvr_b=0.026))
+    rv: VentricleParams = field(default_factory=lambda: VentricleParams(ees=0.75, v0=25.0, edpvr_a=0.30, edpvr_b=0.022))
+    # Vessel compliances (mL/mmHg) and unstressed volumes (mL)
+    c_sa: float = 1.5
+    v0_sa: float = 700.0
+    # The atria took their share of the old venous capacitance (veins + atrium were one compartment).
+    c_sv: float = 56.0
+    v0_sv: float = 2885.0
+    c_pa: float = 4.0
+    v0_pa: float = 100.0
+    c_pv: float = 4.0
+    v0_pv: float = 325.0
+    # Resistances (mmHg*s/mL). 1 Wood unit = 0.06 mmHg*s/mL.
+    svr: float = 0.95
+    pvr: float = 0.09
+    r_mitral: float = 0.005
+    r_aortic: float = 0.006
+    r_tricuspid: float = 0.004
+    r_pulmonic: float = 0.004
+    r_bronchial: float = 30.0
+    r_aortic_regurgitation: float | None = None  # None = competent valve
+    pericardial_pressure: float = 0.0  # tamponade, mmHg (applied to atria and ventricles)
+    # Change in pleural pressure from mechanical ventilation (relative to the calibration settings),
+    # mmHg: applied to the heart chambers and pulmonary vessels. PVR multiplier from lung inflation.
+    intrathoracic_pressure: float = 0.0
+    pvr_lung_factor: float = 1.0
+    # Atria and their (valveless) venous inlets
+    ra: AtriumParams = field(default_factory=lambda: AtriumParams(e_min=0.07, e_max=0.3, v0=15.0))
+    la: AtriumParams = field(default_factory=lambda: AtriumParams(e_min=0.16, e_max=0.4, v0=25.0))
+    r_ra_inflow: float = 0.005
+    r_la_inflow: float = 0.002
+    # Native rhythm. sinus: atria contract one PR interval before each QRS. afib_rvr: no organised
+    # atrial contraction (loss of atrial kick) and irregular RR. complete_heart_block / vtach: atria
+    # beat at their own rate (AV dissociation, cannon a waves). Ventricular rate is heart_rate.
+    rhythm: str = "sinus"  # sinus | afib_rvr | vtach | complete_heart_block | junctional
+    # Physiological variability (0 = metronome): respiratory sinus arrhythmia, respiratory swings in
+    # intrathoracic pressure, slow vasomotor drift. Deterministic, so rooms stay replayable.
+    variability: float = field(default_factory=lambda: DEFAULT_VARIABILITY)
+
+    def with_changes(self, **kwargs: object) -> "CirculationParams":
+        return replace(self, **kwargs)  # type: ignore[arg-type]
+
+
+def activation(t_in_beat: float, period: float) -> float:
+    """Normalised ventricular activation e(t) in [0, 1] (0 = fully relaxed)."""
+    t_contract = 0.30 * math.sqrt(period)
+    t_relax = 0.5 * t_contract
+    if t_in_beat < t_contract:
+        return 0.5 * (1.0 - math.cos(math.pi * t_in_beat / t_contract))
+    if t_in_beat < t_contract + t_relax:
+        return 0.5 * (1.0 + math.cos(math.pi * (t_in_beat - t_contract) / t_relax))
+    return 0.0
+
+
+def atrial_activation(tau: float, period: float) -> float:
+    """Normalised atrial activation in [0, 1], tau = time since atrial systole began.
+    Contraction ~0.11 s, relaxation ~0.09 s (shorter at fast rates)."""
+    if tau < 0.0:
+        return 0.0
+    k = min(1.0, math.sqrt(period / 0.8))
+    t_c = 0.11 * k
+    t_r = 0.09 * k
+    if tau < t_c:
+        return 0.5 * (1.0 - math.cos(math.pi * tau / t_c))
+    if tau < t_c + t_r:
+        return 0.5 * (1.0 + math.cos(math.pi * (tau - t_c) / t_r))
+    return 0.0
+
+
+ATRIAL_MAX_ACTIVE_MMHG = 8.0  # an atrium cannot generate more active pressure than this, however full
+
+
+def atrial_pressure(volume: float, ap: AtriumParams, e: float, p_peri: float) -> float:
+    dv = volume - ap.v0
+    active = min(e * (ap.e_max - ap.e_min) * max(dv, 0.0), ATRIAL_MAX_ACTIVE_MMHG * e)
+    # Below its unstressed volume the thin-walled atrium collapses: pressure falls steeply, which
+    # stops it emptying further (an empty atrium cannot fill the ventricle).
+    passive = ap.e_min * dv if dv >= 0 else -2.0 * (math.exp(min(-dv / 8.0, 30.0)) - 1.0)
+    return passive + active + p_peri
+
+
+def ventricular_pressure(volume: float, vp: VentricleParams, e: float, p_peri: float) -> float:
+    dv = volume - vp.v0
+    p_es = vp.ees * dv
+    # Clamp the exponent so a grossly over-filled ventricle cannot overflow.
+    p_ed = vp.edpvr_a * (math.exp(min(vp.edpvr_b * dv, 50.0)) - 1.0)
+    # Active contraction can only add pressure: a severely failing, over-distended ventricle
+    # whose ESPVR lies below its EDPVR generates no systolic pressure rise (no ejection).
+    return p_ed + e * max(0.0, p_es - p_ed) + p_peri
+
+
+@dataclass
+class Pressures:
+    sv: float
+    rv: float
+    pa: float
+    pv: float
+    lv: float
+    sa: float
+    ra: float = 0.0
+    la: float = 0.0
+
+
+@dataclass
+class NativeFlows:
+    tricuspid: float
+    pulmonic: float
+    pulmonary: float
+    mitral: float
+    aortic: float  # forward flow through the aortic valve (negative = regurgitation)
+    systemic: float
+    bronchial: float
+    ra_inflow: float = 0.0  # systemic veins -> RA (valveless, may reverse with atrial contraction)
+    la_inflow: float = 0.0  # pulmonary veins -> LA
+
+
+@dataclass
+class ExternalFlows:
+    """Flows imposed by mechanical support devices (mL/s, positive = in direction named)."""
+
+    lv_to_sa: float = 0.0  # Impella, HeartMate 3
+    sv_to_sa: float = 0.0  # VA-ECMO (venous drainage -> arterial return)
+    sv_to_sv: float = 0.0  # VV-ECMO (hemodynamically neutral)
+    ra_to_pa: float = 0.0  # Impella RP, temporary RVAD
+    ra_to_rv: float = 0.0  # RVAD outflow fallen back into the RV
+    la_to_sa: float = 0.0  # temporary LVAD with left atrial inflow
+
+
+class LumpedCirculation:
+    """Deterministic time-varying-elastance circulation. Integrated with explicit Euler."""
+
+    def __init__(self, params: CirculationParams | None = None) -> None:
+        self.params = params or CirculationParams()
+        self.t = 0.0
+        self.t_in_beat = 0.0  # time since the last ventricular depolarisation
+        self.beat_index = 0  # beat boundaries (ventricular beats, plus pause bookkeeping in asystole)
+        self.conduction = ConductionSystem(self.params)
+        self._last_boundary = 0.0
+        self.last_boundary_pause = False  # the beat just closed was a pause (no ventricular beat)
+        # Dynamic (zero-mean) variability inputs, set by the coupling layer every few ms.
+        self.itp_dynamic = 0.0  # respiratory swing in pleural pressure, mmHg
+        self.svr_scale = 1.0  # vasomotor tone drift
+        # IABP balloon displacement volume inside the systemic arterial compartment.
+        self.arterial_displacement = 0.0
+        # Extra LV outflow impedance (mmHg*s/mL), e.g. an inflated IABP occluding the aorta in systole.
+        self.outflow_impedance = 0.0
+        self.v = self._initial_volumes()
+
+    # ------------------------------------------------------------------ set-up
+    def _initial_volumes(self) -> list[float]:
+        p = self.params
+        v = [0.0] * 8
+        v[SV] = p.v0_sv + 2.7 * p.c_sv
+        v[RV] = p.rv.v0 + 100.0
+        v[PA] = p.v0_pa + 15.0 * p.c_pa
+        v[PV] = p.v0_pv + 9.0 * p.c_pv
+        v[LV] = p.lv.v0 + 110.0
+        v[SA] = p.v0_sa + 90.0 * p.c_sa
+        v[RA] = p.ra.v0 + 3.0 / p.ra.e_min
+        v[LA] = p.la.v0 + 8.0 / p.la.e_min
+        return v
+
+    @property
+    def period(self) -> float:
+        """Expected duration of the current beat (predicted when it started)."""
+        return self.conduction.period
+
+    @property
+    def total_volume(self) -> float:
+        return sum(self.v)
+
+    # --------------------------------------------------------------- physics
+    def activation(self) -> float:
+        e = activation(self.t_in_beat, self.period)
+        return e * PACED_BEAT_CONTRACTILITY if self.conduction.v_kind == "paced" else e
+
+    def atrial_activation(self) -> float:
+        return atrial_activation(self.t - self.conduction.atrial_contraction_start, self.period)
+
+    def pressures(self) -> Pressures:
+        p = self.params
+        e = self.activation()
+        ea = self.atrial_activation()
+        v = self.v
+        itp = p.intrathoracic_pressure + self.itp_dynamic
+        around_heart = p.pericardial_pressure + itp
+        return Pressures(
+            sv=(v[SV] - p.v0_sv) / p.c_sv,
+            rv=ventricular_pressure(v[RV], p.rv, e, around_heart),
+            pa=(v[PA] - p.v0_pa) / p.c_pa + itp,
+            pv=(v[PV] - p.v0_pv) / p.c_pv + itp,
+            lv=ventricular_pressure(v[LV], p.lv, e, around_heart),
+            sa=(v[SA] + self.arterial_displacement - p.v0_sa) / p.c_sa,
+            ra=atrial_pressure(v[RA], p.ra, ea, around_heart),
+            la=atrial_pressure(v[LA], p.la, ea, around_heart),
+        )
+
+    def native_flows(self, pr: Pressures) -> NativeFlows:
+        p = self.params
+        aortic = max(0.0, (pr.lv - pr.sa) / (p.r_aortic + self.outflow_impedance))
+        if p.r_aortic_regurgitation is not None and pr.sa > pr.lv:
+            aortic -= (pr.sa - pr.lv) / p.r_aortic_regurgitation
+        return NativeFlows(
+            tricuspid=max(0.0, (pr.ra - pr.rv) / p.r_tricuspid),
+            pulmonic=max(0.0, (pr.rv - pr.pa) / p.r_pulmonic),
+            pulmonary=(pr.pa - pr.pv) / (p.pvr * p.pvr_lung_factor),
+            mitral=max(0.0, (pr.la - pr.lv) / p.r_mitral),
+            aortic=aortic,
+            systemic=(pr.sa - pr.sv) / (p.svr * self.svr_scale),
+            bronchial=(pr.sa - pr.pv) / p.r_bronchial,
+            ra_inflow=(pr.sv - pr.ra) / p.r_ra_inflow,
+            la_inflow=(pr.pv - pr.la) / p.r_la_inflow,
+        )
+
+    def step(self, dt: float, flows: NativeFlows, ext: ExternalFlows) -> bool:
+        """Advance one time step using precomputed flows. Returns True when a new beat starts."""
+        v = self.v
+        v[SV] += dt * (flows.systemic - flows.ra_inflow - ext.sv_to_sa)
+        v[RA] += dt * (flows.ra_inflow - flows.tricuspid - ext.ra_to_pa - ext.ra_to_rv)
+        v[RV] += dt * (flows.tricuspid - flows.pulmonic + ext.ra_to_rv)
+        v[PA] += dt * (flows.pulmonic - flows.pulmonary + ext.ra_to_pa)
+        v[PV] += dt * (flows.pulmonary + flows.bronchial - flows.la_inflow)
+        v[LA] += dt * (flows.la_inflow - flows.mitral - ext.la_to_sa)
+        v[LV] += dt * (flows.mitral - flows.aortic - ext.lv_to_sa)
+        v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.la_to_sa + ext.sv_to_sa - flows.systemic - flows.bronchial)
+        # VV-ECMO drains and returns to the same compartment: no net volume change.
+        self.t += dt
+        new_v = self.conduction.advance(self.t, self.params)
+        self.t_in_beat = self.t - self.conduction.t_last_v
+        if new_v or self.t - self._last_boundary >= PAUSE_BOUNDARY_S:
+            self.last_boundary_pause = not new_v
+            self._last_boundary = self.t
+            self.beat_index += 1
+            return True
+        return False
+
+    def lv_volume(self) -> float:
+        return self.v[LV]
+
+    def rv_volume(self) -> float:
+        return self.v[RV]
+
+    # ----------------------------------------------------------- interventions
+    def add_volume(self, ml: float) -> None:
+        """Give (positive) or remove (negative, haemorrhage) volume via the systemic veins."""
+        self.v[SV] = max(self.params.v0_sv * 0.5, self.v[SV] + ml)
+
+    @property
+    def params(self) -> CirculationParams:
+        return self._params
+
+    @params.setter
+    def params(self, new: CirculationParams) -> None:
+        old = getattr(self, "_params", None)
+        self._params = new
+        cond = getattr(self, "conduction", None)
+        if cond is not None and old is not None:
+            cond.on_params_changed(old, new, self.t)
+
+    def set_params(self, **changes: object) -> None:
+        self.params = self.params.with_changes(**changes)
