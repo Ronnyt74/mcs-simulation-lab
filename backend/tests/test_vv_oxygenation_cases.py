@@ -279,10 +279,14 @@ def test_second_oxygenator_item_tells_right_reason_from_the_trap() -> None:
 
 def test_hb_item_shows_the_o2_transfer_arithmetic() -> None:
     item = next(i for i in rubric_for(EVOLVING) if i.id == "vv_hb_transfusion")
-    trends = [_trend(t, ecmo_flow=4.5, pre_sat=70.0, post_sat=100.0, hgb=10.0 if t < 900 else 7.9, do2i=520 if t < 900 else 420) for t in range(800, 1200, 5)]
+    trends = [_trend(t, ecmo_flow=4.5, pre_sat=70.0 if t < 900 else 62.0, post_sat=100.0, hgb=10.0 if t < 900 else 7.9,
+                     do2i=520 if t < 900 else 420, o2er=28 if t < 900 else 35) for t in range(800, 1200, 5)]
     ev_hb = [{"t_s": 900.0, "t": "T+15:00", "note": "Haemoglobin falls from 10 to about 8 (cannula-site oozing)"}]
     s = _session(EVOLVING, trends, [_act(1000, "transfuse_blood_product", product="prbc", units=2)], ev_hb)
     status, ev = item.evaluate(s, {})
     assert status == "pass"
     text = " ".join(ev)
     assert "about 181 to 143 mL/min" in text  # 4.5 x 1.34 x Hb x 0.30 x 10: Hb-bound share; dissolved O2 cancels
+    # ...and why the loss hides: transfer recovers as venous saturation falls; the cost is DO2 / SvO2 / extraction.
+    assert "climbed back to about 181 mL/min" in text and "VO2" in text  # 4.5 x 1.34 x 7.9 x 0.38 x 10 = 181
+    assert "DO2I 520 -> 420" in text and "extraction 28% -> 35%" in text

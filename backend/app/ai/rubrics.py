@@ -1018,9 +1018,16 @@ def _vv_hb_transfusion(log: dict, m: dict) -> Result:
                   f"about {transfer(hb):.0f} to {transfer(hb2):.0f} mL/min as Hb goes {hb:.1f} -> {hb2:.1f}: rated flow and post-oxygenator "
                   "saturation do not change, but there is less haemoglobin to carry the oxygen.")
     later = _row_after(log, t0 + 90.0)
+    if later is not None and None not in (pre, post, hb, later.get("pre_sat"), later.get("post_sat"), later.get("hgb"), later.get("ecmo_flow")):
+        before_tx = flow * 1.34 * hb * (post - pre) / 100.0 * 10.0
+        after_tx = later["ecmo_flow"] * 1.34 * later["hgb"] * (later["post_sat"] - later["pre_sat"]) / 100.0 * 10.0
+        ev.append(f"Why the loss hides: within about a minute the venous (pre-oxygenator) saturation fell {pre:.0f}% -> {later['pre_sat']:.0f}%, "
+                  f"so each dL picks up more O2 and membrane transfer climbed back to about {after_tx:.0f} mL/min (from {before_tx:.0f} before "
+                  "the drop). In steady state the oxygenator hands over what the body consumes (VO2); the anaemia shows up instead as lower "
+                  "O2 delivery, a lower SvO2 and higher extraction, not as a lower transfer number.")
     if later is not None and row.get("do2i") and later.get("do2i"):
-        ev.append(f"DO2I {row['do2i']:.0f} -> {later['do2i']:.0f} mL/min/m2; pre-oxygenator saturation {pre or 0:.0f}% -> {later.get('pre_sat') or 0:.0f}% "
-                  "as the body extracts more from less haemoglobin.")
+        ev.append(f"DO2I {row['do2i']:.0f} -> {later['do2i']:.0f} mL/min/m2" + (f", O2 extraction {row['o2er']:.0f}% -> {later['o2er']:.0f}%"
+                  if row.get("o2er") is not None and later.get("o2er") is not None else "") + ": that is the cost to the patient.")
     tx = next((a for a in log["actions"] if a["t_s"] >= t0 - 0.01 and a["command_type"] == "transfuse_blood_product"
                and a["command"].get("product") == "prbc"), None)
     if tx is None:
