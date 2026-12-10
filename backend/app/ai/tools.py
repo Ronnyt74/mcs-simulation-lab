@@ -564,6 +564,10 @@ class ToolBridge:
                 f"pre {_pct(frame.oxygenation.pre_oxygenator_saturation)} post {_pct(frame.oxygenation.post_oxygenator_saturation)}, "
                 f"sweep {e.sweep_lpm:g} at {fdo2_pct(e.fio2)}."
             )
+            if e.oxygenator_count >= 2:
+                text += f" Two oxygenators in parallel, about {e.flow_per_oxygenator_lpm:.1f} litres through each."
+            elif e.flow_lpm > e.rated_flow_lpm:
+                text += f" We're above this oxygenator's rated flow of {e.rated_flow_lpm:.0f} litres."
             if e.transmembrane_pressure > 50:
                 text += " Delta-P is high, the membrane may be clotting."
             if support:
@@ -661,12 +665,19 @@ class ToolBridge:
             readback = f"{'Advancing' if action == 'advance_2cm' else 'Pulling back'} the {which} cannula 2 centimetres under echo."
         return await self._run("adjust_cannula_position", args, [cmd], readback, confirmed, owner)
 
-    async def ecmo_circuit_procedure(self, action: Literal["exchange_oxygenator", "deair_circuit"], confirmed: bool = False) -> ToolResult:
-        """Perfusion: emergency oxygenator exchange or de-air the circuit."""
+    async def ecmo_circuit_procedure(
+        self, action: Literal["exchange_oxygenator", "deair_circuit", "add_parallel_oxygenator", "remove_parallel_oxygenator"], confirmed: bool = False
+    ) -> ToolResult:
+        """Perfusion: emergency oxygenator exchange, de-air, or a second oxygenator in parallel."""
         owner = TOOL_OWNER["ecmo_circuit_procedure"]
         args = {"action": action}
         cmd = EcmoCircuitAction(action=action)
-        readback = "Clamping and changing out the oxygenator, about 45 seconds off pump." if action == "exchange_oxygenator" else "Clamped, de-airing the circuit and restarting the pump."
+        readback = {
+            "exchange_oxygenator": "Clamping and changing out the oxygenator, about 45 seconds off pump.",
+            "deair_circuit": "Clamped, de-airing the circuit and restarting the pump.",
+            "add_parallel_oxygenator": "Splicing a second oxygenator in parallel, about 30 seconds off pump. Each one will carry half the flow.",
+            "remove_parallel_oxygenator": "Clamping out the parallel oxygenator; all the flow goes through one membrane again.",
+        }[action]
         return await self._run("ecmo_circuit_procedure", args, [cmd], readback, confirmed, owner)
 
     async def adjust_crrt(
@@ -1184,8 +1195,8 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"cannula": "venous|return|dpc", "action": "advance_2cm|pullback_2cm|flush_dpc", "confirmed": "boolean"},
     },
     "ecmo_circuit_procedure": {
-        "description": "Perfusionist. exchange_oxygenator (about 45 s off pump) or deair_circuit after an air lock.",
-        "parameters": {"action": "exchange_oxygenator|deair_circuit", "confirmed": "boolean"},
+        "description": "Perfusionist. exchange_oxygenator (about 45 s off pump), deair_circuit after an air lock, add_parallel_oxygenator (about 30 s off pump; helps only when flow exceeds one oxygenator's rated flow) or remove_parallel_oxygenator.",
+        "parameters": {"action": "exchange_oxygenator|deair_circuit|add_parallel_oxygenator|remove_parallel_oxygenator", "confirmed": "boolean"},
     },
     "request_diagnostic_update": {
         "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP / CRRT console), renal_check (RN reads the urine output, fluid balance and CRRT), cxr (portable chest X-ray).",

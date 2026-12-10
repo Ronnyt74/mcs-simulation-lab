@@ -61,7 +61,8 @@ class PatientBaseline(_Strict):
     pericardial_pressure_mmhg: float = Field(default=0.0, ge=0, le=30, description="> 0 models tamponade physiology.")
     # Pulmonary & metabolic
     lung_compliance_ml_cmh2o: float = Field(ge=10, le=100)
-    shunt_fraction: float = Field(ge=0.05, le=0.65, description="Intrapulmonary shunt fraction.")
+    recruitable_shunt_fraction: float = Field(default=0.5, ge=0, le=1, description="Share of the shunt that PEEP above 5 can recruit (low = consolidated lung).")
+    shunt_fraction: float = Field(ge=0.05, le=0.95, description="Intrapulmonary shunt fraction (0.85-0.95 = almost no native gas exchange).")
     vent_fio2: float = Field(ge=0.21, le=1.0)
     vent_peep_cmh2o: float = Field(ge=5, le=24)
     intubated: bool | None = Field(default=None, description="Mechanically ventilated at the start. None = intubated if on ECMO or shunt fraction >= 0.3.")
@@ -70,6 +71,7 @@ class PatientBaseline(_Strict):
     # Haematology (defaults: normal adult)
     hemoglobin_g_dl: float = Field(default=12.0, ge=5, le=18, description="Starting haemoglobin; feeds O2 content, DO2 and lactate.")
     platelets_k_ul: float = Field(default=220.0, ge=10, le=600, description="Starting platelet count, x10^3/uL.")
+    metabolic_rate_percent: float = Field(default=100.0, ge=50, le=250, description="O2 consumption and CO2 production vs a resting adult (fever, sepsis, shivering raise it).")
 
 
 # ------------------------------------------------------------------ devices
@@ -113,6 +115,7 @@ class VAECMOState(_Strict):
     sweep_gas_lpm: float = Field(ge=0, le=15)
     fdo2: float = Field(ge=0.21, le=1.0, description="Oxygenator FDO2 (fraction of delivered O2 in sweep gas).")
     cannulae: CannulaConfig | None = Field(default=None, description="Cannula set; default 25 Fr femoral drainage, 17 Fr femoral arterial return, 7 Fr DPC.")
+    oxygenator_rated_flow_lpm: float = Field(default=7.0, ge=2, le=10, description="Rated blood flow of the oxygenator.")
     cannulation_site: Literal["femoral", "axillary", "central"] = Field(
         default="femoral", description="Arterial return site. Femoral return can produce Harlequin (North-South) syndrome."
     )
@@ -123,6 +126,8 @@ class VVECMOState(_Strict):
     sweep_gas_lpm: float = Field(ge=0, le=15)
     fdo2: float = Field(ge=0.21, le=1.0)
     cannulae: CannulaConfig | None = Field(default=None, description="Cannula set; default 25 Fr femoral drainage, 21 Fr jugular return.")
+    oxygenator_rated_flow_lpm: float = Field(default=7.0, ge=2, le=10, description="Rated blood flow of the oxygenator (65% -> 95% at Hb 12); above it post-oxygenator saturation falls.")
+    parallel_oxygenators: bool = Field(default=False, description="Start with two oxygenators in parallel (flow split between them).")
     recirculation_fraction: float = Field(
         default=0.05, ge=0.0, le=0.35, description="Positional recirculation with these cannulae; rises further when flow exceeds native output."
     )
@@ -188,6 +193,7 @@ class InitialDeviceState(_Strict):
 EventParameter = Literal[
     "heart_rate_bpm", "lvef_percent", "rvef_percent", "svr_dynes", "pvr_dynes", "blood_volume_ml",
     "pericardial_pressure_mmhg", "shunt_fraction", "vent_fio2", "vent_peep_cmh2o", "native_rhythm",
+    "metabolic_rate_percent", "hemoglobin_g_dl", "vent_rate_bpm", "vent_tidal_volume_ml",
     "ecmo_delta_p", "vv_recirculation_fraction",
     "impella_malpositioned", "impella_purge_pressure_mmhg",
     "iabp_helium_leak", "iabp_trigger_loss", "iabp_inflation_offset_ms", "iabp_deflation_offset_ms",
@@ -212,7 +218,9 @@ class ParameterChange(_Strict):
     Flags (impella_malpositioned, iabp_helium_leak, iabp_trigger_loss, hm3_driveline_disconnect, hit_onset = heparin-induced
     thrombocytopenia: platelets fall ~60% over ~10 min)
     take true/false; hm3_outflow_obstruction / hm3_thrombosis take a 0-1 severity; native_rhythm
-    takes a rhythm name; ecmo_delta_p is the target transmembrane pressure in mmHg.
+    takes a rhythm name; ecmo_delta_p is the target transmembrane pressure in mmHg; metabolic_rate_percent is O2
+    consumption / CO2 production vs rest (100); hemoglobin_g_dl changes red-cell mass at constant volume (occult
+    bleeding replaced by crystalloid, or haemolysis); vent_rate_bpm / vent_tidal_volume_ml change the ventilator.
     """
 
     parameter: EventParameter

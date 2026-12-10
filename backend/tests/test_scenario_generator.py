@@ -97,7 +97,7 @@ def test_sample_definition_is_valid_and_round_trips() -> None:
         (("patient_baseline", "native_rhythm"), "torsades", "sinus"),
         (("difficulty",), "attending", "junior_fellow"),
         (("scenario_id",), "Has Spaces", "pattern"),
-        (("patient_baseline", "shunt_fraction"), 0.9, "0.65"),
+        (("patient_baseline", "shunt_fraction"), 0.99, "0.95"),
     ],
 )
 def test_schema_rejects_out_of_range(path: tuple[str, ...], value: object, message: str) -> None:

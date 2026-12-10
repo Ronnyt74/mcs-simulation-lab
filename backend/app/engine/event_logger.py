@@ -370,6 +370,14 @@ class SessionEventLogger:
                     **({"urine_ml_h": frame.renal.urine_ml_h, "net_balance_ml": frame.renal.net_balance_ml} if frame.renal else {}),
                     **({"crrt_net_uf": frame.crrt.net_uf_ml_h if frame.crrt.state == "running" else 0, "crrt_dose": frame.crrt.dose_ml_kg_h}
                        if frame.crrt else {}),
+                    **({"paco2": o.paco2, "ecmo_flow": frame.ecmo.flow_lpm, "ecmo_rpm": frame.ecmo.rpm, "ecmo_sweep": frame.ecmo.sweep_lpm,
+                        "oxygenators": frame.ecmo.oxygenator_count, "flow_per_oxygenator": frame.ecmo.flow_per_oxygenator_lpm,
+                        "rated_flow": frame.ecmo.rated_flow_lpm, "delta_p": frame.ecmo.transmembrane_pressure,
+                        "native_co": frame.vitals.cardiac_output_lpm,
+                        "pre_sat": None if o.pre_oxygenator_saturation is None else round(100 * o.pre_oxygenator_saturation, 1),
+                        "post_sat": None if o.post_oxygenator_saturation is None else round(100 * o.post_oxygenator_saturation, 1),
+                        "ecmo_co_ratio": round(frame.ecmo.flow_lpm / max(frame.vitals.cardiac_output_lpm, 0.5), 2) if frame.ecmo.mode == "VV" else None}
+                       if frame.ecmo else {}),
                     **({"pacer_mode": frame.pacemaker.mode, "pacer_v_ma": frame.pacemaker.v_output_ma, "pacer_v_sens": frame.pacemaker.v_sensitivity_mv,
                         "pacer_on": frame.pacemaker.pacing_on} if frame.pacemaker else {}),
                 }

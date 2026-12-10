@@ -196,6 +196,15 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
         case EcmoCircuitAction():
             if cmd.action == "exchange_oxygenator":
                 return Concern("confirm", "An oxygenator exchange takes the patient off pump for about 45 seconds. Ventilator and pressors ready? Confirm.")
+            if cmd.action == "add_parallel_oxygenator":
+                e = frame.ecmo if frame else None
+                post = frame.oxygenation.post_oxygenator_saturation if frame else None
+                if e is not None and e.oxygenator_count >= 2:
+                    return Concern("refuse", "There are already two oxygenators running in parallel.")
+                if e is not None and post is not None and post >= 0.99 and e.flow_lpm < e.rated_flow_lpm - 0.3:
+                    return Concern("confirm", f"Post-oxygenator sat is {post * 100:.0f}% at {e.flow_lpm:.1f} litres, under the {e.rated_flow_lpm:.0f}-litre rating, "
+                                              "so a second oxygenator won't add much oxygen, and splicing it takes us off pump about 30 seconds. Still want it?")
+                return Concern("confirm", "Splicing in a second oxygenator takes us off pump for about 30 seconds. Ventilator ready? Confirm.")
         case StartCRRT() | SetCRRT():
             if isinstance(cmd, StartCRRT) and cmd.access == "ecmo" and (frame is None or frame.ecmo is None):
                 return Concern("refuse", "There is no ECMO circuit to connect the CRRT to; we need a dialysis catheter.")

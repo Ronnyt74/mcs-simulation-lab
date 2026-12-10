@@ -589,6 +589,22 @@ function PumpOxygenator({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircu
 
       {/* console */}
       <rect x={382} y={140} width={260} height={382} rx={14} fill="#1f1f23" stroke="#52525b" strokeWidth={1.5} />
+      {/* second oxygenator spliced in parallel: drawn behind the main unit, sharing its inlet and outlet */}
+      {(ecmo.oxygenator_count ?? 1) > 1 && (
+        <g pointerEvents="none">
+          <path d={`M${PX - 66} ${PY - 66} L${PX - 4} ${PY - 4} L${PX - 66} ${PY + 58} L${PX - 128} ${PY - 4} Z`} fill="url(#ecm-bundle)" fillOpacity={0.5} stroke="#dc2626" strokeWidth={6} strokeLinejoin="round" />
+          <path d={`M${PX - 66} ${PY + 58} L${PX - 66} ${PY + 76} L${PX} ${PY + 76}`} stroke="#dc2626" strokeWidth={4} fill="none" />
+          <path d={`M${PX - 66} ${PY - 66} L${PX - 66} ${PY - 96} L${PX} ${PY - 96}`} stroke="#dc2626" strokeWidth={4} fill="none" />
+          <text x={PX - 66} y={PY + 2} fontSize={7.5} fill="#fafafa" textAnchor="middle" fontWeight={700}>OXY B</text>
+        </g>
+      )}
+      <g fontFamily="ui-monospace, monospace">
+        <rect x={390} y={150} width={118} height={30} rx={4} fill="#09090b" stroke={(ecmo.flow_per_oxygenator_lpm ?? 0) > (ecmo.rated_flow_lpm ?? 7) ? "#ef4444" : "#52525b"} />
+        <text x={396} y={162} fontSize={7.5} fill="#a1a1aa">{(ecmo.oxygenator_count ?? 1) > 1 ? "2 oxygenators, parallel" : "1 oxygenator"}</text>
+        <text x={396} y={174} fontSize={8.5} fill={(ecmo.flow_per_oxygenator_lpm ?? 0) > (ecmo.rated_flow_lpm ?? 7) ? "#f87171" : "#e4e4e7"} fontWeight={700}>
+          {fmt(ecmo.flow_per_oxygenator_lpm ?? ecmo.flow_lpm, 1)} / {fmt(ecmo.rated_flow_lpm ?? 7, 0)} L/min rated
+        </text>
+      </g>
       <rect x={462} y={292} width={116} height={176} rx={8} fill="#0a0a0a" stroke="#27272a" />
       {Array.from({ length: 9 }, (_, i) => (
         <line key={i} x1={548} x2={574} y1={300 + i * 7} y2={300 + i * 7} stroke="#27272a" strokeWidth={2} />
@@ -640,7 +656,7 @@ function PumpOxygenator({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircu
         {n.clot && [[492, 324], [510, 330], [531, 322], [549, 328], [520, 316], [500, 380], [540, 384]].map(([cx, cy], i) => <circle key={i} cx={cx} cy={cy} r={3.6} fill="#1c1917" opacity={0.85} />)}
         <rect x={PX - 30} y={292} width={60} height={18} rx={4} fill={n.delta_p > 50 ? "#dc2626" : "#09090b"} fillOpacity={0.9} stroke="#fafafa" strokeOpacity={0.4} />
         <text x={PX} y={305} fontSize={10} fill="#fafafa" textAnchor="middle" fontFamily="ui-monospace, monospace" fontWeight={700}>ΔP {fmt(n.delta_p)}</text>
-        {exchanging && <text x={PX} y={384} fontSize={8} fill="#fde047" textAnchor="middle" fontWeight={700}>EXCHANGE {fmt(n.exchange_remaining_s)} s</text>}
+        {exchanging && <text x={PX} y={384} fontSize={8} fill="#fde047" textAnchor="middle" fontWeight={700}>{ecmo.exchange_kind === "splice" ? "SPLICING 2ND" : "EXCHANGE"} {fmt(n.exchange_remaining_s)} s</text>}
         {n.clot && !exchanging && <text x={PX} y={384} fontSize={8} fill="#fecaca" textAnchor="middle" fontWeight={700}>CLOT / FIBRIN</text>}
       </g>
 
@@ -832,9 +848,19 @@ function PopoverBody({ pop, ecmo, map, close }: { pop: Pop; ecmo: ECMOStatus; ma
           <div className="text-sm text-white/70">
             ΔP {fmt(n.delta_p)} mmHg (P_int {fmt(n.p_int)} / P_post {fmt(n.p_post)}).{n.clot ? " Above 50 mmHg: clot burden." : ""}
           </div>
+          <div className="text-sm text-white/70">
+            {(ecmo.oxygenator_count ?? 1) > 1 ? "Two oxygenators in parallel: " : ""}
+            {fmt(ecmo.flow_per_oxygenator_lpm ?? ecmo.flow_lpm, 1)} L/min through {(ecmo.oxygenator_count ?? 1) > 1 ? "each" : "the membrane"}, rated {fmt(ecmo.rated_flow_lpm ?? 7, 0)} L/min
+            {(ecmo.flow_per_oxygenator_lpm ?? 0) > (ecmo.rated_flow_lpm ?? 7) ? " (above rated flow: blood leaves before it is fully oxygenated)." : "."}
+          </div>
           <Btn onClick={() => act(() => orderLab("ecmo_circuit_gas", true))} disabled={!connected}>
             Compare pre / post gases
           </Btn>
+          {gas && v.o2_transfer_ml_min != null && (
+            <div className="font-mono text-xs text-white/70">
+              O₂ transfer ≈ {fmt(v.flow_lpm, 1)} L/min × (C<sub>post</sub> − C<sub>pre</sub>) × 10 = {fmt(v.o2_transfer_ml_min)} mL/min
+            </div>
+          )}
           {gas && (
             <table className="w-full text-left font-mono text-xs">
               <thead className="text-white/50">
@@ -862,7 +888,7 @@ function PopoverBody({ pop, ecmo, map, close }: { pop: Pop; ecmo: ECMOStatus; ma
             </table>
           )}
           {n.exchange_remaining_s > 0 ? (
-            <div className="text-sm text-yellow-300">Exchange in progress: {fmt(n.exchange_remaining_s)} s off pump.</div>
+            <div className="text-sm text-yellow-300">{ecmo.exchange_kind === "splice" ? "Second oxygenator being spliced in" : "Exchange in progress"}: {fmt(n.exchange_remaining_s)} s off pump.</div>
           ) : confirmExchange ? (
             <Btn tone="danger" onClick={() => act(() => ecmoCircuitAction("exchange_oxygenator"))} disabled={!connected}>
               Confirm: clamp and exchange (~45 s off pump)

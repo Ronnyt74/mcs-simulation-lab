@@ -37,6 +37,7 @@ from app.engine.circulation import CirculationParams, LumpedCirculation
 from app.engine.devices.impella import PURGE_VISCOSITY
 from app.engine.expressions import TELEMETRY_VARIABLES, Expression, compile_expression
 from app.engine.mcs_coupling import LACTATE_BASELINE, MCSSimulation
+from app.engine.oxygenation import saturation
 from app.models.commands import (
     Command,
     GiveVolume,
@@ -47,6 +48,7 @@ from app.models.commands import (
     SetImpellaPurge,
     SetInfusion,
     SetPatient,
+    SetVentilator,
 )
 from app.models.scenario import ParameterChange, ScenarioDefinition
 from app.scenarios.loader import (
@@ -149,7 +151,7 @@ def membrane_clot_for(sim: MCSSimulation, target_delta_p: float) -> float:
     ret = pr.sa if sim.ecmo.mode.value == "VA" else pr.sv
 
     def delta_p(clot: float) -> float:
-        probe = copy.copy(sim.ecmo)
+        probe = copy.deepcopy(sim.ecmo)
         probe.membrane_clot = clot
         q = probe.compute_flow(pr.sv, ret)
         return probe.membrane_resistance * q
@@ -269,6 +271,7 @@ def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
     b = defn.patient_baseline
     sim._set_baseline(rhythm=b.native_rhythm)
     sim.gas.params.compliance_ml_cmh2o = b.lung_compliance_ml_cmh2o
+    sim.gas.params.recruitable_shunt_fraction = b.recruitable_shunt_fraction
     sim.gas.params.tidal_volume_ml = round(6.0 * defn.synthetic_patient.weight_kg * 0.9, 0)  # ~6 mL/kg PBW
     if b.intubated is not None:
         sim.vent.intubated = b.intubated
@@ -280,6 +283,15 @@ def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
         sim.ecmo.return_site = d.va_ecmo.cannulation_site
     if d.vv_ecmo and sim.ecmo:
         sim.ecmo.base_recirculation = d.vv_ecmo.recirculation_fraction
+    ecmo_state = d.va_ecmo or d.vv_ecmo
+    if ecmo_state is not None and sim.ecmo:
+        sim.ecmo.rated_flow_lpm = ecmo_state.oxygenator_rated_flow_lpm
+        if getattr(ecmo_state, "parallel_oxygenators", False):
+            sim.ecmo.add_parallel_oxygenator()
+            sim.ecmo.exchange_remaining_s = 0.0
+    if b.metabolic_rate_percent != 100.0:
+        sim.gas.params.vo2_ml_min = 2.5 * b.metabolic_rate_percent
+        sim.gas.params.vco2_ml_min = 2.0 * b.metabolic_rate_percent
     spec = (d.va_ecmo.cannulae if d.va_ecmo else d.vv_ecmo.cannulae if d.vv_ecmo else None)
     if spec is not None and sim.ecmo:
         apply_cannulae(sim, spec, d.vv_ecmo.recirculation_fraction if d.vv_ecmo and spec.tip_separation_cm is None else None)
@@ -305,7 +317,14 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
             av_closed=h.aortic_valve_closed, lactate=sim.lactate, paco2=g.paco2,
         )
     if sim.ecmo:
-        env.update(ecmo_flow=sim.ecmo.flow_lpm, ecmo_delta_p=sim.ecmo.transmembrane_pressure, recirculation=sim.ecmo.recirculation)
+        e = sim.ecmo
+        env.update(ecmo_flow=e.flow_lpm, ecmo_delta_p=e.transmembrane_pressure, recirculation=e.recirculation,
+                   ecmo_sweep=e.sweep_lpm, oxygenators=e.oxygenator_count)
+        g = sim.gas
+        if g.pre_oxy_po2 is not None and g.post_oxy_po2 is not None:
+            env.update(pre_oxy_sat=100 * saturation(g.pre_oxy_po2), post_oxy_sat=100 * saturation(g.post_oxy_po2))
+        if h is not None and e.mode.value == "VV":
+            env["ecmo_co_ratio"] = e.flow_lpm / max(h.total_systemic_flow, 0.5)
     if sim.labs.transport is not None:
         lab = sim.labs
         env.update(do2i=lab.transport.do2i, o2er=lab.transport.o2er, hgb=lab.hemoglobin, pfhb=lab.pfhb,
@@ -442,6 +461,14 @@ class DefinitionRuntime:
                 return [SetPatient(peep=_clamp(new(g.peep), 0, 24))]
             case "native_rhythm":
                 return [SetPatient(rhythm=ch.value)]  # type: ignore[arg-type]
+            case "metabolic_rate_percent":
+                return [SetPatient(metabolic_rate=_clamp(new(g.vo2_ml_min / 2.5) / 100.0, 0.5, 2.5))]
+            case "hemoglobin_g_dl":
+                return [SetPatient(hemoglobin_g_dl=_clamp(new(sim.labs.hemoglobin), 4, 18))]
+            case "vent_rate_bpm":
+                return [SetVentilator(rate=_clamp(new(sim.vent.settings.rate), 4, 40))]
+            case "vent_tidal_volume_ml":
+                return [SetVentilator(tidal_volume_ml=_clamp(new(sim.vent.settings.tidal_volume_ml), 150, 900))]
             case "blood_volume_ml":
                 current = sim.circ.total_volume
                 delta = new(current) - current

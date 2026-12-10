@@ -93,7 +93,7 @@ class GasExchangeInputs:
     pulmonary_flow_lpm: float
     ecmo_flow_lpm: float  # 0 if no ECMO, may be negative if retrograde
     ecmo_mode: str | None  # "VA", "VV" or None
-    oxygenator_po2: Callable[[float], float] | None = None
+    oxygenator_po2: Callable[[float, float], float] | None = None  # (PO2 in, Hb g/dL) -> PO2 out
     membrane_co2_clearance_lpm: float = 0.0
     recirculation: float = 0.0
     vav_fraction: float = 0.0  # V-AV: share of ECMO return sent to the right atrium
@@ -150,7 +150,7 @@ class GasExchange:
                 c_post = c_v
                 for _ in range(20):
                     pre_po2 = po2_from_content(c_drain_guess, hb)
-                    c_post = content(oxy(pre_po2), hb)  # type: ignore[misc]
+                    c_post = content(oxy(pre_po2, hb), hb)  # type: ignore[misc]
                     c_drain_guess = x.recirculation * c_post + (1.0 - x.recirculation) * c_v
                 pre, post = c_drain_guess, c_post
                 q_tot = max(q_lv, 0.1)
@@ -160,7 +160,7 @@ class GasExchange:
                 q_systemic = q_tot
                 c_art_mean = c_pv
             elif mode == "VA":
-                c_post = content(oxy(po2_from_content(c_v, hb)), hb)  # type: ignore[misc]
+                c_post = content(oxy(po2_from_content(c_v, hb), hb), hb)  # type: ignore[misc]
                 pre, post = c_v, c_post
                 q_pulm = max(x.pulmonary_flow_lpm, 0.1)
                 q_ven = min(q_ecmo * x.vav_fraction, q_pulm)

@@ -815,11 +815,12 @@ def renal_rubric(session: dict) -> list[RubricItem]:
 
 
 def rubric_for(scenario_id: str) -> list[RubricItem]:
-    """Built-in rubric for the scenario, or the authored rubric of a ScenarioDefinition file."""
+    """Built-in rubric for the scenario, or the authored rubric of a ScenarioDefinition file (plus any
+    computed teaching items registered for it in SCENARIO_EXTRAS)."""
     if scenario_id not in SCENARIO_RUBRICS:
         defn = _definition(scenario_id)
         if defn is not None:
-            return definition_rubric(defn) + TEAM
+            return definition_rubric(defn) + SCENARIO_EXTRAS.get(scenario_id, []) + TEAM
     return SCENARIO_RUBRICS.get(scenario_id, GENERIC) + TEAM
 
 
@@ -889,7 +890,9 @@ def condition_timeline(expression: str, session: dict, start_s: float) -> float 
         row = trends[ti] if ti >= 0 else {}
         env = {"t": t, "do2i": row.get("do2i"), "lactate": row.get("lactate"), "hgb": row.get("hgb"), "pfhb": row.get("pfhb"),
                "map": row.get("map"), "pcwp": row.get("pcwp"), "co": row.get("total_flow"), "spo2": row.get("spo2"),
-               "spo2_lower": row.get("spo2_lower"), "hr": row.get("hr"), "cvp": row.get("cvp"), "pulse_pressure": row.get("pulse_pressure")}
+               "spo2_lower": row.get("spo2_lower"), "hr": row.get("hr"), "cvp": row.get("cvp"), "pulse_pressure": row.get("pulse_pressure"),
+               "paco2": row.get("paco2"), "ecmo_flow": row.get("ecmo_flow"), "ecmo_sweep": row.get("ecmo_sweep"), "post_oxy_sat": row.get("post_sat"),
+               "oxygenators": row.get("oxygenators"), "ecmo_co_ratio": row.get("ecmo_co_ratio")}
         funcs = {
             "action": lambda ctype, _t=t, **kw: any(a["t_s"] <= _t and a["command_type"] == ctype and _match(a["command"], kw) for a in actions),
             "diagnostic": lambda kind=None, _t=t: any(d["t_s"] <= _t and (kind is None or d["type"] == kind) for d in diags),
@@ -936,3 +939,158 @@ def definition_rubric(defn) -> list[RubricItem]:  # noqa: ANN001 - ScenarioDefin
                    _authored_evaluator(a, defn), weight=a.weight_points)
         for a in defn.rubric.critical_actions
     ]
+
+
+# ------------------------------------------------------------------ VV-ECMO oxygenation teaching items
+ELSO_VV_MIXING = ("ELSO VV-ECMO guideline (Tonna 2021): on VV-ECMO arterial oxygenation depends on the share of cardiac output that passes "
+                  "through the circuit (ECMO flow / cardiac output, ~0.6 or more when the lungs contribute little), recirculation and "
+                  "haemoglobin; a post-oxygenator saturation of 100% means the membrane is not the limit.")
+OXY_RATED_FLOW = ("Oxygenator rated flow (ISO 7199 reference blood flow): the flow a membrane can fully oxygenate. Below it, post-oxygenator "
+                  "blood is saturated and a second membrane adds almost nothing; above it, blood leaves under-saturated, and a second "
+                  "oxygenator in parallel (each carrying half the flow) restores membrane performance.")
+ELSO_CO2 = ("ELSO VV-ECMO guideline: CO2 removal is governed mainly by sweep gas flow, oxygenation by blood flow; lower a high PaCO2 "
+            "gradually, since a rapid fall after prolonged hypercapnia has been linked to neurological injury.")
+ELSO_MEMBRANE = ("ELSO circuit guidance: judge the oxygenator against the gas exchange expected at the current flow; a falling "
+                 "post-oxygenator PO2 well below rated flow, a rising transmembrane pressure and visible clot mean membrane failure, "
+                 "which is treated by a planned oxygenator change, not by more blood flow.")
+
+OXY_SATURATED_POST = 98.5  # post-oxygenator saturation (%) below which the membrane is no longer fully saturating
+
+
+def _row_before(log: dict, t_s: float) -> dict:
+    rows = [r for r in log.get("trends", []) if r["t_s"] <= t_s + 1e-6]
+    return rows[-1] if rows else {}
+
+
+def _row_after(log: dict, t_s: float) -> dict | None:
+    return next((r for r in log.get("trends", []) if r["t_s"] >= t_s), None)
+
+
+def _ecmo_actions(log: dict, action: str) -> list[dict]:
+    return [a for a in log["actions"] if a["command_type"] == "ecmo_circuit_action" and a["command"].get("action") == action]
+
+
+def _vv_second_oxygenator(log: dict, m: dict) -> Result:
+    adds = _ecmo_actions(log, "add_parallel_oxygenator")
+    trends = log.get("trends", [])
+    over = [r for r in trends if (r.get("oxygenators") or 1) == 1 and r.get("flow_per_oxygenator") is not None
+            and r["flow_per_oxygenator"] > (r.get("rated_flow") or 7.0) and (r.get("post_sat") or 100.0) < OXY_SATURATED_POST]
+    if not adds:
+        if not over:
+            return "pass", ["Flow never went beyond one oxygenator's rated flow, so a second oxygenator was not needed."]
+        r = over[0]
+        ev = [(f"{fmt_t(r['t_s'])} flow {r['ecmo_flow']:.1f} L/min through one oxygenator rated to {r['rated_flow']:.0f}: "
+              f"post-oxygenator saturation {r['post_sat']:.1f}%.")]
+        dur = len(over) * 1.0
+        if dur < 120:
+            return "pass", ev + [f"Above rated flow for only {fmt_duration(dur)}."]
+        return "partial", ev + [(f"Ran above rated flow with an unsaturated post-oxygenator sample for {fmt_duration(dur)} without "
+                                "splicing in a second oxygenator (or lowering flow / demand).")]
+    a = adds[0]
+    row = _row_before(log, a["t_s"])
+    flow, rated, post = row.get("ecmo_flow") or 0.0, row.get("rated_flow") or 7.0, row.get("post_sat") or 100.0
+    ev = [f"{_act_line(a)} at {flow:.1f} L/min (rated {rated:.0f}), post-oxygenator saturation {post:.1f}%, SpO2 {row.get('spo2', '?')}%."]
+    after = _row_after(log, a["t_s"] + 90.0)
+    if after is not None:
+        ev.append(f"{fmt_t(after['t_s'])} after: flow {after.get('ecmo_flow', 0):.1f} L/min split over {after.get('oxygenators', 1)} oxygenators, "
+                  f"post-oxygenator {after.get('post_sat', 0):.1f}%, SpO2 {after.get('spo2', '?')}%.")
+    if flow > rated - 0.3 or post < OXY_SATURATED_POST:
+        return "pass", ev + ["Right reason: the single membrane was the bottleneck (flow at or above its rated flow)."]
+    return "missed", ev + [("Haemoglobin leaving the oxygenator was already saturated below rated flow, so a second membrane adds almost no "
+                           "oxygen, and the splice costs about 30 s off pump, extra prime and clot surface. Raising effective blood flow "
+                           "(and lowering demand) was the lever.")]
+
+
+def _vv_hb_transfusion(log: dict, m: dict) -> Result:
+    ev_hb = next((e for e in log.get("scenario_events", []) if e["note"].startswith("Haemoglobin falls")), None)
+    if ev_hb is None:
+        return "pass", ["Not required: haemoglobin did not fall in this run."]
+    t0 = ev_hb["t_s"]
+    row = _row_before(log, t0 - 1.0)
+    ev = [f"{ev_hb['t']} {ev_hb['note']}."]
+    flow, pre, post, hb = row.get("ecmo_flow"), row.get("pre_sat"), row.get("post_sat"), row.get("hgb")
+    if None not in (flow, pre, post, hb):
+        def transfer(h: float) -> float:
+            return flow * 1.34 * h * (post - pre) / 100.0 * 10.0  # dissolved O2 is the same at both Hb and cancels
+        new_hb = _row_after(log, t0 + 5.0) or {}
+        hb2 = new_hb.get("hgb") or 7.9
+        ev.append(f"At the same flow ({flow:.1f} L/min) and saturations (pre {pre:.0f}%, post {post:.0f}%), membrane O2 transfer falls from "
+                  f"about {transfer(hb):.0f} to {transfer(hb2):.0f} mL/min as Hb goes {hb:.1f} -> {hb2:.1f}: rated flow and post-oxygenator "
+                  "saturation do not change, but there is less haemoglobin to carry the oxygen.")
+    later = _row_after(log, t0 + 90.0)
+    if later is not None and row.get("do2i") and later.get("do2i"):
+        ev.append(f"DO2I {row['do2i']:.0f} -> {later['do2i']:.0f} mL/min/m2; pre-oxygenator saturation {pre or 0:.0f}% -> {later.get('pre_sat') or 0:.0f}% "
+                  "as the body extracts more from less haemoglobin.")
+    tx = next((a for a in log["actions"] if a["t_s"] >= t0 - 0.01 and a["command_type"] == "transfuse_blood_product"
+               and a["command"].get("product") == "prbc"), None)
+    if tx is None:
+        return "missed", ev + ["No red cells given after the fall."]
+    dt = tx["t_s"] - t0
+    ev.append(_act_line(tx) + f" ({fmt_duration(dt)} after the result).")
+    return ("pass" if dt <= 240 else "partial" if dt <= 600 else "missed"), ev
+
+
+def _first_sweep_rise(log: dict, base_sweep: float) -> dict | None:
+    return next((a for a in log["actions"] if a["command_type"] == "set_ecmo" and (a["command"].get("sweep_lpm") or 0) > base_sweep + 0.4), None)
+
+
+def _co2_with_sweep_not_flow(log: dict, m: dict) -> Result:
+    trends = log.get("trends", [])
+    if not trends:
+        return "missed", ["No telemetry recorded."]
+    base_sweep = trends[0].get("ecmo_sweep") or 3.0
+    base_rpm = trends[0].get("ecmo_rpm") or 0.0
+    sweep = _first_sweep_rise(log, base_sweep)
+    rpm_up = next((a for a in log["actions"] if a["command_type"] == "set_ecmo" and (a["command"].get("rpm") or 0) > base_rpm + 150), None)
+    ev = [(f"{fmt_t(trends[0]['t_s'])} PaCO2 {trends[0].get('paco2', 0):.0f} mmHg on sweep {base_sweep:g} L/min, "
+          f"blood flow {trends[0].get('ecmo_flow', 0):.1f} L/min.")]
+    if sweep is None:
+        if rpm_up is not None:
+            ev.append(_act_line(rpm_up) + ": more blood flow barely moves PaCO2 when sweep is the limit.")
+        return "missed", ev + ["Sweep never raised."]
+    ev.append(_act_line(sweep) + ".")
+    after = _row_after(log, sweep["t_s"] + 60.0)
+    if after is not None:
+        ev.append(f"{fmt_t(after['t_s'])} PaCO2 {after.get('paco2', 0):.0f} mmHg with blood flow still {after.get('ecmo_flow', 0):.1f} L/min.")
+    if rpm_up is not None and rpm_up["t_s"] < sweep["t_s"]:
+        return "partial", ev + [_act_line(rpm_up) + " came first: blood flow is the oxygen lever, sweep is the CO2 lever."]
+    return "pass", ev
+
+
+def _membrane_not_flow(log: dict, m: dict) -> Result:
+    trends = log.get("trends", [])
+    if not trends:
+        return "missed", ["No telemetry recorded."]
+    first = _row_after(log, 20.0) or trends[0]
+    flow, rated = first.get("ecmo_flow") or 0.0, first.get("rated_flow") or 7.0
+    ev = [(f"{fmt_t(first['t_s'])} flow {flow:.1f} L/min = {100 * flow / rated:.0f}% of rated flow ({rated:.0f} L/min), post-oxygenator "
+          f"saturation {first.get('post_sat', 0):.1f}%, delta-P {first.get('delta_p', 0):.0f} mmHg: a healthy membrane would fully "
+          "saturate this flow, so the membrane itself is failing.")]
+    exch = _ecmo_actions(log, "exchange_oxygenator")
+    t_ex = exch[0]["t_s"] if exch else log.get("duration_s", 1e9)
+    base_rpm = trends[0].get("ecmo_rpm") or 0.0
+    chase = next((a for a in log["actions"] if a["command_type"] == "set_ecmo" and a["t_s"] < t_ex
+                  and (a["command"].get("rpm") or 0) > base_rpm + 200), None)
+    if chase is not None:
+        return "partial", ev + [_act_line(chase) + ": more flow through a clotted membrane raises delta-P and shear without fixing gas transfer."]
+    if exch:
+        ev.append(_act_line(exch[0]) + ".")
+    return "pass", ev + ["Blood flow was not used to chase a failing membrane."]
+
+
+SCENARIO_EXTRAS: dict[str, list[RubricItem]] = {
+    "vv_ecmo_oxygenation_limits": [
+        RubricItem("vv_second_oxygenator", "Add a second oxygenator in parallel only when flow outruns one membrane's rated flow",
+                   OXY_RATED_FLOW, "perfusionist", "Device & Circuit Management", _vv_second_oxygenator),
+        RubricItem("vv_hb_transfusion", "Transfuse red cells within 4 min of Hb 7.9 (less Hb = less O2 carried at the same flow)",
+                   ELSO_ANEMIA, "physician", "Device & Circuit Management", _vv_hb_transfusion),
+    ],
+    "preset_vv_oxygenator_failure": [
+        RubricItem("vv_membrane_not_flow", "Judge the membrane against expected gas exchange at this flow; do not chase it with more blood flow",
+                   ELSO_MEMBRANE, "perfusionist", "Hemodynamic Recognition", _membrane_not_flow),
+    ],
+    "preset_vv_hypercapnia_sweep": [
+        RubricItem("vv_co2_sweep_first", "Treat the high PaCO2 with sweep gas, not blood flow", ELSO_CO2, "perfusionist",
+                   "Device & Circuit Management", _co2_with_sweep_not_flow),
+    ],
+}

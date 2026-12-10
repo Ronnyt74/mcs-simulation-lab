@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import type {
+  EcmoCircuitActionName,
   AbgSite,
   Actor,
   Alarm,
@@ -125,7 +126,7 @@ interface SimState {
   setVent: (changes: VentChanges) => string | null;
   setVav: (fraction: number) => string | null;
   adjustCannula: (cannula: "venous" | "return" | "dpc", action: "advance_2cm" | "pullback_2cm" | "flush_dpc") => string | null;
-  ecmoCircuitAction: (action: "exchange_oxygenator" | "deair_circuit") => string | null;
+  ecmoCircuitAction: (action: EcmoCircuitActionName) => string | null;
   toggleMute: () => void;
 
   // used by the socket hook

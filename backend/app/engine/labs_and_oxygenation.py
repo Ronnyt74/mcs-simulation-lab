@@ -242,6 +242,13 @@ class LabEngine:
         return act
 
     # ------------------------------------------------------------ volume bookkeeping
+    def set_hemoglobin(self, hb: float) -> None:
+        """Change red-cell mass at constant volume (scripted occult bleeding replaced by crystalloid, haemolysis)."""
+        if self._volume_ml is None:
+            self._hb0 = hb
+            return
+        self.hb_g = hb * self._vol() / 100.0
+
     def on_volume_change(self, ml: float, composition: str, volume_after_ml: float) -> None:
         """Called after the circulation gained or lost ``ml``.
 

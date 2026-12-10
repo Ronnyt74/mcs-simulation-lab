@@ -251,7 +251,7 @@ class TemporaryVAD:
             return 0.0
         return (1.0 - math.exp(-self.sweep_lpm / 0.4)) * self._membrane_factor()
 
-    def post_oxygenator_po2(self, po2_in: float) -> float:
+    def post_oxygenator_po2(self, po2_in: float, hb: float = 12.0) -> float:  # same signature as the ECMO oxygenator (hb unused)
         return po2_in + self.oxygenator_efficiency * max(0.0, self.fio2 * 450.0 - po2_in)
 
     def co2_clearance_lpm(self) -> float:
