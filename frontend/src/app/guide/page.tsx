@@ -221,14 +221,14 @@ export default function GuidePage() {
               </ul>
             </Step>
 
-            <Step id="ending" title="8. Pause, restart, stop or end the drill">
+            <Step id="ending" title="8. Pause, restart, stop, end the drill or exit">
               <ul className="list-disc space-y-1.5 pl-5">
                 <li><Ui>End Drill &amp; Generate Debrief</Ui> freezes the room for everyone and builds the debrief. Use this at the end of a teaching session.</li>
                 <li><Ui>■ Stop</Ui> stops the case for everyone without a debrief. From there choose <Ui>Back to main menu</Ui> or <Ui>Restart this scenario</Ui>.</li>
-                <li>The case controls sit together at the top left: the <strong className="text-white">case clock</strong> (T+MM:SS since you pressed Begin case), Pause, Restart and Stop.</li>
+                <li>The case controls sit together at the top left: the <strong className="text-white">case clock</strong> (T+MM:SS since you pressed Begin case), Pause, Restart, Stop, End Drill &amp; Generate Debrief and Exit.</li>
                 <li><Ui>❚❚ Pause</Ui> freezes the patient clock for everyone in the room, for a teaching point or a time-out. Orders and device changes wait until someone presses <Ui>▶ Resume</Ui>.</li>
                 <li><Ui>↺ Restart</Ui> starts the same case again from T+00:00 for everyone, with a fresh patient, transcript and scoring. No debrief is saved.</li>
-                <li><Ui>← Main menu</Ui> in the top left leaves the room at any time. The room pauses when the last person leaves.</li>
+                <li><Ui>✕ Exit</Ui> takes you straight back to the case library with no debrief and no question asked. Anyone else in the room carries on; the room pauses when the last person leaves. <Ui>← Main menu</Ui> above the room does the same.</li>
               </ul>
             </Step>
 
