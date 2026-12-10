@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import ProductShowcase from "@/components/site/ProductShowcase";
+import HeroMcs from "@/components/site/hero/HeroMcs";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteNav from "@/components/site/SiteNav";
 
@@ -47,33 +48,7 @@ export default function Landing({ scenarioCount }: { scenarioCount: number }) {
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[720px] bg-[linear-gradient(rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
       <SiteNav current="home" />
 
-      <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-16 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
-        <div>
-          <p className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Closed-loop physiology · multiplayer · browser-based
-          </p>
-          <h1 className="mt-5 text-4xl font-semibold leading-[1.1] tracking-tight text-white sm:text-5xl">
-            Train your CICU team on mechanical circulatory support, <span className="bg-gradient-to-r from-sky-300 to-emerald-300 bg-clip-text text-transparent">before it happens at the bedside.</span>
-          </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/70">
-            A virtual simulation lab for attendings, fellows, APPs, ICU nurses and perfusionists. Every pressure, flow and alarm comes from a live hemodynamic model coupled to the devices, so the patient answers what your team actually does.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/cases" className="rounded-xl bg-sky-500 px-5 py-3 font-semibold text-slate-950 shadow-[0_0_40px_-8px] shadow-sky-400 hover:bg-sky-400">
-              Browse cases →
-            </Link>
-            <Link href="/guide" className="rounded-xl border border-white/20 bg-white/5 px-5 py-3 font-semibold text-white hover:bg-white/10">
-              How to use the lab
-            </Link>
-          </div>
-          <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-white/10 pt-6">
-            <Stat k={scenarioCount ? String(scenarioCount) : "18"} v="ready-made cases" />
-            <Stat k="8" v="people per room" />
-            <Stat k="30 Hz" v="live telemetry" />
-          </dl>
-        </div>
-        <ProductShowcase />
-      </section>
+      <HeroMcs scenarioCount={scenarioCount} />
 
       <Section eyebrow="How a session runs" title="From case briefing to debrief in four steps">
         <ol className="grid gap-4 md:grid-cols-4">
@@ -88,6 +63,17 @@ export default function Landing({ scenarioCount }: { scenarioCount: number }) {
         <p className="mt-5 text-sm text-white/55">
           First time here? Read the <Link href="/guide" className="text-sky-300 underline-offset-4 hover:underline">How to use guide</Link>. It takes five minutes.
         </p>
+      </Section>
+
+      <Section eyebrow="Inside the lab" title="The real screens your team will work on">
+        <div className="mx-auto max-w-4xl">
+          <ProductShowcase />
+        </div>
+        <dl className="mx-auto mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-white/10 pt-6 text-center">
+          <Stat k={scenarioCount ? String(scenarioCount) : "18"} v="ready-made cases" />
+          <Stat k="8" v="people per room" />
+          <Stat k="30 Hz" v="live telemetry" />
+        </dl>
       </Section>
 
       <Section eyebrow="What you can train" title="The devices your unit runs, wired into one patient">
