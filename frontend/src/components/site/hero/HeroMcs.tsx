@@ -11,7 +11,7 @@ import DeviceOrbit from "@/components/site/hero/DeviceOrbit";
 const BENEFITS: { title: string; text: string; icon: ReactNode }[] = [
   {
     title: "Team crisis training",
-    text: "Attendings, fellows, APPs, ICU nurses and perfusionists run the crisis together.",
+    text: "Attendings, fellows, residents and APPs run the crisis together, with AI teammates at the consoles.",
     icon: (
       <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
         <circle cx="12" cy="8" r="3" />
@@ -55,7 +55,7 @@ const BENEFITS: { title: string; text: string; icon: ReactNode }[] = [
   },
 ];
 
-const TEAM = ["Attending", "Fellow", "Perfusionist", "ICU RN", "APP"];
+const TEAM = ["Attending", "Fellow", "Resident", "APP"];
 
 /** One ECG beat (PQRST) 120 units wide; repeated across the banner. */
 const BEAT = "h22 q4 -5 8 0 h6 l3 4 l5 -34 l5 42 l4 -12 h12 q8 -10 16 0 h35";
@@ -69,7 +69,14 @@ export default function HeroMcs({ scenarioCount }: { scenarioCount: number }) {
         <div aria-hidden className="pointer-events-none absolute -left-24 -top-24 max-lg:hidden h-96 w-96 rounded-full bg-white/80 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute right-[22%] top-10 max-lg:hidden h-80 w-80 rounded-full bg-sky-200/60 blur-3xl" />
 
-        <div className="relative grid items-center gap-8 px-5 pb-8 pt-7 sm:px-8 lg:grid-cols-[1.12fr_0.9fr_0.86fr] lg:gap-6 lg:pb-10">
+        <div className="relative px-5 pt-7 max-lg:order-first max-lg:pb-5 sm:px-8 lg:pt-8">
+          <h1 className="max-w-[1100px] text-[28px] font-semibold leading-[1.12] tracking-tight text-[#0b2a55] sm:text-4xl lg:text-[40px]">
+            Train your CICU team on mechanical circulatory support,{" "}
+            <span className="bg-gradient-to-r from-[#1d5fb8] to-[#0f8f8a] bg-clip-text text-transparent">before it happens at the bedside.</span>
+          </h1>
+        </div>
+
+        <div className="relative grid items-center gap-8 px-5 pb-8 pt-4 sm:px-8 lg:grid-cols-[1.12fr_0.9fr_0.86fr] lg:gap-6 lg:pb-10">
           {/* Left: devices around the heart */}
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#2f6fb8]">Every device. One patient.</p>
@@ -137,11 +144,11 @@ export default function HeroMcs({ scenarioCount }: { scenarioCount: number }) {
                 <path d="M9 20h6l2-4 3 8 2-4h9" fill="none" stroke="#e6f4ff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               <div>
-                <h1 className="text-2xl leading-tight sm:text-[28px]">
+                <p className="text-2xl leading-tight sm:text-[28px]">
                   <span className="font-light">Real physiology.</span> <span className="font-bold">Ready teams.</span>
-                </h1>
+                </p>
                 <p className="mt-1 max-w-xl text-sm text-white/70">
-                  Multiplayer MCS crisis simulation for the whole CICU team · {scenarioCount || 18} cases.
+                  Multiplayer MCS crisis simulation · {scenarioCount || 18} cases.
                 </p>
               </div>
             </div>

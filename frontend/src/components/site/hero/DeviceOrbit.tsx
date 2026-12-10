@@ -15,9 +15,8 @@ const DEVICES: Device[] = [
   { name: "ECMO", sub: "VA & VV", x: 175, y: 80, label: "left", icon: <EcmoIcon /> },
   { name: "Impella", sub: "CP · 5.5 · RP", x: 135, y: 215, label: "left", icon: <ImpellaIcon /> },
   { name: "IABP", sub: "Balloon pump", x: 165, y: 350, label: "left", icon: <IabpIcon /> },
-  { name: "Durable LVAD", sub: "Speed · flow · PI", x: 255, y: 455, label: "below", icon: <LvadIcon /> },
-  { name: "Temporary VAD", sub: "RVAD · LVAD · BiVAD", x: 385, y: 478, label: "below", icon: <TempVadIcon /> },
-  { name: "Pacemaker", sub: "Epicardial · TV", x: 508, y: 440, label: "below", icon: <PacerIcon /> },
+  { name: "Durable LVAD", sub: "Speed · flow · PI", x: 280, y: 462, label: "below", icon: <LvadIcon /> },
+  { name: "Temporary VAD", sub: "RVAD · LVAD · BiVAD", x: 450, y: 450, label: "below", icon: <TempVadIcon /> },
 ];
 
 const BADGE_R = 34;
@@ -27,7 +26,7 @@ export default function DeviceOrbit() {
     <figure className="relative">
       <svg viewBox="0 0 560 560" className="h-auto w-full" role="img" aria-labelledby="orbit-title">
         <title id="orbit-title">
-          A heart surrounded by the devices the lab simulates: ECMO, Impella, IABP, durable LVAD, temporary VAD and pacemaker.
+          A heart surrounded by the devices the lab simulates: ECMO, Impella, IABP, durable LVAD and temporary VAD.
         </title>
         <defs>
           <radialGradient id="sphereFill" cx="42%" cy="36%" r="70%">
@@ -248,17 +247,6 @@ function TempVadIcon() {
       <path d="M11,4 H21" stroke="#c42b32" strokeWidth="3.2" />
       <circle cx="0" cy="2" r="13" fill="#fff" stroke={NAVY} strokeWidth="2.6" />
       <path d="M0,2 C4,-4 9,-2 9,2 M0,2 C-4,8 -9,6 -9,2 M0,2 C6,6 4,11 0,11 M0,2 C-6,-2 -4,-7 0,-7" stroke={NAVY} strokeWidth="1.6" />
-    </g>
-  );
-}
-
-function PacerIcon() {
-  return (
-    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="-18" y="-10" width="16" height="22" rx="4" fill="#eef3f9" stroke={NAVY} strokeWidth="2.4" />
-      <path d="M-2,-4 C8,-6 10,-14 18,-16" stroke="#7b8ba3" strokeWidth="2" />
-      <path d="M-2,4 C8,4 12,10 18,12" stroke="#7b8ba3" strokeWidth="2" />
-      <path d="M-15,3 h3 l2,-7 l3,10 l2,-3 h2" stroke="#c42b32" strokeWidth="1.6" />
     </g>
   );
 }
