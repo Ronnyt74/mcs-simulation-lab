@@ -57,6 +57,16 @@ SEP_OK_CM = 10.0
 SEP_MIN_CM = 2.0
 VA_DRAIN_SHALLOW_CM = -4.0  # drainage tip pulled back this far into the infrahepatic IVC: wall suction
 EXCHANGE_DURATION_S = 45.0
+PARALLEL_SPLICE_S = 30.0  # off pump while a second oxygenator is spliced in parallel (clamp, cut, connect, de-air)
+DEFAULT_RATED_FLOW_LPM = 7.0
+# Rated flow (ISO 7199-style reference blood flow): the flow at which a clean oxygenator, FDO2 1.0, raises
+# blood of Hb 12 g/dL from 65% to 95% saturation. Above it, blood leaves the fibre bundle before it has
+# equilibrated (transit time), so post-oxygenator saturation and PO2 fall.
+RATED_HB = 12.0
+RATED_SAT_IN = 0.65
+RATED_SAT_OUT = 0.95
+GAS_PO2_PER_FDO2 = 450.0  # effective gas-side PO2 at the fibre wall, mmHg per unit FDO2
+_EXCHANGER_STEPS = 40
 
 CONFIGURATIONS = ("VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Dual_Lumen")
 
@@ -108,6 +118,68 @@ class CannulaSet:
             ret=Cannula(site, 17.0, tip),
             dpc=None,
         )
+
+
+@dataclass
+class Membrane:
+    """One membrane lung. ``clot`` 0 = clean, 1 = heavily clotted (raises resistance, blocks fibres)."""
+
+    rated_flow_lpm: float = DEFAULT_RATED_FLOW_LPM
+    clot: float = 0.0
+
+
+def _sat_and_slope(po2: float) -> tuple[float, float]:
+    """Severinghaus saturation and dS/dPO2."""
+    p = max(po2, 0.1)
+    u = p**3 + 150.0 * p
+    s = u / (u + 23400.0)
+    return s, 23400.0 * (3.0 * p * p + 150.0) / (u + 23400.0) ** 2
+
+
+def exchanger_outlet_po2(po2_in: float, hb: float, flow_lpm: float, conductance: float, gas_po2: float) -> float:
+    """Outlet PO2 of blood flowing along the fibre bundle.
+
+    dC/dx = (D / Q) * (P_gas - P(C)): diffusion into a blood film along the fibres, where C is O2
+    content (Hb-bound + dissolved). Integrated in PO2 with implicit Euler (stiff on the flat part of the
+    dissociation curve). ``conductance`` D is in (mL O2/dL) * (L/min) / mmHg; transit time is 1/Q.
+    """
+    if flow_lpm <= 1e-6 or conductance <= 0.0 or gas_po2 <= po2_in:
+        return po2_in
+    a = conductance / flow_lpm / _EXCHANGER_STEPS
+    p = po2_in
+    for _ in range(_EXCHANGER_STEPS):
+        _, ds = _sat_and_slope(p)
+        g = 1.34 * hb * ds + 0.003  # dC/dP, mL/dL per mmHg
+        k = a / g
+        p = (p + k * gas_po2) / (1.0 + k)
+    return p
+
+
+def _calibrate_conductance() -> float:
+    """Conductance per L/min of rated flow that gives 65% -> 95% at rated flow (Hb 12, FDO2 1.0)."""
+    def sat_in_to_po2(sat: float) -> float:
+        lo, hi = 1.0, 200.0
+        for _ in range(50):
+            mid = 0.5 * (lo + hi)
+            if _sat_and_slope(mid)[0] < sat:
+                lo = mid
+            else:
+                hi = mid
+        return 0.5 * (lo + hi)
+
+    p_in = sat_in_to_po2(RATED_SAT_IN)
+    lo, hi = 1e-4, 10.0
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        out = exchanger_outlet_po2(p_in, RATED_HB, 1.0, mid, GAS_PO2_PER_FDO2)
+        if _sat_and_slope(out)[0] < RATED_SAT_OUT:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+CONDUCTANCE_PER_RATED_LPM = _calibrate_conductance()
 
 
 # Aortic watershed (femoral VA): cumulative share of systemic flow taken off by each branch, and the
@@ -164,7 +236,7 @@ class ECMOCircuit:
         # V-AV: share of the oxygenated return sent to the right atrium via a jugular limb.
         self.venous_return_fraction = 0.0
         self.params = params or ECMOCircuitParams()
-        self.membrane_clot = 0.0  # 0 = clean membrane, 1 = heavily clotted
+        self.membranes: list[Membrane] = [Membrane()]  # one, or two in parallel
         self.cannula_malposition = False  # VV: drainage and return cannula tips too close
         # VA arterial return: "femoral" (retrograde, Harlequin possible) or an upper-body return
         # ("axillary" / "central") whose oxygenated blood reaches the arch vessels first.
@@ -172,6 +244,7 @@ class ECMOCircuit:
         self.cannulae = CannulaSet.default(mode.value)
         self.air_in_circuit = False
         self.exchange_remaining_s = 0.0
+        self._exchange_kind = "exchange"  # or "splice" (second oxygenator being added)
         self.capped = False  # flow held at the drainage cannula ceiling this step
         self.mean_capped = 0.0
         self.limb_nirs: float | None = None
@@ -275,10 +348,71 @@ class ECMOCircuit:
             return f"tip-to-tip separation now {c.tip_separation_cm:.0f} cm"
         return f"{'drainage' if cannula == 'venous' else 'return'} tip {target.depth_offset_cm:+.0f} cm from the intended position"
 
+    # ------------------------------------------------------------ membranes
+    @property
+    def membrane_clot(self) -> float:
+        """Clot burden of the original (first) oxygenator."""
+        return self.membranes[0].clot
+
+    @membrane_clot.setter
+    def membrane_clot(self, value: float) -> None:
+        self.membranes[0].clot = value
+
+    @property
+    def rated_flow_lpm(self) -> float:
+        """Rated flow of one oxygenator (the original)."""
+        return self.membranes[0].rated_flow_lpm
+
+    @rated_flow_lpm.setter
+    def rated_flow_lpm(self, value: float) -> None:
+        for m in self.membranes:
+            m.rated_flow_lpm = value
+
+    @property
+    def oxygenator_count(self) -> int:
+        return len(self.membranes)
+
+    def add_parallel_oxygenator(self) -> None:
+        if len(self.membranes) >= 2:
+            raise ValueError("A second oxygenator is already running in parallel")
+        self.membranes.append(Membrane(rated_flow_lpm=self.membranes[0].rated_flow_lpm))
+        self.exchange_remaining_s = PARALLEL_SPLICE_S
+        self._exchange_kind = "splice"
+
+    def remove_parallel_oxygenator(self) -> None:
+        if len(self.membranes) < 2:
+            raise ValueError("Only one oxygenator in the circuit")
+        # Keep the cleaner membrane.
+        self.membranes = [min(self.membranes, key=lambda m: m.clot)]
+
+    def exchange_oxygenator(self) -> None:
+        self.exchange_remaining_s = EXCHANGE_DURATION_S
+        self._exchange_kind = "exchange"
+
+    def finish_exchange(self) -> None:
+        """Called when the off-pump period ends: an exchange replaces every membrane with a clean one."""
+        if self._exchange_kind == "exchange":
+            for m in self.membranes:
+                m.clot = 0.0
+
+    def _membrane_r(self, m: Membrane) -> float:
+        return self.params.r_membrane * (1.0 + 8.0 * m.clot)
+
+    def membrane_flow_shares(self) -> list[float]:
+        """Share of pump flow through each membrane (parallel limbs split by resistance)."""
+        g = [1.0 / self._membrane_r(m) for m in self.membranes]
+        tot = sum(g)
+        return [x / tot for x in g]
+
+    @property
+    def flow_per_oxygenator_lpm(self) -> float:
+        """Flow through the busiest oxygenator."""
+        return max(0.0, self.flow_lpm) * max(self.membrane_flow_shares())
+
     # ------------------------------------------------------------ hydraulics
     @property
     def membrane_resistance(self) -> float:
-        return self.params.r_membrane * (1.0 + 8.0 * self.membrane_clot)
+        return 1.0 / sum(1.0 / self._membrane_r(m) for m in self.membranes)
 
     def compute_flow(self, p_drain_site: float, p_return_site: float) -> float:
         """Instantaneous pump flow (mL/s) for the given drainage and return site pressures."""
@@ -346,24 +480,72 @@ class ECMOCircuit:
     def transmembrane_pressure(self) -> float:
         return self.mean_pre - self.mean_post
 
+    def _tmp_factor(self) -> float:
+        """O2 transfer falls once the membrane gradient exceeds 50 mmHg (fibres blocked by clot)."""
+        excess = max(0.0, self.transmembrane_pressure - 50.0)
+        return max(0.25, 1.0 - excess / 110.0)
+
+    def _co2_tmp_factor(self) -> float:
+        """CO2 removal falls more steeply with a high gradient (blocked fibres and wetted gas paths)."""
+        excess = max(0.0, self.transmembrane_pressure - 50.0)
+        return max(0.2, 1.0 - excess / 90.0)
+
+    def _sweep_factor(self) -> float:
+        return 1.0 - math.exp(-self.sweep_lpm / 0.4)
+
+    def _membrane_factor(self, m: Membrane) -> float:
+        """Share of a clean membrane's diffusing capacity still working (sweep, gradient, fibrin)."""
+        return self._sweep_factor() * self._tmp_factor() * (1.0 - 0.35 * min(1.0, m.clot))
+
     @property
     def oxygenator_efficiency(self) -> float:
-        """Fraction of ideal O2 transfer. Degrades once the membrane gradient exceeds 50 mmHg."""
-        sweep_factor = 1.0 - math.exp(-self.sweep_lpm / 0.4)
-        excess = max(0.0, self.transmembrane_pressure - 50.0)
-        membrane_factor = max(0.15, 1.0 - excess / 60.0)
-        return sweep_factor * membrane_factor
+        """Fraction of a clean membrane's gas-transfer capacity (flow-weighted over the oxygenators)."""
+        return sum(sh * self._membrane_factor(m) for sh, m in zip(self.membrane_flow_shares(), self.membranes))
 
-    def post_oxygenator_po2(self, po2_in: float) -> float:
-        target = self.fio2 * 450.0
-        return po2_in + self.oxygenator_efficiency * max(0.0, target - po2_in)
+    def post_oxygenator_po2(self, po2_in: float, hb: float = 12.0) -> float:
+        """Post-oxygenator PO2 for drained blood at ``po2_in``: a diffusion exchanger per membrane.
+
+        Below rated flow blood reaches ~100% saturation and the gas-side PO2; above it (or with a clotted
+        membrane) it leaves under-saturated. Parallel membranes each see their share of flow; their outlets
+        mix by O2 content.
+        """
+        from app.engine.oxygenation import content, po2_from_content
+
+        q = max(0.0, self.flow_lpm)
+        gas = self.fio2 * GAS_PO2_PER_FDO2
+        if q <= 1e-3:
+            return po2_in
+        key = (round(po2_in, 2), round(hb, 2), round(q, 3), round(gas, 1), round(self.sweep_lpm, 2), round(self.transmembrane_pressure, 1),
+               tuple((round(m.clot, 4), m.rated_flow_lpm) for m in self.membranes))
+        cache = self.__dict__.setdefault("_oxy_cache", {})
+        hit = cache.get(key)
+        if hit is not None:
+            return hit
+        outs = []
+        for share, m in zip(self.membrane_flow_shares(), self.membranes):
+            d = CONDUCTANCE_PER_RATED_LPM * m.rated_flow_lpm * self._membrane_factor(m)
+            outs.append((share, exchanger_outlet_po2(po2_in, hb, q * share, d, gas)))
+        if len(outs) == 1:
+            out = outs[0][1]
+        else:
+            out = po2_from_content(sum(sh * content(p, hb) for sh, p in outs), hb)
+        if len(cache) > 4096:
+            cache.clear()
+        cache[key] = out
+        return out
 
     def co2_clearance_lpm(self) -> float:
-        """Equivalent alveolar ventilation provided by the membrane (L/min)."""
+        """Equivalent alveolar ventilation provided by the membrane(s) (L/min): mainly a function of sweep.
+
+        The sweep setting is the total gas flow, split between parallel oxygenators.
+        """
         q = max(0.0, self.flow_lpm)
-        excess = max(0.0, self.transmembrane_pressure - 50.0)
-        membrane_factor = max(0.15, 1.0 - excess / 60.0)
-        return self.sweep_lpm * q / (q + 0.5) * membrane_factor
+        n = len(self.membranes)
+        total = 0.0
+        for share, m in zip(self.membrane_flow_shares(), self.membranes):
+            qi = q * share
+            total += (self.sweep_lpm / n) * qi / (qi + 0.5 / n) * self._co2_tmp_factor() * (1.0 - 0.3 * min(1.0, m.clot))
+        return total
 
     def recirculation_fraction(self, native_cardiac_output_lpm: float) -> float:
         """VV only: fraction of drained blood that is freshly returned oxygenated blood."""
@@ -385,7 +567,8 @@ class ECMOCircuit:
         if self.air_in_circuit:
             out.append(Alarm(code="ecmo.air", message="Air in the circuit: pump de-primed, flow stopped. Clamp, de-air, restart.", priority=AlarmPriority.HIGH, source="ecmo"))
         if self.exchange_remaining_s > 0.0:
-            out.append(Alarm(code="ecmo.oxygenator_exchange", message=f"Oxygenator exchange in progress: off pump {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source="ecmo"))
+            what = "Second oxygenator being spliced in" if self._exchange_kind == "splice" else "Oxygenator exchange in progress"
+            out.append(Alarm(code="ecmo.oxygenator_exchange", message=f"{what}: off pump {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source="ecmo"))
         if self.limb_nirs is not None and self.limb_nirs < 45.0:
             out.append(Alarm(code="ecmo.limb_ischemia", message=f"Cannulated limb NIRS {self.limb_nirs:.0f}%: check distal perfusion cannula.", priority=AlarmPriority.MEDIUM, source="ecmo"))
         if not self.clamped and 0.0 <= self.flow_lpm < 1.0 and not self.air_in_circuit and self.exchange_remaining_s <= 0.0:
@@ -408,5 +591,9 @@ class ECMOCircuit:
             recirculation_fraction=round(self.recirculation, 3),
             return_site=self.return_site,  # type: ignore[arg-type]
             venous_return_fraction=round(self.venous_return_fraction, 2),
+            oxygenator_count=self.oxygenator_count,
+            rated_flow_lpm=self.rated_flow_lpm,
+            flow_per_oxygenator_lpm=round(self.flow_per_oxygenator_lpm, 2),
+            exchange_kind=self._exchange_kind if self.exchange_remaining_s > 0 else None,
             circuit=circuit,
         )

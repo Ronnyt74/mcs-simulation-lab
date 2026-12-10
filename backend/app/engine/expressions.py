@@ -59,6 +59,11 @@ TELEMETRY_VARIABLES: dict[str, str] = {
     "ecmo_flow": "ECMO blood flow, L/min (None without ECMO)",
     "ecmo_delta_p": "oxygenator transmembrane pressure, mmHg",
     "recirculation": "VV-ECMO recirculation fraction, 0-1",
+    "ecmo_sweep": "ECMO sweep gas flow, L/min",
+    "pre_oxy_sat": "pre-oxygenator (drained blood) saturation, %",
+    "post_oxy_sat": "post-oxygenator saturation, %",
+    "oxygenators": "number of oxygenators in the ECMO circuit (2 = parallel pair)",
+    "ecmo_co_ratio": "VV-ECMO flow / cardiac output (mixing ratio; ~0.6 needed when the lungs do little)",
     "do2i": "indexed O2 delivery, mL/min/m2 (critical < 280)",
     "o2er": "O2 extraction ratio, %",
     "hgb": "haemoglobin, g/dL",
@@ -88,6 +93,12 @@ TREND_VARIABLES: dict[str, str] = {
     "hr": "heart rate, /min",
     "cvp": "CVP, mmHg",
     "pulse_pressure": "arterial pulse pressure, mmHg",
+    "paco2": "PaCO2, mmHg",
+    "ecmo_flow": "ECMO blood flow, L/min",
+    "ecmo_sweep": "ECMO sweep gas flow, L/min",
+    "post_oxy_sat": "post-oxygenator saturation, %",
+    "oxygenators": "number of oxygenators in the ECMO circuit",
+    "ecmo_co_ratio": "VV-ECMO flow / cardiac output",
 }
 
 

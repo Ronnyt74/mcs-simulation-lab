@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "scenario_id": "preset_vv_hypercapnia_sweep",
+  "title": "Preset 11: PaCO2 60 on VV-ECMO: sweep, not flow",
+  "difficulty": "junior_fellow",
+  "estimated_duration_min": 6,
+  "clinical_vignette": "Handoff: 47-year-old man, VV-ECMO day 3 for aspiration ARDS. Flow four and a half litres, post-oxygenator sat 100%, his sat 91%. Sweep is 3. The latest gas shows a PaCO2 of 60 and the resident wants to turn up the ECMO blood flow.",
+  "learning_objectives": [
+    "On ECMO, oxygenation is mainly a blood-flow problem and CO2 removal is mainly a sweep-gas problem",
+    "Raise sweep in steps to clear CO2 while blood flow stays the same",
+    "Lower PaCO2 gradually rather than all at once (avoid an abrupt fall after prolonged hypercapnia)",
+    "Do not add a second oxygenator for a patient whose post-oxygenator saturation is already 100% at a flow well under rated flow"
+  ],
+  "case_summary": {
+    "one_liner": "VV-ECMO day 3 for aspiration ARDS with a rising PaCO2.",
+    "presentation": "A 47-year-old man with aspiration pneumonia and ARDS, on VV-ECMO for three days with femoral drainage and right internal jugular return. His lungs contribute very little gas exchange.",
+    "history": [
+      "Aspiration pneumonia, severe ARDS",
+      "VV-ECMO day 3, oxygenator rated to about 7 L/min",
+      "Heparin infusion, anti-Xa in range"
+    ],
+    "support": [
+      "VV-ECMO 4.5 L/min, sweep 3 L/min, FDO2 100%",
+      "Lung-rest ventilation: FiO2 30%, PEEP 10, low tidal volumes",
+      "No vasopressors"
+    ],
+    "situation": "Midday. The new arterial gas is back and the team is gathering at the console.",
+    "think_about": [
+      "Which ECMO setting moves oxygen, and which moves carbon dioxide?",
+      "How fast should a high PaCO2 come down?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 47,
+    "sex": "M",
+    "weight_kg": 85.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 72.0,
+    "lvef_percent": 60.0,
+    "rvef_percent": 50.0,
+    "svr_dynes": 850.0,
+    "pvr_dynes": 200.0,
+    "blood_volume_ml": 5200.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 24.0,
+    "shunt_fraction": 0.95,
+    "recruitable_shunt_fraction": 0.1,
+    "vent_fio2": 0.3,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.2,
+    "baseline_hco3_meq": 28.0,
+    "hemoglobin_g_dl": 10.0,
+    "metabolic_rate_percent": 107.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 3200.0,
+      "sweep_gas_lpm": 3.0,
+      "fdo2": 1.0,
+      "recirculation_fraction": 0.05,
+      "oxygenator_rated_flow_lpm": 7.0
+    },
+    "active_infusions": {
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "second_oxygenator_question",
+      "description": "Someone suggests a second oxygenator for SpO2 91%",
+      "trigger_time_sec": 150.0,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "His sat is still only 91. Would a second oxygenator in parallel get him higher?"
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "raise_sweep",
+        "description": "Raise sweep gas to 5 L/min or more within 2 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 120.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_ecmo', sweep_lpm__gte=5)",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "paco2_corrected",
+        "description": "Bring PaCO2 down to 50 or less within 5 min",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "paco2 <= 50",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "no_overcorrection",
+        "description": "Avoid an abrupt drop of PaCO2 below 35 (large sweep jumps)",
+        "target_role": "perfusionist",
+        "max_latency_sec": 600.0,
+        "weight_points": 5.0,
+        "success_condition": "paco2 < 35",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      },
+      {
+        "id": "no_needless_second_oxygenator",
+        "description": "Do not add a second oxygenator when the post-oxygenator saturation is already 100% below rated flow",
+        "target_role": "team",
+        "max_latency_sec": 600.0,
+        "weight_points": 5.0,
+        "success_condition": "action('ecmo_circuit_action', action='add_parallel_oxygenator')",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  }
+}

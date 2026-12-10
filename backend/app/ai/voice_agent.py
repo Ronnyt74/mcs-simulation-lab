@@ -543,14 +543,15 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
 
         @function_tool()
         async def ecmo_circuit_procedure(self, action: str, confirmed: bool = False) -> str:
-            """Perfusion. Emergency oxygenator exchange (about 45 s off pump) or de-air the circuit.
+            """Perfusion. Emergency oxygenator exchange (about 45 s off pump), de-air the circuit, splice a second oxygenator
+            in parallel (about 30 s off pump, each then carries half the flow) or take the parallel one out.
 
             Args:
-                action: exchange_oxygenator or deair_circuit
+                action: exchange_oxygenator, deair_circuit, add_parallel_oxygenator or remove_parallel_oxygenator
                 confirmed: true only after the clinician confirmed
             """
-            if action not in ("exchange_oxygenator", "deair_circuit"):
-                return "NOT executed. Ask whether they want an oxygenator exchange or to de-air the circuit."
+            if action not in ("exchange_oxygenator", "deair_circuit", "add_parallel_oxygenator", "remove_parallel_oxygenator"):
+                return "NOT executed. Ask whether they want an oxygenator exchange, a second oxygenator in parallel, or to de-air the circuit."
             return (await bridge.ecmo_circuit_procedure(action, confirmed)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()

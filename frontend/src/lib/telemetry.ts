@@ -126,9 +126,19 @@ export interface ECMOStatus {
   recirculation_fraction?: number;
   return_site?: "femoral" | "axillary" | "central";
   venous_return_fraction: number;
+  /** Oxygenators in the circuit (2 = parallel pair, flow split between them). */
+  oxygenator_count?: number;
+  /** Rated blood flow of one oxygenator, L/min. */
+  rated_flow_lpm?: number;
+  /** Blood flow through each oxygenator, L/min. */
+  flow_per_oxygenator_lpm?: number;
+  /** Off-pump circuit procedure in progress: oxygenator exchange or splicing a second oxygenator. */
+  exchange_kind?: "exchange" | "splice" | null;
   /** Cannulae, circuit nodes and the aortic mixing zone (patient & circuit map). */
   circuit?: ECMOCircuitMap | null;
 }
+
+export type EcmoCircuitActionName = "exchange_oxygenator" | "deair_circuit" | "add_parallel_oxygenator" | "remove_parallel_oxygenator";
 
 export type CannulaConfiguration = "VA_Femoral" | "VA_Central" | "V_AV_Hybrid" | "VV_Fem_Jugular" | "VV_Dual_Lumen";
 
@@ -734,7 +744,7 @@ export type Command =
   | { type: "inject_fault"; fault: string; severity?: number }
   | ({ type: "set_ventilator" } & VentChanges)
   | { type: "adjust_cannula"; cannula: "venous" | "return" | "dpc"; action: "advance_2cm" | "pullback_2cm" | "flush_dpc" }
-  | { type: "ecmo_circuit_action"; action: "exchange_oxygenator" | "deair_circuit" }
+  | { type: "ecmo_circuit_action"; action: EcmoCircuitActionName }
   | { type: "set_impella_purge"; purge_resistance?: number; purge_leak?: boolean };
 
 export interface IabpChanges {

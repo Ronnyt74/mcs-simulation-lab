@@ -30,7 +30,7 @@ from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
 from app.engine.devices.temporary_pacemaker import TemporaryPacemaker
 from app.engine.devices.temporary_vad import TemporaryVAD
-from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, EXCHANGE_DURATION_S, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
+from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
 from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
@@ -606,7 +606,7 @@ class MCSSimulation:
         if e.exchange_remaining_s > 0.0:
             e.exchange_remaining_s = max(0.0, e.exchange_remaining_s - elapsed_s)
             if e.exchange_remaining_s == 0.0:
-                e.membrane_clot = 0.0
+                e.finish_exchange()
         # Cannulated-limb NIRS (femoral VA): a large arterial cannula without a patent DPC starves the leg.
         c = e.cannulae
         if e.mode is ECMOMode.VA and e.return_site == "femoral":
@@ -1066,10 +1066,14 @@ class MCSSimulation:
             case EcmoCircuitAction():
                 if self.ecmo is None:
                     raise ValueError("No ECMO circuit attached")
+                if cmd.action in ("exchange_oxygenator", "add_parallel_oxygenator") and self.ecmo.exchange_remaining_s > 0:
+                    raise ValueError("A circuit procedure is already in progress")
                 if cmd.action == "exchange_oxygenator":
-                    if self.ecmo.exchange_remaining_s > 0:
-                        raise ValueError("Oxygenator exchange already in progress")
-                    self.ecmo.exchange_remaining_s = EXCHANGE_DURATION_S
+                    self.ecmo.exchange_oxygenator()
+                elif cmd.action == "add_parallel_oxygenator":
+                    self.ecmo.add_parallel_oxygenator()
+                elif cmd.action == "remove_parallel_oxygenator":
+                    self.ecmo.remove_parallel_oxygenator()
                 else:
                     self.ecmo.air_in_circuit = False
             case SetImpella():
@@ -1280,6 +1284,12 @@ class MCSSimulation:
                     r.peep = cmd.peep
                 if cmd.alveolar_ventilation_lpm is not None:
                     r.alveolar_ventilation_lpm = cmd.alveolar_ventilation_lpm
+                if cmd.metabolic_rate is not None:
+                    r.vo2_ml_min = 250.0 * cmd.metabolic_rate
+                    r.vco2_ml_min = 200.0 * cmd.metabolic_rate
+                if cmd.hemoglobin_g_dl is not None:
+                    self.labs.set_hemoglobin(cmd.hemoglobin_g_dl)
+                    r.hemoglobin = self.labs.hemoglobin
             case SetVentilator():
                 r = self.gas.params
                 if cmd.fio2 is not None:

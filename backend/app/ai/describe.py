@@ -196,7 +196,12 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
             which = "Drainage" if cmd.cannula == "venous" else "Return"
             return f"{which} cannula {'advanced' if cmd.action == 'advance_2cm' else 'pulled back'} 2 cm"
         case EcmoCircuitAction():
-            return "Emergency oxygenator exchange started" if cmd.action == "exchange_oxygenator" else "Circuit de-aired, pump restarted"
+            return {
+                "exchange_oxygenator": "Emergency oxygenator exchange started",
+                "deair_circuit": "Circuit de-aired, pump restarted",
+                "add_parallel_oxygenator": "Second oxygenator being spliced in parallel",
+                "remove_parallel_oxygenator": "Parallel oxygenator clamped out",
+            }[cmd.action]
         case OrderLabPanel():
             return f"Lab sent: {PANEL_LABEL[cmd.panel]}" + (" (stat)" if cmd.stat else "")
         case TransfuseBloodProduct():

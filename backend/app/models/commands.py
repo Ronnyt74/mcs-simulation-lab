@@ -41,10 +41,11 @@ class AdjustCannula(_Cmd):
 
 
 class EcmoCircuitAction(_Cmd):
-    """Circuit procedures: emergency oxygenator exchange (~45 s off pump), de-air after an air lock."""
+    """Circuit procedures: emergency oxygenator exchange (~45 s off pump), de-air after an air lock, splice a second
+    oxygenator in parallel (~30 s off pump; each then carries half the flow) or take the parallel one out."""
 
     type: Literal["ecmo_circuit_action"] = "ecmo_circuit_action"
-    action: Literal["exchange_oxygenator", "deair_circuit"]
+    action: Literal["exchange_oxygenator", "deair_circuit", "add_parallel_oxygenator", "remove_parallel_oxygenator"]
 
 
 class SetImpella(_Cmd):
@@ -302,6 +303,8 @@ class SetPatient(_Cmd):
     rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"] | None = None
     renal_injury: float | None = Field(default=None, ge=0, le=0.95, description="Acute kidney injury 0 (none) to 0.95 (anuric).")
     variability: float | None = Field(default=None, ge=0, le=2, description="Physiological HR/BP variability (0 = metronome, 1 = default).")
+    metabolic_rate: float | None = Field(default=None, ge=0.5, le=2.5, description="O2 consumption / CO2 production vs rest (1 = 250 / 200 mL/min).")
+    hemoglobin_g_dl: float | None = Field(default=None, ge=4, le=18, description="Set haemoglobin at constant blood volume (instructor / scripted).")
 
 
 class SetVentilator(_Cmd):

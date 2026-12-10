@@ -161,6 +161,10 @@ class ECMOStatus(_Frozen):
     recirculation_fraction: float
     return_site: Literal["femoral", "axillary", "central"] = "femoral"
     venous_return_fraction: float = Field(default=0.0, description="V-AV: share of return flow sent to the right atrium (0 = plain VA).")
+    oxygenator_count: int = Field(default=1, description="Oxygenators in the circuit (2 = parallel pair, flow split between them).")
+    rated_flow_lpm: float = Field(default=7.0, description="Rated blood flow of one oxygenator, L/min.")
+    flow_per_oxygenator_lpm: float = Field(default=0.0, description="Blood flow through each oxygenator, L/min.")
+    exchange_kind: Literal["exchange", "splice"] | None = Field(default=None, description="Off-pump circuit procedure in progress, if any.")
     circuit: ECMOCircuitMap | None = None
 
 

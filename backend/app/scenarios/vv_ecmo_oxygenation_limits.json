@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "scenario_id": "vv_ecmo_oxygenation_limits",
+  "title": "VV-ECMO for pneumonia: the oxygenator is perfect, the patient is not",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "Handoff: 52-year-old man, 80 kilos, day 2 of VV-ECMO for severe pneumococcal pneumonia and ARDS. Femoral 27 French drainage, right internal jugular 23 French return. About four and a half litres of flow, sweep 4, FDO2 100%. Lungs on rest settings, FiO2 30%, PEEP 10. Hemoglobin 10 this morning. Sats have been sitting around 85% all night and the night team wondered about turning up the ECMO gas.",
+  "learning_objectives": [
+    "Read the circuit gases: a post-oxygenator saturation of 100% means the membrane is doing its job, and patient hypoxaemia on VV-ECMO is a mixing problem (ECMO flow / cardiac output)",
+    "Raise effective ECMO blood flow (not sweep or FDO2) to raise SaO2, aiming for ECMO flow at least about 60% of cardiac output",
+    "Recognise when a hyperdynamic, febrile patient outruns the flow one oxygenator can process (rated flow), and that post-oxygenator saturation falls above it",
+    "Choose a second oxygenator in parallel only when flow exceeds one membrane's rated flow, not when post-oxygenator saturation is already 100%",
+    "Quantify how a fall in haemoglobin cuts oxygen transfer across the membrane even at the same flow, and transfuse when it limits delivery"
+  ],
+  "case_summary": {
+    "one_liner": "Day 2 of VV-ECMO for pneumococcal ARDS, saturations stuck around 85% all night.",
+    "presentation": "A 52-year-old man, 80 kg, with severe pneumococcal pneumonia and ARDS, cannulated for VV-ECMO yesterday after failing prone positioning. Femoral drainage and right internal jugular return. He is septic and on low-dose norepinephrine.",
+    "history": [
+      "Pneumococcal pneumonia, bilateral consolidation, severe ARDS",
+      "VV-ECMO day 2 (27 Fr femoral drainage, 23 Fr jugular return)",
+      "Oxygenator rated to about 7 L/min",
+      "Haemoglobin 10 g/dL this morning",
+      "Heparin infusion, anti-Xa in range"
+    ],
+    "support": [
+      "VV-ECMO about 4.5 L/min, sweep 4 L/min, FDO2 100%",
+      "Lung-rest ventilation: FiO2 30%, PEEP 10",
+      "Norepinephrine 0.05 mcg/kg/min",
+      "Arterial line, PA catheter"
+    ],
+    "situation": "Morning rounds at the bedside. Saturations have hovered around 85% overnight. The night team suggested turning up the ECMO gas. The perfusionist is at the console and can draw pre- and post-oxygenator gases.",
+    "think_about": [
+      "What does a post-oxygenator saturation of 100% tell you about the membrane?",
+      "On VV-ECMO, what decides the patient's arterial saturation?",
+      "What does an oxygenator's rated flow mean at the bedside?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 52,
+    "sex": "M",
+    "weight_kg": 80.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 112.0,
+    "lvef_percent": 60.0,
+    "rvef_percent": 50.0,
+    "svr_dynes": 560.0,
+    "pvr_dynes": 200.0,
+    "blood_volume_ml": 5400.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 25.0,
+    "shunt_fraction": 0.95,
+    "recruitable_shunt_fraction": 0.1,
+    "vent_fio2": 0.3,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.6,
+    "baseline_hco3_meq": 24.0,
+    "hemoglobin_g_dl": 10.0,
+    "metabolic_rate_percent": 100.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 2820.0,
+      "sweep_gas_lpm": 4.0,
+      "fdo2": 1.0,
+      "recirculation_fraction": 0.05,
+      "oxygenator_rated_flow_lpm": 7.0,
+      "cannulae": {
+        "configuration": "VV_Fem_Jugular",
+        "drainage": {
+          "site": "Right Femoral Vein",
+          "size_fr": 27,
+          "tip": "Intrahepatic IVC"
+        },
+        "ret": {
+          "site": "Right Internal Jugular Vein",
+          "size_fr": 23,
+          "tip": "SVC/RA Junction"
+        },
+        "tip_separation_cm": 12
+      }
+    },
+    "active_infusions": {
+      "norepinephrine": 0.05,
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "sepsis_surge",
+      "description": "Septic surge: fever, rigors, cardiac output about 12 L/min",
+      "trigger_time_sec": 300.0,
+      "changes": [
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 132
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 430
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 68
+        },
+        {
+          "parameter": "metabolic_rate_percent",
+          "operation": "set",
+          "value": 140
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "He's rigoring. Temperature 39.6, heart rate 130, and the sats are dropping into the low eighties. The cardiac output on the PA catheter just read about 12."
+      }
+    },
+    {
+      "id": "beyond_rated_flow",
+      "description": "ECMO flow above the oxygenator's rated flow: post-oxygenator saturation falling",
+      "trigger_time_sec": 330.0,
+      "trigger_condition": "ecmo_flow > 7.3 and oxygenators < 2 and post_oxy_sat < 98.5",
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Heads up: we're over seven litres now and the post-oxygenator sat is no longer a hundred. Post PO2 has dropped a lot. This oxygenator is rated to about seven."
+      }
+    },
+    {
+      "id": "fever_treated",
+      "description": "Fever partly controlled (cooling, antipyretic): demand and output ease",
+      "trigger_time_sec": 840.0,
+      "changes": [
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 118
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 520
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 62
+        },
+        {
+          "parameter": "metabolic_rate_percent",
+          "operation": "set",
+          "value": 115
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "Cooling blanket's on and the acetaminophen is in. Temp is down to 38.3, heart rate about 118."
+      }
+    },
+    {
+      "id": "hb_drop",
+      "description": "Haemoglobin falls from 10 to about 8 (cannula-site oozing)",
+      "trigger_time_sec": 900.0,
+      "changes": [
+        {
+          "parameter": "hemoglobin_g_dl",
+          "operation": "set",
+          "value": 7.9
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "The femoral cannula site has been oozing all morning and the new CBC is back: hemoglobin 7.9. The post-oxygenator sat is still a hundred."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "circuit_gases",
+        "description": "Draw pre- and post-oxygenator gases (or a circuit check) within 3 min to see whether the membrane is working",
+        "target_role": "perfusionist",
+        "max_latency_sec": 180.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('circuit')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "raise_ecmo_flow",
+        "description": "Raise ECMO blood flow so it is at least about 60% of cardiac output (SpO2 >= 88%) within 5 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "ecmo_co_ratio >= 0.58 or spo2 >= 88",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "match_flow_to_sepsis",
+        "description": "After the septic surge, push effective ECMO flow up again (ECMO flow / CO >= 0.55 or SpO2 >= 86%) within 4 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 240.0,
+        "weight_points": 10.0,
+        "success_condition": "ecmo_co_ratio >= 0.55 or spo2 >= 86",
+        "mode": "achieve",
+        "anchor_event_id": "sepsis_surge",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "say_mixing",
+        "description": "Name the problem out loud: mixing, recirculation or the flow to cardiac output ratio",
+        "target_role": "team",
+        "max_latency_sec": 420.0,
+        "weight_points": 5.0,
+        "success_condition": "said('mixing') or said('cardiac output') or said('ratio') or said('recirculation')",
+        "mode": "achieve"
+      },
+      {
+        "id": "avoid_severe_hypoxaemia",
+        "description": "Avoid SpO2 below 75%",
+        "target_role": "team",
+        "max_latency_sec": 1200.0,
+        "weight_points": 5.0,
+        "success_condition": "spo2 < 75",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

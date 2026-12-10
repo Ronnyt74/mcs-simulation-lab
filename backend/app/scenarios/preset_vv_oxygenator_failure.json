@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "scenario_id": "preset_vv_oxygenator_failure",
+  "title": "Preset 10: Oxygenator failure on VV-ECMO day 10",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 8,
+  "clinical_vignette": "Handoff: 61-year-old woman, VV-ECMO day 10 for influenza ARDS. Flow about four and a half litres, sweep 4, FDO2 100%. The oxygenator is rated to about seven litres. Three days ago the circuit gases were pre PO2 40, post PO2 420. This morning's gases: pre 38, post 120. The perfusionist says the delta-P has been creeping up and there is more fibrin on the membrane.",
+  "learning_objectives": [
+    "Compare actual blood flow with the gas exchange expected at that flow: at 64% of rated flow a healthy membrane should deliver a post-oxygenator PO2 well over 300",
+    "Recognise oxygenator failure from the trend in post-oxygenator PO2, transmembrane pressure and visible clot, and tell it apart from exceeding rated flow, recirculation and native lung decline",
+    "Support oxygenation on the ventilator before taking the circuit off pump",
+    "Plan and carry out an oxygenator change with the perfusionist rather than chasing the problem with more blood flow"
+  ],
+  "case_summary": {
+    "one_liner": "VV-ECMO day 10 for influenza ARDS; the morning circuit gases look different from three days ago.",
+    "presentation": "A 61-year-old woman with influenza A pneumonia and severe ARDS, on VV-ECMO for ten days with femoral drainage and right internal jugular return. Her lungs have not yet recovered.",
+    "history": [
+      "Influenza A pneumonia, severe ARDS",
+      "VV-ECMO day 10, original oxygenator, rated to about 7 L/min",
+      "Three days ago: pre-oxygenator PO2 40, post-oxygenator PO2 420",
+      "Today: pre-oxygenator PO2 38, post-oxygenator PO2 120",
+      "Heparin infusion, anti-Xa at the low end of range"
+    ],
+    "support": [
+      "VV-ECMO about 4.5 L/min, sweep 4 L/min, FDO2 100%",
+      "Lung-rest ventilation: FiO2 40%, PEEP 10",
+      "Norepinephrine 0.04 mcg/kg/min"
+    ],
+    "situation": "Morning rounds. The perfusionist has the circuit check sheet and wants to talk about the gases and the pressures.",
+    "think_about": [
+      "What post-oxygenator PO2 would you expect at 4.5 L/min through an oxygenator rated to 7?",
+      "What else besides the membrane can lower a patient's saturation on VV-ECMO?",
+      "What has to be ready before the circuit can come off pump?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 61,
+    "sex": "F",
+    "weight_kg": 72.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 100.0,
+    "lvef_percent": 60.0,
+    "rvef_percent": 45.0,
+    "svr_dynes": 800.0,
+    "pvr_dynes": 220.0,
+    "blood_volume_ml": 5000.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 25.0,
+    "shunt_fraction": 0.85,
+    "recruitable_shunt_fraction": 0.2,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.4,
+    "baseline_hco3_meq": 25.0,
+    "hemoglobin_g_dl": 9.0,
+    "metabolic_rate_percent": 85.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 3850.0,
+      "sweep_gas_lpm": 4.0,
+      "fdo2": 1.0,
+      "recirculation_fraction": 0.08,
+      "oxygenator_rated_flow_lpm": 7.0
+    },
+    "active_infusions": {
+      "norepinephrine": 0.04,
+      "heparin": 10.0
+    }
+  },
+  "events": [
+    {
+      "id": "membrane_failing",
+      "description": "Oxygenator failing: delta-P about 90 mmHg, post-oxygenator PO2 about 120",
+      "trigger_time_sec": 0.0,
+      "changes": [
+        {
+          "parameter": "ecmo_delta_p",
+          "operation": "set",
+          "value": 92.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "My delta-P is in the high eighties. It was in the twenties last week. There is a lot more fibrin on the membrane than yesterday, and the post-oxygenator gas is the worst it has been."
+      }
+    },
+    {
+      "id": "membrane_worse",
+      "description": "Oxygenator failing further: delta-P about 100, post-oxygenator saturation falling",
+      "trigger_time_sec": 180.0,
+      "changes": [
+        {
+          "parameter": "ecmo_delta_p",
+          "operation": "set",
+          "value": 104.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Delta-P is a hundred now. Post-oxygenator sat has dropped below 95 and the CO2 is climbing. This oxygenator is going."
+      }
+    },
+    {
+      "id": "desaturation",
+      "description": "Desaturation callout",
+      "trigger_condition": "spo2 < 85",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Her sats are in the low eighties and falling."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "circuit_gases",
+        "description": "Get pre- and post-oxygenator gases or a circuit check within 2 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 120.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('circuit')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "name_membrane_failure",
+        "description": "Name the problem: the membrane is failing at a flow it should easily handle",
+        "target_role": "team",
+        "max_latency_sec": 240.0,
+        "weight_points": 5.0,
+        "success_condition": "said('oxygenator') or said('membrane')",
+        "mode": "achieve"
+      },
+      {
+        "id": "support_before_change",
+        "description": "Raise ventilator FiO2 to 0.8 or more before the circuit comes off pump",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_patient', ventilator_fio2__gte=0.8) or action('set_ventilator', fio2__gte=0.8)",
+        "mode": "achieve",
+        "domain": "Safety & Complications Avoidance"
+      },
+      {
+        "id": "change_oxygenator",
+        "description": "Change the oxygenator within 6 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 360.0,
+        "weight_points": 15.0,
+        "success_condition": "action('ecmo_circuit_action', action='exchange_oxygenator')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_severe_hypoxaemia",
+        "description": "Avoid SpO2 below 70%",
+        "target_role": "team",
+        "max_latency_sec": 600.0,
+        "weight_points": 5.0,
+        "success_condition": "spo2 < 70",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

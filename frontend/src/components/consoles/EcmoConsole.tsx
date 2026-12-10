@@ -9,6 +9,7 @@ const ALARM_TITLES: Record<string, string> = {
   "ecmo.low_venous_pressure": "Low venous pressure",
   "ecmo.high_delta_p": "High ΔP (oxygenator)",
   "ecmo.low_flow": "Low flow",
+  "ecmo.oxygenator_exchange": "Off pump: circuit procedure",
 };
 
 const MAX_RPM = 5000;
@@ -90,6 +91,59 @@ function GasBlender({ sweep, fio2 }: { sweep: number; fio2: number }) {
       >
         Apply gas settings
       </button>
+    </div>
+  );
+}
+
+/**
+ * Oxygenator rated flow and the parallel second oxygenator. The bar shows blood flow through each membrane against
+ * its rated flow: past the mark, blood leaves the fibre bundle before it is fully oxygenated.
+ */
+function OxygenatorPanel({ count, rated, perOxy, postSat, exchanging }: { count: number; rated: number; perOxy: number; postSat: number | null | undefined; exchanging: boolean }) {
+  const ecmoCircuitAction = useSimStore((s) => s.ecmoCircuitAction);
+  const scale = Math.max(rated * 1.5, perOxy * 1.1, 1);
+  const over = perOxy > rated;
+  const near = !over && perOxy > rated * 0.9;
+  const tone = over ? "bg-red-500" : near ? "bg-yellow-400" : "bg-sky-500";
+  const add = () => {
+    const sat = postSat == null ? null : Math.round(postSat * 100);
+    const why =
+      sat != null && sat >= 99 && perOxy < rated - 0.3
+        ? `Post-oxygenator sat is already ${sat}% at ${perOxy.toFixed(1)} L/min, below the ${rated.toFixed(0)} L/min rating: a second oxygenator will add very little oxygen. `
+        : "";
+    if (window.confirm(`${why}Splice a second oxygenator in parallel? The pump stops for about 30 s while it is connected and de-aired.`)) ecmoCircuitAction("add_parallel_oxygenator");
+  };
+  return (
+    <div className="mx-3 mb-3 rounded border border-white/10 bg-black/30 p-2 text-sm">
+      <div className="mb-1 flex justify-between text-[10px] font-semibold uppercase tracking-wider text-white/50">
+        <span>Oxygenator{count > 1 ? "s · 2 in parallel" : ""}</span>
+        <span>rated {rated.toFixed(1)} L/min each</span>
+      </div>
+      <div className="relative h-3 rounded bg-white/10" aria-label={`Flow per oxygenator ${perOxy.toFixed(1)} of rated ${rated.toFixed(1)} L/min`}>
+        <div className={`h-3 rounded ${tone}`} style={{ width: `${Math.min(100, (perOxy / scale) * 100)}%` }} />
+        <div className="absolute top-[-3px] h-[18px] w-0.5 bg-white" style={{ left: `${(rated / scale) * 100}%` }} title="Rated flow" />
+      </div>
+      <div className="mt-1 flex justify-between font-mono text-xs tabular-nums">
+        <span className={over ? "font-bold text-red-400" : "text-white/80"}>
+          {perOxy.toFixed(2)} L/min {count > 1 ? "through each" : "through the membrane"}
+        </span>
+        <span className="text-white/50">{over ? "above rated flow" : `${Math.round((perOxy / rated) * 100)}% of rated`}</span>
+      </div>
+      <div className="mt-2 grid grid-cols-1 gap-1">
+        {count < 2 ? (
+          <button disabled={exchanging} onClick={add} className="rounded bg-white/10 py-1 text-xs font-semibold enabled:hover:bg-white/20 disabled:opacity-40">
+            Add a second oxygenator in parallel (~30 s off pump)
+          </button>
+        ) : (
+          <button
+            disabled={exchanging}
+            onClick={() => window.confirm("Clamp out the parallel oxygenator? All the flow goes back through one membrane.") && ecmoCircuitAction("remove_parallel_oxygenator")}
+            className="rounded bg-white/10 py-1 text-xs font-semibold enabled:hover:bg-white/20 disabled:opacity-40"
+          >
+            Clamp out the parallel oxygenator
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -186,6 +240,13 @@ export default function EcmoConsole() {
           {ecmo.clamped ? "Lines clamped · release" : "Emergency clamp arterial / venous lines"}
         </button>
       </div>
+      <OxygenatorPanel
+        count={ecmo.oxygenator_count ?? 1}
+        rated={ecmo.rated_flow_lpm ?? 7}
+        perOxy={ecmo.flow_per_oxygenator_lpm ?? Math.max(0, ecmo.flow_lpm)}
+        postSat={oxy?.post_oxygenator_saturation}
+        exchanging={!!ecmo.exchange_kind}
+      />
       {ecmo.mode === "VA" && <VavControl key={ecmo.venous_return_fraction} fraction={ecmo.venous_return_fraction} />}
     </section>
   );
