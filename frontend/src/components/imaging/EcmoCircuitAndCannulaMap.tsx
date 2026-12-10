@@ -6,13 +6,14 @@ import { useSimStore } from "@/store/useSimStore";
 import type { CannulaOut, ECMOCircuitMap, ECMOStatus } from "@/lib/telemetry";
 
 /**
- * Unified ECMO patient & circuit schematic. Left pane: anatomical map with the cannulae at their sites
- * (size, tip, flow badges), vessels coloured by oxygen saturation, the aortic mixing zone on femoral VA
- * and recirculation arrows on VV. Right pane: a pictorial circuit drawing (tubing loop, centrifugal pump,
- * oxygenator with sweep gas and heater-exchanger, pressure and sampling ports, bridge, clamps, flow probe)
- * with live values and pre/post blood colour, or the same circuit as a list of values. Cannula tips, the DPC, the drainage line, the pump and
- * the oxygenator open bedside actions. Docked under the ECMO console; "Expand" goes full screen.
- * Generic naming only (no manufacturer names).
+ * Connected ECMO patient & circuit picture. The patient (cannulae at their sites, vessels coloured by
+ * oxygen saturation, aortic mixing zone on femoral VA, recirculation arrows on VV) is joined by the
+ * external tubing to a modern integrated pump-oxygenator mounted on its console: a diamond housing with a
+ * clear fibre bundle, red connectors, a metal holder band and the centrifugal pump head built in, with
+ * sweep gas, heater-exchanger, pressure ports, flow probe, clamps and the CRRT loop. Live values and
+ * pre/post blood colour throughout; a "Values" tab lists the same circuit. Cannula tips, tubing, the DPC,
+ * the pump head and the fibre bundle open bedside actions. Docked under the ECMO console; "Expand" goes
+ * full screen. Drawn in code, generic (no manufacturer names, logos or trademarks).
  */
 
 type Pt = [number, number];
@@ -95,28 +96,30 @@ const ROUTE_AORTA_CENTRAL: Pt[] = [[214, 150], [186, 144], [163, 140]];
 const ROUTE_RA_CENTRAL: Pt[] = [[112, 196], [134, 186], [148, 176]];
 const CM_T = 0.014; // fraction of a route per cm of advance / pull-back
 
+type SiteKey = "fem_vein" | "rij" | "rij_dual" | "fem_art" | "axillary" | "aorta" | "ra";
 interface Route {
+  key: SiteKey; // skin entry site, used to run the external tubing to the console
   pts: Pt[];
   tip: number; // intended tip position (fraction of route)
 }
 
 function drainageRoute(c: ECMOCircuitMap["cannulae"]): Route {
   const site = c.drainage.site.toLowerCase();
-  if (c.configuration === "VV_Dual_Lumen") return { pts: ROUTE_RIJ_DUAL, tip: 0.93 };
-  if (site.includes("atrium")) return { pts: ROUTE_RA_CENTRAL, tip: 1 };
-  if (site.includes("jugular")) return { pts: ROUTE_RIJ, tip: 0.9 };
+  if (c.configuration === "VV_Dual_Lumen") return { key: "rij_dual", pts: ROUTE_RIJ_DUAL, tip: 0.93 };
+  if (site.includes("atrium")) return { key: "ra", pts: ROUTE_RA_CENTRAL, tip: 1 };
+  if (site.includes("jugular")) return { key: "rij", pts: ROUTE_RIJ, tip: 0.9 };
   const tip = c.drainage.tip.toLowerCase().includes("intrahepatic") ? 0.8 : 0.96;
-  return { pts: ROUTE_FEM_VEIN, tip };
+  return { key: "fem_vein", pts: ROUTE_FEM_VEIN, tip };
 }
 
 function returnRoute(c: ECMOCircuitMap["cannulae"]): Route | null {
   const site = c.ret.site.toLowerCase();
   if (c.configuration === "VV_Dual_Lumen") return null;
-  if (site.includes("axillary")) return { pts: ROUTE_R_AXILLARY, tip: 0.8 };
-  if (site.includes("aorta")) return { pts: ROUTE_AORTA_CENTRAL, tip: 0.95 };
-  if (site.includes("jugular")) return { pts: ROUTE_RIJ, tip: 0.85 };
-  if (site.includes("femoral vein")) return { pts: ROUTE_FEM_VEIN, tip: 0.8 };
-  return { pts: ROUTE_L_FEM_ART, tip: 0.86 };
+  if (site.includes("axillary")) return { key: "axillary", pts: ROUTE_R_AXILLARY, tip: 0.8 };
+  if (site.includes("aorta")) return { key: "aorta", pts: ROUTE_AORTA_CENTRAL, tip: 0.95 };
+  if (site.includes("jugular")) return { key: "rij", pts: ROUTE_RIJ, tip: 0.85 };
+  if (site.includes("femoral vein")) return { key: "fem_vein", pts: ROUTE_FEM_VEIN, tip: 0.8 };
+  return { key: "fem_art", pts: ROUTE_L_FEM_ART, tip: 0.86 };
 }
 
 const tipT = (r: Route, cannula: CannulaOut) => Math.max(0.15, Math.min(1, r.tip + cannula.depth_offset_cm * CM_T));
@@ -161,8 +164,8 @@ function CannulaPath({ route, t, color, width, onTip, label }: { route: Route; t
   );
 }
 
-// ------------------------------------------------------------------ left pane: anatomy
-function AnatomyPane({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitMap; onPop: (k: PopKind, e: React.MouseEvent) => void }) {
+// ------------------------------------------------------------------ patient layer (anatomy coordinates, 320 x 520)
+function AnatomyLayer({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitMap; onPop: (k: PopKind, e: React.MouseEvent) => void }) {
   const c = map.cannulae;
   const n = map.nodes;
   const venousColor = so2Color(n.venous_so2 ?? map.mixed_venous_so2);
@@ -203,16 +206,7 @@ function AnatomyPane({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitM
   const retOnLeft = rRoute ? rRoute.pts[0][0] < 160 : false;
 
   return (
-    <svg viewBox="0 0 320 520" className="h-full max-h-[640px] w-full" role="img" aria-label="Patient cannulation map">
-      <defs>
-        <marker id="ecm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-          <path d="M0 0 L10 5 L0 10 z" fill="#fca5a5" />
-        </marker>
-        <radialGradient id="ecm-water">
-          <stop offset="0%" stopColor="#fde68a" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#fde68a" stopOpacity="0" />
-        </radialGradient>
-      </defs>
+    <g aria-label="Patient cannulation map">
       {/* body outline */}
       <g fill="#18181b" stroke="#3f3f46" strokeWidth={1.5}>
         <circle cx={160} cy={46} r={30} />
@@ -259,7 +253,7 @@ function AnatomyPane({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitM
       )}
       {c.vent_limb === "v_av" && (
         <g>
-          <CannulaPath route={{ pts: ROUTE_RIJ, tip: 0.85 }} t={0.85} color={returnColor} width={4} label="V-AV venous return limb" />
+          <CannulaPath route={{ key: "rij", pts: ROUTE_RIJ, tip: 0.85 }} t={0.85} color={returnColor} width={4} label="V-AV venous return limb" />
           <Badge x={4} y={60} lines={["V-AV limb to RA", `${fmt(c.vent_limb_flow_lpm, 1)} L/min`]} tone="#fca5a5" />
         </g>
       )}
@@ -318,22 +312,18 @@ function AnatomyPane({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitM
       )}
       {nirs != null && (
         <Badge
-          x={316}
-          anchor="end"
-          y={470}
+          x={236}
+          y={455}
           lines={[`Leg NIRS ${Math.round(nirs)}%`, c.dpc?.present ? `DPC ${c.dpc.size_fr} Fr ${c.dpc.patent ? "patent" : "occluded"}` : "no DPC"]}
           tone={ischemic ? "#f87171" : nirs < 55 ? "#fde047" : "#86efac"}
           onClick={c.dpc?.present ? (e) => onPop("dpc", e) : undefined}
         />
       )}
 
-      {/* body SO2 readouts */}
-      <Badge x={4} y={4} lines={[`Upper body SO₂ ${pct(map.upper_body_so2)}`, `Lower body SO₂ ${pct(map.lower_body_so2)}`, `Mixed venous ${pct(map.mixed_venous_so2)}`]} tone="#e4e4e7" />
-    </svg>
+    </g>
   );
 }
-
-// ------------------------------------------------------------------ right pane: circuit
+// ------------------------------------------------------------------ values view: circuit as a list
 function Flag({ on, children, tone = "red" }: { on: boolean; children: ReactNode; tone?: "red" | "yellow" }) {
   if (!on) return null;
   const cls = tone === "red" ? "border-red-500 bg-red-600/80 text-white" : "border-yellow-400 bg-yellow-400/90 text-black";
@@ -408,7 +398,82 @@ function CircuitPane({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitM
   );
 }
 
-// ------------------------------------------------------------------ right pane: pictorial circuit
+// ------------------------------------------------------------------ connected circuit: tubing, ports, integrated pump-oxygenator
+const OY = 40; // the patient layer is drawn 40 px down to leave room for the tubing lanes above the head
+const VIEW_W = 664;
+const VIEW_H = 620;
+// Integrated pump-oxygenator: diamond housing centred on the console.
+const PX = 520;
+const PY = 350;
+const PH = 95; // half diagonal of the housing
+const OUTLET: Pt = [PX, 238]; // top red connector (oxygenated blood out)
+const INLET: Pt = [PX, 462]; // bottom red connector (drainage blood in, straight into the pump head)
+
+/** Drainage tubing, in flow order: skin entry -> pump inlet. */
+function drainageTube(key: SiteKey): Pt[] {
+  const down: Pt[] = [[652, 12], [652, 590], [PX, 590], INLET]; // top lane round the right of the console
+  switch (key) {
+    case "rij":
+    case "rij_dual":
+      return [[141, 84 + OY], [110, 66 + OY], [110, 12], ...down];
+    case "ra":
+      return [[112, 196 + OY], [96, 180 + OY], [96, 12], ...down];
+    default:
+      return [[122, 480 + OY], [122, 590], [PX, 590], INLET];
+  }
+}
+
+/** Return tubing, in flow order: oxygenator outlet -> skin entry. */
+function returnTube(key: SiteKey): Pt[] {
+  const leftDown: Pt[] = [OUTLET, [PX, 150], [372, 150], [372, 575]]; // femoral returns drop down the left of the console
+  switch (key) {
+    case "rij":
+    case "rij_dual":
+      return [OUTLET, [PX, 26], [122, 26], [122, 70 + OY], [141, 84 + OY]];
+    case "aorta":
+      return [OUTLET, [PX, 26], [240, 26], [240, 130 + OY], [214, 150 + OY]];
+    case "axillary":
+      return [OUTLET, [PX, 26], [70, 26], [70, 120 + OY], [92, 134 + OY]];
+    case "fem_vein":
+      return [...leftDown, [138, 575], [138, 488 + OY], [126, 480 + OY]];
+    default:
+      return [...leftDown, [228, 575], [228, 450 + OY], [196, 440 + OY]];
+  }
+}
+
+/** V-AV: a Y off the return line up to the right internal jugular. */
+const VENT_TUBE: Pt[] = [[PX, 150], [PX, 44], [118, 44], [118, 70 + OY], [141, 84 + OY]];
+
+function longestSegmentMid(pts: Pt[]): { x: number; y: number; vertical: boolean } {
+  let best = 0;
+  let mid = { x: pts[0][0], y: pts[0][1], vertical: false };
+  for (let i = 1; i < pts.length; i++) {
+    const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (l > best) {
+      best = l;
+      mid = { x: (pts[i][0] + pts[i - 1][0]) / 2, y: (pts[i][1] + pts[i - 1][1]) / 2, vertical: Math.abs(pts[i][0] - pts[i - 1][0]) < 1 };
+    }
+  }
+  return mid;
+}
+
+/** Label riding beside a tube: above a horizontal run, rotated beside a vertical one. */
+function TubeLabel({ at, text, tone }: { at: { x: number; y: number; vertical: boolean }; text: string; tone: string }) {
+  if (at.vertical) {
+    const x = at.x > 600 ? at.x + 13 : at.x - 9; // outside the console on the right-hand run
+    return (
+      <text x={x} y={at.y} fontSize={8} fill={tone} textAnchor="middle" transform={`rotate(-90 ${x} ${at.y})`}>
+        {text}
+      </text>
+    );
+  }
+  return (
+    <text x={at.x} y={at.y > 560 || at.y < 40 ? at.y + 18 : at.y - 8} fontSize={8} fill={tone} textAnchor="middle">
+      {text}
+    </text>
+  );
+}
+
 function Port({ x, y, label, value, tone = "#e4e4e7", side = "right" }: { x: number; y: number; label: string; value: string; tone?: string; side?: "left" | "right" }) {
   const w = Math.max(label.length, value.length) * 5.6 + 12;
   const bx = side === "right" ? x + 12 : x - 12 - w;
@@ -424,16 +489,6 @@ function Port({ x, y, label, value, tone = "#e4e4e7", side = "right" }: { x: num
   );
 }
 
-function SamplePort({ x, y, label }: { x: number; y: number; label: string }) {
-  return (
-    <g>
-      <path d={`M${x} ${y} l0 -10`} stroke="#a1a1aa" strokeWidth={1.5} />
-      <path d={`M${x - 5} ${y - 10} h10 l-2 -6 h-6 z`} fill="#3b82f6" stroke="#bfdbfe" strokeWidth={0.8} />
-      <text x={x} y={y - 20} fontSize={7} fill="#93c5fd" textAnchor="middle">{label}</text>
-    </g>
-  );
-}
-
 function Clamp({ x, y, closed, vertical }: { x: number; y: number; closed: boolean; vertical?: boolean }) {
   const c = closed ? "#ef4444" : "#71717a";
   return (
@@ -443,168 +498,261 @@ function Clamp({ x, y, closed, vertical }: { x: number; y: number; closed: boole
   );
 }
 
-/** CRRT machine connected in line: access after the oxygenator, return before it (between pump and oxygenator). */
+/** A length of PVC tubing: clear wall, blood inside, moving cells while there is flow. */
+function Tubing({ pts, color, flowing, dur, label, onClick, shake }: { pts: Pt[]; color: string; flowing: boolean; dur: string; label: string; onClick?: (e: React.MouseEvent) => void; shake?: boolean }) {
+  const path = d(pts);
+  return (
+    <g className={onClick ? "cursor-pointer" : undefined} onClick={onClick} role={onClick ? "button" : undefined} aria-label={label}>
+      <path d={path} stroke="transparent" strokeWidth={16} fill="none" />
+      <path d={path} stroke="#e4e4e7" strokeOpacity={0.55} strokeWidth={9} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={path} stroke={color} strokeWidth={6} fill="none" strokeLinejoin="round" strokeLinecap="round">
+        {shake && <animateTransform attributeName="transform" type="translate" values="0 0;0 1.5;0 -1.5;0 0" dur="0.25s" repeatCount="indefinite" />}
+      </path>
+      {flowing && (
+        <path d={path} stroke="#fafafa" strokeOpacity={0.35} strokeWidth={2} fill="none" strokeDasharray="2 14" strokeLinecap="round">
+          <animate attributeName="stroke-dashoffset" values="32;0" dur={dur} repeatCount="indefinite" />
+        </path>
+      )}
+    </g>
+  );
+}
+
+/** CRRT machine in line: access from the post-oxygenator line, return into the pre-oxygenator luer. */
 function CrrtLimb({ crrt, color }: { crrt: NonNullable<ECMOCircuitMap["crrt"]>; color: string }) {
   const running = crrt.state === "running" && crrt.blood_flow_lpm > 0;
-  const ACCESS = "M164 120 L164 98 L357 98 L357 298 L356 298";
-  const RETURN = "M302 300 L242 300 L242 336";
+  const ACCESS = `M${PX} 206 L392 206 L392 470 L400 470`;
+  const RETURN = "M455 440 L455 382";
   const edge = crrt.alarm ? "#f87171" : "#2dd4bf";
-  const flow = (d: string, dur: string) =>
+  const flow = (p: string, dur: string) =>
     running ? (
-      <path d={d} stroke="#fafafa" strokeOpacity={0.4} strokeWidth={1.5} fill="none" strokeDasharray="2 10" strokeLinecap="round">
+      <path d={p} stroke="#fafafa" strokeOpacity={0.4} strokeWidth={1.5} fill="none" strokeDasharray="2 10" strokeLinecap="round">
         <animate attributeName="stroke-dashoffset" values="24;0" dur={dur} repeatCount="indefinite" />
       </path>
     ) : null;
   return (
     <g aria-label="CRRT connected to the ECMO circuit">
-      <path d={ACCESS} stroke={color} strokeWidth={4} fill="none" strokeLinecap="round" />
-      <path d={ACCESS} stroke={edge} strokeOpacity={0.55} strokeWidth={1} fill="none" strokeDasharray="3 3" transform="translate(0 -3.5)" />
+      <path d={ACCESS} stroke={color} strokeWidth={4} fill="none" strokeLinejoin="round" />
+      <path d={ACCESS} stroke={edge} strokeOpacity={0.55} strokeWidth={1} fill="none" strokeDasharray="3 3" transform="translate(-3.5 -3.5)" />
       {flow(ACCESS, "2.4s")}
-      <path d={RETURN} stroke={color} strokeWidth={4} fill="none" strokeLinecap="round" />
+      <path d={RETURN} stroke={color} strokeWidth={4} fill="none" />
       {flow(RETURN, "1.6s")}
-      <circle cx={164} cy={120} r={3.5} fill="#fafafa" stroke={edge} strokeWidth={1.5} />
-      <circle cx={242} cy={338} r={3.5} fill="#fafafa" stroke={edge} strokeWidth={1.5} />
-      <text x={170} y={92} fontSize={7.5} fill="#5eead4">CRRT access (post-oxygenator) {crrt.p_access > 0 ? "+" : ""}{fmt(crrt.p_access)} mmHg</text>
-      <text x={246} y={296} fontSize={7.5} fill="#5eead4" textAnchor="start">return (pre-oxy)</text>
-      <text x={246} y={318} fontSize={7.5} fill="#5eead4">+{fmt(crrt.p_return)} mmHg</text>
-      <rect x={302} y={268} width={54} height={60} rx={6} fill="#042f2e" stroke={edge} strokeWidth={crrt.alarm ? 2.5 : 1.5} />
-      <text x={329} y={283} fontSize={8.5} fill="#ccfbf1" textAnchor="middle" fontWeight={700}>CRRT</text>
-      <rect x={312} y={288} width={34} height={8} rx={2} fill={color} stroke="#5eead4" strokeWidth={0.8} />
-      <text x={329} y={308} fontSize={7.5} fill="#ccfbf1" textAnchor="middle" fontFamily="ui-monospace, monospace">{crrt.modality}</text>
-      <text x={329} y={320} fontSize={7.5} fill="#ccfbf1" textAnchor="middle" fontFamily="ui-monospace, monospace">
+      <circle cx={PX} cy={206} r={3.5} fill="#fafafa" stroke={edge} strokeWidth={1.5} />
+      <circle cx={455} cy={381} r={3.5} fill="#fafafa" stroke={edge} strokeWidth={1.5} />
+      <text x={398} y={200} fontSize={7.5} fill="#5eead4">CRRT access {crrt.p_access > 0 ? "+" : ""}{fmt(crrt.p_access)}</text>
+      <text x={451} y={404} fontSize={7.5} fill="#5eead4" textAnchor="end">CRRT</text>
+      <text x={451} y={413} fontSize={7.5} fill="#5eead4" textAnchor="end">return</text>
+      <text x={451} y={422} fontSize={7.5} fill="#5eead4" textAnchor="end">+{fmt(crrt.p_return)}</text>
+      <rect x={400} y={440} width={66} height={60} rx={6} fill="#042f2e" stroke={edge} strokeWidth={crrt.alarm ? 2.5 : 1.5} />
+      <text x={433} y={455} fontSize={8.5} fill="#ccfbf1" textAnchor="middle" fontWeight={700}>CRRT</text>
+      <rect x={413} y={460} width={40} height={8} rx={2} fill={color} stroke="#5eead4" strokeWidth={0.8} />
+      <text x={433} y={480} fontSize={7.5} fill="#ccfbf1" textAnchor="middle" fontFamily="ui-monospace, monospace">{crrt.modality}</text>
+      <text x={433} y={492} fontSize={7.5} fill="#ccfbf1" textAnchor="middle" fontFamily="ui-monospace, monospace">
         {running ? `${Math.round(crrt.blood_flow_lpm * 1000)} mL/min` : crrt.state.replace("_", " ")}
       </text>
     </g>
   );
 }
 
-function CircuitDrawing({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitMap; onPop: (k: PopKind, e: React.MouseEvent) => void }) {
+const diamond = (h: number) => `M${PX} ${PY - h} L${PX + h} ${PY} L${PX} ${PY + h} L${PX - h} ${PY} Z`;
+
+/** Generic integrated pump-oxygenator on its console (no manufacturer styling or marks). */
+function PumpOxygenator({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitMap; onPop: (k: PopKind, e: React.MouseEvent) => void }) {
   const n = map.nodes;
   const pre = so2Color(n.venous_so2);
   const post = so2Color(n.post_so2 ?? n.venous_so2);
-  const flowing = n.pump_flow_lpm > 0.2 && !ecmo.clamped;
   const spinDur = n.pump_rpm > 0 ? Math.max(0.15, 600 / n.pump_rpm) : 0;
-  const tube = 7;
-  const dash = flowing ? { strokeDasharray: "2 14", animate: true } : { strokeDasharray: undefined, animate: false };
-  // Flowing "cells" overlay on a tube path.
-  const Cells = ({ path, dur }: { path: string; dur: string }) =>
-    dash.animate ? (
-      <path d={path} stroke="#fafafa" strokeOpacity={0.35} strokeWidth={2} fill="none" strokeDasharray="2 14" strokeLinecap="round">
-        <animate attributeName="stroke-dashoffset" values="32;0" dur={dur} repeatCount="indefinite" />
-      </path>
-    ) : null;
-  const DRAIN = "M18 470 L250 470 Q262 470 262 458 L262 418";
-  const PUMP_OUT = "M262 372 L262 352 Q262 340 250 340 L232 340";
-  const RETURN = "M120 120 L120 70 Q120 58 108 58 L18 58";
-  const ox = { x: 120, y: 150, w: 112, h: 190 };
+  const exchanging = n.exchange_remaining_s > 0;
+  const pumpAlert = n.air || n.cavitation;
   return (
-    <svg viewBox="0 0 360 520" className="h-full max-h-[640px] w-full" role="img" aria-label="ECMO circuit schematic">
+    <g>
       <defs>
-        <linearGradient id="ecm-oxy" x1="0" y1="1" x2="0" y2="0">
+        <linearGradient id="ecm-bundle" x1="0" y1="1" x2="0" y2="0">
           <stop offset="0%" stopColor={pre} />
           <stop offset="100%" stopColor={post} />
         </linearGradient>
-        <pattern id="ecm-fibres" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="6" stroke="#000" strokeOpacity={0.25} strokeWidth={2} />
+        <pattern id="ecm-fibres" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="5" stroke="#7f1d1d" strokeOpacity={0.22} strokeWidth={1.2} />
         </pattern>
+        <linearGradient id="ecm-steel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f4f4f5" />
+          <stop offset="45%" stopColor="#a1a1aa" />
+          <stop offset="55%" stopColor="#d4d4d8" />
+          <stop offset="100%" stopColor="#71717a" />
+        </linearGradient>
+        <mask id="ecm-band-mask">
+          <rect x={410} y={334} width={222} height={32} fill="#fff" />
+          {[470, 520, 570].map((x) => (
+            <ellipse key={x} cx={x} cy={350} rx={17} ry={9} fill="#000" />
+          ))}
+        </mask>
       </defs>
-      <text x={8} y={20} fontSize={9} fill="#a1a1aa">from / to patient</text>
-      <text x={6} y={40} fontSize={8} fill="#fca5a5">◀ return</text>
-      <text x={6} y={490} fontSize={8} fill="#93c5fd">drainage ▶</text>
 
-      {/* bridge between the lines, normally clamped */}
-      <path d="M56 58 L56 470" stroke="#52525b" strokeWidth={4} strokeDasharray="6 4" fill="none" />
-      <Clamp x={56} y={264} closed vertical />
-      <text x={8} y={250} fontSize={7.5} fill="#a1a1aa">bridge</text>
-      <text x={8} y={290} fontSize={7.5} fill="#a1a1aa">clamped</text>
+      {/* console */}
+      <rect x={382} y={140} width={260} height={382} rx={14} fill="#1f1f23" stroke="#52525b" strokeWidth={1.5} />
+      <rect x={462} y={292} width={116} height={176} rx={8} fill="#0a0a0a" stroke="#27272a" />
+      {Array.from({ length: 9 }, (_, i) => (
+        <line key={i} x1={548} x2={574} y1={300 + i * 7} y2={300 + i * 7} stroke="#27272a" strokeWidth={2} />
+      ))}
+      <text x={390} y={514} fontSize={7.5} fill="#71717a">pump-oxygenator console</text>
 
-      {/* drainage line */}
-      <g className="cursor-pointer" onClick={(e) => onPop("venous", e)} role="button" aria-label="Drainage line">
-        <path d={DRAIN} stroke="transparent" strokeWidth={18} fill="none" />
-        <path d={DRAIN} stroke={pre} strokeWidth={tube} fill="none" strokeLinecap="round">
-          {n.chatter && <animateTransform attributeName="transform" type="translate" values="0 0;0 1.5;0 -1.5;0 0" dur="0.25s" repeatCount="indefinite" />}
-        </path>
-        <Cells path={DRAIN} dur="1.2s" />
+      {/* sweep gas blender */}
+      <g fontFamily="ui-monospace, monospace">
+        <rect x={584} y={166} width={54} height={56} rx={5} fill="#09090b" stroke="#a3e635" strokeOpacity={0.6} />
+        <text x={611} y={178} fontSize={7.5} fill="#bef264" textAnchor="middle">sweep</text>
+        <text x={611} y={194} fontSize={10} fill="#ecfccb" textAnchor="middle" fontWeight={700}>{fmt(ecmo.sweep_lpm, 1)}</text>
+        <text x={611} y={204} fontSize={7} fill="#a3e635" textAnchor="middle">L/min</text>
+        <text x={611} y={216} fontSize={8} fill="#ecfccb" textAnchor="middle">FdO₂ {fmt(ecmo.fio2, 2)}</text>
       </g>
-      <Clamp x={32} y={470} closed={ecmo.clamped} />
-      <Port x={110} y={470} label="P ven" value={`${fmt(n.venous_p)} mmHg`} tone={n.chatter ? "#f87171" : "#93c5fd"} />
-      {n.chatter && <text x={120} y={500} fontSize={8} fill="#f87171" fontWeight={700}>LINE CHATTER</text>}
-      <SamplePort x={180} y={470} label="pre-pump" />
+      <path d="M611 222 L611 290 L580 310" stroke="#a3e635" strokeWidth={2.5} fill="none" strokeDasharray="4 3">
+        {ecmo.sweep_lpm > 0 && <animate attributeName="stroke-dashoffset" values="14;0" dur="0.8s" repeatCount="indefinite" />}
+      </path>
+      {/* gas exhaust */}
+      <path d="M486 412 L476 426" stroke="#a3e635" strokeOpacity={0.5} strokeWidth={2.5} strokeDasharray="3 2">
+        <title>sweep gas exhaust</title>
+      </path>
 
-      {/* centrifugal pump */}
+      {/* heater-exchanger water lines */}
+      <path d="M479 296 H444" stroke="#60a5fa" strokeWidth={3} />
+      <path d="M471 304 H444" stroke="#fb923c" strokeWidth={3} />
+      <text x={440} y={296} fontSize={7} fill="#a1a1aa" textAnchor="end">heater-</text>
+      <text x={440} y={306} fontSize={7} fill="#a1a1aa" textAnchor="end">exchanger</text>
+
+      {/* housing: red diamond frame with a clear shell */}
+      {n.clot && (
+        <path d={diamond(PH + 9)} fill="none" stroke="#ef4444" strokeWidth={3} strokeLinejoin="round">
+          <animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite" />
+        </path>
+      )}
+      <path d={diamond(PH)} className="cursor-pointer" onClick={(e) => onPop("oxygenator", e)} fill="#e2e8f0" fillOpacity={0.1} stroke="#dc2626" strokeWidth={12} strokeLinejoin="round" strokeDasharray={exchanging ? "14 8" : undefined} />
+      <path d={diamond(PH - 7)} fill="none" stroke="#fecaca" strokeOpacity={0.45} strokeWidth={1} strokeLinejoin="round" />
+      <path d={diamond(PH - 3)} fill="none" stroke="#7f1d1d" strokeOpacity={0.6} strokeWidth={1} strokeLinejoin="round" />
+
+      {/* fibre bundle (oxygenator): click for oxygenator actions */}
+      <g className="cursor-pointer" onClick={(e) => onPop("oxygenator", e)} role="button" aria-label="Oxygenator">
+        {/* clear shell between frame and bundle */}
+        <path d={diamond(PH - 6)} fill="#e2e8f0" fillOpacity={0.16} />
+        {/* hollow-fibre mat: pale, tinted by the blood passing through it (pre at the bottom, post at the top) */}
+        <path d={diamond(70)} fill="#f5f5f4" fillOpacity={0.85} stroke="#f8fafc" strokeOpacity={0.7} strokeWidth={1.2} strokeLinejoin="round" />
+        <path d={diamond(70)} fill="url(#ecm-bundle)" fillOpacity={0.62} />
+        <path d={diamond(70)} fill="url(#ecm-fibres)" />
+        <path d={diamond(62)} fill="none" stroke="#fff" strokeOpacity={0.35} strokeWidth={0.8} strokeLinejoin="round" />
+        <path d={`M${PX - 52} ${PY - 18} L${PX} ${PY - 70} L${PX + 18} ${PY - 52}`} stroke="#fff" strokeOpacity={0.35} strokeWidth={2} fill="none" />
+        {n.clot && [[492, 324], [510, 330], [531, 322], [549, 328], [520, 316], [500, 380], [540, 384]].map(([cx, cy], i) => <circle key={i} cx={cx} cy={cy} r={3.6} fill="#1c1917" opacity={0.85} />)}
+        <rect x={PX - 30} y={292} width={60} height={18} rx={4} fill={n.delta_p > 50 ? "#dc2626" : "#09090b"} fillOpacity={0.9} stroke="#fafafa" strokeOpacity={0.4} />
+        <text x={PX} y={305} fontSize={10} fill="#fafafa" textAnchor="middle" fontFamily="ui-monospace, monospace" fontWeight={700}>ΔP {fmt(n.delta_p)}</text>
+        {exchanging && <text x={PX} y={384} fontSize={8} fill="#fde047" textAnchor="middle" fontWeight={700}>EXCHANGE {fmt(n.exchange_remaining_s)} s</text>}
+        {n.clot && !exchanging && <text x={PX} y={384} fontSize={8} fill="#fecaca" textAnchor="middle" fontWeight={700}>CLOT / FIBRIN</text>}
+      </g>
+
+      {/* metal holder band with three windows, clipped to the console */}
+      <g pointerEvents="none">
+      <g mask="url(#ecm-band-mask)">
+        <rect x={414} y={337} width={214} height={26} rx={7} fill="url(#ecm-steel)" stroke="#52525b" strokeWidth={0.8} />
+      </g>
+      {[470, 520, 570].map((x) => (
+        <ellipse key={x} cx={x} cy={350} rx={17} ry={9} fill="none" stroke="#71717a" strokeWidth={1} />
+      ))}
+      {[421, 619].map((x) => (
+        <circle key={x} cx={x} cy={350} r={2.5} fill="#3f3f46" />
+      ))}
+      <rect x={624} y={339} width={16} height={22} rx={6} fill="#facc15" stroke="#a16207" strokeWidth={0.8} />
+      </g>
+
+      {/* integrated centrifugal pump head at the inlet corner */}
       <g className="cursor-pointer" onClick={(e) => onPop("pump", e)} role="button" aria-label="Centrifugal pump">
-        <circle cx={262} cy={395} r={24} fill="#18181b" stroke={n.air || n.cavitation ? "#ef4444" : "#a1a1aa"} strokeWidth={2.5} />
-        <circle cx={262} cy={395} r={16} fill={pre} opacity={0.85} />
+        <circle cx={PX} cy={412} r={22} fill="#f1f5f9" fillOpacity={0.15} stroke={pumpAlert ? "#ef4444" : "#e2e8f0"} strokeWidth={pumpAlert ? 2.5 : 1.5} />
+        <circle cx={PX} cy={412} r={16} fill={pre} opacity={0.9} />
         <g>
           {[0, 60, 120, 180, 240, 300].map((a) => (
-            <path key={a} d="M262 395 q6 -6 3 -14" stroke="#e4e4e7" strokeWidth={2} fill="none" transform={`rotate(${a} 262 395)`} />
+            <path key={a} d={`M${PX} 412 q6 -6 3 -14`} stroke="#e4e4e7" strokeWidth={2} fill="none" transform={`rotate(${a} ${PX} 412)`} />
           ))}
-          {spinDur > 0 && !n.air && <animateTransform attributeName="transform" type="rotate" from="0 262 395" to="360 262 395" dur={`${spinDur}s`} repeatCount="indefinite" />}
+          {spinDur > 0 && !n.air && <animateTransform attributeName="transform" type="rotate" from={`0 ${PX} 412`} to={`360 ${PX} 412`} dur={`${spinDur}s`} repeatCount="indefinite" />}
         </g>
-        {n.air && [0, 1, 2].map((i) => <circle key={i} cx={254 + i * 7} cy={388 + (i % 2) * 8} r={3} fill="#fafafa" />)}
-        <rect x={290} y={375} width={68} height={40} rx={4} fill="#09090b" stroke="#38bdf8" strokeOpacity={0.6} />
-        <text x={295} y={390} fontSize={9.5} fill="#e0f2fe" fontFamily="ui-monospace, monospace" fontWeight={700}>{fmt(n.pump_rpm)} rpm</text>
-        <text x={295} y={406} fontSize={9.5} fill="#e0f2fe" fontFamily="ui-monospace, monospace">{fmt(n.pump_flow_lpm, 2)} L/min</text>
-        {(n.air || n.cavitation) && <text x={262} y={436} fontSize={8} fill="#f87171" textAnchor="middle" fontWeight={700}>{n.air ? "AIR IN PUMP" : "CAVITATION"}</text>}
+        <circle cx={PX} cy={412} r={3} fill="#e4e4e7" />
+        {n.air && [0, 1, 2].map((i) => <circle key={i} cx={PX - 8 + i * 7} cy={405 + (i % 2) * 8} r={3} fill="#fafafa" />)}
       </g>
-      <text x={234} y={392} fontSize={7.5} fill="#71717a" textAnchor="end">centrifugal</text>
-      <text x={234} y={402} fontSize={7.5} fill="#71717a" textAnchor="end">pump</text>
 
-      {/* pump -> oxygenator */}
-      <path d={PUMP_OUT} stroke={pre} strokeWidth={tube} fill="none" strokeLinecap="round" />
-      <Cells path={PUMP_OUT} dur="0.6s" />
-      <Port x={250} y={340} label="P int" value={`${fmt(n.p_int)} mmHg`} tone="#e4e4e7" side="right" />
+      {/* red connectors */}
+      <rect x={PX - 7} y={OUTLET[1]} width={14} height={20} rx={2} fill="#dc2626" stroke="#7f1d1d" />
+      <rect x={PX - 7} y={442} width={14} height={INLET[1] - 442} rx={2} fill="#dc2626" stroke="#7f1d1d" />
 
-      {/* oxygenator with heater-exchanger and sweep gas */}
-      <g className="cursor-pointer" onClick={(e) => onPop("oxygenator", e)} role="button" aria-label="Oxygenator">
-        <rect x={ox.x} y={ox.y} width={ox.w} height={ox.h} rx={14} fill="url(#ecm-oxy)" stroke={n.clot ? "#ef4444" : "#d4d4d8"} strokeWidth={n.clot ? 3 : 1.5} strokeDasharray={n.exchange_remaining_s > 0 ? "6 4" : undefined} />
-        <rect x={ox.x} y={ox.y} width={ox.w} height={ox.h} rx={14} fill="url(#ecm-fibres)" />
-        {n.clot && [[150, 290], [175, 305], [200, 280], [160, 315], [190, 318]].map(([cx, cy], i) => <circle key={i} cx={cx} cy={cy} r={4} fill="#1c1917" opacity={0.85} />)}
-        <text x={ox.x + ox.w / 2} y={ox.y + 92} fontSize={10} fill="#fafafa" textAnchor="middle" fontWeight={700}>OXYGENATOR</text>
-        <rect x={ox.x + 26} y={ox.y + 100} width={60} height={20} rx={4} fill={n.delta_p > 50 ? "#dc2626" : "#18181b"} stroke="#fafafa" strokeOpacity={0.4} />
-        <text x={ox.x + ox.w / 2} y={ox.y + 114} fontSize={10} fill="#fafafa" textAnchor="middle" fontFamily="ui-monospace, monospace" fontWeight={700}>ΔP {fmt(n.delta_p)}</text>
-        {n.exchange_remaining_s > 0 && <text x={ox.x + ox.w / 2} y={ox.y + 140} fontSize={9} fill="#fde047" textAnchor="middle" fontWeight={700}>EXCHANGE {fmt(n.exchange_remaining_s)} s</text>}
-        {n.clot && <text x={ox.x + ox.w / 2} y={ox.y + 140} fontSize={9} fill="#fecaca" textAnchor="middle" fontWeight={700}>CLOT / FIBRIN</text>}
+      {/* pre-oxygenator pressure port on the housing */}
+      <Port x={566} y={396} label="P int" value={`${fmt(n.p_int)} mmHg`} tone="#e4e4e7" side="right" />
+
+      {/* console display */}
+      <g className="cursor-pointer" onClick={(e) => onPop("pump", e)} fontFamily="ui-monospace, monospace">
+        <rect x={548} y={432} width={88} height={74} rx={5} fill="#09090b" stroke={pumpAlert ? "#ef4444" : "#38bdf8"} strokeOpacity={0.7} />
+        <text x={556} y={448} fontSize={10} fill="#e0f2fe" fontWeight={700}>{fmt(n.pump_rpm)} rpm</text>
+        <text x={556} y={462} fontSize={10} fill="#e0f2fe">{fmt(n.pump_flow_lpm, 2)} L/min</text>
+        <text x={556} y={478} fontSize={8.5} fill="#a1a1aa">SpreO₂</text>
+        <text x={630} y={478} fontSize={9} fill={pre} textAnchor="end" fontWeight={700}>{pct(n.venous_so2)}</text>
+        <text x={556} y={492} fontSize={8.5} fill="#a1a1aa">SpostO₂</text>
+        <text x={630} y={492} fontSize={9} fill={post} textAnchor="end" fontWeight={700}>{pct(n.post_so2)}</text>
+        {pumpAlert && <text x={592} y={503} fontSize={7.5} fill="#f87171" textAnchor="middle" fontWeight={700}>{n.air ? "AIR IN PUMP" : "CAVITATION"}</text>}
       </g>
-      {/* heater-exchanger water lines */}
-      <path d={`M${ox.x} ${ox.y + 150} h-30`} stroke="#60a5fa" strokeWidth={3} />
-      <path d={`M${ox.x} ${ox.y + 165} h-30`} stroke="#fb923c" strokeWidth={3} />
-      <text x={ox.x - 4} y={ox.y + 180} fontSize={7} fill="#a1a1aa" textAnchor="end">heater-</text>
-      <text x={ox.x - 4} y={ox.y + 189} fontSize={7} fill="#a1a1aa" textAnchor="end">exchanger</text>
-      {/* sweep gas */}
-      <path d={`M${ox.x + ox.w} ${ox.y + 30} h40`} stroke="#a3e635" strokeWidth={2.5} strokeDasharray="4 3">
-        {ecmo.sweep_lpm > 0 && <animate attributeName="stroke-dashoffset" values="0;14" dur="0.8s" repeatCount="indefinite" />}
-      </path>
-      <text x={ox.x + ox.w + 6} y={ox.y + 22} fontSize={8} fill="#bef264">sweep gas in</text>
-      <text x={ox.x + ox.w + 6} y={ox.y + 46} fontSize={8.5} fill="#ecfccb" fontFamily="ui-monospace, monospace">{fmt(ecmo.sweep_lpm, 1)} L/min · FdO₂ {fmt(ecmo.fio2, 2)}</text>
-      <path d={`M${ox.x + ox.w} ${ox.y + ox.h - 60} h40`} stroke="#a3e635" strokeOpacity={0.5} strokeWidth={2.5} strokeDasharray="4 3" />
-      <text x={ox.x + ox.w + 6} y={ox.y + ox.h - 66} fontSize={8} fill="#a3e635" fillOpacity={0.7}>gas exhaust ▶</text>
+    </g>
+  );
+}
 
-      {/* oxygenator -> return line */}
-      <g className="cursor-pointer" onClick={(e) => onPop("tip-return", e)} role="button" aria-label="Return line">
-        <path d={`M176 150 L176 120 L120 120`} stroke={post} strokeWidth={tube} fill="none" strokeLinecap="round" />
-        <path d={RETURN} stroke="transparent" strokeWidth={18} fill="none" />
-        <path d={RETURN} stroke={post} strokeWidth={tube} fill="none" strokeLinecap="round" />
-        <Cells path={`M176 150 L176 120 L120 120 L120 70 Q120 58 108 58 L18 58`} dur="1.2s" />
-      </g>
-      <Port x={176} y={132} label="P post / P art" value={`${fmt(n.p_post)} mmHg`} tone="#fca5a5" side="right" />
-      <SamplePort x={150} y={120} label="post-oxy" />
-      {/* flow probe */}
-      <rect x={76} y={48} width={22} height={20} rx={3} fill="#27272a" stroke="#a1a1aa" />
-      <text x={87} y={44} fontSize={7.5} fill="#a1a1aa" textAnchor="middle">flow probe</text>
-      <text x={87} y={82} fontSize={9} fill="#fafafa" textAnchor="middle" fontFamily="ui-monospace, monospace">{fmt(n.pump_flow_lpm, 1)}</text>
-      <Clamp x={32} y={58} closed={ecmo.clamped} />
+function ConnectedMap({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitMap; onPop: (k: PopKind, e: React.MouseEvent) => void }) {
+  const n = map.nodes;
+  const c = map.cannulae;
+  const pre = so2Color(n.venous_so2 ?? map.mixed_venous_so2);
+  const post = so2Color(n.return_so2 ?? n.post_so2);
+  const flowing = n.pump_flow_lpm > 0.2 && !ecmo.clamped;
+  const dKey = drainageRoute(c).key;
+  const rKey: SiteKey = c.configuration === "VV_Dual_Lumen" ? "rij_dual" : (returnRoute(c)?.key ?? "fem_art");
+  const drain = drainageTube(dKey);
+  const ret = returnTube(rKey);
+  const dMid = longestSegmentMid(drain);
+  const rMid = longestSegmentMid(ret);
+  // Crop the empty tubing lanes above the head when no line runs over the top.
+  const top = [drain, ret].some((t) => t.some((p) => p[1] < 50)) || c.vent_limb === "v_av" ? 0 : 46;
+  return (
+    <svg viewBox={`0 ${top} ${VIEW_W} ${VIEW_H - top}`} className="h-full w-full" role="img" aria-label="ECMO patient connected to the circuit">
+      <defs>
+        <marker id="ecm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#fca5a5" />
+        </marker>
+        <radialGradient id="ecm-water">
+          <stop offset="0%" stopColor="#fde68a" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="#fde68a" stopOpacity="0" />
+        </radialGradient>
+      </defs>
 
-      {/* saturations pre / post */}
-      <g fontFamily="ui-monospace, monospace">
-        <rect x={244} y={212} width={110} height={46} rx={5} fill="#09090b" stroke="#52525b" />
-        <text x={252} y={228} fontSize={9} fill="#a1a1aa">S pre O₂</text>
-        <text x={346} y={228} fontSize={10} fill={pre} textAnchor="end" fontWeight={700}>{pct(n.venous_so2)}</text>
-        <text x={252} y={248} fontSize={9} fill="#a1a1aa">S post O₂</text>
-        <text x={346} y={248} fontSize={10} fill={post} textAnchor="end" fontWeight={700}>{pct(n.post_so2)}</text>
+      <PumpOxygenator ecmo={ecmo} map={map} onPop={onPop} />
+      <g transform={`translate(0 ${OY})`}>
+        <AnatomyLayer ecmo={ecmo} map={map} onPop={onPop} />
       </g>
+
+      {/* external tubing from the cannulae to the pump-oxygenator and back */}
+      {c.vent_limb === "v_av" && (
+        <g>
+          <Tubing pts={VENT_TUBE} color={post} flowing={flowing} dur="2.2s" label="V-AV limb" />
+          <circle cx={PX} cy={150} r={5} fill="#fafafa" stroke="#71717a" />
+        </g>
+      )}
+      <Tubing pts={drain} color={pre} flowing={flowing} dur="2.4s" label="Drainage line" onClick={(e) => onPop("venous", e)} shake={n.chatter} />
+      <Tubing pts={ret} color={post} flowing={flowing} dur="2.4s" label="Return line" onClick={(e) => onPop("tip-return", e)} />
+      <circle cx={drain[0][0]} cy={drain[0][1]} r={3.5} fill="#fafafa" stroke="#52525b" />
+      <circle cx={ret[ret.length - 1][0]} cy={ret[ret.length - 1][1]} r={3.5} fill="#fafafa" stroke="#52525b" />
+      <TubeLabel at={dMid} text="drainage line" tone="#93c5fd" />
+      <TubeLabel at={rMid} text="return line" tone="#fca5a5" />
+
+      {/* drainage line: clamp and venous pressure */}
+      <Clamp x={PX} y={490} closed={ecmo.clamped} vertical />
+      <Port x={PX} y={540} label="P ven" value={`${fmt(n.venous_p)} mmHg`} tone={n.chatter ? "#f87171" : "#93c5fd"} />
+      {n.chatter && <text x={PX + 14} y={568} fontSize={8} fill="#f87171" fontWeight={700}>LINE CHATTER</text>}
+
+      {/* return line: post-oxygenator pressure, CRRT tap, flow probe, clamp */}
+      <Port x={PX} y={226} label="P post" value={`${fmt(n.p_post)} mmHg`} tone="#fca5a5" side="left" />
       {map.crrt && <CrrtLimb crrt={map.crrt} color={post} />}
-      {ecmo.clamped && <text x={180} y={510} fontSize={10} fill="#f87171" textAnchor="middle" fontWeight={700}>LINES CLAMPED</text>}
+      <rect x={PX - 10} y={178} width={20} height={16} rx={3} fill="#27272a" stroke="#a1a1aa" />
+      <text x={PX + 14} y={184} fontSize={7} fill="#a1a1aa">flow probe</text>
+      <text x={PX + 14} y={195} fontSize={9} fill="#fafafa" fontFamily="ui-monospace, monospace">{fmt(n.pump_flow_lpm, 1)} L/min</text>
+      <Clamp x={PX} y={164} closed={ecmo.clamped} vertical />
+
+      {ecmo.clamped && <text x={VIEW_W / 2} y={612} fontSize={10} fill="#f87171" textAnchor="middle" fontWeight={700}>LINES CLAMPED</text>}
     </svg>
   );
 }
@@ -792,12 +940,13 @@ function PopoverBody({ pop, ecmo, map, close }: { pop: Pop; ecmo: ECMOStatus; ma
   );
 }
 
+
 // ------------------------------------------------------------------ main
 export default function EcmoCircuitAndCannulaMap() {
   const ecmo = useSimStore((s) => s.readouts?.ecmo ?? null);
   const [expanded, setExpanded] = useState(false);
   const [pop, setPop] = useState<Pop | null>(null);
-  const [circuitView, setCircuitView] = useState<"drawing" | "values">("drawing");
+  const [view, setView] = useState<"picture" | "values">("picture");
   const wrap = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -835,52 +984,51 @@ export default function EcmoCircuitAndCannulaMap() {
   return (
     <section
       aria-label="ECMO patient and circuit map"
-      className={
-        expanded
-          ? "fixed inset-0 z-[55] overflow-auto bg-zinc-950 p-4"
-          : "@container rounded-xl border border-white/10 bg-zinc-900/80 p-3"
-      }
+      className={expanded ? "fixed inset-0 z-[55] overflow-auto bg-zinc-950 p-4" : "rounded-xl border border-white/10 bg-zinc-900/80 p-3"}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-bold uppercase tracking-wider text-white/80">ECMO patient &amp; circuit map</h2>
-          <div className="text-xs text-white/50">{configLabel[map.cannulae.configuration] ?? map.cannulae.configuration} · click a cannula tip, the DPC or a circuit node</div>
+          <div className="text-xs text-white/50">{configLabel[map.cannulae.configuration] ?? map.cannulae.configuration} · click a cannula tip, the tubing, the pump head, the fibre bundle or the DPC</div>
         </div>
         <button onClick={() => setExpanded((x) => !x)} className="rounded border border-white/20 px-3 py-1 text-sm text-white/80 hover:bg-white/10">
           {expanded ? "Dock" : "Expand"}
         </button>
       </div>
-      <div ref={wrap} className="relative" onClick={() => setPop(null)}>
-        <div className={`grid gap-3 ${expanded ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : "@xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"}`}>
-          <div className={`rounded-lg bg-black/40 p-1 ${expanded ? "h-[80vh]" : ""}`}>
-            <AnatomyPane ecmo={ecmo} map={map} onPop={openPop} />
-          </div>
-          <div className="min-w-0">
-            <div className="mb-1 flex gap-1 text-xs" role="tablist" aria-label="Circuit view">
-              {(["drawing", "values"] as const).map((v) => (
-                <button
-                  key={v}
-                  role="tab"
-                  aria-selected={circuitView === v}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCircuitView(v);
-                  }}
-                  className={`rounded px-2 py-1 ${circuitView === v ? "bg-white/15 text-white" : "text-white/55 hover:bg-white/10"}`}
-                >
-                  {v === "drawing" ? "Circuit drawing" : "Values"}
-                </button>
-              ))}
-            </div>
-            {circuitView === "drawing" ? (
-              <div className={`rounded-lg bg-black/40 p-1 ${expanded ? "h-[76vh]" : ""}`}>
-                <CircuitDrawing ecmo={ecmo} map={map} onPop={openPop} />
-              </div>
-            ) : (
-              <CircuitPane ecmo={ecmo} map={map} onPop={openPop} />
-            )}
-          </div>
+      <div className="mb-1 flex flex-wrap items-center gap-1 text-xs">
+        <div role="tablist" aria-label="Circuit view" className="flex gap-1">
+          {(["picture", "values"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`rounded px-2 py-1 ${view === v ? "bg-white/15 text-white" : "text-white/55 hover:bg-white/10"}`}
+            >
+              {v === "picture" ? "Patient + circuit" : "Values"}
+            </button>
+          ))}
         </div>
+        <div className="ml-auto flex flex-wrap gap-x-3 font-mono text-[11px] text-white/70">
+          <span>
+            Upper body SO₂ <b style={{ color: so2Color(map.upper_body_so2) }} className="brightness-150">{pct(map.upper_body_so2)}</b>
+          </span>
+          <span>
+            Lower body SO₂ <b style={{ color: so2Color(map.lower_body_so2) }} className="brightness-150">{pct(map.lower_body_so2)}</b>
+          </span>
+          <span>
+            Mixed venous <b style={{ color: so2Color(map.mixed_venous_so2) }} className="brightness-150">{pct(map.mixed_venous_so2)}</b>
+          </span>
+        </div>
+      </div>
+      <div ref={wrap} className="relative" onClick={() => setPop(null)}>
+        {view === "picture" ? (
+          <div className={`rounded-lg bg-black/40 p-1 ${expanded ? "mx-auto h-[82vh] max-w-[1100px]" : ""}`}>
+            <ConnectedMap ecmo={ecmo} map={map} onPop={openPop} />
+          </div>
+        ) : (
+          <CircuitPane ecmo={ecmo} map={map} onPop={openPop} />
+        )}
         {pop && (
           <div
             role="dialog"
