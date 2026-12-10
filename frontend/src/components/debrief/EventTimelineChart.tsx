@@ -70,6 +70,8 @@ export default function EventTimelineChart({ session }: { session: SessionLog })
     }
     for (const c of session.communications)
       if (c.kind === "order" && c.actor.kind === "human") out.push({ t: c.t_s, lane: "order", text: `${c.actor.name}: “${c.text}”` });
+      else if (c.kind === "team_order") out.push({ t: c.t_s, lane: "order", text: `${c.actor.name} → ${c.to?.name ?? "?"}: “${c.text}”` });
+      else if (c.kind === "team_callout") out.push({ t: c.t_s, lane: "order", text: `📣 ${c.actor.name}: ${c.text}` });
     return out;
   }, [session]);
 

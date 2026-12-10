@@ -569,7 +569,7 @@ export interface TelemetryFrame {
   cxr_pending?: number;
 }
 
-export type HumanRole = "attending" | "fellow" | "perfusionist" | "app" | "nurse" | "instructor";
+export type HumanRole = "attending" | "fellow" | "resident" | "perfusionist" | "app" | "nurse" | "instructor";
 export type AiRole = "ai_perfusionist" | "ai_nurse";
 
 export interface Actor {
@@ -578,7 +578,21 @@ export interface Actor {
   kind: "human" | "ai" | "system";
 }
 
-export type TimelineKind = "order" | "readback" | "clarify" | "action" | "callout" | "result" | "speech" | "scenario" | "system";
+export type TimelineKind =
+  | "order"
+  | "readback"
+  | "clarify"
+  | "action"
+  | "callout"
+  | "result"
+  | "speech"
+  | "scenario"
+  | "system"
+  // person-to-person team communication
+  | "team_order"
+  | "team_status"
+  | "team_callout"
+  | "chat";
 
 /** One line of the closed-loop order / event timeline (feeds the debrief). */
 export interface TimelineEntry {
@@ -588,9 +602,83 @@ export interface TimelineEntry {
   kind: TimelineKind;
   actor: Actor;
   text: string;
-  channel: "voice" | "text" | "ui" | "ai" | "scenario" | "monitor";
+  channel: "voice" | "text" | "ui" | "ai" | "scenario" | "monitor" | "team";
   command: Record<string, unknown> | null;
+  /** Addressee of a directed team order, message or voice line. */
+  to?: Actor | null;
+  /** Team order / callout id. */
+  ref?: string | null;
 }
+
+/* ---------------------------------------------------------------- team communication */
+export type TeamRole = HumanRole;
+export type VoiceTarget = "everyone" | "team" | "member";
+export type OrderStatus = "sent" | "acknowledged" | "done" | "unable";
+
+export const CALLOUTS = {
+  map_low: "MAP below 60",
+  suction: "Suction alarm",
+  flow_drop: "Device flow dropping",
+  arrhythmia: "New arrhythmia",
+  desat: "Desaturating",
+  bleeding: "Bleeding",
+  need_help: "I need help at the bedside",
+  cpr: "Pulseless: starting CPR",
+} as const;
+export type CalloutCode = keyof typeof CALLOUTS;
+
+/** Seconds before an unacknowledged order turns red (matches the backend's ACK_TARGET_S). */
+export const ACK_TARGET_S = 15;
+
+export interface TeamMember {
+  member_id: string;
+  name: string;
+  role: TeamRole;
+  joined_s: number;
+  talking: boolean;
+  talk_target: VoiceTarget;
+  talk_to: string | null;
+}
+
+export interface TeamOrder {
+  order_id: string;
+  from_member: string;
+  from_actor: Actor;
+  to_member: string;
+  to_actor: Actor;
+  text: string;
+  status: OrderStatus;
+  sent_s: number;
+  acknowledged_s: number | null;
+  done_s: number | null;
+  unable_s: number | null;
+  note: string | null;
+}
+
+export interface TeamCallout {
+  callout_id: string;
+  code: CalloutCode;
+  label: string;
+  from_member: string;
+  from_actor: Actor;
+  sent_s: number;
+  answered_by: Actor | null;
+  answered_s: number | null;
+}
+
+/** Client -> server team messages (sent as {request_id, team}). */
+export type TeamMessage =
+  | { type: "hello"; name: string; role: TeamRole }
+  | { type: "talking"; on: boolean; target: VoiceTarget; to_member?: string | null }
+  | { type: "order"; to_member: string; text: string }
+  | { type: "order_status"; order_id: string; status: "acknowledged" | "done" | "unable"; note?: string | null }
+  | { type: "chat"; text: string; to_member?: string | null }
+  | { type: "callout"; code: CalloutCode }
+  | { type: "callout_ack"; callout_id: string }
+  | { type: "voice_line"; text: string; target: VoiceTarget; to_member?: string | null }
+  | { type: "rtc"; to_member: string; data: RtcData };
+
+export type RtcData = { sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit; bye?: boolean; ready?: boolean };
 
 export type ServerMessage =
   | {
@@ -604,6 +692,9 @@ export type ServerMessage =
       paused?: boolean;
     }
   | { type: "room_state"; paused: boolean }
+  | { type: "team_state"; room_id: string; members: TeamMember[]; orders: TeamOrder[]; callouts: TeamCallout[]; you: string | null }
+  | { type: "rtc"; from_member: string; data: RtcData }
+  | { type: "team_ack"; request_id: string | null; action: string; ref: string | null }
   | { type: "timeline"; room_id: string; entry: TimelineEntry }
   | { type: "tick"; room_id: string; tick: number; frame: TelemetryFrame }
   | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | LabReport | PacemakerStatus | null }

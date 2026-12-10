@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { backendWsUrl, type Command, type ServerMessage } from "@/lib/telemetry";
+import { backendWsUrl, type Command, type ServerMessage, type TeamMessage, type TeamRole } from "@/lib/telemetry";
 import { waveforms } from "@/lib/waveformBuffer";
-import { useSimStore } from "@/store/useSimStore";
+import { restoreMe, useSimStore } from "@/store/useSimStore";
 
 /** Numerics refresh rate. Bedside monitors update numbers ~1-4 Hz; waveforms are unaffected. */
 const READOUT_INTERVAL_MS = 250;
@@ -15,6 +15,7 @@ const READOUT_INTERVAL_MS = 250;
  */
 export function useTelemetrySocket(roomId: string, scenario?: string): void {
   useEffect(() => {
+    restoreMe(); // saved name / role before the first hello, so the roster is right from the start
     const store = useSimStore.getState();
     let ws: WebSocket | null = null;
     let closed = false;
@@ -40,7 +41,26 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
       } catch {}
     };
 
+    // Join the room roster with my name and role, and again whenever they change.
+    let lastHello = "";
+    const sayHello = () => {
+      const { me } = useSimStore.getState();
+      if (!ws || ws.readyState !== WebSocket.OPEN || me.role === "system" || me.kind !== "human") return;
+      const role = me.role as TeamRole;
+      const key = `${me.name}|${role}|${ws.url}`;
+      if (key === lastHello) return;
+      lastHello = key;
+      ws.send(JSON.stringify({ team: { type: "hello", name: me.name.trim() || "Clinician", role } }));
+    };
+    let helloTimer: ReturnType<typeof setTimeout> | undefined;
+    const unsubMe = useSimStore.subscribe((s, prev) => {
+      if (s.me === prev.me) return;
+      clearTimeout(helloTimer);
+      helloTimer = setTimeout(sayHello, 400); // debounce typing in the name box
+    });
+
     const connect = () => {
+      lastHello = "";
       store._setStatus("connecting");
       ws = new WebSocket(backendWsUrl(roomId, scenario));
 
@@ -53,6 +73,13 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
           ws.send(JSON.stringify({ request_id: requestId, command: cmd, actor: useSimStore.getState().me }));
           return requestId;
         });
+        store._setTeamSender((msg: TeamMessage) => {
+          if (!ws || ws.readyState !== WebSocket.OPEN) return null;
+          const requestId = `t${Date.now().toString(36)}-${++seq}`;
+          ws.send(JSON.stringify({ request_id: requestId, team: msg }));
+          return requestId;
+        });
+        sayHello();
       };
 
       ws.onmessage = (ev: MessageEvent<string>) => {
@@ -124,6 +151,14 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
           case "room_state":
             store._setPaused(msg.paused);
             break;
+          case "team_state":
+            store._setTeamState(msg);
+            break;
+          case "rtc":
+            useSimStore.getState().rtcListener?.(msg.from_member, msg.data);
+            break;
+          case "team_ack":
+            break;
           case "timeline":
             store._addTimeline(msg.entry);
             break;
@@ -140,6 +175,9 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
 
       ws.onclose = () => {
         store._setSender(null);
+        store._setTeamSender(null);
+        store._setTeamState({ members: [], orders: [], callouts: [], you: null });
+        useSimStore.setState({ myMemberId: null });
         if (closed) return;
         store._setStatus("closed");
         retryTimer = setTimeout(connect, Math.min(10_000, 500 * 2 ** retry++));
@@ -150,7 +188,10 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
     return () => {
       closed = true;
       clearTimeout(retryTimer);
+      clearTimeout(helloTimer);
+      unsubMe();
       store._setSender(null);
+      store._setTeamSender(null);
       ws?.close();
     };
   }, [roomId, scenario]);

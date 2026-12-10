@@ -13,10 +13,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-HumanRole = Literal["attending", "fellow", "perfusionist", "app", "nurse", "instructor"]
+HumanRole = Literal["attending", "fellow", "resident", "perfusionist", "app", "nurse", "instructor"]
 AiRole = Literal["ai_perfusionist", "ai_nurse"]
-EntryKind = Literal["order", "readback", "clarify", "action", "callout", "result", "speech", "scenario", "system"]
-Channel = Literal["voice", "text", "ui", "ai", "scenario", "monitor"]
+EntryKind = Literal[
+    "order", "readback", "clarify", "action", "callout", "result", "speech", "scenario", "system",
+    # human-to-human team communication (app/comms/team.py)
+    "team_order", "team_status", "team_callout", "chat",
+]
+Channel = Literal["voice", "text", "ui", "ai", "scenario", "monitor", "team"]
 
 
 class _Frozen(BaseModel):
@@ -43,6 +47,8 @@ class TimelineEntry(_Frozen):
     text: str
     channel: Channel = "ui"
     command: dict | None = Field(default=None, description="Executed simulator command (kind='action').")
+    to: Actor | None = Field(default=None, description="Addressee of a directed team order, chat or voice line.")
+    ref: str | None = Field(default=None, description="Team order / callout id this entry belongs to.")
 
 
 class TimelineMessage(_Frozen):

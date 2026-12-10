@@ -56,6 +56,7 @@ from app.engine.sim_runner import NullPublisher, Publisher, RedisPublisher, SimR
 from app.models.commands import ClientMessage, Command
 from app.models.debrief import DebriefReport
 from app.models.telemetry import BloodGas, CommandAck, CommandError, CXRStudy, LabReportOut, PacemakerStatus
+from app.models.team import ClientTeam, TeamAck
 from app.models.timeline import SYSTEM_ACTOR as SYSTEM_ACTOR_REF
 from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
 from app.engine.scenario_loader import scenario_catalog
@@ -155,6 +156,8 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
 
     queue = room.subscribe()
     room.offer(queue, room.welcome().model_dump_json())
+    member_id = room.team.connect(queue)
+    room.team.send_state(member_id)
     room.start()
 
     async def sender() -> None:
@@ -167,6 +170,13 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
             raw = await websocket.receive_text()
             request_id = _peek_request_id(raw)
             try:
+                if _is_team(raw):
+                    team_msg = ClientTeam.model_validate_json(raw)
+                    request_id = team_msg.request_id
+                    ref = await room.team.handle(member_id, team_msg.team)
+                    if team_msg.team.type not in ("rtc", "talking"):
+                        room.offer(queue, TeamAck(request_id=request_id, action=team_msg.team.type, ref=ref).model_dump_json())
+                    continue
                 if _is_transcript(raw):
                     line = ClientTranscript.model_validate_json(raw)
                     t = line.transcript
@@ -191,7 +201,16 @@ async def room_socket(websocket: WebSocket, room_id: str, scenario: str = DEFAUL
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await send_task
         room.unsubscribe(queue)
+        await room.team.disconnect(member_id)
         await manager.leave(room)
+
+
+def _is_team(raw: str) -> bool:
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and "team" in data and "command" not in data
 
 
 def _is_transcript(raw: str) -> bool:
@@ -232,13 +251,15 @@ class AiRoles(BaseModel):
     ai_nurse: bool = True
 
 
-TokenRole = Literal["attending", "fellow", "perfusionist", "app", "nurse"]
+TokenRole = Literal["attending", "fellow", "resident", "perfusionist", "app", "nurse"]
 
 
 class TokenRequest(BaseModel):
     room_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     role: TokenRole
     name: str = Field(default="", max_length=60)
+    member_id: str | None = Field(default=None, max_length=32, pattern=r"^[A-Za-z0-9_-]+$",
+                                  description="Team roster id: used as the LiveKit identity so teammates can address each other.")
 
     @field_validator("role", mode="before")
     @classmethod
@@ -336,7 +357,7 @@ def livekit_token(body: TokenRequest) -> dict:
     cfg = livekit_config()
     if cfg is None:
         return {"mode": "offline", "reason": "LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET not set"}
-    identity = f"{body.role}-{secrets.token_hex(4)}"
+    identity = body.member_id or f"{body.role}-{secrets.token_hex(4)}"
     name = body.name.strip() or body.role.capitalize()
     room = livekit_room_name(body.room_id)
     token = make_participant_token(

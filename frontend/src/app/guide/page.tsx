@@ -131,10 +131,10 @@ export default function GuidePage() {
 
             <Step id="role" title="3. Take your role">
               <p>
-                In the bar at the bottom of the room, set <strong className="text-white">My role</strong> (attending, fellow, perfusionist, APP, nurse or instructor) and your name. Your orders and actions are logged under that name for the debrief.
+                In the bar at the bottom of the room, set <strong className="text-white">My role</strong> (attending, fellow, resident, APP, perfusionist or nurse) and your name. Your orders and actions are logged under that name for the debrief.
               </p>
               <ul className="list-disc space-y-1.5 pl-5">
-                <li><strong className="text-white">Attending / fellow:</strong> lead, request diagnostics, decide on escalation and give orders.</li>
+                <li><strong className="text-white">Attending / fellow / resident:</strong> lead, request diagnostics, decide on escalation and give orders.</li>
                 <li><strong className="text-white">Perfusionist:</strong> ECMO and temporary VAD consoles.</li>
                 <li><strong className="text-white">Nurse / APP:</strong> drips and fluids, Impella purge, IABP timing, LVAD controller, temporary pacemaker.</li>
               </ul>
@@ -168,7 +168,7 @@ export default function GuidePage() {
               <p>Procedures such as an oxygenator exchange or re-exploration ask for a confirmation first and take time to happen, as they would in real life.</p>
             </Step>
 
-            <Step id="voice" title="6. Talk to the AI team">
+            <Step id="voice" title="6. Talk to your team and the AI team">
               <p>
                 Hold <Kbd>Space</Kbd> (or the <Ui>Hold SPACE to talk</Ui> button) and speak, or type into the order box and press <Ui>Send</Ui>. Address the right person, use numbers and units, and listen for the read-back.
               </p>
@@ -191,6 +191,24 @@ export default function GuidePage() {
                 The AI team pushes back like a good colleague. A large jump, a risky change (for example sweep to zero) or an order that does not fit the patient gets a question first. Answer “confirm” to go ahead or “cancel” to drop it. The AI never invents doses and cannot override the physiology.
               </Tip>
               <p>Everything said and done appears in the <strong className="text-white">closed-loop transcript</strong> with the sim time.</p>
+              <p>
+                <strong className="text-white">Talking to each other.</strong> Everyone who joins the same room shows on the <strong className="text-white">team roster</strong> at the top of the bottom bar, with their role, and lights up while they talk.
+              </p>
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li>
+                  <strong className="text-white">Voice:</strong> the <Ui>Talk to</Ui> menu next to the talk button sets who hears you: everyone and the AI team, your human team only, or one person.
+                </li>
+                <li>
+                  <strong className="text-white">Directed orders:</strong> pick a teammate in the <Ui>To</Ui> menu, keep <Ui>Order</Ui> selected and send. The order pops up on their screen with <Ui>Acknowledge</Ui>, <Ui>Done</Ui> and <Ui>Can&apos;t</Ui>. Your copy turns red if nobody acknowledges it within 15 seconds.
+                </li>
+                <li>
+                  <strong className="text-white">Callouts:</strong> <Ui>📣 Callout</Ui> sends a one-tap alert, such as &quot;MAP below 60&quot; or &quot;Suction alarm&quot;, to everyone. The first person to press <Ui>On it</Ui> owns it.
+                </li>
+                <li>
+                  <strong className="text-white">Team chat:</strong> choose <Ui>To: team chat</Ui>, or a person with <Ui>Message</Ui>, for anything that is not an order.
+                </li>
+              </ul>
+              <p>The debrief scores how fast orders were acknowledged and callouts were answered, person by person, and lists any that nobody answered.</p>
             </Step>
 
             <Step id="diagnostics" title="7. Labs, echo and the case summary">

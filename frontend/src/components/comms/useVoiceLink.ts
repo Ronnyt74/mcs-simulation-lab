@@ -92,6 +92,8 @@ export function useVoiceLink(roomId: string): VoiceLink {
   const [ttsOn, setTtsOn] = useState(true);
   const [speechSupported, setSpeechSupported] = useState(false);
   const levels = useRef<Levels>({ ai_perfusionist: 0, ai_nurse: 0 });
+  // Roster id doubles as the LiveKit identity, so teammates can address each other's audio.
+  const memberId = useSimStore((s) => s.myMemberId);
 
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const finalsRef = useRef<string[]>([]);
@@ -111,6 +113,7 @@ export function useVoiceLink(roomId: string): VoiceLink {
   /* ------------------------------------------------ connect: LiveKit if configured, else offline */
   useEffect(() => {
     setSpeechSupported(!!recognitionCtor());
+    if (!memberId) return;
     let cancelled = false;
     let raf = 0;
     let audioCtx: AudioContext | null = null;
@@ -124,7 +127,7 @@ export function useVoiceLink(roomId: string): VoiceLink {
         const res = await fetch("/api/livekit/token", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ room_id: roomId, role: me.role, name: me.name }),
+          body: JSON.stringify({ room_id: roomId, role: me.role, name: me.name, member_id: memberId }),
         });
         tok = await res.json();
       } catch {
@@ -195,13 +198,40 @@ export function useVoiceLink(roomId: string): VoiceLink {
       lkRoom.current = null;
       void audioCtx?.close();
     };
-  }, [roomId]);
+  }, [roomId, memberId]);
+
+  /* ------------------------------------------------ LiveKit: who hears my mic (team-only / one person) */
+  useEffect(() => {
+    if (mode !== "livekit") return;
+    const apply = () => {
+      const room = lkRoom.current as unknown as {
+        localParticipant: { setTrackSubscriptionPermissions: (all: boolean, perms?: { participantIdentity: string; allowAll: boolean }[]) => void };
+      } | null;
+      if (!room) return;
+      const { voiceTarget, voiceTo, members, myMemberId } = useSimStore.getState();
+      if (voiceTarget === "everyone") room.localParticipant.setTrackSubscriptionPermissions(true);
+      else {
+        const ids = voiceTarget === "member" ? [voiceTo ?? ""] : members.map((m) => m.member_id).filter((id) => id !== myMemberId);
+        room.localParticipant.setTrackSubscriptionPermissions(false, ids.filter(Boolean).map((participantIdentity) => ({ participantIdentity, allowAll: true })));
+      }
+    };
+    apply();
+    return useSimStore.subscribe((s, prev) => {
+      if (s.voiceTarget !== prev.voiceTarget || s.voiceTo !== prev.voiceTo || s.members !== prev.members) apply();
+    });
+  }, [mode]);
 
   /* ------------------------------------------------ offline speech recognition */
   const sendVoice = useCallback(
     (text: string) => {
       const t = text.trim();
       if (!t) return;
+      const { voiceTarget, voiceTo, sendTeam } = useSimStore.getState();
+      if (voiceTarget !== "everyone") {
+        // Team-only / one teammate: the AI team does not hear it; the line goes on the transcript.
+        sendTeam({ type: "voice_line", text: t, target: voiceTarget, to_member: voiceTo });
+        return;
+      }
       postOrder(roomId, t, "voice").catch((e: Error) => setNote(`Order not delivered: ${e.message}`));
     },
     [roomId],
@@ -269,33 +299,41 @@ export function useVoiceLink(roomId: string): VoiceLink {
     recRef.current?.stop();
   }, []);
 
+  const announceTalking = useCallback((on: boolean) => {
+    const { voiceTarget, voiceTo, sendTeam } = useSimStore.getState();
+    sendTeam({ type: "talking", on, target: voiceTarget, to_member: voiceTo });
+  }, []);
+
   const pttDown = useCallback(() => {
     if (pttRef.current) return;
     pttRef.current = true;
     setTransmitting(true);
+    if (!openMicRef.current) announceTalking(true);
     if (!openMicRef.current) startListening();
-  }, [startListening]);
+  }, [startListening, announceTalking]);
 
   const pttUp = useCallback(() => {
     if (!pttRef.current) return;
     pttRef.current = false;
     setTransmitting(openMicRef.current);
+    if (!openMicRef.current) announceTalking(false);
     if (!openMicRef.current) stopListening();
     else if (finalsRef.current.length) {
       sendVoice(finalsRef.current.join(" "));
       finalsRef.current = [];
     }
-  }, [stopListening, sendVoice]);
+  }, [stopListening, sendVoice, announceTalking]);
 
   const setOpenMic = useCallback(
     (on: boolean) => {
       openMicRef.current = on;
       setOpenMicState(on);
       setTransmitting(on || pttRef.current);
+      if (!pttRef.current) announceTalking(on);
       if (on) startListening();
       else if (!pttRef.current) stopListening();
     },
-    [startListening, stopListening],
+    [startListening, stopListening, announceTalking],
   );
 
   /* ------------------------------------------------ AI replies: track speaker, speak offline */

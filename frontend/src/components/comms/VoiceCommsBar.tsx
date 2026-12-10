@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AiRole, HumanRole, TimelineEntry } from "@/lib/telemetry";
 import { ROLE_LABEL, restoreMe, useSimStore } from "@/store/useSimStore";
+import { CalloutMenu, ROLE_COLOR, TeamAlerts, TeamRoster, memberLabel } from "./TeamComms";
+import { useTeamAudio } from "./useTeamAudio";
 import { useVoiceLink, type Levels } from "./useVoiceLink";
 
 /**
- * Comms bar docked at the bottom of the cockpit: push-to-talk (hold Space or the button), open-mic
- * toggle, the two AI team members with live speech visualisers, a typed-order box, and the
- * scrolling closed-loop transcript (orders, read-backs, executed actions, callouts) that feeds the
- * debrief.
+ * Comms bar docked at the bottom of the cockpit: the team roster, push-to-talk (hold Space or the
+ * button) to everyone / the human team only / one teammate, open-mic toggle, the two AI team members
+ * with live speech visualisers, one-tap callouts, a typed box that sends to the AI team, to the team
+ * chat or as a directed order to one teammate, and the scrolling closed-loop transcript (orders,
+ * read-backs, executed actions, callouts, team messages) that feeds the debrief.
  */
 
 const AI: { role: AiRole; label: string; short: string; color: string }[] = [
@@ -27,6 +30,10 @@ const KIND_STYLE: Record<string, string> = {
   speech: "text-white/80",
   scenario: "text-fuchsia-300/80 italic",
   system: "text-white/50",
+  team_order: "text-amber-200 font-semibold",
+  team_status: "text-emerald-200",
+  team_callout: "text-red-300 font-bold",
+  chat: "text-white/90",
 };
 const KIND_LABEL: Record<string, string> = {
   order: "ORDER",
@@ -38,6 +45,10 @@ const KIND_LABEL: Record<string, string> = {
   speech: "SAID",
   scenario: "SCENARIO",
   system: "SYSTEM",
+  team_order: "TEAM ORDER",
+  team_status: "REPLY",
+  team_callout: "CALLOUT",
+  chat: "CHAT",
 };
 
 function mmss(s: number): string {
@@ -49,7 +60,7 @@ function actorColor(e: TimelineEntry): string {
   if (e.actor.role === "ai_perfusionist") return AI[0].color;
   if (e.actor.role === "ai_nurse") return AI[1].color;
   if (e.actor.kind === "system") return "#a1a1aa";
-  return "#fbbf24";
+  return ROLE_COLOR[e.actor.role] ?? "#fbbf24";
 }
 
 /** Scrolling level trace for one AI voice (canvas + requestAnimationFrame). */
@@ -140,18 +151,66 @@ function Transcript({ showScenario }: { showScenario: boolean }) {
             {e.actor.name}
           </span>
           <span className="text-[11px] tracking-wide text-white/45">
-            {KIND_LABEL[e.kind]}
+            {e.kind === "speech" && e.channel === "team" ? "TEAM VOICE" : KIND_LABEL[e.kind]}
             {e.channel === "voice" && e.kind === "order" ? " 🎙" : ""}
           </span>
-          <span className={KIND_STYLE[e.kind]}>{e.text}</span>
+          <span className={KIND_STYLE[e.kind]}>
+            {e.to ? <span className="mr-1 font-normal text-white/50">→ {e.to.name}:</span> : null}
+            {e.text}
+          </span>
         </div>
       ))}
     </div>
   );
 }
 
+/** Push-to-talk target: everyone (incl. the AI team), the human team only, or one teammate. */
+function VoiceTargetSelect() {
+  const members = useSimStore((s) => s.members);
+  const myId = useSimStore((s) => s.myMemberId);
+  const target = useSimStore((s) => s.voiceTarget);
+  const to = useSimStore((s) => s.voiceTo);
+  const setTarget = useSimStore((s) => s.setVoiceTarget);
+  const value = target === "member" ? `m:${to}` : target;
+  return (
+    <select
+      value={value}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (v.startsWith("m:")) setTarget("member", v.slice(2));
+        else setTarget(v as "everyone" | "team");
+      }}
+      className="rounded bg-zinc-800 px-2 py-1.5 text-sm"
+      aria-label="Who hears push-to-talk"
+      title="Who hears you when you hold Space"
+    >
+      <option value="everyone">Talk to: everyone + AI</option>
+      <option value="team">Talk to: team only (no AI)</option>
+      {members
+        .filter((m) => m.member_id !== myId)
+        .map((m) => (
+          <option key={m.member_id} value={`m:${m.member_id}`}>
+            Talk to: {memberLabel(m)}
+          </option>
+        ))}
+    </select>
+  );
+}
+
 export default function VoiceCommsBar({ roomId }: { roomId: string }) {
   const link = useVoiceLink(roomId);
+  const teamAudio = useTeamAudio(link.mode === "offline", link.transmitting);
+  const members = useSimStore((s) => s.members);
+  const myId = useSimStore((s) => s.myMemberId);
+  const sendTeam = useSimStore((s) => s.sendTeam);
+  const teammates = members.filter((m) => m.member_id !== myId);
+  /** "ai" = order to the AI team, "chat" = team chat to everyone, otherwise a teammate's member id. */
+  const [sendTo, setSendTo] = useState<string>("ai");
+  const [asOrder, setAsOrder] = useState(true);
+  const toMember = sendTo !== "ai" && sendTo !== "chat" ? teammates.find((m) => m.member_id === sendTo) : undefined;
+  useEffect(() => {
+    if (sendTo !== "ai" && sendTo !== "chat" && !members.some((m) => m.member_id === sendTo)) setSendTo("ai");
+  }, [members, sendTo]);
   const me = useSimStore((s) => s.me);
   const setMe = useSimStore((s) => s.setMe);
   const connected = useSimStore((s) => s.status === "open");
@@ -175,7 +234,16 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
     setSending(true);
     setErr(null);
     try {
-      await link.sendTyped(text);
+      if (sendTo === "chat") {
+        if (!sendTeam({ type: "chat", text })) throw new Error("not connected");
+      } else if (toMember) {
+        const sent = asOrder
+          ? sendTeam({ type: "order", to_member: toMember.member_id, text })
+          : sendTeam({ type: "chat", text, to_member: toMember.member_id });
+        if (!sent) throw new Error("not connected");
+      } else {
+        await link.sendTyped(text);
+      }
       setDraft("");
     } catch (x) {
       setErr((x as Error).message);
@@ -185,6 +253,9 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
   };
 
   return (
+    <>
+    {/* outside the blurred bar: backdrop-filter would make it the containing block of the fixed cards */}
+    <TeamAlerts />
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/20 bg-zinc-950/95 text-white shadow-[0_-8px_24px_rgba(0,0,0,0.5)] backdrop-blur">
       {open && (
         <div className="border-b border-white/10">
@@ -198,6 +269,14 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
           <Transcript showScenario={showScenario} />
         </div>
       )}
+      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-3 border-b border-white/10 px-4 py-1.5">
+        <TeamRoster />
+        {link.mode === "offline" && teammates.length > 0 && (
+          <span className="ml-auto text-[11px] text-white/45" title="Browser-to-browser team voice">
+            Team voice: {teamAudio.connected}/{teammates.length} linked{teamAudio.micError ? ` · ${teamAudio.micError}` : ""}
+          </span>
+        )}
+      </div>
       <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-3 px-4 py-2">
         <div className="flex items-center gap-2">
           <select
@@ -237,6 +316,7 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
         >
           {link.transmitting ? "● Transmitting" : "Hold SPACE to talk"}
         </button>
+        <VoiceTargetSelect />
         <label className="flex items-center gap-1.5 text-sm">
           <input type="checkbox" checked={link.openMic} onChange={(e) => link.setOpenMic(e.target.checked)} disabled={!connected} />
           Open mic
@@ -263,13 +343,47 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
           ))}
         </div>
 
-        <form onSubmit={submit} className="flex min-w-[18rem] flex-1 items-center gap-2">
+        <CalloutMenu />
+
+        <form onSubmit={submit} className="flex min-w-[22rem] flex-1 items-center gap-2">
+          <select
+            value={sendTo}
+            onChange={(e) => setSendTo(e.target.value)}
+            className="max-w-[15rem] rounded bg-zinc-800 px-2 py-1.5 text-sm"
+            aria-label="Send to"
+          >
+            <option value="ai">To: AI team</option>
+            <option value="chat">To: team chat (everyone)</option>
+            {teammates.map((m) => (
+              <option key={m.member_id} value={m.member_id}>
+                To: {memberLabel(m)}
+              </option>
+            ))}
+          </select>
+          {toMember && (
+            <div className="flex overflow-hidden rounded border border-white/20 text-xs" role="group" aria-label="Order or message">
+              <button type="button" onClick={() => setAsOrder(true)} aria-pressed={asOrder} className={`px-2 py-1.5 ${asOrder ? "bg-amber-600 font-bold" : "bg-zinc-800"}`}>
+                Order
+              </button>
+              <button type="button" onClick={() => setAsOrder(false)} aria-pressed={!asOrder} className={`px-2 py-1.5 ${!asOrder ? "bg-sky-700 font-bold" : "bg-zinc-800"}`}>
+                Message
+              </button>
+            </div>
+          )}
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={'Type an order, e.g. "norepi to 0.1" or "perfusion, RPM 3800"'}
+            placeholder={
+              sendTo === "chat"
+                ? "Message the whole team"
+                : toMember
+                  ? asOrder
+                    ? `Order for ${toMember.name}, e.g. "increase Impella to P6"`
+                    : `Message ${toMember.name}`
+                  : 'Type an order, e.g. "norepi to 0.1" or "perfusion, RPM 3800"'
+            }
             className="min-w-0 flex-1 rounded bg-zinc-800 px-3 py-1.5 text-sm placeholder:text-white/35"
-            aria-label="Order to the AI team"
+            aria-label={sendTo === "ai" ? "Order to the AI team" : "Message to the team"}
             disabled={!connected}
           />
           <button
@@ -310,5 +424,6 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
         </div>
       )}
     </div>
+    </>
   );
 }

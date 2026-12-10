@@ -31,8 +31,8 @@ from app.models.debrief import Domain
 
 Difficulty = Literal["junior_fellow", "senior_fellow", "multidisciplinary_crisis"]
 Rhythm = Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"]
-TargetRole = Literal["attending", "fellow", "perfusionist", "nurse", "app", "team"]
-CalloutRole = Literal["nurse", "perfusionist", "attending", "fellow", "app"]
+TargetRole = Literal["attending", "fellow", "resident", "perfusionist", "nurse", "app", "team"]
+CalloutRole = Literal["nurse", "perfusionist", "attending", "fellow", "resident", "app"]
 SLUG = r"^[a-z0-9]+(_[a-z0-9]+)*$"
 
 
