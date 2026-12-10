@@ -178,7 +178,23 @@ function StopScenarioButton({ roomId, onStopped }: { roomId: string; onStopped: 
 }
 
 /**
- * CICU cockpit: labs drawer and end-drill buttons and the preset bar on top; bedside monitor and bedside controls on the left; echo
+ * Leaves the room straight for the case library: no debrief, no confirmation. Only this user
+ * leaves; anyone else in the room keeps the case running.
+ */
+function ExitCaseButton() {
+  return (
+    <a
+      href="/cases"
+      title="Leave this case and go back to the case library (no debrief)"
+      className="rounded-lg border border-white/30 bg-zinc-800 px-4 py-2 font-semibold text-white hover:bg-zinc-700"
+    >
+      ✕ Exit
+    </a>
+  );
+}
+
+/**
+ * CICU cockpit: case controls (clock, pause, restart, stop, end drill, exit) top left, diagnostics and the preset bar on top; bedside monitor and bedside controls on the left; echo
  * and the consoles for the devices in place on the right. The Impella console also appears (as an
  * escalation option) for ECMO and IABP patients. The voice comms bar (AI Perfusionist / AI Bedside RN,
  * push-to-talk, transcript) is docked at the bottom.
@@ -241,8 +257,10 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
           <CaseClock />
           <CaseControls roomId={roomId} />
           <StopScenarioButton roomId={roomId} onStopped={onStopped} />
+          <EndDrillButton roomId={roomId} />
+          <ExitCaseButton />
         </div>
-        <div role="group" aria-label="Diagnostics and debrief" className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div role="group" aria-label="Diagnostics" className="ml-auto flex flex-wrap items-center justify-end gap-2">
         {info?.case_summary && (
           <button
             onClick={() => setCaseOpen(true)}
@@ -272,7 +290,6 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
             Request TEE
           </button>
         )}
-        <EndDrillButton roomId={roomId} />
         </div>
       </div>
       <PausedBanner />

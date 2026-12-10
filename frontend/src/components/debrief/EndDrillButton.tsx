@@ -30,16 +30,16 @@ export default function EndDrillButton({ roomId }: { roomId: string }) {
 
   return (
     <>
-      {error && <span className="mr-3 self-center text-sm text-red-400">{error}</span>}
+      {error && <span className="self-center text-sm text-red-400">{error}</span>}
       {sessionId ? (
-        <button onClick={() => setOpen(true)} className="rounded border border-sky-500/60 px-3 py-1.5 text-sm font-semibold text-sky-200 hover:bg-sky-900/40">
+        <button onClick={() => setOpen(true)} className="rounded-lg border border-sky-500/60 px-4 py-2 font-semibold text-sky-200 hover:bg-sky-900/40">
           Drill ended · view debrief
         </button>
       ) : (
         <button
           onClick={end}
           disabled={!connected || busy}
-          className="rounded border border-red-500/60 bg-red-950/40 px-3 py-1.5 text-sm font-semibold text-red-100 enabled:hover:bg-red-900/60 disabled:opacity-40"
+          className="rounded-lg border border-red-500/60 bg-red-950/40 px-4 py-2 font-semibold text-red-100 enabled:hover:bg-red-900/60 disabled:opacity-40"
         >
           {busy ? "Ending drill…" : "End Drill & Generate Debrief"}
         </button>
