@@ -28,6 +28,7 @@ from app.engine.devices.crrt import CIRCUIT_VOLUME_ML, CRRT
 from app.engine.devices.heartmate3 import HeartMate3
 from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
+from app.engine.devices.temporary_pacemaker import TemporaryPacemaker
 from app.engine.devices.temporary_vad import TemporaryVAD
 from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, EXCHANGE_DURATION_S, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
 from app.engine.pharmacology import Drug, Pharmacology
@@ -45,6 +46,9 @@ from app.models.commands import (
     GiveVolume,
     InsertIABP,
     ChestTube,
+    ConnectPacemaker,
+    PacemakerAction,
+    SetPacemaker,
     InsertImpella,
     SetInfusion,
     InjectFault,
@@ -94,6 +98,7 @@ from app.models.telemetry import (
 ML_S_TO_LPM = 60.0 / 1000.0
 AV_OPEN_FLOW_THRESHOLD = 1.0  # mL/s
 STASIS_BEATS = 3
+ASYSTOLE_S = 4.0  # no ventricular beat for this long: monitor heart rate 0, asystole alarm
 TAMPONADE_RELIEF_DELAY_S = 60.0  # set-up time before a re-exploration / drain relieves tamponade
 CRYSTALLOID_RETAINED_FRACTION = 0.3  # fraction of a crystalloid bolus that stays intravascular
 CRYSTALLOID_REDISTRIBUTION_TAU_S = 600.0
@@ -111,44 +116,30 @@ def steady_state_lactate(o2_extraction: float) -> float:
     return min(20.0, LACTATE_BASELINE + 40.0 * max(0.0, o2_extraction - 0.35) ** 1.5)
 
 
-def synthetic_ecg(t_in_beat: float, period: float, rhythm: str = "sinus", t: float = 0.0) -> float:
-    """Lead II ECG (mV) synthesised from the cardiac cycle: QRS at ventricular activation onset.
+def dicrotic_notch(tau: float, amplitude: float) -> float:
+    """Arterial-line incisura and dicrotic wave after aortic valve closure (mmHg added to the trace).
 
-    afib_rvr: no P waves, low-amplitude fibrillatory baseline. vtach: wide bizarre complexes, no P.
-    complete_heart_block: P waves march through at an independent atrial rate (75/min).
+    The lumped single-compartment aorta has no inertance, so the incisura (brief backflow that shuts
+    the valve) and the reflected dicrotic wave are added to the displayed arterial waveform, scaled by
+    how briskly the ventricle ejected. No ejection (closed valve on full VA-ECMO / LVAD) = no notch.
     """
-    qt = 0.40 * math.sqrt(period)
-    if rhythm == "vtach":
-        waves: tuple[tuple[float, float, float], ...] = ((0.0, 0.035, 1.4), (0.06, 0.04, -0.6), (qt - 0.05, 0.06, -0.45))
-    else:
-        waves = (  # (centre time relative to QRS, width s, amplitude mV)
-            (-0.02, 0.008, -0.10),  # Q
-            (0.0, 0.010, 1.10),  # R
-            (0.022, 0.010, -0.25),  # S
-            (qt - 0.08, 0.045, 0.30),  # T
-        )
-        if rhythm == "sinus":
-            waves = ((-0.16, 0.025, 0.15),) + waves  # P
-    v = 0.0
-    for centre, width, amp in waves:
-        # Evaluate in the current beat and the next one so the P wave precedes the next QRS.
-        for tb in (t_in_beat, t_in_beat - period):
-            x = (tb - centre) / width
-            if abs(x) < 6.0:
-                v += amp * math.exp(-0.5 * x * x)
-    if rhythm == "afib_rvr":
-        v += 0.05 * math.sin(2 * math.pi * 6.3 * t) + 0.03 * math.sin(2 * math.pi * 8.9 * t + 1.0)
-    elif rhythm == "complete_heart_block":
-        tp = (t % 0.8) - 0.4
-        v += 0.15 * math.exp(-0.5 * (tp / 0.025) ** 2)
-    return v
+    if tau < 0.0 or tau > 0.35 or amplitude <= 0.0:
+        return 0.0
+    onset = 1.0 - math.exp(-tau / 0.004)
+    dip = -math.exp(-(((tau - 0.016) / 0.011) ** 2))
+    wave = 0.55 * math.exp(-(((tau - 0.065) / 0.035) ** 2))
+    return amplitude * onset * (dip + wave)
+
+
+NOTCH_MMHG_PER_ML_S = 0.016  # incisura depth per mL/s of peak aortic flow (~6 mmHg in a healthy heart)
+NOTCH_MAX_MMHG = 9.0
 
 
 class _BeatAccumulator:
     __slots__ = (
         "t", "sa_sum", "sa_max", "sa_min", "sv_sum", "pa_sum", "pa_max", "pa_min", "pv_sum",
         "lv_pmax", "lv_vmin", "av_volume", "av_open_t", "notch_t", "pulmonic_volume",
-        "systemic_volume", "lv_out_volume", "edp", "edv", "pa_device_volume",
+        "systemic_volume", "lv_out_volume", "edp", "edv", "pa_device_volume", "aortic_peak",
     )
 
     def __init__(self) -> None:
@@ -170,6 +161,7 @@ class _BeatAccumulator:
         self.systemic_volume = 0.0
         self.lv_out_volume = 0.0
         self.pa_device_volume = 0.0  # RA -> PA pumped by an Impella RP / temporary RVAD
+        self.aortic_peak = 0.0  # peak forward aortic valve flow this beat, mL/s
         self.edp: float | None = None
         self.edv: float | None = None
 
@@ -221,6 +213,12 @@ class MCSSimulation:
         self._acc = _BeatAccumulator()
         self._closed_beats = 0
         self._last_notch: float | None = None
+        self.pacemaker: TemporaryPacemaker | None = None
+        self._av_was_open = False
+        self._notch_at: float | None = None  # sim time of the last aortic valve closure
+        self._notch_amp = 0.0
+        self._paw_mean: float | None = None
+        self._last_v_beat_t = 0.0
         self._steps_per_sample = max(1, round(1.0 / (waveform_rate_hz * dt)))
         self.waveform_rate_hz = 1.0 / (self._steps_per_sample * dt)
         self._step_count = 0
@@ -289,10 +287,21 @@ class MCSSimulation:
         self.crrt = CRRT(access=access, weight_kg=self.labs.weight_kg, **settings)  # type: ignore[arg-type]
         return self.crrt
 
+    def attach_pacemaker(self, lead_type: str = "epicardial", atrial_wires: bool | None = None, **settings: object) -> TemporaryPacemaker:
+        """Temporary pacemaker on epicardial wires (post-cardiotomy) or a transvenous RV wire."""
+        if self.pacemaker is not None:
+            raise ValueError("A temporary pacemaker is already connected")
+        pm = TemporaryPacemaker(lead_type, atrial_wires, t_now=self.circ.t, **settings)  # type: ignore[arg-type]
+        self.pacemaker = pm
+        self.circ.conduction.pacer = pm
+        return pm
+
     def remove_device(self, name: str) -> None:
-        if name not in ("ecmo", "impella", "iabp", "hm3", "impella_rp", "rvad", "temp_lvad"):
+        if name not in ("ecmo", "impella", "iabp", "hm3", "impella_rp", "rvad", "temp_lvad", "pacemaker"):
             raise ValueError(name)
         setattr(self, name, None)
+        if name == "pacemaker":
+            self.circ.conduction.pacer = None
         if name == "iabp":
             self.circ.arterial_displacement = 0.0
             self.circ.outflow_impedance = 0.0
@@ -369,6 +378,13 @@ class MCSSimulation:
         if av_open:
             a.av_open_t += dt
             a.notch_t = c.t_in_beat + dt
+            a.aortic_peak = max(a.aortic_peak, f.aortic)
+        elif self._av_was_open:
+            amp = min(NOTCH_MAX_MMHG, NOTCH_MMHG_PER_ML_S * a.aortic_peak)
+            if self.iabp is not None and self.iabp.nominal_volume > 0:
+                amp *= max(0.0, 1.0 - self.iabp.volume / self.iabp.nominal_volume)  # early inflation hides the notch
+            self._notch_at, self._notch_amp = c.t, amp
+        self._av_was_open = av_open
         a.av_volume += f.aortic * dt
         a.pulmonic_volume += f.pulmonic * dt
         a.systemic_volume += (f.systemic + f.bronchial) * dt
@@ -379,8 +395,9 @@ class MCSSimulation:
 
         if self._step_count % self._steps_per_sample == 0:
             w = self._wave
-            w["ecg"].append(round(synthetic_ecg(c.t_in_beat, c.period, c.params.rhythm, c.t), 3))
-            w["abp"].append(round(p_art, 1))
+            w["ecg"].append(round(c.conduction.ecg(c.t, c.params.rhythm), 3))
+            notch = dicrotic_notch(c.t - self._notch_at, self._notch_amp) if self._notch_at is not None else 0.0
+            w["abp"].append(round(p_art + notch, 1))
             w["pap"].append(round(pr.pa, 1))
             w["cvp"].append(round(pr.ra, 2))
             w["lvp"].append(round(pr.lv, 1))
@@ -413,10 +430,37 @@ class MCSSimulation:
             w["paw"].append(round(paw, 1))
             w["vent_flow"].append(round(vflow, 1))
             w["vent_volume"].append(round(vvol))
+            self._update_variability(paw)
         self._step_count += 1
 
         if c.step(dt, f, ext):
             self._end_beat()
+
+    def _update_variability(self, paw_cmh2o: float) -> None:
+        """Zero-mean physiological fluctuations: respiratory swings in pleural pressure (ventilator
+        breaths or spontaneous breathing) and slow vasomotor drift of systemic vascular tone."""
+        c = self.circ
+        k = c.params.variability
+        if k <= 0.0:
+            c.itp_dynamic, c.svr_scale = 0.0, 1.0
+            return
+        t = c.t
+        v = self.vent
+        if v.intubated and not v.mechanics.disconnected:
+            c.conduction.resp_period = 60.0 / max(v.settings.rate, 4.0)
+            self._paw_mean = paw_cmh2o if self._paw_mean is None else self._paw_mean + (paw_cmh2o - self._paw_mean) * 0.002
+            # ~35% of the airway pressure swing reaches the pleural space (cmH2O -> mmHg)
+            c.itp_dynamic = k * 0.35 * 0.735 * (paw_cmh2o - self._paw_mean)
+        else:
+            self._paw_mean = None
+            rp = 60.0 / 14.0
+            c.conduction.resp_period = rp
+            ph = (t % rp) / rp
+            insp = math.sin(math.pi * ph / 0.4) ** 2 if ph < 0.4 else 0.0
+            c.itp_dynamic = -k * 3.0 * (insp - 0.2)  # spontaneous inspiration lowers pleural pressure
+        c.svr_scale = 1.0 + k * (0.012 * math.sin(2.0 * math.pi * t / 10.5)
+                                 + 0.025 * math.sin(2.0 * math.pi * t / 97.0 + 2.1)
+                                 + 0.018 * math.sin(2.0 * math.pi * t / 263.0 + 0.5))
 
     def _end_beat(self) -> None:
         a = self._acc
@@ -427,8 +471,11 @@ class MCSSimulation:
         self._closed_beats = self._closed_beats + 1 if closed else 0
         edv = a.edv if a.edv is not None else c.lv_volume()
         sv_native = a.av_volume
+        pause = c.last_boundary_pause
+        since_v = c.t - c.conduction.t_last_v
+        hr = 60.0 / c.conduction.last_rr if not pause else (0.0 if since_v >= ASYSTOLE_S else 60.0 / since_v)
         h = Hemodynamics(
-            heart_rate=round(60.0 / T, 1),
+            heart_rate=round(hr, 1),
             systolic_bp=a.sa_max,
             diastolic_bp=a.sa_min,
             mean_arterial_pressure=a.sa_sum / T,
@@ -514,7 +561,7 @@ class MCSSimulation:
         self._update_drugs_and_fluids(T)
         notch = a.notch_t if not closed else None
         self._acc = _BeatAccumulator()
-        if self.iabp is not None:
+        if self.iabp is not None and not pause:
             upstroke = a.notch_t - a.av_open_t if not closed else None
             self.iabp.on_beat_start(c.t, c.period, notch, h.pulse_pressure, upstroke)
 
@@ -834,8 +881,11 @@ class MCSSimulation:
         if h is None:
             return None
         g = self.gas
+        # Monitor heart rate: averaged over the last few beats, as bedside monitors do.
+        recent = [x.heart_rate for x in list(self.history)[-4:]]
+        hr = 0.0 if h.heart_rate == 0.0 else sum(recent) / len(recent)
         return Vitals(
-            heart_rate=round(h.heart_rate),
+            heart_rate=round(hr),
             systolic_bp=round(h.systolic_bp),
             diastolic_bp=round(h.diastolic_bp),
             mean_arterial_pressure=round(h.mean_arterial_pressure),
@@ -850,6 +900,7 @@ class MCSSimulation:
             cardiac_output_lpm=round(h.total_systemic_flow, 1),
             lvef_percent=round(100 * h.lv_ejection_fraction),
             rhythm=self.circ.params.rhythm,  # type: ignore[arg-type]
+            paced=self.circ.conduction.v_kind == "paced",
         )
 
     @property
@@ -881,7 +932,12 @@ class MCSSimulation:
                 out.append(Alarm(code="patient.pcwp_high", message=f"PCWP {h.pcwp:.0f} mmHg: pulmonary oedema risk.", priority=AlarmPriority.MEDIUM, source="patient"))
         if self.gas.spo2_upper < 0.88:
             out.append(Alarm(code="patient.spo2_low", message=f"Right radial SpO2 {self.gas.spo2_upper * 100:.0f}%", priority=AlarmPriority.HIGH, source="patient"))
-        for dev in (self.ecmo, self.impella, self.iabp, self.hm3, self.impella_rp, self.rvad, self.temp_lvad):
+        if h is not None:
+            if h.heart_rate == 0.0:
+                out.append(Alarm(code="patient.asystole", message="ASYSTOLE: no ventricular complexes.", priority=AlarmPriority.HIGH, source="patient"))
+            elif h.heart_rate < 40.0:
+                out.append(Alarm(code="patient.brady", message=f"Extreme bradycardia, HR {h.heart_rate:.0f}.", priority=AlarmPriority.HIGH, source="patient"))
+        for dev in (self.ecmo, self.impella, self.iabp, self.hm3, self.impella_rp, self.rvad, self.temp_lvad, self.pacemaker):
             if dev is not None:
                 out.extend(dev.alarms())
         if self.crrt is not None and self.crrt.state != "stopped":
@@ -949,6 +1005,7 @@ class MCSSimulation:
             labs=self.labs_live(),
             crrt=self.crrt.status(self.labs.hemoglobin * 3.0 / 100.0) if self.crrt is not None and self.crrt.state != "stopped" else None,
             renal=self.renal.status() if self.hemodynamics is not None else None,
+            pacemaker=self.pacemaker.status() if self.pacemaker is not None else None,
             cxr_resulted=sum(1 for c in self.cxr_studies if c[2] <= self.time),
             cxr_pending=sum(1 for c in self.cxr_studies if c[2] > self.time),
         )
@@ -1148,6 +1205,29 @@ class MCSSimulation:
                     raise ValueError("No pericardial collection under pressure to drain")
                 if self.tamponade_relief_at is None:
                     self.tamponade_relief_at = c.t + TAMPONADE_RELIEF_DELAY_S
+            case ConnectPacemaker():
+                self.attach_pacemaker(cmd.lead_type, cmd.atrial_wires, mode=cmd.mode, rate=cmd.rate,
+                                      a_output_ma=cmd.a_output_ma, v_output_ma=cmd.v_output_ma, pacing_on=cmd.pacing_on)
+            case SetPacemaker():
+                if self.pacemaker is None:
+                    raise ValueError("No temporary pacemaker connected")
+                self.pacemaker.program(**cmd.model_dump(exclude={"type"}))
+            case PacemakerAction():
+                pm = self.pacemaker
+                if pm is None:
+                    raise ValueError("No temporary pacemaker connected")
+                if cmd.action == "threshold_test":
+                    pm.threshold_test(cmd.chamber)
+                elif cmd.action == "sensing_test":
+                    pm.sensing_test(cmd.chamber)
+                elif cmd.action == "emergency_pacing":
+                    pm.emergency_pacing()
+                elif cmd.action == "change_battery":
+                    pm.change_battery()
+                elif cmd.action == "reconnect_cables":
+                    pm.reconnect()
+                else:
+                    pm.reposition_lead()
             case RemoveDevice():
                 if getattr(self, cmd.device) is None:
                     raise ValueError(f"No {cmd.device} in place")
@@ -1187,6 +1267,8 @@ class MCSSimulation:
                     changes["rhythm"] = cmd.rhythm
                 if cmd.renal_injury is not None:
                     self.renal.set_injury(cmd.renal_injury)
+                if cmd.variability is not None:
+                    changes["variability"] = cmd.variability
                 if changes:
                     self._set_baseline(**changes)
                 r = self.gas.params
@@ -1306,6 +1388,24 @@ class MCSSimulation:
             self.crrt.air = s > 0
         elif cmd.fault.startswith("crrt_"):
             pass  # scripted CRRT fault while no CRRT is running: nothing to break
+        elif cmd.fault.startswith("pacing_"):
+            pm = self.pacemaker
+            if pm is None:
+                return  # scripted pacing fault with no pacemaker connected: nothing to break
+            if cmd.fault == "pacing_threshold_rise":
+                pm.threshold_rise = 1.0 + 5.0 * s  # severity 1: a 2.5 mA epicardial threshold climbs to 15 mA
+            elif cmd.fault == "pacing_oversensing":
+                pm.noise_mv = 4.0 * s
+            elif cmd.fault == "pacing_undersensing":
+                pm.undersensing = s
+            elif cmd.fault == "pacing_lead_dislodgement":
+                pm.dislodged = s > 0 and pm.lead_type == "transvenous"
+                if pm.lead_type == "epicardial" and s > 0:
+                    pm.threshold_rise = max(pm.threshold_rise, 1.0 + 7.0 * s)  # wire pulled out of the myocardium
+            elif cmd.fault == "pacing_cable_disconnect":
+                pm.cable_disconnected = s > 0
+            elif cmd.fault == "pacing_battery_depletion":
+                pm.battery_pct = max(0.0, 100.0 * (1.0 - s))
         elif cmd.fault == "acute_kidney_injury":
             self.renal.set_injury(max(self.renal.injury, s))
         elif cmd.fault == "hit":

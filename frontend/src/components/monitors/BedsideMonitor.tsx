@@ -13,17 +13,22 @@ function Box({
   main,
   sub,
   unit,
+  tag,
 }: {
   label: string;
   color: string;
   main: string;
   sub?: string;
   unit?: string;
+  tag?: string;
 }) {
   return (
     <div className="flex h-full flex-col justify-center border-b border-white/10 px-3" style={{ color }}>
       <div className="flex items-baseline justify-between text-xs font-semibold tracking-wide">
-        <span>{label}</span>
+        <span>
+          {label}
+          {tag && <span className="ml-2 rounded bg-white/15 px-1 text-[10px] text-white">{tag}</span>}
+        </span>
         {unit && <span className="opacity-70">{unit}</span>}
       </div>
       <div className="font-mono text-4xl leading-tight tabular-nums">{main}</div>
@@ -37,7 +42,7 @@ function Numerics() {
   const v = useSimStore((s) => s.readouts?.vitals);
   return (
     <div className="grid h-full grid-rows-4">
-      <Box label="HR" unit="bpm" color={TRACE_COLORS.ecg} main={v ? String(v.heart_rate) : dash} />
+      <Box label="HR" unit="bpm" color={TRACE_COLORS.ecg} main={v ? String(v.heart_rate) : dash} tag={v?.paced ? "PACED" : undefined} />
       <Box
         label="ABP"
         unit="mmHg"
@@ -64,6 +69,7 @@ function OxygenationBar() {
   const iabp = useSimStore((s) => s.readouts?.iabp);
   const hm3 = useSimStore((s) => s.readouts?.heartmate3);
   const renal = useSimStore((s) => s.readouts?.renal);
+  const pacer = useSimStore((s) => s.readouts?.pacemaker);
   const c = TRACE_COLORS.spo2;
   return (
     <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-t border-white/15 px-4 py-2" style={{ color: c }}>
@@ -110,6 +116,13 @@ function OxygenationBar() {
             <div>
               PI {hm3.pulsatility_index.toFixed(1)} · {hm3.power_w.toFixed(1)} W
             </div>
+          </div>
+        )}
+        {pacer && (
+          <div className="font-mono text-sm leading-5">
+            <div className="text-xs font-semibold text-white/60">Pacer</div>
+            {pacer.pacing_on ? `${pacer.mode} ${pacer.rate}` : "paused"}
+            <div>V {pacer.v_output_ma} mA{pacer.atrial_wires ? ` · A ${pacer.a_output_ma} mA` : ""}</div>
           </div>
         )}
         {renal && (

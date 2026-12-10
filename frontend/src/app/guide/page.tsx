@@ -52,6 +52,7 @@ const ORDERS = [
   ["“Send a blood gas” / “Get me a TEE”", "Labs and on-demand echo; results land in the transcript"],
   ["“What's the urine output?” / “Lasix 80”", "AI bedside RN reports urine output and fluid balance, or gives a loop diuretic"],
   ["“Start CRRT through the ECMO circuit, net UF 150”", "AI bedside RN primes and starts CRRT (CVVHDF by default); “CRRT blood flow 200”, “change the filter” and “stop CRRT” work too"],
+  ["“Pacer to DDD rate 80” / “Ventricular output 20 mA”", "AI bedside RN programs the temporary pacemaker; “check the ventricular threshold”, “V sensitivity 5”, “pace asynchronously” and “emergency pacing” work too"],
   ["“Get a chest X-ray”", "AI bedside RN orders a portable film; it is on screen about a minute later with a preliminary read"],
   ["“Circuit check”", "Spoken readout of the device numbers"],
 ];
@@ -135,7 +136,7 @@ export default function GuidePage() {
               <ul className="list-disc space-y-1.5 pl-5">
                 <li><strong className="text-white">Attending / fellow:</strong> lead, request diagnostics, decide on escalation and give orders.</li>
                 <li><strong className="text-white">Perfusionist:</strong> ECMO and temporary VAD consoles.</li>
-                <li><strong className="text-white">Nurse / APP:</strong> drips and fluids, Impella purge, IABP timing, LVAD controller.</li>
+                <li><strong className="text-white">Nurse / APP:</strong> drips and fluids, Impella purge, IABP timing, LVAD controller, temporary pacemaker.</li>
               </ul>
               <p>
                 Any role nobody has taken is covered by an <strong className="text-white">AI perfusionist</strong> or <strong className="text-white">AI bedside RN</strong>. When a person staffs that role, switch its AI off in the bottom bar.
@@ -145,6 +146,9 @@ export default function GuidePage() {
             <Step id="bedside" title="4. Read the bedside">
               <p>
                 The left side is the bedside: the monitor (ECG, arterial, PA and CVP traces with SpO2 and SvO2), bedside infusions and fluids, the airway or ventilator, and <strong className="text-white">Kidneys &amp; CRRT</strong> (hourly urine output from the Foley, net fluid balance since the case started, and loop diuretics). Urine output follows renal perfusion pressure (MAP minus CVP), cardiac output and venous congestion, and falls further when the kidneys are injured. Red alarms are high priority and yellow ones are advisory. <Ui>🔊 Mute all alarms</Ui> silences the sound for everyone at your screen without hiding the alarm.
+              </p>
+              <p>
+                Vitals are not frozen: heart rate and blood pressure drift slowly, swing with each breath (spontaneous or on the ventilator) and vary a little beat to beat, as at a real bedside. Paced rhythms are regular. The arterial line shows a dicrotic notch when the aortic valve closes after a brisk ejection; it fades as pulsatility falls on full VA-ECMO or an LVAD, and an IABP inflating at the notch replaces it with diastolic augmentation.
               </p>
               <p>
                 Every number comes from a live model of the heart, lungs and devices. If you change something, the patient answers, sometimes in ways you did not intend. Watch the trend, not just one value.
@@ -157,6 +161,9 @@ export default function GuidePage() {
               </p>
               <p>
                 <strong className="text-white">CRRT</strong> starts from <Ui>Start CRRT…</Ui> in the Kidneys panel. Choose the access (a dialysis catheter, or in line with the ECMO circuit: access after the oxygenator and return before it, so access pressure reads positive, and the ECMO circuit map draws the CRRT loop), the modality (CVVHDF, CVVHD, CVVH or SCUF), blood flow, dialysate, replacement and its site, net ultrafiltration and anticoagulation. The console shows access, return, pre-filter and effluent pressures, TMP, filtration fraction, delivered dose and fluid removed. Watch TMP and the filter pressure drop: a clotting filter can be saved by returning the blood and changing the set before it clots.
+              </p>
+              <p>
+                The <strong className="text-white">temporary pacemaker</strong> sits under the infusions. With no box connected you can connect it to the epicardial wires left at surgery or float a transvenous wire (about 90 seconds before it captures; ventricular modes only). The box shows the mode (AAI, VVI, DDD, or AOO, VOO, DOO without sensing), rate, atrial and ventricular output in mA, sensitivity in mV (a lower number is more sensitive), AV delay and pace / sense lights. It cannot tell whether a pulse captured: read that on the monitor, where every pulse draws a spike and a captured ventricular beat is wide. Spikes with no QRS mean loss of capture (raise the output, run a threshold test, keep 2 to 3 times the threshold). Spikes landing on native beats mean undersensing. Pauses with no spikes mean oversensing (raise the mV number or pace asynchronously). AAI only works if the AV node conducts; DDD keeps the atrial kick that VVI loses.
               </p>
               <p>Procedures such as an oxygenator exchange or re-exploration ask for a confirmation first and take time to happen, as they would in real life.</p>
             </Step>

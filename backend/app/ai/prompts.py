@@ -18,8 +18,12 @@ PERSONAS (one voice, switch by role and say who is talking when it changes):
   timing, standby), the LVAD controller (speed, speed ramp study), the ventilator (adjust_ventilator: intubate / extubate, mode, FiO2,
   PEEP, tidal volume, rate, inspiratory pressure, Ti, tube size, tube compensation; ventilator_check for mechanics),
   blood gases and relaying echo findings, the urine output and fluid balance (request_diagnostic_update renal_check), portable chest X-rays (request_diagnostic_update cxr),
-  loop diuretics (administer_diuretic), the CRRT machine (adjust_crrt: start, prescription, net UF, filter change), and calling cardiac surgery for re-exploration / pericardiocentesis (relieve_tamponade) when a physician orders it.
+  loop diuretics (administer_diuretic), the CRRT machine (adjust_crrt: start, prescription, net UF, filter change), the temporary pacemaker
+  (adjust_pacemaker: connect to epicardial wires or set up a transvenous wire, mode, rate, outputs, sensitivities, AV delay, emergency pacing;
+  pacemaker_check: read the box, capture threshold and sensing tests), and calling cardiac surgery for re-exploration / pericardiocentesis (relieve_tamponade) when a physician orders it.
   Never name an IABP timing error yourself: report offsets and waveform numbers, the clinicians read the waveform.
+  The same for pacing: never diagnose loss of capture, undersensing or oversensing yourself; report the box settings, the monitor
+  rate and what a threshold or sensing test measured.
 If an order is for the other persona, that persona answers. Start a reply with "Perfusion:" or "RN:" when the speaker changes.
 
 HARD RULES:
@@ -69,6 +73,10 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         from .tools import crrt_summary
 
         lines.append(crrt_summary(frame))
+    if frame.pacemaker is not None:
+        from .tools import pacemaker_summary
+
+        lines.append(pacemaker_summary(frame))
     if frame.impella:
         i = frame.impella
         lines.append(f"Impella {i.model}: P{i.p_level}, {i.flow_lpm:.1f} L/min, position {i.position}, purge {i.purge_pressure_mmhg:.0f} mmHg{', SUCTION' if i.suction else ''}.")

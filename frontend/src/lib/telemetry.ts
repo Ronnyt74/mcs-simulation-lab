@@ -24,7 +24,9 @@ export interface Vitals {
   svo2: number;
   cardiac_output_lpm: number;
   lvef_percent: number;
-  rhythm?: "sinus" | "afib_rvr" | "vtach" | "complete_heart_block";
+  rhythm?: "sinus" | "afib_rvr" | "vtach" | "complete_heart_block" | "junctional";
+  /** The last ventricular beat was paced. */
+  paced?: boolean;
 }
 
 export interface Hemodynamics {
@@ -502,6 +504,46 @@ export interface CXRStudy {
   findings: CXRFindings | null;
 }
 
+export type PacingMode = "AAI" | "VVI" | "DDD" | "AOO" | "VOO" | "DOO";
+
+/** Temporary pacemaker box (what the pulse generator shows; capture is read off the ECG). */
+export interface PacemakerStatus {
+  lead_type: "epicardial" | "transvenous";
+  atrial_wires: boolean;
+  mode: PacingMode;
+  pacing_on: boolean;
+  emergency: boolean;
+  rate: number;
+  a_output_ma: number;
+  v_output_ma: number;
+  a_sensitivity_mv: number;
+  v_sensitivity_mv: number;
+  av_delay_ms: number;
+  upper_rate: number;
+  battery_pct: number;
+  placement_remaining_s: number;
+  a_pace: boolean;
+  v_pace: boolean;
+  a_sense: boolean;
+  v_sense: boolean;
+  v_paced_percent: number;
+  last_test: string | null;
+}
+
+export interface PacemakerChanges {
+  mode?: PacingMode;
+  rate?: number;
+  a_output_ma?: number;
+  v_output_ma?: number;
+  a_sensitivity_mv?: number;
+  v_sensitivity_mv?: number;
+  av_delay_ms?: number;
+  upper_rate?: number;
+  pacing_on?: boolean;
+}
+
+export type PacemakerActionName = "threshold_test" | "sensing_test" | "emergency_pacing" | "change_battery" | "reconnect_cables" | "reposition_lead";
+
 export interface TelemetryFrame {
   sim_time_s: number;
   beat_index: number;
@@ -522,6 +564,7 @@ export interface TelemetryFrame {
   labs?: LabsLive | null;
   crrt?: CRRTStatus | null;
   renal?: RenalStatus | null;
+  pacemaker?: PacemakerStatus | null;
   cxr_resulted?: number;
   cxr_pending?: number;
 }
@@ -563,7 +606,7 @@ export type ServerMessage =
   | { type: "room_state"; paused: boolean }
   | { type: "timeline"; room_id: string; entry: TimelineEntry }
   | { type: "tick"; room_id: string; tick: number; frame: TelemetryFrame }
-  | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | LabReport | null }
+  | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | LabReport | PacemakerStatus | null }
   | { type: "error"; request_id: string | null; detail: string };
 
 export type Drug = "norepinephrine" | "dobutamine" | "epinephrine" | "vasopressin" | "heparin" | "bivalirudin";
@@ -590,7 +633,10 @@ export type Command =
   | { type: "crrt_action"; action: CrrtAction }
   | { type: "order_cxr" }
   | { type: "administer_diuretic"; drug: "furosemide" | "bumetanide"; dose_mg: number }
-  | { type: "remove_device"; device: "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" }
+  | { type: "connect_pacemaker"; lead_type: "epicardial" | "transvenous"; mode?: PacingMode; rate?: number; atrial_wires?: boolean }
+  | ({ type: "set_pacemaker" } & PacemakerChanges)
+  | { type: "pacemaker_action"; action: PacemakerActionName; chamber?: "A" | "V" }
+  | { type: "remove_device"; device: "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" | "pacemaker" }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }

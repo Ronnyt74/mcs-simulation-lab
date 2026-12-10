@@ -36,6 +36,8 @@ class SyntheticIdentity(_Model):
 
 class PatientOverrides(_Model):
     heart_rate: float | None = None
+    rhythm: str | None = Field(default=None, pattern="^(sinus|afib_rvr|vtach|complete_heart_block|junctional)$",
+                               description="Native rhythm (heart_rate = sinus rate, or the escape rate in heart block / junctional).")
     lv_ees: float | None = None
     lv_v0: float | None = Field(default=None, description="LV unstressed volume, mL (smaller = non-dilated LV)")
     lv_edpvr_a: float | None = None
@@ -106,6 +108,24 @@ class CRRTConfig(_Model):
     anticoagulation: str = Field(default="systemic_heparin", pattern="^(none|systemic_heparin|regional_citrate)$")
 
 
+class PacemakerConfig(_Model):
+    lead_type: str = Field(default="epicardial", pattern="^(epicardial|transvenous)$")
+    atrial_wires: bool | None = Field(default=None, description="Epicardial atrial wires present (default yes for epicardial).")
+    mode: str | None = Field(default=None, pattern="^(AAI|VVI|DDD|AOO|VOO|DOO)$")
+    rate: float = Field(default=80, ge=30, le=180)
+    a_output_ma: float = Field(default=10, ge=0.1, le=20)
+    v_output_ma: float = Field(default=10, ge=0.1, le=25)
+    a_sensitivity_mv: float = Field(default=0.5, ge=0.4, le=10)
+    v_sensitivity_mv: float = Field(default=2.0, ge=0.8, le=20)
+    av_delay_ms: float = Field(default=150, ge=20, le=300)
+    pacing_on: bool = True
+    # Hidden truth (instructor): capture thresholds and native signal amplitudes
+    a_threshold_ma: float | None = Field(default=None, gt=0, le=20)
+    v_threshold_ma: float | None = Field(default=None, gt=0, le=25)
+    p_wave_mv: float | None = Field(default=None, ge=0, le=10)
+    r_wave_mv: float | None = Field(default=None, ge=0, le=25)
+
+
 class Devices(_Model):
     ecmo: ECMOConfig | None = None
     impella: ImpellaConfig | None = None
@@ -115,6 +135,7 @@ class Devices(_Model):
     temporary_rvad: TemporaryVADConfig | None = None
     temporary_lvad: TemporaryVADConfig | None = None
     crrt: CRRTConfig | None = None
+    pacemaker: PacemakerConfig | None = Field(default=None, description="Temporary pacemaker connected at the start.")
     chest_tubes: list[Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]] = Field(
         default_factory=list, description="Drains in place at the start (post-cardiotomy: tunnelled subxiphoid).")
 
@@ -167,6 +188,8 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     circ = preset.circulation
     if o.heart_rate is not None:
         circ = replace(circ, heart_rate=o.heart_rate)
+    if o.rhythm is not None:
+        circ = replace(circ, rhythm=o.rhythm)
     for field_name, attr in (("lv_ees", "ees"), ("lv_v0", "v0"), ("lv_edpvr_a", "edpvr_a"), ("lv_edpvr_b", "edpvr_b")):
         value = getattr(o, field_name)
         if value is not None:
@@ -233,6 +256,15 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         sim.hco3_base = o.hco3_base
     for site in d.chest_tubes:
         sim.chest_tubes[site] = "subxiphoid"
+    if d.pacemaker:
+        pc = d.pacemaker
+        pm = sim.attach_pacemaker(pc.lead_type, pc.atrial_wires, mode=pc.mode, rate=pc.rate, a_output_ma=pc.a_output_ma,
+                                  v_output_ma=pc.v_output_ma, a_sensitivity_mv=pc.a_sensitivity_mv, v_sensitivity_mv=pc.v_sensitivity_mv,
+                                  av_delay_ms=pc.av_delay_ms, pacing_on=pc.pacing_on)
+        pm.placement_done_at = 0.0  # already in place at the start of the case
+        for name, attr in (("a_threshold_ma", "base_a_threshold_ma"), ("v_threshold_ma", "base_v_threshold_ma"), ("p_wave_mv", "p_wave_mv"), ("r_wave_mv", "r_wave_mv")):
+            if getattr(pc, name) is not None:
+                setattr(pm, attr, getattr(pc, name))
     if d.crrt:
         crrt = sim.attach_crrt(**d.crrt.model_dump())
         crrt.state, crrt.state_remaining_s = "running", 0.0  # already connected at scenario start

@@ -30,7 +30,7 @@ from app.models.commands import Command
 from app.models.debrief import Domain
 
 Difficulty = Literal["junior_fellow", "senior_fellow", "multidisciplinary_crisis"]
-Rhythm = Literal["sinus", "afib_rvr", "vtach", "complete_heart_block"]
+Rhythm = Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"]
 TargetRole = Literal["attending", "fellow", "perfusionist", "nurse", "app", "team"]
 CalloutRole = Literal["nurse", "perfusionist", "attending", "fellow", "app"]
 SLUG = r"^[a-z0-9]+(_[a-z0-9]+)*$"
@@ -146,6 +146,18 @@ class HeartMate3State(_Strict):
     outflow_obstruction_severity: float = Field(default=0.0, ge=0, le=1)
 
 
+class TemporaryPacemakerState(_Strict):
+    lead_type: Literal["epicardial", "transvenous"] = Field(default="epicardial", description="Epicardial wires from surgery, or a transvenous RV wire.")
+    atrial_wires: bool | None = Field(default=None, description="Epicardial atrial wires present (default yes for epicardial).")
+    mode: Literal["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"] | None = None
+    rate: float = Field(default=80, ge=30, le=180)
+    a_output_ma: float = Field(default=10, ge=0.1, le=20)
+    v_output_ma: float = Field(default=10, ge=0.1, le=25)
+    pacing_on: bool = True
+    v_threshold_ma: float | None = Field(default=None, gt=0, le=25, description="Hidden ventricular capture threshold, mA.")
+    a_threshold_ma: float | None = Field(default=None, gt=0, le=20, description="Hidden atrial capture threshold, mA.")
+
+
 class ActiveInfusions(_Strict):
     norepinephrine: float = Field(default=0, ge=0, le=1, description="mcg/kg/min")
     dobutamine: float = Field(default=0, ge=0, le=20, description="mcg/kg/min")
@@ -162,6 +174,7 @@ class InitialDeviceState(_Strict):
     heartmate3: HeartMate3State | None = None
     chest_tubes: list[Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]] = Field(
         default_factory=list, description="Chest drains in place at the start (post-cardiotomy drains are tunnelled subxiphoid).")
+    temporary_pacemaker: TemporaryPacemakerState | None = Field(default=None, description="Temporary pacemaker connected at the start.")
     active_infusions: ActiveInfusions = ActiveInfusions()
 
     @model_validator(mode="after")

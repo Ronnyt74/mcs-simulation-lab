@@ -150,6 +150,10 @@ def _alarm(code: str, value: Callable[[TelemetryFrame], float]) -> Callable[[Tel
     return lambda f: value(f) if any(a.code == code for a in f.alarms) else None
 
 
+def _bradycardia(f: TelemetryFrame) -> float | None:
+    return float(f.vitals.heart_rate) if f.vitals is not None and f.vitals.heart_rate < 40 else None
+
+
 def _hyperkalemia(f: TelemetryFrame) -> float | None:
     return f.labs.potassium if f.labs and f.labs.potassium > 6.0 else None
 
@@ -179,6 +183,8 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("crrt_filter_clotting", "CRRT filter clotting (rising TMP / filter pressure drop)",
               _alarm("crrt.filter_clotting", lambda f: f.crrt.clot if f.crrt else 0.0), "max"),
     BreachDef("crrt_clotted", "CRRT filter clotted (circuit lost)", _alarm("crrt.clotted", lambda f: 1.0), "max"),
+    BreachDef("bradycardia", "Heart rate < 40 / asystole", _bradycardia, "min"),
+    BreachDef("pacer_noncapture", "Pacemaker not capturing the ventricle", _alarm("pacer.not_capture", lambda f: f.pacemaker.v_output_ma if f.pacemaker else 0.0), "min"),
     BreachDef("rvad_sweep_off", "RVAD oxygenator sweep off", _alarm("rvad.sweep_off", lambda f: f.oxygenation.spo2_right_radial * 100), "min"),
 )
 BREACH_LABEL = {b.key: b.label for b in BREACHES}
@@ -228,6 +234,15 @@ def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
         ("set_crrt", "modality"): lambda: f.crrt.modality,
         ("set_crrt", "anticoagulation"): lambda: f.crrt.anticoagulation,
         ("set_crrt", "replacement_site"): lambda: f.crrt.replacement_site,
+        ("set_pacemaker", "mode"): lambda: f.pacemaker.mode,
+        ("set_pacemaker", "rate"): lambda: f.pacemaker.rate,
+        ("set_pacemaker", "a_output_ma"): lambda: f.pacemaker.a_output_ma,
+        ("set_pacemaker", "v_output_ma"): lambda: f.pacemaker.v_output_ma,
+        ("set_pacemaker", "a_sensitivity_mv"): lambda: f.pacemaker.a_sensitivity_mv,
+        ("set_pacemaker", "v_sensitivity_mv"): lambda: f.pacemaker.v_sensitivity_mv,
+        ("set_pacemaker", "av_delay_ms"): lambda: f.pacemaker.av_delay_ms,
+        ("set_pacemaker", "upper_rate"): lambda: f.pacemaker.upper_rate,
+        ("set_pacemaker", "pacing_on"): lambda: f.pacemaker.pacing_on,
         ("set_iabp", "pumping"): lambda: f.iabp.pumping,
         ("set_iabp", "ratio"): lambda: f.iabp.ratio,
         ("set_iabp", "inflate_offset_ms"): lambda: f.iabp.inflate_offset_ms,
@@ -354,6 +369,8 @@ class SessionEventLogger:
                     **({"urine_ml_h": frame.renal.urine_ml_h, "net_balance_ml": frame.renal.net_balance_ml} if frame.renal else {}),
                     **({"crrt_net_uf": frame.crrt.net_uf_ml_h if frame.crrt.state == "running" else 0, "crrt_dose": frame.crrt.dose_ml_kg_h}
                        if frame.crrt else {}),
+                    **({"pacer_mode": frame.pacemaker.mode, "pacer_v_ma": frame.pacemaker.v_output_ma, "pacer_v_sens": frame.pacemaker.v_sensitivity_mv,
+                        "pacer_on": frame.pacemaker.pacing_on} if frame.pacemaker else {}),
                 }
             )
         snap = None

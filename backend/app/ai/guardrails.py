@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import AdministerBolus, AdministerDiuretic, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
+from app.models.commands import ConnectPacemaker, PacemakerAction, SetPacemaker, AdministerBolus, AdministerDiuretic, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
@@ -219,6 +219,25 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
         case CRRTAction():
             if cmd.action == "stop_no_return":
                 return Concern("confirm", "Stopping without returning the blood discards about 180 mL in the circuit. Confirm?")
+        case SetPacemaker():
+            pm = frame.pacemaker if frame else None
+            hr = frame.vitals.heart_rate if frame and frame.vitals else None
+            if cmd.pacing_on is False and pm is not None and pm.v_paced_percent >= 50:
+                return Concern("confirm", f"She is {pm.v_paced_percent}% paced; pausing the pacer may leave no rhythm. Confirm, with atropine and the external pads ready?")
+            if cmd.mode in ("AOO", "VOO", "DOO") and hr is not None and pm is not None and hr > (cmd.rate or pm.rate) + 5 and pm.v_paced_percent < 50:
+                return Concern("confirm", f"Her own rate is {hr}: asynchronous pacing will compete with it (R-on-T risk). Confirm?")
+            if cmd.mode == "AAI" and frame and frame.vitals and frame.vitals.rhythm in ("complete_heart_block", "afib_rvr"):
+                return Concern("confirm", "AAI only paces the atrium: with this rhythm it will not reach the ventricles. Confirm?")
+            if cmd.v_output_ma is not None and pm is not None and cmd.v_output_ma < pm.v_output_ma and cmd.v_output_ma < 3:
+                return Concern("confirm", f"Ventricular output down to {cmd.v_output_ma:g} mA could lose capture. Is this a threshold test? Confirm.")
+            if cmd.rate is not None and (cmd.rate > 120 or cmd.rate < 50):
+                return Concern("confirm", f"Pacing rate {cmd.rate:g} is outside the usual 60-110. Confirm?")
+        case ConnectPacemaker():
+            if frame is not None and frame.pacemaker is not None:
+                return Concern("refuse", "A temporary pacemaker is already connected.")
+        case PacemakerAction():
+            if cmd.action == "reposition_lead" and frame is not None and frame.pacemaker is not None and frame.pacemaker.lead_type != "transvenous":
+                return Concern("refuse", "Epicardial wires cannot be repositioned; we would need a transvenous wire.")
         case AdministerDiuretic():
             mg = cmd.dose_mg * (40.0 if cmd.drug == "bumetanide" else 1.0)
             if mg > 200:

@@ -56,6 +56,7 @@ from app.scenarios.loader import (
     HeartMate3Config,
     IABPConfig,
     ImpellaConfig,
+    PacemakerConfig,
     PatientOverrides,
     Scenario,
     ScenarioEvent,
@@ -208,6 +209,7 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         iabp=IABPConfig(ratio=int(d.iabp.ratio.split(":")[1]), inflate_offset_ms=d.iabp.inflation_offset_ms,
                         deflate_offset_ms=d.iabp.deflation_offset_ms) if d.iabp else None,
         heartmate3=HeartMate3Config(speed_rpm=d.heartmate3.rpm) if d.heartmate3 else None,
+        pacemaker=PacemakerConfig(**d.temporary_pacemaker.model_dump()) if d.temporary_pacemaker else None,
     )
     sid = scenario_id or defn.scenario_id
     p = defn.synthetic_patient
@@ -520,7 +522,8 @@ def scenario_catalog(directory: Path = SCENARIO_DIR) -> list[dict[str, Any]]:
             (f"Impella {d.impella.model}" if d.impella else "", d.impella is not None),
             ("IABP", d.iabp is not None), ("HeartMate 3", d.heartmate3 is not None),
             ("Impella RP", d.impella_rp is not None), ("Temporary RVAD", d.temporary_rvad is not None),
-            ("Temporary LVAD", d.temporary_lvad is not None)) if on]
+            ("Temporary LVAD", d.temporary_lvad is not None),
+            ("Temporary pacemaker" + (" (transvenous)" if d.pacemaker and d.pacemaker.lead_type == "transvenous" else " (epicardial)"), d.pacemaker is not None)) if on]
         defn = sc.definition
         out.append({
             "id": sid,

@@ -55,7 +55,7 @@ from app.ai.livekit_token import livekit_config, livekit_room_name, llm_provider
 from app.engine.sim_runner import NullPublisher, Publisher, RedisPublisher, SimRunner
 from app.models.commands import ClientMessage, Command
 from app.models.debrief import DebriefReport
-from app.models.telemetry import BloodGas, CommandAck, CommandError, CXRStudy, LabReportOut
+from app.models.telemetry import BloodGas, CommandAck, CommandError, CXRStudy, LabReportOut, PacemakerStatus
 from app.models.timeline import SYSTEM_ACTOR as SYSTEM_ACTOR_REF
 from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
 from app.engine.scenario_loader import scenario_catalog
@@ -269,9 +269,11 @@ async def post_command(room_id: str, body: CommandIn) -> CommandAck:
     return CommandAck(request_id=None, command_type=body.command.type, applied_at_tick=tick, result=result)
 
 
-def _command_result(room: SimRunner, command_type: str) -> BloodGas | LabReportOut | None:
+def _command_result(room: SimRunner, command_type: str) -> BloodGas | LabReportOut | PacemakerStatus | None:
     if command_type == "draw_abg":
         return room.sim.last_abg
+    if command_type == "pacemaker_action" and room.sim.pacemaker is not None:
+        return room.sim.pacemaker.status()
     if command_type == "order_lab_panel" and room.sim.last_lab is not None:
         return room.sim.lab_report_out(room.sim.last_lab)
     return None

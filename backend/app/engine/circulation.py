@@ -33,13 +33,20 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
+from app.engine.rhythm import (  # noqa: F401  (re-exported for older imports)
+    ATRIAL_ESCAPE_PERIOD_S,
+    PACED_BEAT_CONTRACTILITY,
+    PAUSE_BOUNDARY_S,
+    PR_INTERVAL_S,
+    ConductionSystem,
+    afib_rr_factor,
+)
+
+DEFAULT_VARIABILITY = 1.0  # physiological HR/BP variability for new patients (tests pin it to 0)
+
 # Compartment indices (atria appended so the original indices are unchanged)
 SV, RV, PA, PV, LV, SA, RA, LA = range(8)
 COMPARTMENTS = ("systemic_veins", "rv", "pulmonary_arteries", "pulmonary_veins", "lv", "systemic_arteries", "ra", "la")
-
-PR_INTERVAL_S = 0.16  # P-wave onset to QRS
-ATRIAL_ESCAPE_PERIOD_S = {"complete_heart_block": 0.80, "vtach": 0.75}  # independent sinus node rate
-
 
 @dataclass(frozen=True)
 class VentricleParams:
@@ -93,16 +100,13 @@ class CirculationParams:
     # Native rhythm. sinus: atria contract one PR interval before each QRS. afib_rvr: no organised
     # atrial contraction (loss of atrial kick) and irregular RR. complete_heart_block / vtach: atria
     # beat at their own rate (AV dissociation, cannon a waves). Ventricular rate is heart_rate.
-    rhythm: str = "sinus"  # sinus | afib_rvr | vtach | complete_heart_block
+    rhythm: str = "sinus"  # sinus | afib_rvr | vtach | complete_heart_block | junctional
+    # Physiological variability (0 = metronome): respiratory sinus arrhythmia, respiratory swings in
+    # intrathoracic pressure, slow vasomotor drift. Deterministic, so rooms stay replayable.
+    variability: float = field(default_factory=lambda: DEFAULT_VARIABILITY)
 
     def with_changes(self, **kwargs: object) -> "CirculationParams":
         return replace(self, **kwargs)  # type: ignore[arg-type]
-
-
-def afib_rr_factor(beat_index: int) -> float:
-    """Deterministic pseudo-random RR scaling in [0.75, 1.25] for atrial fibrillation (mean ~1)."""
-    x = (beat_index * 2654435761 + 97) % 4294967296
-    return 0.75 + 0.5 * x / 4294967296
 
 
 def activation(t_in_beat: float, period: float) -> float:
@@ -116,19 +120,14 @@ def activation(t_in_beat: float, period: float) -> float:
     return 0.0
 
 
-def atrial_activation(t_in_beat: float, period: float, t: float, rhythm: str) -> float:
-    """Normalised atrial activation in [0, 1]. Contraction ~0.11 s, relaxation ~0.09 s."""
-    if rhythm == "afib_rvr":
+def atrial_activation(tau: float, period: float) -> float:
+    """Normalised atrial activation in [0, 1], tau = time since atrial systole began.
+    Contraction ~0.11 s, relaxation ~0.09 s (shorter at fast rates)."""
+    if tau < 0.0:
         return 0.0
-    if rhythm in ATRIAL_ESCAPE_PERIOD_S:
-        a_period = ATRIAL_ESCAPE_PERIOD_S[rhythm]
-        tau = (t - 0.40) % a_period  # starts at the peak of the free-running P wave drawn on the ECG
-    else:
-        # Atrial systole starts ~40 ms after P-wave onset, i.e. PR - 0.04 s before the QRS.
-        lead = PR_INTERVAL_S - 0.04
-        tau = (t_in_beat - (period - lead)) % period
-    t_c = 0.11 * min(1.0, math.sqrt(period / 0.8))
-    t_r = 0.09 * min(1.0, math.sqrt(period / 0.8))
+    k = min(1.0, math.sqrt(period / 0.8))
+    t_c = 0.11 * k
+    t_r = 0.09 * k
     if tau < t_c:
         return 0.5 * (1.0 - math.cos(math.pi * tau / t_c))
     if tau < t_c + t_r:
@@ -201,10 +200,15 @@ class LumpedCirculation:
     def __init__(self, params: CirculationParams | None = None) -> None:
         self.params = params or CirculationParams()
         self.t = 0.0
-        self.t_in_beat = 0.0
-        self.beat_index = 0
+        self.t_in_beat = 0.0  # time since the last ventricular depolarisation
+        self.beat_index = 0  # beat boundaries (ventricular beats, plus pause bookkeeping in asystole)
+        self.conduction = ConductionSystem(self.params)
+        self._last_boundary = 0.0
+        self.last_boundary_pause = False  # the beat just closed was a pause (no ventricular beat)
+        # Dynamic (zero-mean) variability inputs, set by the coupling layer every few ms.
+        self.itp_dynamic = 0.0  # respiratory swing in pleural pressure, mmHg
+        self.svr_scale = 1.0  # vasomotor tone drift
         # IABP balloon displacement volume inside the systemic arterial compartment.
-        self.rr_factor = 1.0  # beat-to-beat RR scaling (atrial fibrillation)
         self.arterial_displacement = 0.0
         # Extra LV outflow impedance (mmHg*s/mL), e.g. an inflated IABP occluding the aorta in systole.
         self.outflow_impedance = 0.0
@@ -226,7 +230,8 @@ class LumpedCirculation:
 
     @property
     def period(self) -> float:
-        return 60.0 / self.params.heart_rate * self.rr_factor
+        """Expected duration of the current beat (predicted when it started)."""
+        return self.conduction.period
 
     @property
     def total_volume(self) -> float:
@@ -234,17 +239,18 @@ class LumpedCirculation:
 
     # --------------------------------------------------------------- physics
     def activation(self) -> float:
-        return activation(self.t_in_beat, self.period)
+        e = activation(self.t_in_beat, self.period)
+        return e * PACED_BEAT_CONTRACTILITY if self.conduction.v_kind == "paced" else e
 
     def atrial_activation(self) -> float:
-        return atrial_activation(self.t_in_beat, self.period, self.t, self.params.rhythm)
+        return atrial_activation(self.t - self.conduction.atrial_contraction_start, self.period)
 
     def pressures(self) -> Pressures:
         p = self.params
         e = self.activation()
         ea = self.atrial_activation()
         v = self.v
-        itp = p.intrathoracic_pressure
+        itp = p.intrathoracic_pressure + self.itp_dynamic
         around_heart = p.pericardial_pressure + itp
         return Pressures(
             sv=(v[SV] - p.v0_sv) / p.c_sv,
@@ -268,7 +274,7 @@ class LumpedCirculation:
             pulmonary=(pr.pa - pr.pv) / (p.pvr * p.pvr_lung_factor),
             mitral=max(0.0, (pr.la - pr.lv) / p.r_mitral),
             aortic=aortic,
-            systemic=(pr.sa - pr.sv) / p.svr,
+            systemic=(pr.sa - pr.sv) / (p.svr * self.svr_scale),
             bronchial=(pr.sa - pr.pv) / p.r_bronchial,
             ra_inflow=(pr.sv - pr.ra) / p.r_ra_inflow,
             la_inflow=(pr.pv - pr.la) / p.r_la_inflow,
@@ -287,11 +293,12 @@ class LumpedCirculation:
         v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.la_to_sa + ext.sv_to_sa - flows.systemic - flows.bronchial)
         # VV-ECMO drains and returns to the same compartment: no net volume change.
         self.t += dt
-        self.t_in_beat += dt
-        if self.t_in_beat >= self.period:
-            self.t_in_beat -= self.period
+        new_v = self.conduction.advance(self.t, self.params)
+        self.t_in_beat = self.t - self.conduction.t_last_v
+        if new_v or self.t - self._last_boundary >= PAUSE_BOUNDARY_S:
+            self.last_boundary_pause = not new_v
+            self._last_boundary = self.t
             self.beat_index += 1
-            self.rr_factor = afib_rr_factor(self.beat_index) if self.params.rhythm == "afib_rvr" else 1.0
             return True
         return False
 
@@ -305,6 +312,18 @@ class LumpedCirculation:
     def add_volume(self, ml: float) -> None:
         """Give (positive) or remove (negative, haemorrhage) volume via the systemic veins."""
         self.v[SV] = max(self.params.v0_sv * 0.5, self.v[SV] + ml)
+
+    @property
+    def params(self) -> CirculationParams:
+        return self._params
+
+    @params.setter
+    def params(self, new: CirculationParams) -> None:
+        old = getattr(self, "_params", None)
+        self._params = new
+        cond = getattr(self, "conduction", None)
+        if cond is not None and old is not None:
+            cond.on_params_changed(old, new, self.t)
 
     def set_params(self, **changes: object) -> None:
         self.params = self.params.with_changes(**changes)

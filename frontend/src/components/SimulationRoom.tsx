@@ -10,6 +10,7 @@ import ImpellaConsole from "@/components/consoles/ImpellaConsole";
 import TemporaryVadConsole from "@/components/consoles/TemporaryVadConsole";
 import VentilatorPanel from "@/components/consoles/VentilatorPanel";
 import CrrtConsole from "@/components/consoles/CrrtConsole";
+import PacemakerConsole from "@/components/consoles/PacemakerConsole";
 import ChestXrayViewer from "@/components/imaging/ChestXrayViewer";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
@@ -282,6 +283,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         <section aria-label="Bedside" className="min-w-0 space-y-4">
           <BedsideMonitor />
           <BedsideInfusionsPanel />
+          <PacemakerConsole />
           <VentilatorPanel />
           <CrrtConsole />
         </section>

@@ -375,7 +375,33 @@ class Vitals(_Frozen):
     svo2: int = Field(description="Mixed venous saturation, %.")
     cardiac_output_lpm: float = Field(description="Total systemic flow (native + devices), L/min.")
     lvef_percent: int
-    rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block"] = "sinus"
+    rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"] = "sinus"
+    paced: bool = Field(default=False, description="The last ventricular beat was paced.")
+
+
+class PacemakerStatus(_Frozen):
+    """Temporary pacemaker console (what the pulse generator shows; capture is read off the ECG)."""
+
+    lead_type: Literal["epicardial", "transvenous"]
+    atrial_wires: bool
+    mode: Literal["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"]
+    pacing_on: bool
+    emergency: bool = False
+    rate: int
+    a_output_ma: float
+    v_output_ma: float
+    a_sensitivity_mv: float
+    v_sensitivity_mv: float
+    av_delay_ms: int
+    upper_rate: int
+    battery_pct: int
+    placement_remaining_s: int = Field(default=0, description="Transvenous wire still being floated.")
+    a_pace: bool = False
+    v_pace: bool = False
+    a_sense: bool = False
+    v_sense: bool = False
+    v_paced_percent: int = 0
+    last_test: str | None = None
 
 
 class Ventilator(_Frozen):
@@ -510,6 +536,7 @@ class TelemetryFrame(_Frozen):
     labs: LabsLive | None = None
     crrt: CRRTStatus | None = None
     renal: RenalStatus | None = None
+    pacemaker: PacemakerStatus | None = None
     cxr_resulted: int = 0
     cxr_pending: int = 0
 
@@ -547,7 +574,8 @@ class CommandAck(_Frozen):
     request_id: str | None
     command_type: str
     applied_at_tick: int
-    result: BloodGas | LabReportOut | None = Field(default=None, description="draw_abg: the sampled blood gas; order_lab_panel: the lab report (values once resulted).")
+    result: BloodGas | LabReportOut | PacemakerStatus | None = Field(
+        default=None, description="draw_abg: the sampled blood gas; order_lab_panel: the lab report (values once resulted); pacemaker_action: the box with the test result.")
 
 
 class CommandError(_Frozen):

@@ -25,6 +25,9 @@ from app.models.commands import (
     AdministerBolus,
     AdministerDiuretic,
     CRRTAction,
+    ConnectPacemaker,
+    PacemakerAction,
+    SetPacemaker,
     SetCRRT,
     StartCRRT,
     Command,
@@ -45,7 +48,7 @@ from app.models.commands import (
     TransfuseBloodProduct,
 )
 from app.engine.labs_and_oxygenation import PANEL_LABEL, TURNAROUND_S
-from app.models.telemetry import BloodGas, LabReportOut, TelemetryFrame
+from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, TelemetryFrame
 from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
@@ -88,6 +91,8 @@ TOOL_OWNER: dict[str, Actor] = {
     "administer_diuretic": AI_NURSE,
     "request_diagnostic_update:renal_check": AI_NURSE,
     "request_diagnostic_update:cxr": AI_NURSE,
+    "adjust_pacemaker": AI_NURSE,
+    "pacemaker_check": AI_NURSE,
 }
 
 
@@ -105,7 +110,7 @@ class RoomPort(Protocol):
 
     def ai_covers(self, actor: Actor) -> bool: ...
 
-    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | LabReportOut | None:
+    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | LabReportOut | PacemakerStatus | None:
         """Apply the command (raise ValueError if rejected). Returns the ABG for draw_abg, the report for order_lab_panel."""
         ...
 
@@ -728,6 +733,88 @@ class ToolBridge:
             return await self._say("clarify", self._invalid(owner, exc))
         return await self._run("adjust_crrt", args, cmds, _cap(readback), confirmed, owner)
 
+    async def adjust_pacemaker(
+        self,
+        connect: Literal["epicardial", "transvenous"] | None = None,
+        mode: Literal["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"] | None = None,
+        rate: float | None = None,
+        a_output_ma: float | None = None,
+        v_output_ma: float | None = None,
+        a_sensitivity_mv: float | None = None,
+        v_sensitivity_mv: float | None = None,
+        av_delay_ms: float | None = None,
+        pacing_on: bool | None = None,
+        action: Literal["emergency_pacing", "change_battery", "reconnect_cables", "reposition_lead"] | None = None,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """RN: temporary pacemaker. Connect the box (epicardial wires, or set up a transvenous wire), program it, or an action."""
+        owner = TOOL_OWNER["adjust_pacemaker"]
+        frame = self.port.frame()
+        pm = frame.pacemaker if frame else None
+        settings = {k: v for k, v in dict(mode=mode, rate=rate, a_output_ma=a_output_ma, v_output_ma=v_output_ma, a_sensitivity_mv=a_sensitivity_mv,
+                                           v_sensitivity_mv=v_sensitivity_mv, av_delay_ms=av_delay_ms, pacing_on=pacing_on).items() if v is not None}
+        args: dict[str, Any] = {**settings, **({"connect": connect} if connect else {}), **({"action": action} if action else {})}
+        cmds: list[Command] = []
+        try:
+            if connect:
+                if pm is not None:
+                    return await self._say("clarify", ToolResult("refused", owner, f"A pacemaker is already connected, {pm.mode} at {pm.rate}."))
+                extra = {k: settings[k] for k in ("mode", "rate", "a_output_ma", "v_output_ma", "pacing_on") if k in settings}
+                cmd = ConnectPacemaker(lead_type=connect, **extra)
+                cmds.append(cmd)
+                m = cmd.mode or ("DDD" if connect == "epicardial" else "VVI")
+                readback = (f"Connecting the pacing box to the epicardial wires: {m} at {cmd.rate:g}, outputs {cmd.a_output_ma:g} and {cmd.v_output_ma:g} mA."
+                            if connect == "epicardial" else
+                            f"Setting up for a transvenous wire, VVI at {cmd.rate:g}, output {cmd.v_output_ma:g} mA; about 90 seconds to float it and confirm capture.")
+                rest = {k: v for k, v in settings.items() if k not in extra}
+                if rest:
+                    cmds.append(SetPacemaker(**rest))
+            else:
+                if pm is None:
+                    return await self._say("clarify", ToolResult("needs_confirmation", owner, "No pacemaker is connected; epicardial wires or a transvenous wire?"))
+                parts = []
+                if settings:
+                    cmds.append(SetPacemaker(**settings))
+                    names = {"rate": ("rate", pm.rate, "per minute"), "a_output_ma": ("atrial output", pm.a_output_ma, "mA"),
+                             "v_output_ma": ("ventricular output", pm.v_output_ma, "mA"), "a_sensitivity_mv": ("atrial sensitivity", pm.a_sensitivity_mv, "mV"),
+                             "v_sensitivity_mv": ("ventricular sensitivity", pm.v_sensitivity_mv, "mV"), "av_delay_ms": ("AV delay", pm.av_delay_ms, "ms")}
+                    for k, v in settings.items():
+                        if k in names:
+                            n, cur, unit = names[k]
+                            parts.append(f"{n} from {cur:g} to {v:g} {unit}")
+                        elif k == "mode":
+                            parts.append(f"mode {pm.mode} to {v}")
+                        else:
+                            parts.append("pacing on" if v else "pacing paused")
+                if action:
+                    cmds.append(PacemakerAction(action=action))
+                    parts.append({"emergency_pacing": "EMERGENCY pacing, asynchronous at 80, maximum output", "change_battery": "changing the battery",
+                                  "reconnect_cables": "checking and reconnecting the pacing cables", "reposition_lead": "re-advancing the transvenous wire"}[action])
+                if not cmds:
+                    return await self._say("clarify", ToolResult("needs_confirmation", owner, f"Pacing {pm.mode} at {pm.rate}, V output {pm.v_output_ma:g} mA; what change?"))
+                readback = "Pacer: " + ", ".join(parts) + "."
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        return await self._run("adjust_pacemaker", args, cmds, _cap(readback), confirmed, owner)
+
+    async def pacemaker_check(self, test: Literal["status", "threshold_test", "sensing_test"] = "status",
+                              chamber: Literal["A", "V"] = "V") -> ToolResult:
+        """RN: read the pacing box, or do a capture-threshold / sensing test on one chamber."""
+        owner = TOOL_OWNER["pacemaker_check"]
+        if not self.port.ai_covers(owner):
+            return await self._say("clarify", ToolResult("not_ai", owner, "That role is staffed by a team member; please ask them."))
+        frame = self.port.frame()
+        if frame is None or frame.pacemaker is None:
+            return await self._say("result", ToolResult("info", owner, "No temporary pacemaker is connected."))
+        if test == "status":
+            return await self._say("result", ToolResult("info", owner, pacemaker_summary(frame)))
+        try:
+            res = await self.port.submit(PacemakerAction(action=test, chamber=chamber), owner, self.channel)
+        except ValueError as exc:
+            return await self._say("clarify", ToolResult("refused", owner, f"Unable: {exc}"))
+        text = res.last_test if isinstance(res, PacemakerStatus) and res.last_test else "Test done, see the pacing box."
+        return await self._say("result", ToolResult("info", owner, text))
+
     async def administer_diuretic(self, drug: Literal["furosemide", "bumetanide"] = "furosemide", dose_mg: float = 40.0,
                                   confirmed: bool = False) -> ToolResult:
         """RN: IV loop diuretic bolus."""
@@ -893,6 +980,29 @@ def crrt_summary(frame: TelemetryFrame) -> str:
     return text
 
 
+def pacemaker_summary(frame: TelemetryFrame) -> str:
+    """Spoken temporary pacemaker readout (settings and the rhythm on the monitor)."""
+    pm = frame.pacemaker
+    if pm is None:
+        return ""
+    if not pm.pacing_on:
+        state = "PAUSED"
+    elif pm.placement_remaining_s:
+        state = f"wire still being floated, {pm.placement_remaining_s} s"
+    else:
+        state = "pacing"
+    wires = "epicardial A and V wires" if pm.lead_type == "epicardial" and pm.atrial_wires else ("epicardial V wires" if pm.lead_type == "epicardial" else "transvenous wire")
+    text = (f"Pacer on {wires}, {state}: {pm.mode} at {pm.rate}"
+            + (f", A output {pm.a_output_ma:g} mA, A sensitivity {pm.a_sensitivity_mv:g} mV" if pm.atrial_wires else "")
+            + f", V output {pm.v_output_ma:g} mA, V sensitivity {pm.v_sensitivity_mv:g} mV"
+            + (f", AV delay {pm.av_delay_ms} ms" if pm.mode in ("DDD", "DOO") else "")
+            + f", battery {pm.battery_pct}%.")
+    v = frame.vitals
+    if v is not None:
+        text += f" Monitor heart rate {v.heart_rate}, {'paced' if v.paced else 'not paced'} beats, about {pm.v_paced_percent}% ventricular paced."
+    return text
+
+
 def lab_summary(r: LabReportOut) -> str:
     """One spoken sentence for a resulted lab report."""
     v = r.values or {}
@@ -1010,6 +1120,16 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
                        "dialysate_ml_h": "number 0-6000", "replacement_ml_h": "number 0-6000", "replacement_site": "pre|post",
                        "net_uf_ml_h": "number 0-1000", "anticoagulation": "none|systemic_heparin|regional_citrate",
                        "action": "pause|resume|change_filter|clear_air|reverse_lines|reposition_catheter|stop_return_blood|stop_no_return", "confirmed": "boolean"},
+    },
+    "adjust_pacemaker": {
+        "description": "Bedside RN. Temporary pacemaker: connect=epicardial (to the surgical wires) or transvenous (set up a wire, ~90 s); otherwise program mode (AAI, VVI, DDD, AOO, VOO, DOO), rate, atrial/ventricular output mA, sensitivity mV (lower number = more sensitive), AV delay ms, pause/resume; or action emergency_pacing, change_battery, reconnect_cables, reposition_lead.",
+        "parameters": {"connect": "epicardial|transvenous", "mode": "AAI|VVI|DDD|AOO|VOO|DOO", "rate": "number 30-180", "a_output_ma": "number 0.1-20",
+                       "v_output_ma": "number 0.1-25", "a_sensitivity_mv": "number 0.4-10", "v_sensitivity_mv": "number 0.8-20", "av_delay_ms": "number 20-300",
+                       "pacing_on": "boolean", "action": "emergency_pacing|change_battery|reconnect_cables|reposition_lead", "confirmed": "boolean"},
+    },
+    "pacemaker_check": {
+        "description": "Bedside RN. Read out the pacing box (status), or do a capture threshold_test / sensing_test on chamber A or V.",
+        "parameters": {"test": "status|threshold_test|sensing_test", "chamber": "A|V"},
     },
     "administer_diuretic": {
         "description": "Bedside RN. IV loop diuretic bolus (furosemide or bumetanide, mg).",

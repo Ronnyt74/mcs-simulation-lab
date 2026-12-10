@@ -192,11 +192,51 @@ class SetHeartMate3(_Cmd):
     power_source: Literal["batteries", "mains"] | None = None
 
 
+PacingMode = Literal["AAI", "VVI", "DDD", "AOO", "VOO", "DOO"]
+
+
+class ConnectPacemaker(_Cmd):
+    """Connect a temporary pulse generator: to the epicardial wires left at surgery (immediate), or
+    float a transvenous RV wire (about 90 s before it can capture)."""
+
+    type: Literal["connect_pacemaker"] = "connect_pacemaker"
+    lead_type: Literal["epicardial", "transvenous"] = "epicardial"
+    atrial_wires: bool | None = Field(default=None, description="Epicardial only: atrial wires present (default yes).")
+    mode: PacingMode | None = None
+    rate: float = Field(default=80, ge=30, le=180)
+    a_output_ma: float = Field(default=10, ge=0.1, le=20)
+    v_output_ma: float = Field(default=10, ge=0.1, le=25)
+    pacing_on: bool = True
+
+
+class SetPacemaker(_Cmd):
+    """Temporary pacemaker programming (RN at the bedside on the physician's order). Only the fields given change."""
+
+    type: Literal["set_pacemaker"] = "set_pacemaker"
+    mode: PacingMode | None = None
+    rate: float | None = Field(default=None, ge=30, le=180, description="Lower rate, ppm.")
+    a_output_ma: float | None = Field(default=None, ge=0.1, le=20)
+    v_output_ma: float | None = Field(default=None, ge=0.1, le=25)
+    a_sensitivity_mv: float | None = Field(default=None, ge=0.4, le=10, description="Lower number = more sensitive.")
+    v_sensitivity_mv: float | None = Field(default=None, ge=0.8, le=20, description="Lower number = more sensitive.")
+    av_delay_ms: float | None = Field(default=None, ge=20, le=300)
+    upper_rate: float | None = Field(default=None, ge=80, le=180)
+    pacing_on: bool | None = Field(default=None, description="false = pause pacing (standby).")
+
+
+class PacemakerAction(_Cmd):
+    """Bedside pacing procedures."""
+
+    type: Literal["pacemaker_action"] = "pacemaker_action"
+    action: Literal["threshold_test", "sensing_test", "emergency_pacing", "change_battery", "reconnect_cables", "reposition_lead"]
+    chamber: Literal["A", "V"] = "V"
+
+
 class RemoveDevice(_Cmd):
     """Remove a percutaneous device (e.g. a leaking IABP or an Impella being weaned off)."""
 
     type: Literal["remove_device"] = "remove_device"
-    device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad"]
+    device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad", "pacemaker"]
 
 
 class RelieveTamponade(_Cmd):
@@ -259,8 +299,9 @@ class SetPatient(_Cmd):
     ventilator_fio2: float | None = Field(default=None, ge=0.21, le=1.0)
     peep: float | None = Field(default=None, ge=0, le=24, description="cmH2O")
     alveolar_ventilation_lpm: float | None = Field(default=None, ge=0, le=20)
-    rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block"] | None = None
+    rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"] | None = None
     renal_injury: float | None = Field(default=None, ge=0, le=0.95, description="Acute kidney injury 0 (none) to 0.95 (anuric).")
+    variability: float | None = Field(default=None, ge=0, le=2, description="Physiological HR/BP variability (0 = metronome, 1 = default).")
 
 
 class SetVentilator(_Cmd):
@@ -345,6 +386,12 @@ class InjectFault(_Cmd):
         "crrt_return_occlusion",
         "crrt_air",
         "acute_kidney_injury",
+        "pacing_threshold_rise",
+        "pacing_oversensing",
+        "pacing_undersensing",
+        "pacing_lead_dislodgement",
+        "pacing_cable_disconnect",
+        "pacing_battery_depletion",
     ]
     severity: float = Field(default=1.0, ge=0, le=1)
 
@@ -366,6 +413,9 @@ Command = Annotated[
     | InsertIABP
     | ChestTube
     | SetHeartMate3
+    | ConnectPacemaker
+    | SetPacemaker
+    | PacemakerAction
     | RemoveDevice
     | RelieveTamponade
     | GiveVolume

@@ -35,9 +35,13 @@ STS_TAMPONADE = "Post-cardiotomy care (STS / EACTS): rising filling pressures th
 KDIGO_RRT = "KDIGO AKI guideline / ADQI consensus: start renal replacement therapy urgently for life-threatening hyperkalaemia, acidosis or fluid overload with oliguria that does not respond to diuretics; deliver an effluent dose of 20-25 mL/kg/h (prescribe a little more to allow for downtime)."
 ELSO_CRRT = "ELSO / ECMO-CRRT practice: CRRT can run in line with the ECMO circuit (set the access/return alarm limits for positive pressures, never connect to a negative-pressure limb that can entrain air) or through its own catheter; remove fluid at a rate the circulation tolerates and watch MAP, CVP and ECMO flow."
 CRRT_CIRCUIT = "CRRT circuit care: rising pre-filter pressure and TMP mean the filter is clotting; return the blood and change the set before it clots to avoid losing the circuit blood, and review anticoagulation (regional citrate or systemic heparin)."
+PACING_MODE = "ACC/AHA/HRS bradycardia guideline (2018) and post-cardiotomy pacing practice: AV block after cardiac surgery is treated with temporary pacing through the epicardial wires; dual-chamber (DDD) pacing preserves AV synchrony and output better than VVI."
+PACING_CAPTURE = "Temporary pacing safety (AACN / cardiac surgery practice): confirm capture on the ECG and pulse, check thresholds daily, set the output at least 2-3x the capture threshold; rising epicardial thresholds call for backup (transvenous wire)."
+PACING_SENSING = "Temporary pacing troubleshooting: pauses without pacing spikes mean oversensing (noise, T waves): reduce sensitivity (raise the mV number) or pace asynchronously, and check the connections; spikes ignoring native beats mean undersensing."
 CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
 
 REFERENCES = [
+    "2018 ACC/AHA/HRS Guideline on the Evaluation and Management of Patients With Bradycardia and Cardiac Conduction Delay (Kusumoto et al., Circulation 2019).",
     "KDIGO Clinical Practice Guideline for Acute Kidney Injury (Kidney Int Suppl 2012) and ADQI consensus on CRRT prescription and delivery.",
     "ELSO Interim Guidelines for Venoarterial ECMO in Adult Cardiac Patients (Lorusso et al., ASAIO J 2021).",
     "ELSO Adult Respiratory Failure (VV-ECMO) Guideline (Tonna et al., ASAIO J 2021).",
@@ -495,6 +499,8 @@ GOLD: dict[str, tuple[tuple[str, ...], str | None, Callable[[dict], list[dict]],
            lambda s: [{"type": "set_impella", "device": "impella_rp", "position": "correct"}], "total_flow", True),
     "tvad": (("tamponade",), None,
              lambda s: [{"type": "relieve_tamponade", "method": "surgical_reexploration"}], "map", True),
+    "pacing": (("bradycardia",), None,
+               lambda s: [{"type": "set_pacemaker", "mode": "DDD", "v_output_ma": 20, "v_sensitivity_mv": 5}], "map", True),
     "hypotension": (("map_low",), None,
                     lambda s: [{"type": "set_infusion", "drug": "norepinephrine", "rate": max(0.1, (s.get("norepi") or 0) + 0.1)}], "map", True),
 }
@@ -505,6 +511,7 @@ SCENARIO_GOLD = {
     "iabp_timing": "iabp_timing", "preset_iabp_timing_helium": "iabp_timing",
     "hm3_low_flow": "hm3_rv", "preset_hm3_low_flow": "hm3_rv",
     "preset_rv_failure_impella_rp": "rp", "preset_temporary_bivad_bleeding": "tvad",
+    "preset_pacing_post_cardiotomy": "pacing",
 }
 
 
@@ -709,6 +716,94 @@ RENAL_ITEMS = {
     "hyperkalemia": RubricItem("k_recognised", "Recognise rising potassium (gas or chemistry) within 5 min", KDIGO_RRT, "physician",
                                "Hemodynamic Recognition", _k_after_breach),
 }
+
+
+# ------------------------------------------------------------------ temporary pacing
+VENTRICULAR_PACING_MODES = ("VVI", "DDD", "VOO", "DOO")
+
+
+def _pacer_actions(log: dict, after: float) -> list[dict]:
+    return [x for x in log["actions"] if x["t_s"] >= after - 0.01 and x["command_type"] in ("set_pacemaker", "pacemaker_action", "connect_pacemaker") and _human(x)]
+
+
+def _first_brady(log: dict, after: float, before: float | None = None) -> dict | None:
+    eps = [b for b in log["breaches"] if b["key"] == "bradycardia" and b["onset_s"] >= after and (before is None or b["onset_s"] < before)]
+    return min(eps, key=lambda b: b["onset_s"]) if eps else None
+
+
+def _pace_block_treated(log: dict, m: dict) -> Result:
+    b = _first_brady(log, 0.0, 200.0)
+    if b is None:
+        return "pass", ["Heart rate never fell below 40."]
+    ev = [f"{b['onset']} complete heart block, rate {b['worst']:.0f}: atrial pacing no longer conducted."]
+    act = next((x for x in _pacer_actions(log, b["onset_s"]) if x["command"].get("mode") in VENTRICULAR_PACING_MODES
+                or x["command"].get("action") == "emergency_pacing"), None)
+    if act is None:
+        return "missed", ev + ["The ventricles were never paced."]
+    dt = act["t_s"] - b["onset_s"]
+    ev.append(_act_line(act) + f" ({fmt_duration(dt)} after onset).")
+    return ("pass" if dt <= 60 else "partial" if dt <= 150 else "missed"), ev
+
+
+def _pace_av_synchrony(log: dict, m: dict) -> Result:
+    modes = [r.get("pacer_mode") for r in log.get("trends", []) if r.get("pacer_mode")]
+    vmodes = [x for x in modes if x in VENTRICULAR_PACING_MODES]
+    if not vmodes:
+        return "missed", ["No ventricular pacing mode was used."]
+    if "DDD" in vmodes:
+        return "pass", ["DDD pacing used: atrial kick and AV synchrony kept."]
+    return "partial", [f"Ventricles paced in {vmodes[-1]} only: AV synchrony (and ~15-20% of the output) lost with atrial wires available."]
+
+
+def _pace_capture_restored(log: dict, m: dict) -> Result:
+    b = _breach(log, "pacer_noncapture")
+    if b is None:
+        return "pass", ["Ventricular capture was never lost (output kept above the rising threshold)."]
+    ev = [f"{b['onset']} loss of ventricular capture: spikes without QRS."]
+    act = next((x for x in _pacer_actions(log, b["onset_s"]) if (x["command"].get("v_output_ma") or 0) > 0
+                or x["command"].get("action") == "emergency_pacing"), None)
+    if act is None:
+        return "missed", ev + ["Ventricular output never increased."]
+    dt = act["t_s"] - b["onset_s"]
+    ev.append(_act_line(act) + f" ({fmt_duration(dt)} later).")
+    return ("pass" if dt <= 45 else "partial" if dt <= 120 else "missed"), ev
+
+
+def _pace_threshold_checked(log: dict, m: dict) -> Result:
+    tests = [x for x in log["actions"] if x["command_type"] == "pacemaker_action" and x["command"].get("action") == "threshold_test" and _human(x)]
+    if tests:
+        return "pass", [f"{tests[0]['t']} {_who(tests[0])} checked the {'ventricular' if tests[0]['command'].get('chamber', 'V') == 'V' else 'atrial'} threshold."]
+    return "partial", ["No capture threshold test: the safety margin was never measured."]
+
+
+def _pace_oversensing_fixed(log: dict, m: dict) -> Result:
+    b = _first_brady(log, 380.0)
+    if b is None:
+        return "pass", ["No pacing pause from oversensing (sensitivity already set above the noise, or pacing asynchronously)."]
+    ev = [f"{b['onset']} pauses with no pacing spikes: oversensing inhibited the pacemaker."]
+    act = next((x for x in _pacer_actions(log, b["onset_s"])
+                if x["command"].get("mode") in ("VOO", "DOO") or (x["command"].get("v_sensitivity_mv") or 0) > 2.5
+                or x["command"].get("action") == "emergency_pacing"), None)
+    if act is None:
+        return "missed", ev + ["Sensitivity never reduced and no asynchronous pacing."]
+    dt = act["t_s"] - b["onset_s"]
+    ev.append(_act_line(act) + f" ({fmt_duration(dt)} later).")
+    return ("pass" if dt <= 60 else "partial" if dt <= 150 else "missed"), ev
+
+
+PACING_PRESET = [
+    RubricItem("pace_block_treated", "Pace the ventricles within 1 min of complete heart block", PACING_MODE, "physician",
+               "Hemodynamic Recognition", _pace_block_treated),
+    RubricItem("pace_av_synchrony", "Use DDD to keep AV synchrony when atrial wires work", PACING_MODE, "physician",
+               "Device & Circuit Management", _pace_av_synchrony),
+    RubricItem("pace_capture_restored", "Restore ventricular capture within 45 s of losing it", PACING_CAPTURE, "nursing",
+               "Device & Circuit Management", _pace_capture_restored),
+    RubricItem("pace_threshold_checked", "Measure the capture threshold and keep a 2-3x margin", PACING_CAPTURE, "nursing",
+               "Safety & Complications Avoidance", _pace_threshold_checked, 0.5),
+    RubricItem("pace_oversensing_fixed", "Recognise oversensing and reduce sensitivity or pace asynchronously within 1 min", PACING_SENSING, "physician",
+               "Safety & Complications Avoidance", _pace_oversensing_fixed),
+]
+SCENARIO_RUBRICS["preset_pacing_post_cardiotomy"] = PACING_PRESET
 
 
 def renal_rubric(session: dict) -> list[RubricItem]:

@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.models.commands import Command, DrawABG
-from app.models.commands import OrderLabPanel
-from app.models.telemetry import BloodGas, LabReportOut, TelemetryFrame
+from app.models.commands import OrderLabPanel, PacemakerAction
+from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, TelemetryFrame
 from app.models.timeline import AI_NURSE, Actor, Channel, EntryKind
 
 from .orders import Cancel, Clarify, Confirm, ToolIntent, interpret
@@ -32,10 +32,12 @@ class LocalRoomPort:
     def ai_covers(self, actor: Actor) -> bool:
         return self.room.ai_covers(actor)
 
-    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | LabReportOut | None:
+    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | LabReportOut | PacemakerStatus | None:
         await self.room.submit(command, actor, channel)
         if isinstance(command, OrderLabPanel) and self.room.sim.last_lab is not None:
             return self.room.sim.lab_report_out(self.room.sim.last_lab)
+        if isinstance(command, PacemakerAction) and self.room.sim.pacemaker is not None:
+            return self.room.sim.pacemaker.status()
         return self.room.sim.last_abg if isinstance(command, DrawABG) else None
 
     async def log(self, kind: EntryKind, actor: Actor, text: str, channel: Channel) -> None:

@@ -130,7 +130,7 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
           case "ack":
             store._setReply(msg.request_id, { ok: true, text: `${msg.command_type} applied`, at: Date.now() });
             if (msg.result && "panel" in msg.result) store._upsertLab(msg.result);
-            else if (msg.result) store._addBloodGas(msg.result);
+            else if (msg.result && "ph" in msg.result) store._addBloodGas(msg.result);
             break;
           case "error":
             store._setReply(msg.request_id, { ok: false, text: msg.detail, at: Date.now() });

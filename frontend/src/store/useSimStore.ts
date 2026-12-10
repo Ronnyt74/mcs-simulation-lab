@@ -18,6 +18,8 @@ import type {
   TemporaryVadChanges,
   LabPanel,
   LabReport,
+  PacemakerActionName,
+  PacemakerChanges,
   TelemetryFrame,
   TimelineEntry,
   VentChanges,
@@ -85,7 +87,10 @@ interface SimState {
   setIabp: (changes: IabpChanges) => string | null;
   insertIabp: (balloonMl?: 30 | 40 | 50) => string | null;
   setHeartMate3: (changes: Hm3Changes) => string | null;
-  removeDevice: (device: "iabp" | "impella") => string | null;
+  removeDevice: (device: "iabp" | "impella" | "pacemaker") => string | null;
+  setPacemaker: (changes: PacemakerChanges) => string | null;
+  pacemakerAction: (action: PacemakerActionName, chamber?: "A" | "V") => string | null;
+  connectPacemaker: (leadType: "epicardial" | "transvenous") => string | null;
   drawAbg: (site: AbgSite) => string | null;
   orderLab: (panel: LabPanel, stat?: boolean) => string | null;
   transfuse: (product: BloodProduct, units?: number) => string | null;
@@ -141,6 +146,9 @@ export const useSimStore = create<SimState>()((set, get) => ({
   giveBolus: (ml = 500) => get().send({ type: "administer_bolus", fluid: "crystalloid", ml }),
   setInfusion: (drug, rate) => get().send({ type: "set_infusion", drug, rate }),
   setEcmo: (changes) => get().send({ type: "set_ecmo", ...changes }),
+  setPacemaker: (changes) => get().send({ type: "set_pacemaker", ...changes }),
+  pacemakerAction: (action, chamber = "V") => get().send({ type: "pacemaker_action", action, chamber }),
+  connectPacemaker: (leadType) => get().send({ type: "connect_pacemaker", lead_type: leadType }),
   setEcmoClamp: (clamped) => get().send({ type: "set_ecmo", clamped }),
   setImpellaPLevel: (pLevel, device = "impella") => get().send({ type: "set_impella", device, p_level: pLevel }),
   setImpellaPosition: (position, device = "impella") => get().send({ type: "set_impella", device, position }),

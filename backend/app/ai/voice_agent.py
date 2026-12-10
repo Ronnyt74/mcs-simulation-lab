@@ -41,7 +41,7 @@ import sys
 from typing import Any
 
 from app.models.commands import Command
-from app.models.telemetry import BloodGas, CommandAck, LabReportOut, TelemetryFrame
+from app.models.telemetry import BloodGas, CommandAck, LabReportOut, PacemakerStatus, TelemetryFrame
 from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind, TimelineEntry
 
 from .livekit_token import AGENT_NAME_DEFAULT, livekit_config, llm_provider
@@ -96,7 +96,7 @@ class RemoteRoomPort:
     def ai_covers(self, actor: Actor) -> bool:
         return self.roles.get(actor.role, False)
 
-    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | LabReportOut | None:
+    async def submit(self, command: Command, actor: Actor, channel: Channel) -> BloodGas | LabReportOut | PacemakerStatus | None:
         body = {"command": command.model_dump(mode="json", exclude_none=True), "actor": actor.model_dump(), "channel": channel}
         async with self.http.post(f"{self.base}/commands", json=body) as resp:
             data = await resp.json()
@@ -276,6 +276,49 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             """
             return (await bridge.adjust_crrt(start, access, modality, blood_flow_ml_min, dialysate_ml_h, replacement_ml_h,  # type: ignore[arg-type]
                                              replacement_site, net_uf_ml_h, anticoagulation, action, confirmed)).for_llm()
+
+        @function_tool()
+        async def adjust_pacemaker(
+            self,
+            connect: str | None = None,
+            mode: str | None = None,
+            rate: float | None = None,
+            a_output_ma: float | None = None,
+            v_output_ma: float | None = None,
+            a_sensitivity_mv: float | None = None,
+            v_sensitivity_mv: float | None = None,
+            av_delay_ms: float | None = None,
+            pacing_on: bool | None = None,
+            action: str | None = None,
+            confirmed: bool = False,
+        ) -> str:
+            """RN. Temporary pacemaker: connect it, program it, or an action. Only the fields given change.
+
+            Args:
+                connect: "epicardial" (connect the box to the surgical wires) or "transvenous" (set up a transvenous wire, about 90 s)
+                mode: AAI, VVI, DDD, AOO, VOO or DOO
+                rate: lower rate per minute, 30-180
+                a_output_ma: atrial output, 0.1-20 mA
+                v_output_ma: ventricular output, 0.1-25 mA
+                a_sensitivity_mv: atrial sensitivity, 0.4-10 mV (lower = more sensitive)
+                v_sensitivity_mv: ventricular sensitivity, 0.8-20 mV (lower = more sensitive)
+                av_delay_ms: AV delay, 20-300 ms
+                pacing_on: false to pause pacing, true to resume
+                action: emergency_pacing, change_battery, reconnect_cables or reposition_lead
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            return (await bridge.adjust_pacemaker(connect, mode, rate, a_output_ma, v_output_ma, a_sensitivity_mv,  # type: ignore[arg-type]
+                                                  v_sensitivity_mv, av_delay_ms, pacing_on, action, confirmed)).for_llm()
+
+        @function_tool()
+        async def pacemaker_check(self, test: str = "status", chamber: str = "V") -> str:
+            """RN. Read out the temporary pacemaker, or do a capture threshold or sensing test.
+
+            Args:
+                test: "status", "threshold_test" or "sensing_test"
+                chamber: "A" (atrial) or "V" (ventricular)
+            """
+            return (await bridge.pacemaker_check(test, chamber)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
         async def administer_diuretic(self, drug: str = "furosemide", dose_mg: float = 40.0, confirmed: bool = False) -> str:

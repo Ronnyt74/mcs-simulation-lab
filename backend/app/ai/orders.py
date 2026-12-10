@@ -629,6 +629,73 @@ def _crrt(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     return ToolIntent("adjust_crrt", args)
 
 
+PACER_WORDS = r"\b(pacer|pacemaker|pacing|pace|wires?|aai|vvi|ddd|aoo|voo|doo|asynchron\w*|async|capture|threshold|sensitivity|sensing|av delay|milliamps?|\d+\s*ma)\b"
+
+
+def _pacer(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """Temporary pacemaker (bedside RN): connect, program, threshold / sensing tests."""
+    if not re.search(PACER_WORDS, clause) or re.search(r"\b(impella|ecmo|sweep|vad|balloon|ventilator|vent rate|resp)\b", clause):
+        return None
+    pm = frame.pacemaker if frame else None
+    chamber = "A" if re.search(r"\b(atri\w*|a wire|a-wire|a output|a sensitivity)\b", clause) else "V"
+    if re.search(r"\bthreshold\b", clause) and re.search(r"\b(check|test|do|run|what|find)\b", clause):
+        return ToolIntent("pacemaker_check", {"test": "threshold_test", "chamber": chamber})
+    if re.search(r"\bsensing (test|threshold)\b|\b(check|test) (the )?sensing\b", clause):
+        return ToolIntent("pacemaker_check", {"test": "sensing_test", "chamber": chamber})
+    args: dict[str, Any] = {}
+    if re.search(r"\b(transvenous|tvp|floating wire|float a wire)\b", clause):
+        if pm is None:
+            args["connect"] = "transvenous"
+        elif pm.lead_type == "transvenous" and re.search(r"\b(reposition|advance|re-?float)\b", clause):
+            args["action"] = "reposition_lead"
+        elif pm.lead_type == "epicardial":
+            return Clarify(AI_NURSE, "The box is on the epicardial wires. To pace transvenously we disconnect it and float a wire: do you want that?")
+    elif pm is None and re.search(r"\b(connect|hook|start|begin|turn on|put)\b", clause):
+        args["connect"] = "epicardial"
+    elif pm is None:
+        return Clarify(AI_NURSE, "No pacing box is connected yet; connect it to the epicardial wires, or set up a transvenous wire?")
+    if re.search(r"\bemergency\b", clause):
+        args["action"] = "emergency_pacing"
+    elif re.search(r"\b(reconnect|check the (cables|connections)|tighten)\b", clause):
+        args["action"] = "reconnect_cables"
+    elif re.search(r"\b(battery|batteries)\b", clause):
+        args["action"] = "change_battery"
+    m = re.search(r"\b(aai|vvi|ddd|aoo|voo|doo)\b", clause)
+    if m:
+        args["mode"] = m.group(1).upper()
+    elif re.search(r"\b(asynchron\w*|async)\b", clause) and pm is not None:
+        args["mode"] = "DOO" if pm.atrial_wires else "VOO"
+    if re.search(r"\b(pause|hold|standby|turn off)\b", clause) and "connect" not in args:
+        args["pacing_on"] = False
+    elif re.search(r"\b(resume|turn (it )?back on)\b", clause):
+        args["pacing_on"] = True
+    v = _after_word(clause, r"\brate\b") or _after_word(clause, r"\b(pace|pacing|aai|vvi|ddd|aoo|voo|doo) at\b")
+    if v is not None:
+        args["rate"] = v
+    v = _after_word(clause, r"\bav delay\b")
+    if v is not None:
+        args["av_delay_ms"] = v
+    out_m = re.search(rf"\boutputs?\b[^\d]*{NUM}|{NUM}\s*(?:ma|milliamps?)\b", clause)
+    if out_m and not re.search(r"\bsensitiv", clause):
+        val = float(out_m.group(1) or out_m.group(2))
+        if re.search(r"\bboth\b", clause):
+            args["a_output_ma"] = args["v_output_ma"] = val
+        else:
+            args["a_output_ma" if chamber == "A" else "v_output_ma"] = val
+    elif re.search(r"\b(max(imum)?|full) output\b", clause):
+        args["v_output_ma"] = 25.0 if chamber == "V" else None
+        if chamber == "A":
+            args["a_output_ma"] = 20.0
+        args = {k: v for k, v in args.items() if v is not None}
+    v = _after_word(clause, r"\bsensitivity\b")
+    if v is not None:
+        args["a_sensitivity_mv" if chamber == "A" else "v_sensitivity_mv"] = v
+    if not args:
+        if re.search(r"\b(check|read|settings|status|what|how)\b", clause) or pm is not None:
+            return ToolIntent("pacemaker_check", {"test": "status"})
+    return ToolIntent("adjust_pacemaker", args)
+
+
 def _diagnostic(clause: str) -> Intent | None:
     if re.search(r"\b(abg|blood gas|art(erial)? gas|gas|vbg)\b", clause) and not re.search(r"\bsweep\b", clause):
         site = "femoral" if re.search(r"\bfem(oral)?\b|lower body|groin", clause) else "right_radial"
@@ -655,7 +722,8 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
         return out
     for clause in split_clauses(t):
         intent = (
-            _crrt(clause, frame)
+            _pacer(clause, frame)
+            or _crrt(clause, frame)
             or _oxy_rvad(clause, frame)
             or _cannula(clause)
             or _vent(clause, frame)

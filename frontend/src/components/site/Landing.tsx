@@ -10,13 +10,14 @@ const DEVICES = [
   { name: "Intra-aortic balloon pump", text: "Inflation and deflation timing against the arterial waveform, assist ratio and a helium leak." },
   { name: "HeartMate 3", text: "Speed, flow, PI and power. Covers low flow and suction, pump thrombosis, outflow graft twist and the echo-guided ramp study." },
   { name: "Temporary VADs", text: "Centrifugal RVAD and LVAD alone or as a BiVAD, inflow chatter, power failure with hand crank, and an oxygenator in the RVAD circuit." },
+  { name: "Temporary pacemaker", text: "Epicardial wires after surgery or a transvenous wire: AAI, VVI, DDD and asynchronous modes, output and sensitivity, with loss of capture, under- and oversensing and pacing spikes on the ECG." },
   { name: "Ventilator, labs & echo", text: "Ventilator mechanics and waveforms, blood gases and DO2, haemolysis and coagulation, and an on-demand TEE that follows the physiology." },
 ];
 
 const ROLES = [
   { role: "Attending / Fellow", owns: "Leads the case: diagnostics (TEE, labs, Swan), escalation, orders to the team." },
   { role: "Perfusionist", owns: "ECMO and temporary VAD consoles: RPM, sweep, FdO2, clamps, circuit checks." },
-  { role: "ICU Nurse / APP", owns: "Drips and fluids, Impella purge, IABP timing, LVAD controller checks." },
+  { role: "ICU Nurse / APP", owns: "Drips and fluids, Impella purge, IABP timing, LVAD controller checks, temporary pacemaker." },
   { role: "AI team members", owns: "Any role nobody is staffing is covered by an AI perfusionist or bedside RN that answers spoken orders." },
 ];
 
