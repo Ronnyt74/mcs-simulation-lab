@@ -70,7 +70,7 @@ def callout_actor(role: str | None) -> Actor:
     """Who voices a scenario callout: AI RN / perfusionist, or an AI-voiced physician handoff."""
     if role == "perfusionist":
         return AI_PERFUSIONIST
-    if role in ("attending", "fellow", "app"):
+    if role in ("attending", "fellow", "resident", "app"):
         return Actor(name=f"AI {role.capitalize() if role != 'app' else 'APP'} (handoff)", role="system", kind="ai")
     return AI_NURSE
 
@@ -128,6 +128,9 @@ class SimRunner:
         self._subscribers: set[asyncio.Queue[str]] = set()
         self._task: asyncio.Task[None] | None = None
         self.ai_roles: set[str] = {"ai_perfusionist", "ai_nurse"}  # roles the AI covers (unstaffed)
+        from app.comms.team import TeamComms
+
+        self.team = TeamComms(self)  # people in the room talking to each other
         self._reset(scenario_id)
 
     def _reset(self, scenario_id: str) -> None:
@@ -149,6 +152,7 @@ class SimRunner:
         self.ended = False
         self._labs_announced: set[int] = set()
         self._cxr_announced: set[int] = set()
+        self.team.reset()
 
     @property
     def sim(self):  # noqa: ANN201 - MCSSimulation
@@ -171,7 +175,8 @@ class SimRunner:
         return self.tick_index
 
     def record(
-        self, kind: EntryKind, actor: Actor, text: str, channel: Channel = "ui", command: dict | None = None
+        self, kind: EntryKind, actor: Actor, text: str, channel: Channel = "ui", command: dict | None = None,
+        to: Actor | None = None, ref: str | None = None,
     ) -> TimelineEntry:
         """Append a timeline entry and push it to the room's clients (Redis on the next flush)."""
         self._seq += 1
@@ -184,6 +189,8 @@ class SimRunner:
             text=text,
             channel=channel,
             command=command,
+            to=to,
+            ref=ref,
         )
         self.timeline.append(entry)
         self.events.on_timeline(entry)
@@ -255,6 +262,7 @@ class SimRunner:
         self.ended = True
         log = self.events.finalize(self.tick_index * TICK_S)
         log["end_tick"] = self.tick_index
+        log["team"] = self.team.session_summary()
         log["command_log"] = [
             {"tick": c.tick, "command": _command_adapter.dump_python(c.command, mode="json"),
              "actor": c.actor.model_dump() if c.actor else None}
@@ -325,6 +333,8 @@ class SimRunner:
         self._reset(self.scenario.id)
         self.record("system", actor or SYSTEM_ACTOR, "Case restarted from the beginning.", "ui")
         self._fan_out(self.welcome().model_dump_json())
+        for member_id in list(self.team.members):
+            self.team.send_state(member_id)
         await self.flush_timeline()
 
     def _fan_out(self, message: str) -> None:

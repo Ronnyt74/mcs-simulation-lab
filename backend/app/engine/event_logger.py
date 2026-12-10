@@ -339,7 +339,8 @@ class SessionEventLogger:
         if entry.kind == "action":
             return  # recorded via on_action with the parameter delta
         self.communications.append(
-            {"t_s": round(t, 2), "t": fmt_t(t), "kind": entry.kind, "actor": entry.actor.model_dump(), "text": entry.text, "channel": entry.channel}
+            {"t_s": round(t, 2), "t": fmt_t(t), "kind": entry.kind, "actor": entry.actor.model_dump(), "text": entry.text, "channel": entry.channel,
+             **({"to": entry.to.model_dump()} if entry.to else {}), **({"ref": entry.ref} if entry.ref else {})}
         )
         if entry.kind == "result":
             for prefix, kind in DIAGNOSTIC_PREFIXES:

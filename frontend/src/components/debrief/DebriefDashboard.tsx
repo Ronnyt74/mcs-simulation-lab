@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { debriefApi, type ActionStatus, type DebriefReport, type FeedbackRole, type SessionLog } from "@/lib/debrief";
+import { debriefApi, type ActionStatus, type DebriefReport, type FeedbackRole, type SessionLog, type TeamCommsReport } from "@/lib/debrief";
 import EventTimelineChart from "./EventTimelineChart";
 
 /**
@@ -49,6 +49,77 @@ function LatencyBadges({ report }: { report: DebriefReport }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function fmtS(s: number | null): string {
+  return s === null ? "n/a" : `${Math.round(s)} s`;
+}
+
+/** Person-to-person communication: directed orders, callouts, chat and team voice, per person. */
+function TeamCommunication({ team }: { team: TeamCommsReport }) {
+  const tiles = [
+    { label: "Directed orders acknowledged", value: `${team.orders_acknowledged}/${team.orders_sent}`, good: team.orders_sent > 0 && team.orders_acknowledged === team.orders_sent },
+    { label: "Median time to acknowledge", value: fmtS(team.median_ack_s), good: team.median_ack_s !== null && team.median_ack_s <= 15 },
+    { label: "Callouts answered", value: `${team.callouts_answered}/${team.callouts}`, good: team.callouts > 0 && team.callouts_answered === team.callouts },
+    { label: "Median callout response", value: fmtS(team.median_callout_response_s), good: team.median_callout_response_s !== null && team.median_callout_response_s <= 10 },
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {tiles.map((t) => (
+          <div key={t.label} className={`rounded-lg border bg-white/5 px-3 py-2 ${t.good ? "border-emerald-500/50" : "border-amber-500/50"}`}>
+            <div className="text-xs text-white/60">{t.label}</div>
+            <div className="mt-0.5 font-mono text-xl text-white">{t.value}</div>
+          </div>
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs text-white/50">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Person</th>
+              <th className="py-1 pr-3 font-normal">Role</th>
+              <th className="py-1 pr-3 font-normal">Orders sent</th>
+              <th className="py-1 pr-3 font-normal">Received</th>
+              <th className="py-1 pr-3 font-normal">Acknowledged</th>
+              <th className="py-1 pr-3 font-normal">Done</th>
+              <th className="py-1 pr-3 font-normal">Median ack</th>
+              <th className="py-1 pr-3 font-normal">Callouts raised / answered</th>
+              <th className="py-1 pr-3 font-normal">Messages</th>
+            </tr>
+          </thead>
+          <tbody>
+            {team.participants.map((p) => (
+              <tr key={p.name + p.role} className="border-t border-white/10">
+                <td className="py-1 pr-3 font-semibold text-white">{p.name}</td>
+                <td className="py-1 pr-3 text-white/70">{p.role}</td>
+                <td className="py-1 pr-3 font-mono">{p.orders_sent}</td>
+                <td className="py-1 pr-3 font-mono">{p.orders_received}</td>
+                <td className={`py-1 pr-3 font-mono ${p.acknowledged < p.orders_received ? "text-amber-300" : ""}`}>{p.acknowledged}</td>
+                <td className="py-1 pr-3 font-mono">{p.done}</td>
+                <td className="py-1 pr-3 font-mono">{fmtS(p.median_ack_s)}</td>
+                <td className="py-1 pr-3 font-mono">
+                  {p.callouts_raised} / {p.callouts_answered}
+                </td>
+                <td className="py-1 pr-3 font-mono">{p.messages}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="space-y-1 text-sm">
+        {team.strengths.map((x) => (
+          <li key={x} className="text-emerald-200">✓ {x}</li>
+        ))}
+        {team.improvements.map((x) => (
+          <li key={x} className="text-amber-200">▲ {x}</li>
+        ))}
+        {[...team.unanswered, ...team.unanswered_callouts].map((x) => (
+          <li key={x} className="text-red-300">✗ {x}</li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -262,6 +333,12 @@ export default function DebriefDashboard({
               <ScoreBreakdown report={report} />
               <LatencyBadges report={report} />
             </section>
+            {report.team_comms && (
+              <section aria-label="Team communication">
+                <h3 className="mb-2 font-semibold">Team communication (person to person)</h3>
+                <TeamCommunication team={report.team_comms} />
+              </section>
+            )}
             <section aria-label="Event timeline">
               <h3 className="mb-2 font-semibold">Event timeline</h3>
               <EventTimelineChart session={session} />

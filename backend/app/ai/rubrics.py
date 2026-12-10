@@ -833,7 +833,7 @@ def _definition(scenario_id: str):  # noqa: ANN202 - ScenarioDefinition | None
 
 
 # ------------------------------------------------------------------ authored rubrics (ScenarioDefinition)
-ROLE_OWNER = {"attending": "physician", "fellow": "physician", "team": "physician", "perfusionist": "perfusionist",
+ROLE_OWNER = {"attending": "physician", "fellow": "physician", "resident": "physician", "team": "physician", "perfusionist": "perfusionist",
               "nurse": "nursing", "app": "nursing"}
 AUTHORED_GUIDELINE = "Scenario author's critical action (graded on the session telemetry log)."
 

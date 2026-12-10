@@ -40,6 +40,40 @@ export interface Counterfactual {
   observed_value: number | null;
   counterfactual_value: number | null;
 }
+export interface TeamParticipant {
+  name: string;
+  role: string;
+  orders_sent: number;
+  orders_received: number;
+  acknowledged: number;
+  done: number;
+  unable: number;
+  median_ack_s: number | null;
+  callouts_raised: number;
+  callouts_answered: number;
+  messages: number;
+}
+/** Person-to-person communication (directed orders, callouts, team chat and voice). */
+export interface TeamCommsReport {
+  participants: TeamParticipant[];
+  orders_sent: number;
+  orders_acknowledged: number;
+  orders_done: number;
+  orders_unable: number;
+  median_ack_s: number | null;
+  median_done_s: number | null;
+  late_acks: number;
+  unanswered: string[];
+  callouts: number;
+  callouts_answered: number;
+  median_callout_response_s: number | null;
+  unanswered_callouts: string[];
+  chat_messages: number;
+  voice_lines: number;
+  score: number | null;
+  strengths: string[];
+  improvements: string[];
+}
 export interface DebriefReport {
   session_id: string;
   scenario_id: string;
@@ -53,6 +87,7 @@ export interface DebriefReport {
   role_feedback: RoleFeedback[];
   counterfactual: Counterfactual | null;
   guideline_references: string[];
+  team_comms?: TeamCommsReport | null;
 }
 
 interface LogActor {
@@ -75,7 +110,7 @@ export interface SessionLog {
     command: Record<string, unknown>;
     delta: Record<string, { from: unknown; to: unknown }>;
   }[];
-  communications: { t_s: number; t: string; kind: string; actor: LogActor; text: string; channel: string }[];
+  communications: { t_s: number; t: string; kind: string; actor: LogActor; text: string; channel: string; to?: LogActor; ref?: string }[];
   diagnostics: { t_s: number; t: string; type: string; actor: LogActor }[];
   trends: { t_s: number; map: number; pcwp: number; total_flow: number; spo2: number }[];
 }

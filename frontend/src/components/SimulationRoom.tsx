@@ -313,7 +313,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         </section>
       </div>
       {/* room for the docked comms bar + transcript */}
-      <div className="h-72" aria-hidden />
+      <div className="h-80" aria-hidden />
       <VoiceCommsBar roomId={roomId} />
     </>
   );

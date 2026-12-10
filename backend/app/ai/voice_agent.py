@@ -53,7 +53,7 @@ log = logging.getLogger("mcs.voice")
 BACKEND_HTTP_URL = os.environ.get("BACKEND_HTTP_URL", "http://localhost:8000").rstrip("/")
 STATUS_REFRESH_S = 8.0
 ROLES_REFRESH_S = 5.0
-HUMAN_ROLES = {"attending", "fellow", "perfusionist", "app", "nurse", "instructor"}
+HUMAN_ROLES = {"attending", "fellow", "resident", "perfusionist", "app", "nurse", "instructor"}
 
 
 def missing_config() -> list[str]:

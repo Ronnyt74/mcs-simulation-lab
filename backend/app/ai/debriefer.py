@@ -41,10 +41,12 @@ from app.models.debrief import (
     DomainScore,
     LatencyBadge,
     RoleFeedback,
+    TeamCommsReport,
 )
 from app.models.timeline import Actor
 
 from .orders import DRUGS
+from .team_debrief import team_comms_report
 from .rubrics import GOLD, REFERENCES, SCENARIO_GOLD, oxygen_rubric, renal_rubric, rubric_for
 
 log = logging.getLogger(__name__)
@@ -57,9 +59,9 @@ STATUS_VALUE = {"pass": 1.0, "partial": 0.5, "missed": 0.0}
 LATENCY_TARGETS = {"time_to_first_diagnostic": 120.0, "time_to_lv_venting": 180.0, "time_to_suction_correction": 120.0,
                    "time_to_iabp_timing_correction": 180.0, "time_to_helium_response": 60.0}
 DEVICE_LATENCIES = ("time_to_iabp_timing_correction", "time_to_helium_response")
-ROLE_OF = {"attending": "physician", "fellow": "physician", "perfusionist": "perfusionist", "app": "nursing", "nurse": "nursing",
+ROLE_OF = {"attending": "physician", "fellow": "physician", "resident": "physician", "perfusionist": "perfusionist", "app": "nursing", "nurse": "nursing",
            "ai_perfusionist": "perfusionist", "ai_nurse": "nursing"}
-ROLE_TITLE = {"physician": "Physicians (attending / fellow)", "perfusionist": "Perfusionist", "nursing": "ICU nurses / APPs"}
+ROLE_TITLE = {"physician": "Physicians (attending / fellow / resident)", "perfusionist": "Perfusionist", "nursing": "ICU nurses / APPs"}
 
 _command_adapter: TypeAdapter[Command] = TypeAdapter(Command)  # type: ignore[arg-type]
 
@@ -201,7 +203,7 @@ def _latency_factor(m: dict) -> float:
 
 
 def _domain_scores(items: list[CriticalAction], domains_of: dict[str, str], metrics: dict,
-                   weights: dict[str, float] | None = None) -> list[DomainScore]:
+                   weights: dict[str, float] | None = None, team: TeamCommsReport | None = None) -> list[DomainScore]:
     scores = []
     weights = weights or {}
     for d in DOMAINS:
@@ -218,6 +220,11 @@ def _domain_scores(items: list[CriticalAction], domains_of: dict[str, str], metr
             value = 25 * (avg if avg is not None else 1.0) - 3 * len(metrics["unresolved_breaches"])
             if metrics["unresolved_breaches"]:
                 why.append("unresolved at end: " + ", ".join(BREACH_LABEL[k] for k in metrics["unresolved_breaches"]))
+        elif d == "Crisis Resource Management & Closed-Loop Communication" and team is not None and team.score is not None:
+            # Human-to-human closed loop: 30% of the domain when the team used directed orders / callouts.
+            value = 25 * (0.7 * (avg if avg is not None else 0.8) + 0.3 * team.score)
+            why.append(f"team orders acknowledged {team.orders_acknowledged}/{team.orders_sent}"
+                       + (f", callouts answered {team.callouts_answered}/{team.callouts}" if team.callouts else ""))
         else:
             value = 25 * (avg if avg is not None else 0.8)
         scores.append(DomainScore(domain=d, score=round(max(0.0, min(25.0, value)), 1), rationale="; ".join(why) or "no scored items"))
@@ -263,7 +270,8 @@ def deterministic_report(session: dict, metrics: dict | None = None, counterfact
         items.append(CriticalAction(id=r.id, action=r.action, status=status, evidence=evidence, guideline=r.guideline, owner=r.owner))  # type: ignore[arg-type]
         domains_of[r.id] = r.domain
         weights[r.id] = r.weight
-    domains = _domain_scores(items, domains_of, metrics, weights)
+    team = team_comms_report(session)
+    domains = _domain_scores(items, domains_of, metrics, weights, team)
     overall = round(sum(d.score for d in domains), 1)
     passed = sum(1 for i in items if i.status == "pass")
     worst = min(items, key=lambda i: STATUS_VALUE[i.status])
@@ -271,11 +279,14 @@ def deterministic_report(session: dict, metrics: dict | None = None, counterfact
         f"{session['scenario_title']}: {passed}/{len(items)} critical actions met, overall {overall:.0f}/100 over {fmt_duration(session['duration_s'])}. "
         + (f"Biggest gap: {worst.action.lower()} ({worst.status})." if worst.status != "pass" else "All gold-standard actions were completed.")
     )
+    if team is not None and team.orders_sent:
+        summary += (f" Teammates sent {team.orders_sent} directed order(s); {team.orders_acknowledged} acknowledged"
+                    + (f" (median {team.median_ack_s:.0f} s)." if team.median_ack_s is not None else "."))
     return DebriefReport(
         session_id=session["session_id"], scenario_id=session["scenario_id"], scenario_title=session["scenario_title"],
         generated_by="deterministic", overall_score=overall, domains=domains, critical_actions=items,
         latencies=_latency_badges(metrics), team_summary=summary, role_feedback=_role_feedback(session, items, metrics),
-        counterfactual=counterfactual, guideline_references=REFERENCES,
+        counterfactual=counterfactual, guideline_references=REFERENCES, team_comms=team,
     )
 
 
@@ -428,6 +439,21 @@ def to_markdown(report: DebriefReport, session: dict) -> str:
     for r in report.role_feedback:
         lines += [f"### {ROLE_TITLE[r.role]}: {r.headline}", "", "**Strengths**", "", *[f"- {s}" for s in r.strengths], "",
                   "**To improve**", "", *[f"- {s}" for s in r.improvements], ""]
+    if report.team_comms:
+        t = report.team_comms
+        lines += ["## Team communication (person to person)", "",
+                  f"- **Directed orders:** {t.orders_sent} sent, {t.orders_acknowledged} acknowledged, {t.orders_done} done, {t.orders_unable} can't do"
+                  + (f"; median acknowledgement {t.median_ack_s:.0f} s" if t.median_ack_s is not None else ""),
+                  f"- **Callouts:** {t.callouts} raised, {t.callouts_answered} answered"
+                  + (f"; median response {t.median_callout_response_s:.0f} s" if t.median_callout_response_s is not None else ""),
+                  f"- **Team chat / voice:** {t.chat_messages} messages, {t.voice_lines} voice lines", "",
+                  "| Person | Role | Orders sent | Received | Ack'd | Done | Median ack | Callouts raised / answered |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- |",
+                  *[f"| {p.name} | {p.role} | {p.orders_sent} | {p.orders_received} | {p.acknowledged} | {p.done} | "
+                    f"{'n/a' if p.median_ack_s is None else f'{p.median_ack_s:.0f} s'} | {p.callouts_raised} / {p.callouts_answered} |"
+                    for p in t.participants], ""]
+        lines += [*[f"- ✓ {x}" for x in t.strengths], *[f"- ▲ {x}" for x in t.improvements],
+                  *[f"- ✗ {x}" for x in t.unanswered + t.unanswered_callouts], ""]
     if report.counterfactual:
         c = report.counterfactual
         lines += ["## What if? (highest-leverage moment)", "", f"- **When:** {c.inflection_t}", f"- **Observed:** {c.observed}",

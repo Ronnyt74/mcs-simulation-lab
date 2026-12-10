@@ -16,6 +16,12 @@ import type {
   ImpellaDevice,
   ImpellaPosition,
   TemporaryVadChanges,
+  TeamCallout,
+  TeamMember,
+  TeamMessage,
+  TeamOrder,
+  VoiceTarget,
+  RtcData,
   LabPanel,
   LabReport,
   PacemakerActionName,
@@ -30,10 +36,15 @@ const TIMELINE_KEEP = 500;
 export const ROLE_LABEL: Record<Exclude<HumanRole, "instructor">, string> = {
   attending: "Attending",
   fellow: "Fellow",
-  perfusionist: "Perfusionist",
+  resident: "Resident",
   app: "APP",
+  perfusionist: "Perfusionist",
   nurse: "Nurse",
 };
+
+export function roleLabel(role: string): string {
+  return (ROLE_LABEL as Record<string, string>)[role] ?? (role === "instructor" ? "Instructor" : role);
+}
 
 /** Discrete readouts only. Waveform samples live in `waveforms` (src/lib/waveformBuffer.ts). */
 export type Readouts = Omit<TelemetryFrame, "waveforms">;
@@ -70,6 +81,22 @@ interface SimState {
   setMe: (name: string, role: Exclude<HumanRole, "instructor">) => void;
   /** Installed by useTelemetrySocket; returns the request id, or null if not connected. */
   sender: ((cmd: Command) => string | null) | null;
+
+  // ---- person-to-person team communication
+  /** This browser's id on the room roster (null until the socket is open). */
+  myMemberId: string | null;
+  members: TeamMember[];
+  teamOrders: TeamOrder[];
+  teamCallouts: TeamCallout[];
+  /** Who push-to-talk goes to: everyone incl. the AI team, the human team only, or one person. */
+  voiceTarget: VoiceTarget;
+  voiceTo: string | null;
+  setVoiceTarget: (target: VoiceTarget, to?: string | null) => void;
+  teamSender: ((msg: TeamMessage) => string | null) | null;
+  sendTeam: (msg: TeamMessage) => string | null;
+  /** WebRTC signalling listener installed by the team-audio hook. */
+  rtcListener: ((from: string, data: RtcData) => void) | null;
+  setRtcListener: (fn: SimState["rtcListener"]) => void;
 
   // dispatchers
   send: (cmd: Command) => string | null;
@@ -109,6 +136,8 @@ interface SimState {
   _setReadouts: (r: Readouts) => void;
   _setReply: (requestId: string | null, reply: CommandReply) => void;
   _setSender: (fn: SimState["sender"]) => void;
+  _setTeamSender: (fn: SimState["teamSender"]) => void;
+  _setTeamState: (s: { members: TeamMember[]; orders: TeamOrder[]; callouts: TeamCallout[]; you: string | null }) => void;
   _addBloodGas: (g: BloodGas) => void;
   _upsertLab: (r: LabReport) => void;
   _setLabs: (labs: LabReport[]) => void;
@@ -141,6 +170,18 @@ export const useSimStore = create<SimState>()((set, get) => ({
     } catch {}
   },
   sender: null,
+
+  myMemberId: null,
+  members: [],
+  teamOrders: [],
+  teamCallouts: [],
+  voiceTarget: "everyone",
+  voiceTo: null,
+  setVoiceTarget: (voiceTarget, voiceTo = null) => set({ voiceTarget, voiceTo: voiceTarget === "member" ? voiceTo : null }),
+  teamSender: null,
+  sendTeam: (msg) => get().teamSender?.(msg) ?? null,
+  rtcListener: null,
+  setRtcListener: (rtcListener) => set({ rtcListener }),
 
   send: (cmd) => get().sender?.(cmd) ?? null,
   giveBolus: (ml = 500) => get().send({ type: "administer_bolus", fluid: "crystalloid", ml }),
@@ -182,6 +223,18 @@ export const useSimStore = create<SimState>()((set, get) => ({
       replies: requestId ? { ...s.replies, [requestId]: reply } : s.replies,
     })),
   _setSender: (sender) => set({ sender }),
+  _setTeamSender: (teamSender) => set({ teamSender }),
+  _setTeamState: ({ members, orders, callouts, you }) =>
+    set((s) => {
+      const voiceGone = s.voiceTarget === "member" && !members.some((m) => m.member_id === s.voiceTo);
+      return {
+        members,
+        teamOrders: orders,
+        teamCallouts: callouts,
+        myMemberId: you ?? s.myMemberId,
+        ...(voiceGone ? { voiceTarget: "everyone" as VoiceTarget, voiceTo: null } : {}),
+      };
+    }),
   _addBloodGas: (g) => set((s) => ({ bloodGases: [g, ...s.bloodGases].slice(0, 20) })),
   _upsertLab: (r) => set((s) => ({ labs: [r, ...s.labs.filter((x) => x.id !== r.id)].sort((a, b) => b.id - a.id).slice(0, 60) })),
   _setLabs: (labs) => set({ labs: [...labs].sort((a, b) => b.id - a.id).slice(0, 60) }),
