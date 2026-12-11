@@ -542,6 +542,22 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             return (await bridge.adjust_cannula_position(cannula, action, confirmed)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
+        async def manage_lv_vent(self, open_pct: float | None = None, action: str | None = None, insert_site: str | None = None,
+                                 confirmed: bool = False) -> str:
+            """Perfusion. Surgical LV vent on VA-ECMO joined to the venous line: titrate the vent clamp, flush or revise the
+            vent line, or call the surgeon to place a vent.
+
+            Args:
+                open_pct: vent clamp opening 0-100 % (0 = clamped)
+                action: flush (early clot) or revise (surgeon redoes an occluded line, about 60 s clamped)
+                insert_site: lv_apex, rspv_lv, la or pa (place a new vent)
+                confirmed: true only after the clinician confirmed
+            """
+            if action not in (None, "flush", "revise") or insert_site not in (None, "lv_apex", "rspv_lv", "la", "pa"):
+                return "NOT executed. Ask whether to open or clamp the vent (percent), flush it, revise it, or place one (LV apex, RSPV, LA or PA)."
+            return (await bridge.manage_lv_vent(open_pct, action, insert_site, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
         async def ecmo_circuit_procedure(self, action: str, confirmed: bool = False) -> str:
             """Perfusion. Emergency oxygenator exchange (about 45 s off pump), de-air the circuit, splice a second oxygenator
             in parallel (about 30 s off pump, each then carries half the flow) or take the parallel one out.

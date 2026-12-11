@@ -509,6 +509,47 @@ def _vent(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     return ToolIntent("adjust_ventilator", args)
 
 
+_LV_VENT_WORDS = r"\b(lv vent|la vent|pa vent|surgical vent|apical vent|left (ventricular|atrial|heart) vent|vent line|vent flow|vent clamp|rspv)\b"
+
+
+def _lv_vent(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """Surgical LV vent on VA-ECMO: place, titrate the clamp, flush, revise."""
+    e = frame.ecmo if frame else None
+    has_vent = e is not None and e.surgical_vent is not None
+    named = re.search(_LV_VENT_WORDS, clause)
+    if not named and not (has_vent and re.search(r"\bthe vent\b", clause) and re.search(r"\b(flush|revis|clamp|open|turn|reduce|increase|%)", clause)):
+        return None
+    if re.search(r"\b(place|insert|put in|add|need|get)\b", clause) and not has_vent:
+        site = None
+        if re.search(r"\b(rspv|pulmonary vein)\b", clause):
+            site = "rspv_lv"
+        elif re.search(r"\b(apex|apical|lv vent|left ventricular)\b", clause):
+            site = "lv_apex"
+        elif re.search(r"\b(la vent|left atri|atrial)\b", clause):
+            site = "la"
+        elif re.search(r"\b(pa vent|pulmonary artery)\b", clause):
+            site = "pa"
+        if site is None:
+            return Clarify(AI_PERFUSIONIST, "Where do you want the vent: LV apex, RSPV to the LV, left atrium or PA?")
+        return ToolIntent("manage_lv_vent", {"insert_site": site})
+    if re.search(r"\bflush", clause):
+        return ToolIntent("manage_lv_vent", {"action": "flush"})
+    if re.search(r"\b(revis|redo|re-?do|replace)", clause):
+        return ToolIntent("manage_lv_vent", {"action": "revise"})
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(%|percent)", clause)
+    if m:
+        return ToolIntent("manage_lv_vent", {"open_pct": float(m.group(1))})
+    if re.search(r"\b(fully open|open (it )?(up )?fully|wide open|all the way open)\b", clause):
+        return ToolIntent("manage_lv_vent", {"open_pct": 100.0})
+    if re.search(r"\bunclamp\b", clause):
+        return ToolIntent("manage_lv_vent", {"open_pct": 50.0})
+    if re.search(r"\bclamp\b", clause) and not re.search(r"\bpartial", clause):
+        return ToolIntent("manage_lv_vent", {"open_pct": 0.0})
+    v = e.surgical_vent if has_vent else None
+    now = "" if v is None else f" The vent clamp is {v.open_pct}% open, vent flow {v.flow_lpm:.1f} L/min."
+    return Clarify(AI_PERFUSIONIST, "How far open do you want the vent clamp, in percent?" + now)
+
+
 def _cannula(clause: str) -> Intent | None:
     """Cannula inspection, 2 cm moves, DPC flush, oxygenator exchange, de-air."""
     if re.search(r"\b(exchange|change out|swap|replace)\b.*\b(oxygenator|membrane|oxy)\b", clause):
@@ -725,6 +766,7 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
             _pacer(clause, frame)
             or _crrt(clause, frame)
             or _oxy_rvad(clause, frame)
+            or _lv_vent(clause, frame)
             or _cannula(clause)
             or _vent(clause, frame)
             or _labs(clause)

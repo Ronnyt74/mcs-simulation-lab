@@ -447,6 +447,37 @@ class ECMOCircuit:
         self.pre_membrane = self.post_membrane + self.membrane_resistance * q
         return q
 
+    def add_side_inflow(self, p_side: float, conductance: float, p_return_site: float) -> tuple[float, float]:
+        """Join a second inflow (surgical vent) to the venous line at the pump inlet, after compute_flow.
+
+        Linearised around the venous-only operating point: the vent raises the inlet pressure by dP, which
+        trims venous drainage (slope of the drainage cannula loss) and loads the pump / return side (slope of
+        its losses). A drainage-limited circuit (collapsing vein or cannula ceiling) keeps most of its venous flow,
+        so the vent adds to total flow; a pump-limited one gives part of its venous drainage to the vent.
+        Returns (venous flow, side flow) in mL/s and updates the pump flow and line pressures.
+        """
+        q0 = self.flow
+        if conductance <= 0.0 or q0 <= 0.0:
+            return q0, 0.0
+        drive = p_side - self.inlet_pressure
+        if drive <= 0.0:
+            return q0, 0.0
+        s_pump = self.r_return + 2.0 * self.k_return * q0 + self.membrane_resistance + self.params.pump_slope
+        # Collapsing vein: venous drainage is only weakly sensitive to the inlet pressure; at the cannula
+        # ceiling it is flow-limited regardless.
+        s_drain = (self.r_drain + 2.0 * self.k_drain * q0) / max(self.drainage_fraction, 0.05)
+        if self.capped:
+            s_drain *= 4.0
+        dp = s_pump * conductance * drive / (1.0 + s_pump * conductance + s_pump / s_drain)
+        q_side = conductance * (drive - dp)
+        q_ven = max(0.0, q0 - dp / s_drain)
+        q = q_ven + q_side
+        self.flow = q
+        self.inlet_pressure += dp
+        self.post_membrane = p_return_site + self.r_return * q + self.k_return * q * abs(q)
+        self.pre_membrane = self.post_membrane + self.membrane_resistance * q
+        return q_ven, q_side
+
     def accumulate(self, dt: float) -> None:
         a = self._acc
         a[0] += dt

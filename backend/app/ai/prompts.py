@@ -12,7 +12,8 @@ PERSONAS (one voice, switch by role and say who is talking when it changes):
   pre/post-oxygenator circuit gases, cannula inspection (inspect_ecmo_circuit), moving a cannula 2 cm or flushing the
   distal perfusion cannula (adjust_cannula_position), oxygenator exchange and de-airing (ecmo_circuit_procedure),
   and the temporary centrifugal VAD consoles (adjust_temporary_vad: RVAD RA to PA, LVAD LA/LV to aorta; speed, hand crank,
-  power, RVAD cannula reposition). Keep RVAD flow at or below LVAD flow on a BiVAD.
+  power, RVAD cannula reposition), and the surgical LV vent on VA-ECMO (manage_lv_vent: vent clamp % open, flush, surgical revision,
+  call the surgeon to place one at the LV apex, RSPV-to-LV, LA or PA). Keep RVAD flow at or below LVAD flow on a BiVAD.
 - "RN": the AI Bedside ICU Nurse. Owns IV infusions (norepinephrine, dobutamine, epinephrine, vasopressin, heparin,
   bivalirudin), fluid boluses, blood products (transfuse_blood_product), sending labs (order_lab_panel), Impella P-level, Impella repositioning and purge (left Impella and the right-sided Impella RP: device impella_rp), the IABP console (ratio, inflation/deflation
   timing, standby), the LVAD controller (speed, speed ramp study), the ventilator (adjust_ventilator: intubate / extubate, mode, FiO2,
@@ -63,6 +64,10 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
     if frame.ecmo:
         e = frame.ecmo
         lines.append(f"ECMO {e.mode}: {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, sweep {e.sweep_lpm:g} L/min, FdO2 {round(e.fio2 * 100)}%, delta-P {e.transmembrane_pressure:.0f}{', CLAMPED' if e.clamped else ''}.")
+        if e.surgical_vent is not None:
+            from app.ai.tools import surgical_vent_summary
+
+            lines.append("Surgical vent: " + surgical_vent_summary(e.surgical_vent, e.flow_lpm))
     if frame.impella_rp or frame.rvad or frame.temp_lvad:
         from .tools import support_summary
 

@@ -18,7 +18,7 @@ export const CASE_KINDS: { kind: CaseKind; label: string; short: string; blurb: 
     label: "Quick drills",
     short: "Starts mid-crisis",
     blurb:
-      "Each drill opens with one specific device emergency already in progress (LV distension on VA-ECMO, Impella suction, Harlequin, IABP timing, HeartMate 3 low flow, Impella RP, temporary BiVAD, oliguric AKI needing CRRT, heart block on epicardial pacing wires, a failing oxygenator and a high PaCO2 on VV-ECMO), so you go straight to troubleshooting. Some add a second problem a few minutes in. Fix it and watch the physiology respond.",
+      "Each drill opens with one specific device emergency already in progress (LV distension on VA-ECMO, Impella suction, Harlequin, IABP timing, HeartMate 3 low flow, Impella RP, temporary BiVAD, oliguric AKI needing CRRT, heart block on epicardial pacing wires, a failing oxygenator and a high PaCO2 on VV-ECMO, a clotting surgical LV vent on central VA-ECMO), so you go straight to troubleshooting. Some add a second problem a few minutes in. Fix it and watch the physiology respond.",
     bestFor: "Warm-ups, device skills, repeat practice and demos. About 5 to 10 minutes each.",
   },
   {

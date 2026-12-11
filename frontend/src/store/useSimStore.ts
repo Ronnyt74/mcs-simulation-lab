@@ -30,6 +30,7 @@ import type {
   TelemetryFrame,
   TimelineEntry,
   VentChanges,
+  VentSite,
 } from "@/lib/telemetry";
 
 const TIMELINE_KEEP = 500;
@@ -115,7 +116,9 @@ interface SimState {
   setIabp: (changes: IabpChanges) => string | null;
   insertIabp: (balloonMl?: 30 | 40 | 50) => string | null;
   setHeartMate3: (changes: Hm3Changes) => string | null;
-  removeDevice: (device: "iabp" | "impella" | "pacemaker") => string | null;
+  removeDevice: (device: "iabp" | "impella" | "pacemaker" | "lv_vent") => string | null;
+  insertLvVent: (site: VentSite, sizeFr?: number, openPct?: number) => string | null;
+  setLvVent: (changes: { open_pct?: number; action?: "flush" | "revise" }) => string | null;
   setPacemaker: (changes: PacemakerChanges) => string | null;
   pacemakerAction: (action: PacemakerActionName, chamber?: "A" | "V") => string | null;
   connectPacemaker: (leadType: "epicardial" | "transvenous") => string | null;
@@ -203,6 +206,8 @@ export const useSimStore = create<SimState>()((set, get) => ({
   insertIabp: (balloonMl = 40) => get().send({ type: "insert_iabp", balloon_volume_ml: balloonMl, ratio: 1 }),
   setHeartMate3: (changes) => get().send({ type: "set_heartmate3", ...changes }),
   removeDevice: (device) => get().send({ type: "remove_device", device }),
+  insertLvVent: (site, sizeFr = 20, openPct = 50) => get().send({ type: "insert_lv_vent", site, size_fr: sizeFr, open_pct: openPct }),
+  setLvVent: (changes) => get().send({ type: "set_lv_vent", ...changes }),
   drawAbg: (site) => get().send({ type: "draw_abg", site }),
   orderLab: (panel, stat = false) => get().send({ type: "order_lab_panel", panel, stat }),
   transfuse: (product, units = 1) => get().send({ type: "transfuse_blood_product", product, units }),

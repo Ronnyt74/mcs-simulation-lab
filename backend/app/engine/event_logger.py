@@ -185,6 +185,11 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("crrt_clotted", "CRRT filter clotted (circuit lost)", _alarm("crrt.clotted", lambda f: 1.0), "max"),
     BreachDef("bradycardia", "Heart rate < 40 / asystole", _bradycardia, "min"),
     BreachDef("pacer_noncapture", "Pacemaker not capturing the ventricle", _alarm("pacer.not_capture", lambda f: f.pacemaker.v_output_ma if f.pacemaker else 0.0), "min"),
+    BreachDef("lv_vent_low_flow", "Surgical LV vent low flow (clot / kink)",
+              _alarm("lv_vent.low_flow", lambda f: f.ecmo.surgical_vent.flow_lpm if f.ecmo and f.ecmo.surgical_vent else 0.0), "min"),
+    BreachDef("lv_vent_suction", "Surgical vent suction (chamber emptied onto the vent)",
+              _alarm("lv_vent.suction", lambda f: f.ecmo.surgical_vent.flow_lpm if f.ecmo and f.ecmo.surgical_vent else 0.0), "min"),
+    BreachDef("circuit_air", "Air in the ECMO circuit (pump air-locked)", _alarm("ecmo.air", lambda f: 1.0), "max"),
     BreachDef("rvad_sweep_off", "RVAD oxygenator sweep off", _alarm("rvad.sweep_off", lambda f: f.oxygenation.spo2_right_radial * 100), "min"),
 )
 BREACH_LABEL = {b.key: b.label for b in BREACHES}
@@ -227,6 +232,7 @@ def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
         ("set_temporary_vad", "low_flow_alarm_lpm"): lambda: (f.rvad if cmd.get("vad") == "rvad" else f.temp_lvad).low_flow_alarm_lpm,
         ("set_temporary_vad", "sweep_lpm"): lambda: f.rvad.sweep_lpm,
         ("set_temporary_vad", "fio2"): lambda: f.rvad.fio2,
+        ("set_lv_vent", "open_pct"): lambda: f.ecmo.surgical_vent.open_pct,
         ("set_crrt", "blood_flow_ml_min"): lambda: f.crrt.blood_flow_set_ml_min,
         ("set_crrt", "dialysate_ml_h"): lambda: f.crrt.dialysate_ml_h,
         ("set_crrt", "replacement_ml_h"): lambda: f.crrt.replacement_ml_h,
@@ -452,8 +458,13 @@ def _delta(a: dict, param: str) -> tuple[Any, Any]:
 
 def is_venting_action(a: dict) -> bool:
     c = a["command_type"]
-    if c == "insert_impella":
+    if c in ("insert_impella", "insert_lv_vent"):
         return True
+    if c == "set_lv_vent":
+        if a["command"].get("action") in ("flush", "revise"):
+            return True
+        f, t = _delta(a, "open_pct")
+        return t is not None and (f is None or t > f)
     if c == "set_impella":
         f, t = _delta(a, "p_level")
         return t is not None and (f is None or t > f)

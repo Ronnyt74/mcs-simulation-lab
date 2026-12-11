@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import ConnectPacemaker, PacemakerAction, SetPacemaker, AdministerBolus, AdministerDiuretic, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction
+from app.models.commands import ConnectPacemaker, PacemakerAction, SetPacemaker, AdministerBolus, AdministerDiuretic, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction, SetLVVent
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
@@ -96,6 +96,16 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                     return Concern("confirm", f"P0 with the pump in place lets blood flow {where}. Confirm P0?")
                 if abs(cmd.p_level - imp.p_level) >= 4:
                     return Concern("confirm", f"That is a big jump from P{imp.p_level} to P{cmd.p_level}. Confirm?")
+        case SetLVVent():
+            e = frame.ecmo if frame else None
+            v = e.surgical_vent if e else None
+            if v is None:
+                return Concern("refuse", "There is no surgical vent on this circuit.")
+            if cmd.open_pct is not None:
+                if cmd.open_pct <= 0 and v.open_pct > 0:
+                    return Concern("confirm", "Clamping the vent stops LV decompression and a stagnant vent line clots. Confirm clamp?")
+                if cmd.open_pct > v.open_pct and v.suction:
+                    return Concern("confirm", f"The vent is already sucking the chamber down at {v.open_pct}% open; opening it further risks entraining air. Volume first? Still go to {cmd.open_pct:.0f}%?")
         case SetTemporaryVAD():
             vad = (frame.rvad if cmd.vad == "rvad" else frame.temp_lvad) if frame else None
             name = "RVAD" if cmd.vad == "rvad" else "temporary LVAD"

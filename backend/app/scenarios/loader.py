@@ -77,6 +77,15 @@ class ECMOConfig(_Model):
     sweep_lpm: float = 3.0
     fio2: float = 1.0
     cannula_resistance_scale: float = Field(default=1.0, gt=0, description=">1 = smaller cannulae")
+    return_site: str = Field(default="femoral", pattern="^(femoral|axillary|central)$", description="VA arterial return site.")
+
+
+class LVVentConfig(_Model):
+    """Surgical vent (VA-ECMO only) Y-connected into the venous line, in place at the start."""
+
+    site: str = Field(default="lv_apex", pattern="^(lv_apex|rspv_lv|la|pa)$")
+    size_fr: float = Field(default=20, ge=12, le=28)
+    open_pct: float = Field(default=50, ge=0, le=100)
 
 
 class ImpellaConfig(_Model):
@@ -145,6 +154,7 @@ class Devices(_Model):
     temporary_rvad: TemporaryVADConfig | None = None
     temporary_lvad: TemporaryVADConfig | None = None
     crrt: CRRTConfig | None = None
+    lv_vent: LVVentConfig | None = Field(default=None, description="Surgical LV/LA/PA vent on VA-ECMO.")
     pacemaker: PacemakerConfig | None = Field(default=None, description="Temporary pacemaker connected at the start.")
     chest_tubes: list[Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]] = Field(
         default_factory=list, description="Drains in place at the start (post-cardiotomy: tunnelled subxiphoid).")
@@ -236,7 +246,10 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
             sweep_lpm=d.ecmo.sweep_lpm,
             fio2=d.ecmo.fio2,
             cannula_resistance_scale=d.ecmo.cannula_resistance_scale,
+            return_site=d.ecmo.return_site,
         )
+        if d.lv_vent:
+            sim.attach_lv_vent(d.lv_vent.site, d.lv_vent.size_fr, d.lv_vent.open_pct, immediate=True)
     if d.impella:
         sim.attach_impella(d.impella.model, p_level=d.impella.p_level)
     if d.iabp:

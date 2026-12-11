@@ -285,6 +285,7 @@ export default function DynamicTeeViewport() {
             if (b.suction) notes.push(["◀ inlet", add(lv.at(depth, r), { x: 0.02, y: 0 }), "rgba(255,60,60,0.95)"]);
           }
         }
+        drawVent(lv.apex, d, mvMid, up, laDepth, lv.at(0.32, 0), notes);
         if (rp) {
           const raC = add(tvMid, up, raDepth * 0.6);
           const pts = [add(raC, { x: -0.04, y: -0.08 }), raC, tvMid, lerp(rv.sept[Math.round(rv.sept.length * 0.4)], rv.free[Math.round(rv.free.length * 0.4)], 0.45)];
@@ -311,6 +312,29 @@ export default function DynamicTeeViewport() {
         notes,
         lvFrame: lv,
       };
+    };
+
+    /** Surgical vent cannula (VA-ECMO): LV apex, RSPV across the mitral valve, LA roof; PA vent is out of these planes. */
+    const drawVent = (apex: P, d: P, mvMid: P, laDir: P, laDepth: number, lvMid: P, notes: Scene["notes"]) => {
+      const v = readouts()?.ecmo?.surgical_vent;
+      if (!v || v.inserting_s != null) return;
+      let tip: P | null = null;
+      if (v.site === "lv_apex") {
+        tip = add(apex, d, -0.09);
+        catheter([add(apex, d, 0.07), tip], 0.007);
+      } else if (v.site === "rspv_lv") {
+        tip = lvMid;
+        catheter(spline([add(mvMid, laDir, laDepth * 0.95), add(mvMid, laDir, laDepth * 0.4), mvMid, lvMid], 6), 0.007);
+      } else if (v.site === "la") {
+        tip = add(mvMid, laDir, laDepth * 0.45);
+        catheter([add(mvMid, laDir, laDepth * 1.0), tip], 0.007);
+      } else {
+        notes.push(["PA vent (out of plane)", add(apex, { x: -0.36, y: 0.08 })]);
+        return;
+      }
+      dot2(tip);
+      if (v.suction) notes.push(["◀ walls on vent", add(tip, { x: 0.03, y: 0 }), "rgba(255,60,60,0.95)"]);
+      else notes.push([v.site === "la" ? "LA vent" : "LV vent", add(tip, { x: 0.03, y: 0.02 })]);
     };
 
     /** Mid-oesophageal long axis (and PLAX, its vertical mirror). */
@@ -399,6 +423,7 @@ export default function DynamicTeeViewport() {
           g.stroke();
           if (b.suction) notes.push(["◀ inlet", add(inlet, { x: 0.02, y: 0 }), "rgba(255,60,60,0.95)"]);
         }
+        drawVent(lv.apex, d, mvMid, laDir, laDepth, lv.at(0.32, 0), notes);
       };
       return {
         shapes: [

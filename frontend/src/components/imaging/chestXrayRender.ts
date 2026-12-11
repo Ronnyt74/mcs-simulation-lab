@@ -702,6 +702,23 @@ function devices(ctx: Ctx, list: CXRDevice[], g: Geo) {
         tube(ctx, [[562, FILM_H], [542, 900], [472, 600], [452, 420]], 19, 100, true);
         break;
       }
+      case "lv_vent_lv_apex":
+        tube(ctx, [[apex[0] + 70, FILM_H], [apex[0] + 52, 940], [apex[0] + 18, apex[1] + 40], [apex[0] - 30, apex[1] - 28]], 17, 100, true);
+        marker(ctx, [apex[0] - 30, apex[1] - 28], 10, 7);
+        break;
+      case "lv_vent_rspv_lv":
+      case "lv_vent_la": {
+        const toLv = dv.kind === "lv_vent_rspv_lv";
+        const path: Pt[] = [[330, FILM_H], [352, 900], [392, 660], [428, 552], [472, 526]];
+        const tip: Pt = toLv ? lvMid : [472, 526];
+        tube(ctx, toLv ? [...path, tip] : path, 17, 100, true);
+        marker(ctx, tip, 10, 7);
+        break;
+      }
+      case "lv_vent_pa":
+        tube(ctx, [[566, FILM_H], [560, 900], [544, 640], [520, 476]], 17, 100, true);
+        marker(ctx, [520, 476], 10, 7);
+        break;
       case "dialysis_catheter":
         tube(ctx, [...IJ_L, [420, 400], [418, 518]], 13, 120);
         marker(ctx, [418, 518], 10, 7);
