@@ -103,6 +103,29 @@ class InsertTemporaryVAD(_Cmd):
     inflow_site: Literal["ra", "la", "lv"] | None = None
 
 
+VentSite = Literal["lv_apex", "rspv_lv", "la", "pa"]
+
+
+class InsertLVVent(_Cmd):
+    """Surgical vent on VA-ECMO (cardiac surgery): a cannula in the LV apex, the LV via the right superior
+    pulmonary vein, the left atrium or the main PA, Y-connected into the ECMO venous line. ~30 s to place on
+    central ECMO (open chest), ~90 s on peripheral ECMO (mini-thoracotomy / sternotomy)."""
+
+    type: Literal["insert_lv_vent"] = "insert_lv_vent"
+    site: VentSite = "lv_apex"
+    size_fr: float = Field(default=20, ge=12, le=28)
+    open_pct: float = Field(default=50, ge=0, le=100, description="Adjustable vent clamp opening, %.")
+
+
+class SetLVVent(_Cmd):
+    """Titrate the surgical vent (adjustable clamp on the vent line) or deal with a problem."""
+
+    type: Literal["set_lv_vent"] = "set_lv_vent"
+    open_pct: float | None = Field(default=None, ge=0, le=100, description="Vent clamp opening, % (0 = clamped).")
+    action: Literal["flush", "revise"] | None = Field(
+        default=None, description="flush = clear early clot from the vent line; revise = surgical revision of an occluded line (~60 s, vent clamped).")
+
+
 class StartCRRT(_Cmd):
     """Start continuous renal replacement therapy (physician order; the bedside RN runs the machine).
     access ``catheter`` = dialysis catheter; ``ecmo`` = in line with the ECMO circuit."""
@@ -237,7 +260,7 @@ class RemoveDevice(_Cmd):
     """Remove a percutaneous device (e.g. a leaking IABP or an Impella being weaned off)."""
 
     type: Literal["remove_device"] = "remove_device"
-    device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad", "pacemaker"]
+    device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad", "pacemaker", "lv_vent"]
 
 
 class RelieveTamponade(_Cmd):
@@ -384,6 +407,7 @@ class InjectFault(_Cmd):
         "rvad_oxygenator_clot",
         "rvad_sweep_failure",
         "temp_lvad_circuit_thrombus",
+        "lv_vent_thrombus",
         "crrt_filter_clotting",
         "crrt_access_obstruction",
         "crrt_return_occlusion",
@@ -408,6 +432,8 @@ Command = Annotated[
     | InsertImpella
     | SetTemporaryVAD
     | InsertTemporaryVAD
+    | InsertLVVent
+    | SetLVVent
     | StartCRRT
     | SetCRRT
     | CRRTAction

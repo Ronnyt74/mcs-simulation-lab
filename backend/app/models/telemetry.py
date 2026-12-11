@@ -25,7 +25,7 @@ class Alarm(_Frozen):
     code: str = Field(description="Stable machine-readable alarm id, e.g. 'impella.suction'.")
     message: str
     priority: AlarmPriority
-    source: str = Field(description="'patient', 'ecmo', 'impella', 'impella_rp', 'iabp', 'heartmate3', 'rvad', 'temp_lvad', 'crrt' or 'ventilator'.")
+    source: str = Field(description="'patient', 'ecmo', 'impella', 'impella_rp', 'iabp', 'heartmate3', 'rvad', 'temp_lvad', 'lv_vent', 'crrt' or 'ventilator'.")
 
 
 class Hemodynamics(_Frozen):
@@ -88,7 +88,8 @@ class CannulaeOut(_Frozen):
     drainage_max_flow_lpm: float = Field(description="Flow ceiling of the drainage cannula (chatter beyond it).")
     tip_separation_cm: float | None = Field(default=None, description="VV: drainage-to-return tip distance.")
     limb_nirs: float | None = Field(default=None, description="Cannulated (ipsilateral) limb rSO2, % (femoral VA).")
-    vent_limb: Literal["v_av", "impella"] | None = None
+    vent_limb: Literal["v_av", "impella", "surgical"] | None = None
+    vent_site: Literal["lv_apex", "rspv_lv", "la", "pa"] | None = Field(default=None, description="Surgical vent site when vent_limb is 'surgical'.")
     vent_limb_flow_lpm: float | None = None
 
 
@@ -144,6 +145,25 @@ class ECMOCircuitMap(_Frozen):
     mixed_venous_so2: float
 
 
+class SurgicalVentStatus(_Frozen):
+    """Surgical LV / LA / PA vent Y-connected into the VA-ECMO venous line."""
+
+    site: Literal["lv_apex", "rspv_lv", "la", "pa"]
+    site_label: str
+    chamber: Literal["lv", "la", "pa"]
+    size_fr: float
+    open_pct: int = Field(description="Adjustable vent clamp opening, % (0 = clamped).")
+    flow_lpm: float
+    flow_min_lpm: float
+    flow_max_lpm: float
+    line_pressure: float = Field(description="Vent line pressure near the Y-connector, mmHg.")
+    suction: bool
+    thrombus: float = Field(description="Ground truth clot burden 0-1 (debrief / instructor only).")
+    inserting_s: float | None = Field(default=None, description="Seconds until the vent is in and flowing.")
+    revision_s: float | None = Field(default=None, description="Seconds left of a surgical vent-line revision (vent clamped).")
+    air_entrained_events: int = 0
+
+
 class ECMOStatus(_Frozen):
     """Console readout (generic centrifugal ECMO console naming)."""
 
@@ -165,6 +185,7 @@ class ECMOStatus(_Frozen):
     rated_flow_lpm: float = Field(default=7.0, description="Rated blood flow of one oxygenator, L/min.")
     flow_per_oxygenator_lpm: float = Field(default=0.0, description="Blood flow through each oxygenator, L/min.")
     exchange_kind: Literal["exchange", "splice"] | None = Field(default=None, description="Off-pump circuit procedure in progress, if any.")
+    surgical_vent: SurgicalVentStatus | None = Field(default=None, description="Surgical LV/LA/PA vent joined to the venous line, if placed.")
     circuit: ECMOCircuitMap | None = None
 
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import ConsoleAlarmBanner from "@/components/consoles/ConsoleAlarmBanner";
+import type { SurgicalVentStatus, VentSite } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 
 const ALARM_TITLES: Record<string, string> = {
@@ -149,7 +150,7 @@ function OxygenatorPanel({ count, rated, perOxy, postSat, exchanging }: { count:
 }
 
 /** V-AV conversion: a jugular return limb sends part of the oxygenated flow to the right atrium. */
-function VavControl({ fraction }: { fraction: number }) {
+function VavControl({ fraction, site }: { fraction: number; site?: string }) {
   const setVav = useSimStore((s) => s.setVav);
   const [draft, setDraft] = useState(Math.round(fraction * 100));
   const changed = draft !== Math.round(fraction * 100);
@@ -157,7 +158,7 @@ function VavControl({ fraction }: { fraction: number }) {
     <div className="mx-3 mb-3 rounded border border-white/10 bg-black/30 p-2 text-sm">
       <div className="mb-1 flex justify-between text-[10px] font-semibold uppercase tracking-wider text-white/50">
         <span>Return configuration</span>
-        <span>{fraction > 0 ? `V-AV · ${Math.round(fraction * 100)}% to right atrium` : "VA · femoral arterial return"}</span>
+        <span>{fraction > 0 ? `V-AV · ${Math.round(fraction * 100)}% to right atrium` : `VA · ${site ?? "femoral"} arterial return`}</span>
       </div>
       <label className="grid grid-cols-[150px_1fr_48px] items-center gap-2">
         <span className="text-white/70">Jugular return limb</span>
@@ -171,6 +172,104 @@ function VavControl({ fraction }: { fraction: number }) {
       >
         {fraction === 0 && draft > 0 ? "Convert to V-AV" : draft === 0 && fraction > 0 ? "Back to VA" : "Apply return split"}
       </button>
+    </div>
+  );
+}
+
+const VENT_ALARM_TITLES: Record<string, string> = {
+  "lv_vent.suction": "Vent suction",
+  "lv_vent.low_flow": "Low vent flow",
+  "lv_vent.clamped": "Vent clamped",
+  "lv_vent.inserting": "Vent being placed",
+  "lv_vent.revision": "Vent line revision",
+};
+
+const VENT_SITES: { site: VentSite; label: string; hint: string }[] = [
+  { site: "lv_apex", label: "LV apex", hint: "Drains the LV directly (left mini-thoracotomy or sternotomy)." },
+  { site: "rspv_lv", label: "RSPV → LV", hint: "Through the right superior pulmonary vein, across the mitral valve into the LV (sternotomy)." },
+  { site: "la", label: "Left atrium", hint: "Unloads the LA and lungs, but does not wash a non-ejecting LV." },
+  { site: "pa", label: "Pulmonary artery", hint: "Diverts pulmonary blood flow before it reaches the left heart." },
+];
+
+/** Surgical LV vent joined to the venous line (VA only): place it, titrate the vent clamp, flush or revise the line. */
+function SurgicalVentPanel({ vent, pumpFlow, central }: { vent: SurgicalVentStatus | null | undefined; pumpFlow: number; central: boolean }) {
+  const insert = useSimStore((s) => s.insertLvVent);
+  const setVent = useSimStore((s) => s.setLvVent);
+  const remove = useSimStore((s) => s.removeDevice);
+  const [site, setSite] = useState<VentSite>("lv_apex");
+  const [size, setSize] = useState(20);
+  const [draft, setDraft] = useState(vent?.open_pct ?? 50);
+  const [placing, setPlacing] = useState(false);
+  if (!vent) {
+    const hint = VENT_SITES.find((v) => v.site === site)?.hint;
+    return (
+      <div className="mx-3 mb-3 rounded border border-white/10 bg-black/30 p-2 text-sm">
+        <div className="mb-1 flex justify-between text-[10px] font-semibold uppercase tracking-wider text-white/50">
+          <span>Surgical LV vent</span>
+          <span>none · Y into the venous line</span>
+        </div>
+        {!placing ? (
+          <button onClick={() => setPlacing(true)} className="w-full rounded bg-white/10 py-1.5 text-xs font-semibold hover:bg-white/20">
+            Call cardiac surgery: place a surgical vent…
+          </button>
+        ) : (
+          <div className="space-y-2">
+            <div className="grid grid-cols-4 gap-1">
+              {VENT_SITES.map((v) => (
+                <button key={v.site} onClick={() => setSite(v.site)} className={`rounded px-1 py-1 text-xs font-semibold ${site === v.site ? "bg-sky-700" : "bg-white/10 hover:bg-white/20"}`}>
+                  {v.label}
+                </button>
+              ))}
+            </div>
+            <div className="text-xs text-white/60">{hint}</div>
+            <label className="flex items-center gap-2 text-xs">
+              <span className="text-white/70">Cannula</span>
+              <select value={size} onChange={(e) => setSize(Number(e.target.value))} className="rounded bg-zinc-800 px-1 py-0.5" aria-label="Vent cannula size">
+                {[16, 18, 20, 22, 24].map((f) => (
+                  <option key={f} value={f}>{f} Fr</option>
+                ))}
+              </select>
+              <span className="ml-auto text-white/50">{central ? "Chest open: about 30 s" : "Needs a thoracotomy / sternotomy: about 90 s"}</span>
+            </label>
+            <div className="grid grid-cols-2 gap-1">
+              <button onClick={() => setPlacing(false)} className="rounded bg-white/10 py-1 text-xs">Cancel</button>
+              <button onClick={() => { insert(site, size, 50); setPlacing(false); }} className="rounded bg-sky-700 py-1 text-xs font-semibold">Place vent, clamp 50% open</button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const busy = vent.inserting_s != null || vent.revision_s != null;
+  const changed = draft !== vent.open_pct;
+  const flowTone = vent.suction ? "text-red-400" : vent.flow_lpm < 0.5 && vent.open_pct > 0 && !busy ? "text-yellow-300" : "text-sky-300";
+  return (
+    <div className="mx-3 mb-3 overflow-hidden rounded border border-white/10 bg-black/30 text-sm">
+      <div className="flex justify-between px-2 pt-2 text-[10px] font-semibold uppercase tracking-wider text-white/50">
+        <span>Surgical vent · {vent.site_label} · {vent.size_fr} Fr</span>
+        <span>
+          {vent.inserting_s != null ? `placing · ${Math.round(vent.inserting_s)} s` : vent.revision_s != null ? `revision · ${Math.round(vent.revision_s)} s` : vent.open_pct <= 0 ? "clamped" : "draining into the venous line"}
+        </span>
+      </div>
+      <ConsoleAlarmBanner source="lv_vent" titles={VENT_ALARM_TITLES} />
+      <div className="grid grid-cols-3 gap-1.5 p-2">
+        <Value label="Vent flow" value={busy ? "--" : vent.flow_lpm.toFixed(2)} unit="L/min" tone={flowTone} />
+        <Value label="Venous drainage" value={busy ? "--" : Math.max(0, pumpFlow - vent.flow_lpm).toFixed(2)} unit="L/min" />
+        <Value label="Vent line P" value={busy ? "--" : String(Math.round(vent.line_pressure))} unit="mmHg" tone={vent.suction ? "text-red-400" : "text-white"} />
+      </div>
+      <div className="px-2 pb-2">
+        <label className="grid grid-cols-[110px_1fr_48px] items-center gap-2">
+          <span className="text-white/70">Vent clamp open</span>
+          <input type="range" aria-label="Vent clamp opening" min={0} max={100} step={5} value={draft} onChange={(e) => setDraft(Number(e.target.value))} className="accent-sky-400" />
+          <span className="text-right font-mono tabular-nums">{draft}%</span>
+        </label>
+        <div className="mt-2 grid grid-cols-4 gap-1">
+          <button disabled={!changed} onClick={() => setVent({ open_pct: draft })} className="col-span-1 rounded bg-sky-700 py-1 text-xs font-semibold disabled:opacity-40">Apply</button>
+          <button disabled={busy} onClick={() => setVent({ action: "flush" })} className="rounded bg-white/10 py-1 text-xs font-semibold enabled:hover:bg-white/20 disabled:opacity-40">Flush line</button>
+          <button disabled={busy} onClick={() => window.confirm("Ask the surgeon to revise the vent line? The vent is clamped for about a minute.") && setVent({ action: "revise" })} className="rounded bg-white/10 py-1 text-xs font-semibold enabled:hover:bg-white/20 disabled:opacity-40">Revise line</button>
+          <button onClick={() => window.confirm("Remove the surgical vent?") && remove("lv_vent")} className="rounded bg-white/10 py-1 text-xs font-semibold hover:bg-white/20">Remove</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -247,7 +346,10 @@ export default function EcmoConsole() {
         postSat={oxy?.post_oxygenator_saturation}
         exchanging={!!ecmo.exchange_kind}
       />
-      {ecmo.mode === "VA" && <VavControl key={ecmo.venous_return_fraction} fraction={ecmo.venous_return_fraction} />}
+      {ecmo.mode === "VA" && <VavControl key={ecmo.venous_return_fraction} fraction={ecmo.venous_return_fraction} site={ecmo.return_site} />}
+      {ecmo.mode === "VA" && (
+        <SurgicalVentPanel key={ecmo.surgical_vent ? `${ecmo.surgical_vent.site}-${ecmo.surgical_vent.open_pct}` : "none"} vent={ecmo.surgical_vent} pumpFlow={ecmo.flow_lpm} central={ecmo.return_site === "central"} />
+      )}
     </section>
   );
 }

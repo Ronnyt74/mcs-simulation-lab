@@ -1,0 +1,86 @@
+{
+  "id": "preset_central_ecmo_lv_vent",
+  "title": "Preset 12: Central VA-ECMO with a surgical LV vent",
+  "description": "Post-cardiotomy shock on central VA-ECMO with a surgical LV vent (right superior pulmonary vein to LV) joined to the venous line. The vent line slowly clots: vent flow falls, the LV re-distends (PCWP up, aortic valve closed). Expected fix: flush the vent line, or ask for a surgical revision once the clot is established (an Impella is the alternative vent). Later the chest bleeds: with the vent wide open the empty LV sucks onto the vent and can entrain air, so partly clamp the vent and give volume.",
+  "learning_objectives": [
+    "Read the vent flow and venous line pressure on a central VA-ECMO circuit with a surgical LV vent",
+    "Recognise vent failure (low vent flow, rising PCWP, closed aortic valve) and restore venting: flush, surgical revision or Impella",
+    "Recognise over-venting in hypovolaemia (vent suction, erratic vent flow) and fix it before air is entrained: partly clamp the vent, give volume"
+  ],
+  "case_summary": {
+    "one_liner": "Post-cardiotomy shock on central VA-ECMO with a surgical LV vent, day 0 in the CICU.",
+    "presentation": "A 64-year-old man could not be weaned from cardiopulmonary bypass after urgent CABG. The surgeons converted to central VA-ECMO (right atrial drainage, ascending aortic return) and placed an LV vent through the right superior pulmonary vein, joined to the venous line. He arrived in the CICU an hour ago with the chest packed open.",
+    "history": [
+      "Urgent CABG x3 for left main disease",
+      "Severely stunned LV after bypass, no ejection",
+      "Chest open, packed, mediastinal drains in place"
+    ],
+    "support": [
+      "Central VA-ECMO about 4,000 RPM, sweep 3 L/min",
+      "Surgical LV vent (RSPV to LV, 20 Fr) into the venous line, vent clamp about half open",
+      "Heparin running, intubated FiO2 40%"
+    ],
+    "situation": "The perfusionist reports that the vent flow on the circuit has been drifting down over the last few minutes. The arterial trace is flat.",
+    "think_about": [
+      "What is the vent doing for a heart that does not eject?",
+      "What would a falling vent flow do to the LV and the lungs?",
+      "What can go wrong if the vent drains more than the LV receives?"
+    ]
+  },
+  "identity": {
+    "synthetic_id": "SIM-PRE-112",
+    "display_name": "Synthetic Patient Lima",
+    "age_years": 64,
+    "sex": "M",
+    "weight_kg": 86
+  },
+  "preset": "cardiogenic_shock",
+  "overrides": {
+    "heart_rate": 95,
+    "lv_ees": 0.22,
+    "lv_v0": 20,
+    "lv_edpvr_a": 0.12,
+    "lv_edpvr_b": 0.04,
+    "svr": 0.7,
+    "extra_volume_ml": 0,
+    "initial_lactate": 3.8,
+    "ventilator_fio2": 0.4
+  },
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 4000,
+      "sweep_lpm": 3.0,
+      "fio2": 1.0,
+      "return_site": "central"
+    },
+    "lv_vent": {
+      "site": "rspv_lv",
+      "size_fr": 24,
+      "open_pct": 70
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ]
+  },
+  "events": [
+    {
+      "at_s": 20,
+      "note": "Clot forming in the LV vent line",
+      "command": {
+        "type": "inject_fault",
+        "fault": "lv_vent_thrombus",
+        "severity": 0.5
+      }
+    },
+    {
+      "at_s": 300,
+      "note": "Mediastinal bleeding",
+      "command": {
+        "type": "give_volume",
+        "ml": -450
+      }
+    }
+  ]
+}

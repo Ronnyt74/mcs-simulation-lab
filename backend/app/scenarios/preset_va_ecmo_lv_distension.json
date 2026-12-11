@@ -1,10 +1,10 @@
 {
   "id": "preset_va_ecmo_lv_distension",
   "title": "Preset 1: VA-ECMO LV distension",
-  "description": "Femoral VA-ECMO at high flow for post-MI cardiogenic shock. The LV no longer ejects: aortic valve closed, PCWP ~32 mmHg, flat arterial pulse pressure, spontaneous echo contrast. Expected fix: insert an Impella and run P4-P6 to vent the LV.",
+  "description": "Femoral VA-ECMO at high flow for post-MI cardiogenic shock. The LV no longer ejects: aortic valve closed, PCWP ~32 mmHg, flat arterial pulse pressure, spontaneous echo contrast. Expected fix: vent the LV, either an Impella at P4-P6 (ECPELLA) or a surgical LV vent (apex or RSPV) into the venous line.",
   "learning_objectives": [
     "Recognise LV distension on VA-ECMO (closed aortic valve, flat pulse pressure, high PCWP, smoke on TEE)",
-    "Vent the LV with an Impella (ECPELLA) at P4-P6"
+    "Vent the LV: Impella (ECPELLA) at P4-P6, or a surgical LV vent joined to the venous line"
   ],
   "case_summary": {
     "one_liner": "Post-MI cardiogenic shock on high-flow femoral VA-ECMO, with a flat arterial line.",

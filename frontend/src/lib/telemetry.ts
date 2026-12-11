@@ -111,6 +111,29 @@ export interface BloodGas {
   lactate: number;
 }
 
+export type VentSite = "lv_apex" | "rspv_lv" | "la" | "pa";
+
+/** Surgical LV / LA / PA vent Y-connected into the VA-ECMO venous line. */
+export interface SurgicalVentStatus {
+  site: VentSite;
+  site_label: string;
+  chamber: "lv" | "la" | "pa";
+  size_fr: number;
+  /** Adjustable vent clamp opening, % (0 = clamped). */
+  open_pct: number;
+  flow_lpm: number;
+  flow_min_lpm: number;
+  flow_max_lpm: number;
+  /** Vent line pressure near the Y-connector, mmHg. */
+  line_pressure: number;
+  suction: boolean;
+  /** Ground-truth clot burden 0-1 (instructor / debrief; not shown on the console). */
+  thrombus: number;
+  inserting_s: number | null;
+  revision_s: number | null;
+  air_entrained_events: number;
+}
+
 export interface ECMOStatus {
   mode: string;
   rpm: number;
@@ -134,6 +157,8 @@ export interface ECMOStatus {
   flow_per_oxygenator_lpm?: number;
   /** Off-pump circuit procedure in progress: oxygenator exchange or splicing a second oxygenator. */
   exchange_kind?: "exchange" | "splice" | null;
+  /** Surgical LV/LA/PA vent joined to the venous line, if placed. */
+  surgical_vent?: SurgicalVentStatus | null;
   /** Cannulae, circuit nodes and the aortic mixing zone (patient & circuit map). */
   circuit?: ECMOCircuitMap | null;
 }
@@ -158,8 +183,10 @@ export interface CannulaeOut {
   drainage_max_flow_lpm: number;
   tip_separation_cm: number | null;
   limb_nirs: number | null;
-  vent_limb: "v_av" | "impella" | null;
+  vent_limb: "v_av" | "impella" | "surgical" | null;
   vent_limb_flow_lpm: number | null;
+  /** Surgical vent site when vent_limb is "surgical". */
+  vent_site?: VentSite | null;
 }
 
 export interface CircuitNodes {
@@ -725,6 +752,8 @@ export type Command =
   | ({ type: "set_temporary_vad"; vad: "rvad" | "lvad" } & TemporaryVadChanges)
   | { type: "insert_temporary_vad"; config: "RVAD" | "LVAD"; speed_rpm: number; inflow_site?: "ra" | "la" | "lv" }
   | { type: "relieve_tamponade"; method: "surgical_reexploration" | "pericardiocentesis" }
+  | { type: "insert_lv_vent"; site: VentSite; size_fr?: number; open_pct?: number }
+  | { type: "set_lv_vent"; open_pct?: number; action?: "flush" | "revise" }
   | { type: "set_iabp" } & IabpChanges
   | { type: "insert_iabp"; balloon_volume_ml: 30 | 40 | 50; ratio: 1 | 2 | 3 }
   | { type: "chest_tube"; site: "mediastinal" | "pericardial" | "left_pleural" | "right_pleural"; action?: "insert" | "remove"; route?: "subxiphoid" | "lateral" }
@@ -737,7 +766,7 @@ export type Command =
   | { type: "connect_pacemaker"; lead_type: "epicardial" | "transvenous"; mode?: PacingMode; rate?: number; atrial_wires?: boolean }
   | ({ type: "set_pacemaker" } & PacemakerChanges)
   | { type: "pacemaker_action"; action: PacemakerActionName; chamber?: "A" | "V" }
-  | { type: "remove_device"; device: "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" | "pacemaker" }
+  | { type: "remove_device"; device: "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" | "pacemaker" | "lv_vent" }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }

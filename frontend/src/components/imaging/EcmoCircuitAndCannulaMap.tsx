@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useSimStore } from "@/store/useSimStore";
-import type { CannulaOut, ECMOCircuitMap, ECMOStatus } from "@/lib/telemetry";
+import type { CannulaOut, ECMOCircuitMap, ECMOStatus, SurgicalVentStatus, VentSite } from "@/lib/telemetry";
 
 /**
  * Connected ECMO patient & circuit picture. The patient (cannulae at their sites, vessels coloured by
@@ -251,6 +251,7 @@ function AnatomyLayer({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
           <Badge x={316} anchor="end" y={232} lines={["LV vent (Impella)", `${fmt(c.vent_limb_flow_lpm, 1)} L/min`]} tone="#a1a1aa" />
         </g>
       )}
+      {ecmo.surgical_vent && <SurgicalVentCannula vent={ecmo.surgical_vent} />}
       {c.vent_limb === "v_av" && (
         <g>
           <CannulaPath route={{ key: "rij", pts: ROUTE_RIJ, tip: 0.85 }} t={0.85} color={returnColor} width={4} label="V-AV venous return limb" />
@@ -395,6 +396,40 @@ function CircuitPane({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuitM
         {map.cannulae.tip_separation_cm != null && <div className="text-[11px] text-white/50">tip separation {fmt(map.cannulae.tip_separation_cm)} cm · recirculation {pct(ecmo.recirculation_fraction)}</div>}
       </Node>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ surgical LV vent (VA): cannula from the left heart / PA to the venous line
+/** Intracardiac course (tip first) and skin exit of each vent site, in patient-layer coordinates. */
+const VENT_GEOMETRY: Record<VentSite, { inside: Pt[]; skin: Pt; label: string }> = {
+  lv_apex: { inside: [[172, 186], [184, 197]], skin: [204, 222], label: "LV apex vent" },
+  rspv_lv: { inside: [[174, 190], [160, 180], [146, 172], [138, 192], [156, 212]], skin: [190, 228], label: "RSPV → LV vent" },
+  la: { inside: [[160, 172], [146, 170], [138, 192], [156, 212]], skin: [190, 228], label: "LA vent (RSPV)" },
+  pa: { inside: [[168, 164], [192, 172], [196, 206]], skin: [200, 228], label: "PA vent" },
+};
+const VENT_LANE_X = 352; // runs down just left of the console housing
+const VENT_Y: Pt = [520, 565]; // on the drainage line below P ven (x = PX, the console centre line)
+
+function ventTube(site: VentSite): Pt[] {
+  const [sx, sy] = VENT_GEOMETRY[site].skin;
+  return [[sx, sy + OY], [VENT_LANE_X, sy + OY], [VENT_LANE_X, VENT_Y[1]], VENT_Y];
+}
+
+function SurgicalVentCannula({ vent }: { vent: SurgicalVentStatus }) {
+  const g = VENT_GEOMETRY[vent.site];
+  const pts = [...g.inside, g.skin];
+  const tone = vent.suction ? "#f87171" : vent.flow_lpm < 0.5 && vent.open_pct > 0 && vent.inserting_s == null && vent.revision_s == null ? "#fde047" : "#e4e4e7";
+  const state = vent.inserting_s != null ? `placing ${Math.round(vent.inserting_s)} s` : vent.revision_s != null ? `revision ${Math.round(vent.revision_s)} s`
+    : vent.open_pct <= 0 ? "clamped" : `${fmt(vent.flow_lpm, 1)} L/min · clamp ${vent.open_pct}%`;
+  return (
+    <g aria-label={`Surgical vent ${vent.site_label}`}>
+      <path d={d(pts)} stroke="#d4d4d8" strokeWidth={4} fill="none" strokeLinejoin="round" opacity={vent.inserting_s != null ? 0.4 : 1} />
+      <path d={d(pts)} stroke="#b91c1c" strokeWidth={2} fill="none" strokeLinejoin="round" opacity={vent.inserting_s != null ? 0.4 : 1} />
+      <circle cx={g.inside[0][0]} cy={g.inside[0][1]} r={2.8} fill={vent.suction ? "#f87171" : "#fafafa"}>
+        {vent.suction && <animate attributeName="r" values="2;4;2" dur="0.4s" repeatCount="indefinite" />}
+      </circle>
+      <Badge x={316} anchor="end" y={262} lines={[`${g.label} ${vent.size_fr} Fr`, state, ...(vent.suction ? ["SUCTION"] : [])]} tone={tone} />
+    </g>
   );
 }
 
@@ -749,6 +784,21 @@ function ConnectedMap({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
         </g>
       )}
       <Tubing pts={drain} color={pre} flowing={flowing} dur="2.4s" label="Drainage line" onClick={(e) => onPop("venous", e)} shake={n.chatter} />
+      {ecmo.surgical_vent && (() => {
+        const v = ecmo.surgical_vent;
+        const tube = ventTube(v.site);
+        const live = flowing && v.flow_lpm > 0.05;
+        return (
+          <g>
+            <Tubing pts={tube} color={so2Color(map.upper_body_so2)} flowing={live} dur="2.8s" label="Vent line" shake={v.suction} />
+            <Clamp x={VENT_LANE_X} y={420} closed={v.open_pct <= 0 || v.revision_s != null} vertical />
+            <Port x={VENT_LANE_X} y={365} label={`Vent flow · clamp ${v.open_pct}%`} value={`${fmt(v.flow_lpm, 2)} L/min`} tone={v.suction ? "#f87171" : v.flow_lpm < 0.5 && v.open_pct > 0 ? "#fde047" : "#e4e4e7"} side="left" />
+            <path d={`M${VENT_Y[0] - 7} ${VENT_Y[1] - 6} L${VENT_Y[0]} ${VENT_Y[1]} L${VENT_Y[0] - 7} ${VENT_Y[1] + 6}`} stroke="#fafafa" strokeWidth={1.5} fill="none" />
+            <circle cx={VENT_Y[0]} cy={VENT_Y[1]} r={4.5} fill="#fafafa" stroke="#52525b" />
+            <text x={VENT_Y[0] + 10} y={VENT_Y[1] + 3} fontSize={7.5} fill="#a1a1aa">Y: vent joins drainage</text>
+          </g>
+        );
+      })()}
       <Tubing pts={ret} color={post} flowing={flowing} dur="2.4s" label="Return line" onClick={(e) => onPop("tip-return", e)} />
       <circle cx={drain[0][0]} cy={drain[0][1]} r={3.5} fill="#fafafa" stroke="#52525b" />
       <circle cx={ret[ret.length - 1][0]} cy={ret[ret.length - 1][1]} r={3.5} fill="#fafafa" stroke="#52525b" />

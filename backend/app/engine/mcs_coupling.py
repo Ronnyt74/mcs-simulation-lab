@@ -23,13 +23,14 @@ from collections import deque
 from dataclasses import replace
 
 from app.engine.arterial_waveform import NEUTRAL, ArterialLineShaper, ArterialMorphology
-from app.engine.circulation import LA, RA, CirculationParams, ExternalFlows
+from app.engine.circulation import LA, PA, RA, CirculationParams, ExternalFlows
 from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
 from app.engine.devices.crrt import CIRCUIT_VOLUME_ML, CRRT
 from app.engine.devices.heartmate3 import HeartMate3
 from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
 from app.engine.devices.temporary_pacemaker import TemporaryPacemaker
+from app.engine.devices.surgical_vent import INSERT_CLOSED_CHEST_S, INSERT_OPEN_CHEST_S, SurgicalVent
 from app.engine.devices.temporary_vad import TemporaryVAD
 from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
 from app.engine.pharmacology import Drug, Pharmacology
@@ -63,6 +64,8 @@ from app.models.commands import (
     SetImpellaPurge,
     SetTemporaryVAD,
     InsertTemporaryVAD,
+    InsertLVVent,
+    SetLVVent,
     RelieveTamponade,
     SetPatient,
     SetVentilator,
@@ -209,6 +212,7 @@ class MCSSimulation:
         self.impella_rp: Impella | None = None
         self.rvad: TemporaryVAD | None = None
         self.temp_lvad: TemporaryVAD | None = None
+        self.lv_vent: SurgicalVent | None = None  # surgical LV/LA/PA vent into the VA-ECMO venous line
         self.crrt: CRRT | None = None
         self.renal = RenalModel()
         self._circuit_held_ml = 0.0  # patient blood sitting in the CRRT circuit (not charted as output)
@@ -294,6 +298,22 @@ class MCSSimulation:
             self.temp_lvad = vad
         return vad
 
+    def attach_lv_vent(self, site: str = "lv_apex", size_fr: float = 20.0, open_pct: float = 50.0, immediate: bool = False) -> SurgicalVent:
+        """Surgical vent (LV apex, RSPV->LV, LA or PA) Y-connected into the VA-ECMO venous line.
+
+        Placement takes ~30 s on central ECMO (chest already open) or ~90 s on peripheral ECMO
+        (mini-thoracotomy / sternotomy); ``immediate`` places it at once (scenario start).
+        """
+        if self.ecmo is None or self.ecmo.mode is not ECMOMode.VA:
+            raise ValueError("A surgical LV vent drains into a VA-ECMO venous line: no VA-ECMO circuit")
+        if self.lv_vent is not None:
+            raise ValueError("A surgical vent is already in place")
+        if self.hm3 is not None:
+            raise ValueError("Not with a durable LVAD in place: the LVAD already unloads the LV")
+        delay = 0.0 if immediate else (INSERT_OPEN_CHEST_S if self.ecmo.return_site == "central" else INSERT_CLOSED_CHEST_S)
+        self.lv_vent = SurgicalVent(site, size_fr, open_pct, insertion_s=delay)
+        return self.lv_vent
+
     def attach_crrt(self, access: str = "catheter", **settings: object) -> CRRT:
         """CRRT through a dialysis catheter, or in line with the ECMO circuit (access='ecmo')."""
         if self.crrt is not None and self.crrt.state != "stopped":
@@ -313,9 +333,11 @@ class MCSSimulation:
         return pm
 
     def remove_device(self, name: str) -> None:
-        if name not in ("ecmo", "impella", "iabp", "hm3", "impella_rp", "rvad", "temp_lvad", "pacemaker"):
+        if name not in ("ecmo", "impella", "iabp", "hm3", "impella_rp", "rvad", "temp_lvad", "pacemaker", "lv_vent"):
             raise ValueError(name)
         setattr(self, name, None)
+        if name == "ecmo":
+            self.lv_vent = None  # the vent drains into the ECMO venous line
         if name == "pacemaker":
             self.circ.conduction.pacer = None
         if name == "iabp":
@@ -368,7 +390,26 @@ class MCSSimulation:
         if self.ecmo is not None:
             if self.ecmo.mode is ECMOMode.VA:
                 # V-AV: the jugular limb returns to the systemic veins (no net venous drainage).
-                ext.sv_to_sa = self.ecmo.compute_flow(pr.sv, pr.sa) * (1.0 - self.ecmo.venous_return_fraction)
+                q_pump = self.ecmo.compute_flow(pr.sv, pr.sa)
+                ext.sv_to_sa = q_pump * (1.0 - self.ecmo.venous_return_fraction)
+                lvv = self.lv_vent
+                if lvv is not None:
+                    # Surgical vent: part of the pump's inflow comes from the left heart / PA instead of the veins.
+                    ch = lvv.chamber
+                    p_ch, vol, v0 = ((pr.lv, v_lv, lv_v0) if ch == "lv" else (pr.la, c.v[LA], c.params.la.v0) if ch == "la"
+                                     else (pr.pa, c.v[PA], c.params.v0_pa))
+                    g_vent = lvv.conductance(p_ch, vol, v0, dt, q_pump > 0.0)
+                    q_ven, qv = self.ecmo.add_side_inflow(p_ch, g_vent, pr.sa)
+                    lvv.set_flow(qv, self.ecmo.inlet_pressure, p_ch)
+                    # Venous drainage now q_ven; the whole pump flow (venous + vent) returns to the aorta.
+                    ext.sv_to_sa = (q_ven + qv) * (1.0 - self.ecmo.venous_return_fraction) - qv
+                    if ch == "lv":
+                        ext.lv_to_sa += qv
+                    elif ch == "la":
+                        ext.la_to_sa += qv
+                    else:
+                        ext.pa_to_sa += qv
+                    lvv.accumulate(dt)
             else:
                 ext.sv_to_sv = self.ecmo.compute_flow(pr.sv, pr.sv)
             self.ecmo.accumulate(dt)
@@ -541,6 +582,8 @@ class MCSSimulation:
         for vad in (self.rvad, self.temp_lvad):
             if vad is not None:
                 vad.end_beat()
+        if self.lv_vent is not None and self.lv_vent.end_beat(T) and self.ecmo is not None:
+            self.ecmo.air_in_circuit = True  # air entrained at the vent purse-string: centrifugal pump air-locks
         if self.ecmo is not None:
             self.ecmo.end_beat(lv_output_lpm)
             self._ecmo_beat(lv_output_lpm, h, T)
@@ -747,8 +790,11 @@ class MCSSimulation:
         vent = None
         vent_flow = None
         config = c.configuration
+        vent_site = None
         if e.mode is ECMOMode.VA and e.venous_return_fraction > 0:
             vent, vent_flow, config = "v_av", round(e.flow_lpm * e.venous_return_fraction, 2), "V_AV_Hybrid"
+        elif self.lv_vent is not None:
+            vent, vent_flow, vent_site = "surgical", round(self.lv_vent.flow_lpm, 2), self.lv_vent.site
         elif self.impella is not None:
             vent, vent_flow = "impella", round(self.impella.status().flow_lpm, 2)
         cannulae = CannulaeOut(
@@ -761,6 +807,7 @@ class MCSSimulation:
             limb_nirs=None if e.limb_nirs is None else round(e.limb_nirs),
             vent_limb=vent,  # type: ignore[arg-type]
             vent_limb_flow_lpm=vent_flow,
+            vent_site=vent_site,  # type: ignore[arg-type]
         )
         nodes = CircuitNodes(
             venous_p=round(e.mean_inlet, 1), venous_so2=None if pre is None else round(pre, 3),
@@ -942,6 +989,8 @@ class MCSSimulation:
         if self.temp_lvad is not None and self.temp_lvad.inflow_site == "lv":
             # LA drainage does not wash the LV: a closed aortic valve then means true LV stasis.
             q += max(0.0, self.temp_lvad.flow_lpm)
+        if self.lv_vent is not None and self.lv_vent.washes_lv:
+            q += max(0.0, self.lv_vent.flow_lpm)
         return q
 
     def alarms(self) -> list[Alarm]:
@@ -968,6 +1017,8 @@ class MCSSimulation:
         for dev in (self.ecmo, self.impella, self.iabp, self.hm3, self.impella_rp, self.rvad, self.temp_lvad, self.pacemaker):
             if dev is not None:
                 out.extend(dev.alarms())
+        if self.lv_vent is not None:
+            out.extend(self.lv_vent.alarms(self.ecmo is not None and self.ecmo.flow_lpm > 0.2))
         if self.crrt is not None and self.crrt.state != "stopped":
             out.extend(self.crrt.alarms())
         if h is not None and self.renal.urine_ml_h is not None and self.renal.urine_ml_h / max(self.labs.weight_kg, 1.0) < 0.3:
@@ -1019,7 +1070,7 @@ class MCSSimulation:
                 None if g.pre_oxy_po2 is None else saturation(g.pre_oxy_po2),
                 None if g.post_oxy_po2 is None else saturation(g.post_oxy_po2),
                 self.ecmo_circuit_map(),
-            ) if self.ecmo else None,
+            ).model_copy(update={"surgical_vent": self.lv_vent.status() if self.lv_vent else None}) if self.ecmo else None,
             impella=self.impella.status() if self.impella else None,
             iabp=self.iabp.status() if self.iabp else None,
             heartmate3=self.hm3.status() if self.hm3 else None,
@@ -1173,6 +1224,18 @@ class MCSSimulation:
                 if (self.rvad if cmd.config == "RVAD" else self.temp_lvad) is not None:
                     raise ValueError(f"A temporary {cmd.config} is already in place")
                 self.attach_temporary_vad(cmd.config, cmd.speed_rpm, cmd.inflow_site)
+            case InsertLVVent():
+                self.attach_lv_vent(cmd.site, cmd.size_fr, cmd.open_pct)
+            case SetLVVent():
+                vent = self.lv_vent
+                if vent is None:
+                    raise ValueError("No surgical vent in place")
+                if cmd.open_pct is not None:
+                    vent.set_open(cmd.open_pct)
+                if cmd.action == "flush":
+                    self.last_cannula_change = vent.flush()
+                elif cmd.action == "revise":
+                    vent.revise()
             case SetIABP():
                 if self.iabp is None:
                     raise ValueError("No IABP attached")
@@ -1416,6 +1479,9 @@ class MCSSimulation:
             self.rvad.sweep_lpm = 0.0 if s > 0 else 2.0
         elif cmd.fault in ("rvad_circuit_thrombus", "temp_lvad_circuit_thrombus") and (vad := self.rvad if cmd.fault.startswith("rvad") else self.temp_lvad):
             vad.thrombus = s
+        elif cmd.fault == "lv_vent_thrombus" and self.lv_vent:
+            self.lv_vent.thrombus = s
+            self.lv_vent.clot_progressing = s > 0
         elif cmd.fault == "crrt_filter_clotting" and self.crrt and self.crrt.state != "stopped":
             self.crrt.clot_rate_extra = s / 360.0  # clots over ~6 min at full severity
         elif cmd.fault == "crrt_access_obstruction" and self.crrt and self.crrt.access == "catheter":

@@ -34,6 +34,8 @@ from app.models.commands import (
     AdjustCannula,
     DrawABG,
     EcmoCircuitAction,
+    InsertLVVent,
+    SetLVVent,
     OrderCXR,
     OrderLabPanel,
     SetECMO,
@@ -86,6 +88,7 @@ TOOL_OWNER: dict[str, Actor] = {
     "adjust_cannula_position": AI_PERFUSIONIST,
     "ecmo_circuit_procedure": AI_PERFUSIONIST,
     "adjust_temporary_vad": AI_PERFUSIONIST,
+    "manage_lv_vent": AI_PERFUSIONIST,
     "relieve_tamponade": AI_NURSE,
     "adjust_crrt": AI_NURSE,
     "administer_diuretic": AI_NURSE,
@@ -538,6 +541,18 @@ class ToolBridge:
                 extra = " Impella in good position." if frame.impella.position == "correct" else " Impella inlet looks malpositioned."
                 if frame.impella.suction:
                     extra = " Septum and walls are sucking in around the Impella inlet."
+            vent = frame.ecmo.surgical_vent if frame.ecmo else None
+            if vent is not None and vent.inserting_s is None:
+                where = {"lv_apex": "at the LV apex", "rspv_lv": "across the mitral valve from the RSPV", "la": "in the left atrium", "pa": "in the main PA"}[vent.site]
+                extra += f" Surgical vent {where}"
+                if vent.suction:
+                    extra += ", the walls are collapsing onto the vent tip."
+                elif vent.flow_lpm < 0.3 or vent.open_pct <= 0:
+                    extra += ", little or no flow into it" + (", echogenic material in the cannula." if vent.thrombus > 0.4 else ".")
+                else:
+                    extra += ", draining well."
+                if vent.chamber == "la" and h.lv_stasis:
+                    extra += " The LV itself is not washed by an LA vent."
             extra += right_heart_echo(frame)
             if h.pericardial_pressure > 5:
                 extra += " Pericardial collection with clot compressing the atria" + (", chambers collapsing in diastole." if h.pericardial_pressure > 10 else ".")
@@ -570,6 +585,8 @@ class ToolBridge:
                 text += f" We're above this oxygenator's rated flow of {e.rated_flow_lpm:.0f} litres."
             if e.transmembrane_pressure > 50:
                 text += " Delta-P is high, the membrane may be clotting."
+            if e.surgical_vent is not None:
+                text += " " + surgical_vent_summary(e.surgical_vent, e.flow_lpm)
             if support:
                 text += " " + support
             return await self._say("result", ToolResult("info", owner, text))
@@ -679,6 +696,51 @@ class ToolBridge:
             "remove_parallel_oxygenator": "Clamping out the parallel oxygenator; all the flow goes through one membrane again.",
         }[action]
         return await self._run("ecmo_circuit_procedure", args, [cmd], readback, confirmed, owner)
+
+    async def manage_lv_vent(
+        self,
+        open_pct: float | None = None,
+        action: Literal["flush", "revise"] | None = None,
+        insert_site: Literal["lv_apex", "rspv_lv", "la", "pa"] | None = None,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """Perfusion: the surgical LV vent joined to the VA-ECMO venous line. Titrate the vent clamp (% open), flush the
+        vent line, ask the surgeon to revise an occluded line, or (insert_site) call the surgeon to place a vent."""
+        owner = TOOL_OWNER["manage_lv_vent"]
+        args = {"open_pct": open_pct, "action": action, "insert_site": insert_site}
+        frame = self.port.frame()
+        e = frame.ecmo if frame else None
+        if e is None or e.mode != "VA":
+            return await self._say("clarify", ToolResult("refused", owner, "A surgical vent drains into a VA-ECMO venous line, and there is no VA circuit."))
+        v = e.surgical_vent
+        where = {"lv_apex": "LV apex", "rspv_lv": "right superior pulmonary vein to the LV", "la": "left atrium", "pa": "pulmonary artery"}
+        if insert_site is not None:
+            if v is not None:
+                return await self._say("clarify", ToolResult("refused", owner, "There is already a vent in; do you want it opened up, flushed or revised?"))
+            try:
+                cmd: Command = InsertLVVent(site=insert_site, open_pct=open_pct if open_pct is not None else 50)
+            except ValidationError as exc:
+                return await self._say("clarify", self._invalid(owner, exc))
+            how = "through the open chest, about 30 seconds" if e.return_site == "central" else "about a minute and a half, they need to open"
+            readback = f"Calling the surgeon for a {where[insert_site]} vent into the venous line, {how}."
+            return await self._run("manage_lv_vent", args, [cmd], readback, confirmed, owner)
+        if v is None:
+            return await self._say("clarify", ToolResult("refused", owner, "There is no surgical vent on this circuit. Do you want the surgeon to place one, and where?"))
+        if open_pct is None and action is None:
+            return await self._say("clarify", ToolResult("needs_confirmation", owner, surgical_vent_summary(v, e.flow_lpm) + " What change on the vent?"))
+        cmds: list[Command] = []
+        parts: list[str] = []
+        try:
+            if action is not None:
+                cmds.append(SetLVVent(action=action))
+                parts.append("flushing the vent line" if action == "flush" else "asking the surgeon to revise the vent line, vent clamped about a minute")
+            if open_pct is not None:
+                cmds.append(SetLVVent(open_pct=open_pct))
+                parts.append("clamping the vent" if open_pct <= 0 else f"vent clamp from {v.open_pct}% to {open_pct:.0f}% open")
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        readback = _cap(", then ".join(parts)) + "."
+        return await self._run("manage_lv_vent", args, cmds, readback, confirmed, owner)
 
     async def adjust_crrt(
         self,
@@ -938,6 +1000,23 @@ def ventilator_summary(frame: TelemetryFrame) -> str:
     return text
 
 
+def surgical_vent_summary(v: Any, pump_flow_lpm: float) -> str:
+    """Perfusionist read-out of the surgical vent (no ground-truth clot burden)."""
+    where = {"lv_apex": "LV apex", "rspv_lv": "RSPV-to-LV", "la": "LA", "pa": "PA"}[v.site]
+    if v.inserting_s is not None:
+        return f"{where} vent going in, about {v.inserting_s:.0f} seconds."
+    if v.revision_s is not None:
+        return f"{where} vent line being revised, clamped for about {v.revision_s:.0f} seconds."
+    if v.open_pct <= 0:
+        return f"{where} vent is clamped."
+    text = f"{where} vent {v.flow_lpm:.1f} L/min of the {pump_flow_lpm:.1f}, clamp {v.open_pct}% open, vent line {v.line_pressure:.0f}."
+    if v.suction:
+        text += " Vent flow is chattering, the chamber is sucking down on it."
+    elif v.flow_lpm < 0.5:
+        text += " Vent flow is low, the line may be clotting or kinked."
+    return text
+
+
 def circuit_summary(frame: TelemetryFrame) -> str:
     """Perfusionist's spoken circuit and cannula readout (starts with 'Cannulae:' for the debrief)."""
     e = frame.ecmo
@@ -1193,6 +1272,10 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
     "adjust_cannula_position": {
         "description": "Perfusionist with the physician under echo/fluoro. Move the venous (drainage) or return cannula 2 cm, or flush the distal perfusion cannula.",
         "parameters": {"cannula": "venous|return|dpc", "action": "advance_2cm|pullback_2cm|flush_dpc", "confirmed": "boolean"},
+    },
+    "manage_lv_vent": {
+        "description": "Perfusionist. Surgical LV vent on VA-ECMO (LV apex, RSPV to LV, LA or PA) joined to the venous line: titrate the vent clamp open_pct (0 = clamped), flush the vent line (early clot), revise (surgeon redoes an occluded line, ~60 s clamped), or insert_site to call the surgeon to place one.",
+        "parameters": {"open_pct": "number 0-100", "action": "flush|revise", "insert_site": "lv_apex|rspv_lv|la|pa", "confirmed": "boolean"},
     },
     "ecmo_circuit_procedure": {
         "description": "Perfusionist. exchange_oxygenator (about 45 s off pump), deair_circuit after an air lock, add_parallel_oxygenator (about 30 s off pump; helps only when flow exceeds one oxygenator's rated flow) or remove_parallel_oxygenator.",

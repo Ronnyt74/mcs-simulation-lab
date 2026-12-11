@@ -90,6 +90,16 @@ def _devices(sim: "MCSSimulation") -> list[CXRDevice]:
                 out.append(CXRDevice(kind="ecmo_return_aorta", label=f"Ascending aortic cannula {r.size_fr:.0f} Fr", tip="tip in the ascending aorta", ok=True))
                 out.append(CXRDevice(kind="sternal_wires", label="Open / packed sternotomy", tip="", ok=True))
             # femoral arterial return is below the film
+        vent = sim.lv_vent
+        if vent is not None and vent.insertion_remaining_s <= 0:
+            tips = {"lv_apex": "cannula through the LV apex, tip in the LV cavity",
+                    "rspv_lv": "cannula through the right superior pulmonary vein and LA, tip across the mitral valve in the LV",
+                    "la": "cannula through the right superior pulmonary vein, tip in the left atrium",
+                    "pa": "cannula in the main pulmonary artery"}
+            out.append(CXRDevice(kind=f"lv_vent_{vent.site}", label=f"Surgical {vent.chamber.upper()} vent {vent.size_fr:.0f} Fr", tip=tips[vent.site], ok=True))
+            if e.return_site != "central" and not any(d.kind == "sternal_wires" for d in out):
+                out.append(CXRDevice(kind="sternal_wires" if vent.site != "lv_apex" else "thoracotomy", label="Sternotomy" if vent.site != "lv_apex" else "Left anterior mini-thoracotomy",
+                                     tip="", ok=True))
     imp = sim.impella
     if imp is not None:
         pos = imp.position.value

@@ -16,6 +16,7 @@ Result = tuple[str, list[str]]  # (status, evidence)
 INOTROPE_DRUGS = ("dobutamine", "epinephrine")
 
 ELSO_LV = "ELSO VA-ECMO guideline: recognise LV distension (no AV opening, rising PCWP, pulmonary oedema) and decompress the LV promptly (Impella/IABP, inotropes, flow reduction)."
+ELSO_LV_VENT = "ELSO VA-ECMO guideline / post-cardiotomy ECMO practice: a surgical LV vent (apex, RSPV or LA) joined to the venous line decompresses the LV; watch vent flow and the venous line, keep the line flowing (clot), and avoid over-venting an under-filled heart (suction, air entrainment at the purse-string)."
 ELSO_HARLEQUIN = "ELSO: in femoral VA-ECMO with recovering LV and poor lung function, monitor right radial gases for differential hypoxaemia; optimise ventilation or reconfigure (V-AV / upper-body return)."
 ELSO_VV = "ELSO VV-ECMO: rising pre-oxygenator saturation with falling SaO2 suggests recirculation; reduce flow / reposition cannulae; monitor membrane delta-P."
 ISHLT_SUCTION = "ISHLT MCS guideline: suction from under-filling or malposition is treated by reducing pump speed/support, restoring preload and confirming position by echo."
@@ -176,7 +177,7 @@ def _suction_fix(log: dict, m: dict) -> Result:
 LV_DISTENSION = [
     RubricItem("lv_recognise", "Confirm LV distension with echo or a gas within 2 min", ELSO_LV, "physician", "Hemodynamic Recognition",
                _diagnostic_within(("tee", "abg"), ("aortic_valve_closed", "pcwp_high"), 120, "LV distension")),
-    RubricItem("lv_vent", "Vent / unload the LV within 3 min (Impella, inotrope, flow or afterload reduction)", ELSO_LV, "physician",
+    RubricItem("lv_vent", "Vent / unload the LV within 3 min (Impella or surgical vent, inotrope, flow or afterload reduction)", ELSO_LV, "physician",
                "Device & Circuit Management", _lv),
     RubricItem("lv_no_fluid", "Avoid fluid boluses while the LV is distended", ELSO_LV, "nursing", "Safety & Complications Avoidance",
                _no_fluid_during(("aortic_valve_closed", "pcwp_high"))),
@@ -461,6 +462,58 @@ TVAD_PRESET = [
                _tamponade_relieved),
 ]
 
+def _is_vent_restore(a: dict) -> bool:
+    return (a["command_type"] == "set_lv_vent" and a["command"].get("action") in ("flush", "revise")) or a["command_type"] == "insert_impella"
+
+
+def _vent_restored(log: dict, m: dict) -> Result:
+    b = _breach(log, "lv_vent_low_flow")
+    if b is None:
+        return "pass", ["Vent flow never fell."]
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and _is_vent_restore(a)
+                and (a.get("actor") or {}).get("kind") != "system"), None)
+    if act is None:
+        return "missed", [f"{b['onset']} low vent flow; the vent line was never flushed or revised and no Impella was placed."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} low vent flow.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+def _vent_suction_fixed(log: dict, m: dict) -> Result:
+    b = _breach(log, "lv_vent_suction")
+    if b is None:
+        return "pass", ["No vent suction occurred."]
+    def fix(a: dict) -> bool:
+        if a["command_type"] == "set_lv_vent":
+            d = a["delta"].get("open_pct") or {}
+            return d.get("to") is not None and d["to"] < (d.get("from") if d.get("from") is not None else 101)
+        return a["command_type"] in ("transfuse_blood_product", "administer_bolus") or \
+            (a["command_type"] == "set_ecmo" and ((a["delta"].get("rpm") or {}).get("to") or 1e9) < ((a["delta"].get("rpm") or {}).get("from") or 0))
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and fix(a) and (a.get("actor") or {}).get("kind") != "system"), None)
+    if act is None:
+        return "missed", [f"{b['onset']} vent suction; the vent was never turned down and no volume was given."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 60 else "partial"), [f"{b['onset']} vent suction.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+def _no_circuit_air(log: dict, m: dict) -> Result:
+    b = _breach(log, "circuit_air")
+    if b is None:
+        return "pass", ["No air reached the circuit."]
+    return "missed", [f"{b['onset']} air entrained into the circuit (pump air-locked)" + (f", de-aired {b['resolved']}." if b["resolved"] else ", never de-aired.")]
+
+
+VENT_PRESET = [
+    RubricItem("vent_check", "Check the circuit / echo within 2 min of falling vent flow", ELSO_LV_VENT, "perfusionist", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "circuit"), ("lv_vent_low_flow", "pcwp_high"), 120, "Vent failure")),
+    RubricItem("vent_restore", "Flush or revise the vent line (or add an Impella) within 3 min", ELSO_LV_VENT, "physician",
+               "Device & Circuit Management", _vent_restored),
+    RubricItem("vent_lv_resolved", "LV decompressed again (PCWP below 25, vent flowing)", ELSO_LV_VENT, "perfusionist", "Device & Circuit Management",
+               _resolved(("lv_vent_low_flow", "pcwp_high"), "Vent failure / LV distension")),
+    RubricItem("vent_suction_fix", "Turn the vent down or give volume within 1 min of vent suction", ELSO_LV_VENT, "perfusionist",
+               "Safety & Complications Avoidance", _vent_suction_fixed),
+    RubricItem("vent_no_air", "No air entrained at the vent site", ELSO_LV_VENT, "perfusionist", "Safety & Complications Avoidance", _no_circuit_air),
+]
+
 SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
     "ecpella_shock": LV_DISTENSION,
     "cs_va_ecmo_lv_distension": LV_DISTENSION,
@@ -477,6 +530,7 @@ SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
     "preset_hm3_low_flow": HM3_PRESET,
     "preset_rv_failure_impella_rp": RP_PRESET,
     "preset_temporary_bivad_bleeding": TVAD_PRESET,
+    "preset_central_ecmo_lv_vent": VENT_PRESET,
 }
 
 # Gold-standard action used for the "what-if" replay when a problem was handled late or not at all.
@@ -499,6 +553,7 @@ GOLD: dict[str, tuple[tuple[str, ...], str | None, Callable[[dict], list[dict]],
            lambda s: [{"type": "set_impella", "device": "impella_rp", "position": "correct"}], "total_flow", True),
     "tvad": (("tamponade",), None,
              lambda s: [{"type": "relieve_tamponade", "method": "surgical_reexploration"}], "map", True),
+    "lv_vent": (("lv_vent_low_flow",), None, lambda s: [{"type": "set_lv_vent", "action": "revise"}], "pcwp", False),
     "pacing": (("bradycardia",), None,
                lambda s: [{"type": "set_pacemaker", "mode": "DDD", "v_output_ma": 20, "v_sensitivity_mv": 5}], "map", True),
     "hypotension": (("map_low",), None,
@@ -512,6 +567,7 @@ SCENARIO_GOLD = {
     "hm3_low_flow": "hm3_rv", "preset_hm3_low_flow": "hm3_rv",
     "preset_rv_failure_impella_rp": "rp", "preset_temporary_bivad_bleeding": "tvad",
     "preset_pacing_post_cardiotomy": "pacing",
+    "preset_central_ecmo_lv_vent": "lv_vent",
 }
 
 

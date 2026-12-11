@@ -26,6 +26,8 @@ from app.models.commands import (
     AdjustCannula,
     EcmoCircuitAction,
     InsertTemporaryVAD,
+    InsertLVVent,
+    SetLVVent,
     RelieveTamponade,
     SetTemporaryVAD,
 )
@@ -49,7 +51,7 @@ POSITION_LABEL = {
     "in_aorta": "pulled back into the aorta",
     "outlet_in_rv": "outlet fallen back into the RV",
 }
-REMOVED_LABEL = {"iabp": "IABP", "impella": "Impella", "impella_rp": "Impella RP", "rvad": "Temporary RVAD", "temp_lvad": "Temporary LVAD"}
+REMOVED_LABEL = {"iabp": "IABP", "impella": "Impella", "impella_rp": "Impella RP", "rvad": "Temporary RVAD", "temp_lvad": "Temporary LVAD", "lv_vent": "Surgical LV vent"}
 
 
 def fmt_rate(drug: str, rate: float) -> str:
@@ -129,6 +131,18 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
             if cmd.config == "LVAD" and cmd.inflow_site == "lv":
                 where = "LV apex to aorta"
             return f"Temporary {cmd.config} started ({where}) at {cmd.speed_rpm:.0f} RPM"
+        case InsertLVVent():
+            where = {"lv_apex": "LV apex", "rspv_lv": "RSPV to LV", "la": "left atrium", "pa": "pulmonary artery"}[cmd.site]
+            return f"Surgical vent placed ({where}, {cmd.size_fr:g} Fr) into the ECMO venous line, clamp {cmd.open_pct:.0f}% open"
+        case SetLVVent():
+            parts = []
+            if cmd.action == "flush":
+                parts.append("vent line flushed")
+            elif cmd.action == "revise":
+                parts.append("vent line surgically revised")
+            if cmd.open_pct is not None:
+                parts.append("vent clamped" if cmd.open_pct <= 0 else f"vent clamp {cmd.open_pct:.0f}% open")
+            return "LV vent: " + (", ".join(parts) or "no change")
         case RelieveTamponade():
             return "Cardiac surgery called: " + ("bedside re-exploration" if cmd.method == "surgical_reexploration" else "pericardiocentesis")
         case SetIABP():
