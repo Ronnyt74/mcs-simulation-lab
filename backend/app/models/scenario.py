@@ -72,6 +72,9 @@ class PatientBaseline(_Strict):
     hemoglobin_g_dl: float = Field(default=12.0, ge=5, le=18, description="Starting haemoglobin; feeds O2 content, DO2 and lactate.")
     platelets_k_ul: float = Field(default=220.0, ge=10, le=600, description="Starting platelet count, x10^3/uL.")
     metabolic_rate_percent: float = Field(default=100.0, ge=50, le=250, description="O2 consumption and CO2 production vs a resting adult (fever, sepsis, shivering raise it).")
+    arterial_line_damping: Literal["optimal", "underdamped", "overdamped"] | None = Field(
+        default=None, description="Arterial-line transducer response; None = chosen per case.")
+    aortic_stenosis: bool = Field(default=False, description="Arterial line shows a slow, late-peaking (parvus et tardus) upstroke.")
 
 
 # ------------------------------------------------------------------ devices

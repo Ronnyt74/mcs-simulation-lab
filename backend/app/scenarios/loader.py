@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.engine.arterial_waveform import ArterialMorphology, morphology_for_patient
 from app.engine.mcs_coupling import MCSSimulation
 from app.engine.patients import PRESETS
 from app.models.commands import Command
@@ -34,7 +35,16 @@ class SyntheticIdentity(_Model):
     weight_kg: float
 
 
+class ArterialLineSpec(_Model):
+    """Optional hints for the arterial-line shape; anything left out is chosen per case (seeded)."""
+
+    damping: Literal["optimal", "underdamped", "overdamped"] | None = Field(
+        default=None, description="Catheter-transducer response: underdamped rings and over-reads SBP, overdamped rounds it off.")
+    aortic_stenosis: bool = Field(default=False, description="Slow, late-peaking upstroke (parvus et tardus) and faint notch.")
+
+
 class PatientOverrides(_Model):
+    arterial_line: ArterialLineSpec | None = None
     heart_rate: float | None = None
     rhythm: str | None = Field(default=None, pattern="^(sinus|afib_rvr|vtach|complete_heart_block|junctional)$",
                                description="Native rhythm (heart_rate = sinus rate, or the escape rate in heart block / junctional).")
@@ -272,6 +282,10 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         from app.engine.scenario_loader import prepare_simulation
 
         prepare_simulation(sim, scenario.definition)
+    from app.engine import arterial_waveform
+
+    if arterial_waveform.MORPHOLOGY_ENABLED:
+        sim.set_arterial_morphology(arterial_morphology_for(scenario, sim))
     runner = ScenarioRunner(scenario, sim)
     if warm_up:
         sim.run(scenario.warmup_s)
@@ -282,6 +296,23 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     sim.renal.recapture()
     sim.cxr_tracker.oedema = None  # the case opens with an established picture: no radiographic lag
     return runner
+
+
+def arterial_morphology_for(scenario: Scenario, sim: MCSSimulation) -> ArterialMorphology:
+    """Seeded per-case arterial-line shape, from the case id and the synthetic patient."""
+
+    p = sim.baseline_params
+    line = scenario.overrides.arterial_line
+    return morphology_for_patient(
+        scenario.id,
+        age_years=scenario.identity.age_years,
+        sex=scenario.identity.sex,
+        svr=p.svr,
+        lv_ees=p.lv.ees,
+        aortic_regurgitation=p.r_aortic_regurgitation is not None,
+        aortic_stenosis=bool(line and line.aortic_stenosis),
+        damping=line.damping if line and line.damping else None,
+    )
 
 
 class ScenarioRunner:

@@ -22,6 +22,7 @@ import math
 from collections import deque
 from dataclasses import replace
 
+from app.engine.arterial_waveform import NEUTRAL, ArterialLineShaper, ArterialMorphology
 from app.engine.circulation import LA, RA, CirculationParams, ExternalFlows
 from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
 from app.engine.devices.crrt import CIRCUIT_VOLUME_ML, CRRT
@@ -140,6 +141,7 @@ class _BeatAccumulator:
         "t", "sa_sum", "sa_max", "sa_min", "sv_sum", "pa_sum", "pa_max", "pa_min", "pv_sum",
         "lv_pmax", "lv_vmin", "av_volume", "av_open_t", "notch_t", "pulmonic_volume",
         "systemic_volume", "lv_out_volume", "edp", "edv", "pa_device_volume", "aortic_peak",
+        "disp_max", "disp_min",
     )
 
     def __init__(self) -> None:
@@ -162,6 +164,8 @@ class _BeatAccumulator:
         self.lv_out_volume = 0.0
         self.pa_device_volume = 0.0  # RA -> PA pumped by an Impella RP / temporary RVAD
         self.aortic_peak = 0.0  # peak forward aortic valve flow this beat, mL/s
+        self.disp_max = float("-inf")  # displayed arterial-line trace (what the monitor reads SBP/DBP from)
+        self.disp_min = float("inf")
         self.edp: float | None = None
         self.edv: float | None = None
 
@@ -217,6 +221,10 @@ class MCSSimulation:
         self._av_was_open = False
         self._notch_at: float | None = None  # sim time of the last aortic valve closure
         self._notch_amp = 0.0
+        self.art_line = ArterialLineShaper(NEUTRAL, dt)  # per-case arterial-line morphology (display)
+        self.line_sbp: float | None = None  # monitor SBP/DBP read off the displayed trace
+        self.line_dbp: float | None = None
+        self._line_svr_ref = self.circ.params.svr
         self._paw_mean: float | None = None
         self._last_v_beat_t = 0.0
         self._steps_per_sample = max(1, round(1.0 / (waveform_rate_hz * dt)))
@@ -227,6 +235,14 @@ class MCSSimulation:
         self._reset_waveforms()
 
     # ------------------------------------------------------------ devices
+    def set_arterial_morphology(self, profile: ArterialMorphology) -> None:
+        self.art_line.set_profile(profile)
+        self._line_svr_ref = self.circ.params.svr
+
+    @property
+    def arterial_morphology(self) -> ArterialMorphology:
+        return self.art_line.profile
+
     def attach_ecmo(
         self,
         mode: ECMOMode | str = ECMOMode.VA,
@@ -383,7 +399,8 @@ class MCSSimulation:
             amp = min(NOTCH_MAX_MMHG, NOTCH_MMHG_PER_ML_S * a.aortic_peak)
             if self.iabp is not None and self.iabp.nominal_volume > 0:
                 amp *= max(0.0, 1.0 - self.iabp.volume / self.iabp.nominal_volume)  # early inflation hides the notch
-            self._notch_at, self._notch_amp = c.t, amp
+            prof = self.art_line.profile
+            self._notch_at, self._notch_amp = c.t + prof.notch_delay_s, amp * prof.notch_scale
         self._av_was_open = av_open
         a.av_volume += f.aortic * dt
         a.pulmonic_volume += f.pulmonic * dt
@@ -393,11 +410,16 @@ class MCSSimulation:
         if self.iabp is not None:
             self.iabp.observe(p_art, c.t_in_beat, av_open)
 
+        notch = dicrotic_notch(c.t - self._notch_at, self._notch_amp) if self._notch_at is not None else 0.0
+        line = self.art_line
+        p_line = line.transduce(line.step(p_art, f.aortic) + notch)
+        a.disp_max = max(a.disp_max, p_line)
+        a.disp_min = min(a.disp_min, p_line)
+
         if self._step_count % self._steps_per_sample == 0:
             w = self._wave
             w["ecg"].append(round(c.conduction.ecg(c.t, c.params.rhythm), 3))
-            notch = dicrotic_notch(c.t - self._notch_at, self._notch_amp) if self._notch_at is not None else 0.0
-            w["abp"].append(round(p_art + notch, 1))
+            w["abp"].append(round(p_line, 1))
             w["pap"].append(round(pr.pa, 1))
             w["cvp"].append(round(pr.ra, 2))
             w["lvp"].append(round(pr.lv, 1))
@@ -501,6 +523,12 @@ class MCSSimulation:
         )
         self.hemodynamics = h
         self.history.append(h)
+        self.line_sbp, self.line_dbp = a.disp_max, a.disp_min
+        # Reflection follows vascular tone (pressors stiffen, vasoplegia softens); damped under IABP.
+        tone = c.params.svr / self._line_svr_ref if self._line_svr_ref > 0 else 1.0
+        iabp_on = self.iabp is not None and self.iabp.nominal_volume > 0 and getattr(self.iabp, "pumping", True)
+        self.art_line.gain_scale = min(1.6, max(0.4, tone ** 0.7)) * (0.5 if iabp_on else 1.0)
+        self.art_line.wave_scale = h.pulse_pressure / a.aortic_peak if a.aortic_peak > 1.0 else 0.0
         lv_output_lpm = a.lv_out_volume / T * ML_S_TO_LPM
 
         if self.impella is not None:
@@ -886,8 +914,8 @@ class MCSSimulation:
         hr = 0.0 if h.heart_rate == 0.0 else sum(recent) / len(recent)
         return Vitals(
             heart_rate=round(hr),
-            systolic_bp=round(h.systolic_bp),
-            diastolic_bp=round(h.diastolic_bp),
+            systolic_bp=round(self.line_sbp if self.line_sbp is not None else h.systolic_bp),
+            diastolic_bp=round(self.line_dbp if self.line_dbp is not None else h.diastolic_bp),
             mean_arterial_pressure=round(h.mean_arterial_pressure),
             pa_systolic=round(h.pa_systolic),
             pa_diastolic=round(h.pa_diastolic),
