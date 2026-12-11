@@ -53,6 +53,7 @@ from app.models.commands import (
 from app.models.scenario import ParameterChange, ScenarioDefinition
 from app.scenarios.loader import (
     SCENARIO_DIR,
+    ArterialLineSpec,
     Devices,
     ECMOConfig,
     HeartMate3Config,
@@ -198,6 +199,8 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         ventilator_fio2=b.vent_fio2,
         peep=b.vent_peep_cmh2o,
         initial_lactate=b.baseline_lactate_mmol,
+        arterial_line=ArterialLineSpec(damping=b.arterial_line_damping, aortic_stenosis=b.aortic_stenosis)
+        if b.arterial_line_damping or b.aortic_stenosis else None,
     )
     d = defn.initial_devices
     ecmo = None
