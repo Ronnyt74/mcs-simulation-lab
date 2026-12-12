@@ -80,6 +80,7 @@ export interface Ventilator {
   ett_obstruction: number;
   /** False for a spontaneously breathing patient: no ventilator is shown until intubation. */
   intubated?: boolean;
+  bronchodilator_remaining_s?: number;
 }
 
 export interface VentChanges {
@@ -94,6 +95,7 @@ export interface VentChanges {
   atc_percent?: number;
   reconnect?: boolean;
   suction_ett?: boolean;
+  bronchodilator?: boolean;
   intubate?: boolean;
 }
 
@@ -633,7 +635,7 @@ export interface TelemetryFrame {
 }
 
 export type HumanRole = "attending" | "fellow" | "resident" | "perfusionist" | "app" | "nurse" | "instructor";
-export type AiRole = "ai_perfusionist" | "ai_nurse";
+export type AiRole = "ai_perfusionist" | "ai_nurse" | "ai_rt";
 
 export interface Actor {
   name: string;

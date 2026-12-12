@@ -9,7 +9,7 @@ import { useVoiceLink, type Levels } from "./useVoiceLink";
 
 /**
  * Comms bar docked at the bottom of the cockpit: the team roster, push-to-talk (hold Space or the
- * button) to everyone / the human team only / one teammate, open-mic toggle, the two AI team members
+ * button) to everyone / the human team only / one teammate, open-mic toggle, the three AI team members
  * with live speech visualisers, one-tap callouts, a typed box that sends to the AI team, to the team
  * chat or as a directed order to one teammate, and the scrolling closed-loop transcript (orders,
  * read-backs, executed actions, callouts, team messages) that feeds the debrief.
@@ -18,6 +18,7 @@ import { useVoiceLink, type Levels } from "./useVoiceLink";
 const AI: { role: AiRole; label: string; short: string; color: string }[] = [
   { role: "ai_perfusionist", label: "AI Perfusionist", short: "Perfusion", color: "#38bdf8" },
   { role: "ai_nurse", label: "AI Bedside RN", short: "RN", color: "#a78bfa" },
+  { role: "ai_rt", label: "AI Respiratory Therapist", short: "RT", color: "#34d399" },
 ];
 
 const KIND_STYLE: Record<string, string> = {
@@ -59,6 +60,7 @@ function mmss(s: number): string {
 function actorColor(e: TimelineEntry): string {
   if (e.actor.role === "ai_perfusionist") return AI[0].color;
   if (e.actor.role === "ai_nurse") return AI[1].color;
+  if (e.actor.role === "ai_rt") return AI[2].color;
   if (e.actor.kind === "system") return "#a1a1aa";
   return ROLE_COLOR[e.actor.role] ?? "#fbbf24";
 }
@@ -99,13 +101,13 @@ function SpeechVisualizer({ role, color, levels }: { role: AiRole; color: string
 }
 
 function useAiRoles(roomId: string) {
-  const [roles, setRoles] = useState<Record<AiRole, boolean>>({ ai_perfusionist: true, ai_nurse: true });
+  const [roles, setRoles] = useState<Record<AiRole, boolean>>({ ai_perfusionist: true, ai_nurse: true, ai_rt: true });
   const connected = useSimStore((s) => s.status === "open");
   useEffect(() => {
     if (!connected) return;
     fetch(`/api/rooms/${encodeURIComponent(roomId)}/ai-roles`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((r) => r && setRoles(r))
+      .then((r) => r && setRoles({ ai_perfusionist: true, ai_nurse: true, ai_rt: true, ...r }))
       .catch(() => {});
   }, [roomId, connected]);
   const toggle = (role: AiRole) => {
@@ -380,7 +382,7 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
                   ? asOrder
                     ? `Order for ${toMember.name}, e.g. "increase Impella to P6"`
                     : `Message ${toMember.name}`
-                  : 'Type an order, e.g. "norepi to 0.1" or "perfusion, RPM 3800"'
+                  : 'Type an order, e.g. "norepi to 0.1", "perfusion, RPM 3800" or "RT, PEEP 12"'
             }
             className="min-w-0 flex-1 rounded bg-zinc-800 px-3 py-1.5 text-sm placeholder:text-white/35"
             aria-label={sendTo === "ai" ? "Order to the AI team" : "Message to the team"}

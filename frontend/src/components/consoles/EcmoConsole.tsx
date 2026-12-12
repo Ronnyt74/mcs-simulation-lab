@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import ConsoleAlarmBanner from "@/components/consoles/ConsoleAlarmBanner";
 import type { SurgicalVentStatus, VentSite } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
+import { postOrder } from "@/components/comms/useVoiceLink";
 
 const ALARM_TITLES: Record<string, string> = {
   "ecmo.retrograde_flow": "Retrograde flow",
@@ -100,7 +101,10 @@ function GasBlender({ sweep, fio2 }: { sweep: number; fio2: number }) {
  * Oxygenator rated flow and the parallel second oxygenator. The bar shows blood flow through each membrane against
  * its rated flow: past the mark, blood leaves the fibre bundle before it is fully oxygenated.
  */
-function OxygenatorPanel({ count, rated, perOxy, postSat, exchanging }: { count: number; rated: number; perOxy: number; postSat: number | null | undefined; exchanging: boolean }) {
+function OxygenatorPanel({ count, rated, perOxy, postSat, exchanging, deltaP, flow, remaining, kind }: {
+  count: number; rated: number; perOxy: number; postSat: number | null | undefined; exchanging: boolean;
+  deltaP: number; flow: number; remaining: number; kind: string | null | undefined;
+}) {
   const ecmoCircuitAction = useSimStore((s) => s.ecmoCircuitAction);
   const scale = Math.max(rated * 1.5, perOxy * 1.1, 1);
   const over = perOxy > rated;
@@ -144,6 +148,82 @@ function OxygenatorPanel({ count, rated, perOxy, postSat, exchanging }: { count:
             Clamp out the parallel oxygenator
           </button>
         )}
+      </div>
+      <OxygenatorChange deltaP={deltaP} flow={flow} postSat={postSat} remaining={remaining} kind={kind} />
+    </div>
+  );
+}
+
+/**
+ * Planned or emergency oxygenator change. Shows the membrane's numbers (delta-P, resistance = delta-P / flow,
+ * post-oxygenator saturation) without judging them, then a team checklist before the clamp: the pump stops for
+ * about 45 s and the ventilator carries the patient. "Ask RT" sends a closed-loop order to the respiratory
+ * therapist (AI or human).
+ */
+function OxygenatorChange({ deltaP, flow, postSat, remaining, kind }: { deltaP: number; flow: number; postSat: number | null | undefined; remaining: number; kind: string | null | undefined }) {
+  const ecmoCircuitAction = useSimStore((s) => s.ecmoCircuitAction);
+  const roomId = useSimStore((s) => s.roomId);
+  const connected = useSimStore((s) => s.status === "open");
+  const vent = useSimStore((s) => s.readouts?.ventilator);
+  const [open, setOpen] = useState(false);
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [asked, setAsked] = useState(false);
+  const resistance = flow > 0.3 ? deltaP / flow : null;
+  if (remaining > 0) {
+    return (
+      <div className="mt-2 flex items-center justify-between rounded border border-red-500/60 bg-red-950/40 px-2 py-1.5 text-xs" role="status">
+        <span className="animate-pulse font-bold text-red-300">{kind === "splice" ? "SPLICING SECOND OXYGENATOR" : "OXYGENATOR CHANGE"} · OFF PUMP</span>
+        <span className="font-mono text-base font-bold tabular-nums text-red-200">{Math.ceil(remaining)} s</span>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button disabled={!connected} onClick={() => { setOpen(true); setChecks({}); setAsked(false); }} className="mt-2 w-full rounded border border-red-500/50 bg-red-950/40 py-1 text-xs font-semibold text-red-200 enabled:hover:bg-red-900/50 disabled:opacity-40">
+        Change oxygenator…
+      </button>
+    );
+  }
+  const items: [string, string][] = [
+    ["primed", "Primed oxygenator, clamps and a second perfusionist at the circuit"],
+    ["vent", `Ventilator to full support for ~45 s off pump${vent ? ` (now FiO₂ ${Math.round(vent.fio2 * 100)}%${vent.intubated === false ? ", not intubated" : ""})` : ""}`],
+    ["meds", "Pressors / volume ready; team told the pump is stopping"],
+  ];
+  const allChecked = items.every(([k]) => checks[k]);
+  return (
+    <div className="mt-2 space-y-1.5 rounded border border-red-500/50 bg-black/40 p-2 text-xs" aria-label="Oxygenator change">
+      <div className="font-semibold uppercase tracking-wider text-red-200">Change oxygenator</div>
+      <div className="font-mono text-white/80">
+        ΔP {Math.round(deltaP)} mmHg at {flow.toFixed(1)} L/min{resistance != null ? ` = ${resistance.toFixed(1)} mmHg per L/min` : ""} · post SO₂ {postSat == null ? "--" : Math.round(postSat * 100)}%
+      </div>
+      {items.map(([k, label]) => (
+        <label key={k} className="flex items-start gap-2 text-white/80">
+          <input type="checkbox" checked={!!checks[k]} onChange={(e) => setChecks((c) => ({ ...c, [k]: e.target.checked }))} className="mt-0.5 accent-red-500" />
+          <span className="flex-1">{label}</span>
+          {k === "vent" && vent && vent.intubated !== false && vent.fio2 < 0.9 && (
+            <button
+              disabled={!roomId || asked}
+              onClick={() => { if (roomId) postOrder(roomId, "RT, FiO2 100%", "text").then(() => setAsked(true)).catch(() => {}); }}
+              className="rounded border border-emerald-500/50 px-1.5 text-emerald-200 hover:bg-emerald-500/15 disabled:opacity-50"
+            >
+              {asked ? "Asked RT" : "Ask RT: FiO₂ 100%"}
+            </button>
+          )}
+        </label>
+      ))}
+      <div className="grid grid-cols-[1fr_2fr] gap-1 pt-1">
+        <button onClick={() => setOpen(false)} className="rounded bg-white/10 py-1 hover:bg-white/20">Cancel</button>
+        <button
+          disabled={!connected}
+          onClick={() => {
+            if (!allChecked && !window.confirm("Not every item is ticked. Clamp and change the oxygenator anyway?")) return;
+            ecmoCircuitAction("exchange_oxygenator");
+            setOpen(false);
+          }}
+          className="rounded bg-red-700 py-1 font-bold text-white enabled:hover:bg-red-600 disabled:opacity-40"
+        >
+          Clamp and change (~45 s off pump)
+        </button>
       </div>
     </div>
   );
@@ -345,6 +425,10 @@ export default function EcmoConsole() {
         perOxy={ecmo.flow_per_oxygenator_lpm ?? Math.max(0, ecmo.flow_lpm)}
         postSat={oxy?.post_oxygenator_saturation}
         exchanging={!!ecmo.exchange_kind}
+        deltaP={ecmo.transmembrane_pressure}
+        flow={Math.max(0, ecmo.flow_lpm)}
+        remaining={ecmo.circuit?.nodes?.exchange_remaining_s ?? (ecmo.exchange_kind ? 1 : 0)}
+        kind={ecmo.exchange_kind}
       />
       {ecmo.mode === "VA" && <VavControl key={ecmo.venous_return_fraction} fraction={ecmo.venous_return_fraction} site={ecmo.return_site} />}
       {ecmo.mode === "VA" && (

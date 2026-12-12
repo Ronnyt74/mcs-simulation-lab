@@ -105,6 +105,10 @@ AV_OPEN_FLOW_THRESHOLD = 1.0  # mL/s
 STASIS_BEATS = 3
 ASYSTOLE_S = 4.0  # no ventricular beat for this long: monitor heart rate 0, asystole alarm
 TAMPONADE_RELIEF_DELAY_S = 60.0  # set-up time before a re-exploration / drain relieves tamponade
+BASE_AIRWAY_RESISTANCE = 8.0  # cmH2O/L/s, patient airways below the tube without bronchospasm
+BRONCHODILATOR_TAU_S = 60.0  # inline MDI: resistance eases over ~1-3 min
+BRONCHODILATOR_WINDOW_S = 600.0
+BRONCHODILATOR_RESIDUAL = 0.35  # share of the bronchospasm left after one dose (a second dose relieves more)
 CRYSTALLOID_RETAINED_FRACTION = 0.3  # fraction of a crystalloid bolus that stays intravascular
 CRYSTALLOID_REDISTRIBUTION_TAU_S = 600.0
 # Lactate: steady state rises once O2 extraction exceeds ~35% (supply-dependent VO2).
@@ -209,6 +213,9 @@ class MCSSimulation:
                                     LungMechanics(compliance_ml_cmh2o=self.gas.params.compliance_ml_cmh2o))
         self._apnoea_s = 0.0
         self._va_before_disconnect = 1.0
+        self._bronchodilator_s = 0.0  # effect window left after an inline bronchodilator dose
+        self._airway_r_target = BASE_AIRWAY_RESISTANCE
+        self._airway_r_raw: float | None = None
         self.last_lab: LabReport | None = None
         self.cxr_tracker = CXRTracker()
         self.chest_tubes: dict[str, str] = {}  # site -> route (subxiphoid | lateral); radiographic only
@@ -741,6 +748,7 @@ class MCSSimulation:
             r.ventilation_scale = self._va_before_disconnect * math.exp(-self._apnoea_s / 120.0)
         else:
             self._apnoea_s = 0.0
+        self._bronchodilator_beat(self._acc.t)
         if not v.update(r.peep):
             return
         k = v.coupling()
@@ -753,6 +761,22 @@ class MCSSimulation:
         b = self.baseline_params
         if abs(b.intrathoracic_pressure - k.intrathoracic_mmhg) > 1e-6 or abs(b.pvr_lung_factor - k.pvr_factor) > 1e-6:
             self._set_baseline(intrathoracic_pressure=k.intrathoracic_mmhg, pvr_lung_factor=k.pvr_factor)
+
+    def _bronchodilator_beat(self, elapsed_s: float) -> None:
+        """Inline bronchodilator: airway resistance eases toward the dose's target (tau ~1 min) while its window lasts.
+        Stepped in 0.5 cmH2O/L/s increments so the steady breath is recomputed only a few times."""
+        if self._bronchodilator_s <= 0.0:
+            return
+        self._bronchodilator_s = max(0.0, self._bronchodilator_s - elapsed_s)
+        m = self.vent.mechanics
+        raw = m.airway_resistance if self._airway_r_raw is None else self._airway_r_raw
+        if raw <= self._airway_r_target + 0.25:
+            return
+        raw = self._airway_r_target + (raw - self._airway_r_target) * math.exp(-elapsed_s / BRONCHODILATOR_TAU_S)
+        self._airway_r_raw = raw
+        stepped = round(raw * 2.0) / 2.0
+        if abs(stepped - m.airway_resistance) >= 0.5:
+            m.airway_resistance = stepped
 
     def ventilator_out(self) -> Ventilator:
         g, v = self.gas, self.vent
@@ -779,7 +803,7 @@ class MCSSimulation:
             driving_pressure=rd(cyc.driving_pressure) if cyc else None,
             peak_tracheal_pressure=rd(max(cyc.p_trach)) if cyc and cyc.p_trach else None,
             disconnected=v.mechanics.disconnected, ett_obstruction=round(v.mechanics.ett_obstruction, 2),
-            intubated=bool(v.intubated),
+            intubated=bool(v.intubated), bronchodilator_remaining_s=round(self._bronchodilator_s),
         )
 
     def ventilator_alarms(self) -> list[Alarm]:
@@ -1519,6 +1543,12 @@ class MCSSimulation:
                     self.vent.mechanics.disconnected = False
                 if cmd.suction_ett:
                     self.vent.mechanics.ett_obstruction = 0.0
+                if cmd.bronchodilator:
+                    # Each dose relieves ~65% of the bronchospasm above the patient's baseline airways.
+                    r_now = self.vent.mechanics.airway_resistance
+                    self._airway_r_target = BASE_AIRWAY_RESISTANCE + BRONCHODILATOR_RESIDUAL * max(0.0, r_now - BASE_AIRWAY_RESISTANCE)
+                    self._airway_r_raw = r_now
+                    self._bronchodilator_s = BRONCHODILATOR_WINDOW_S
             case DrawABG():
                 self.last_abg = self.blood_gas(cmd.site)
             case OrderLabPanel():
@@ -1587,7 +1617,8 @@ class MCSSimulation:
         elif cmd.fault == "ett_obstruction":
             self.vent.mechanics.ett_obstruction = s
         elif cmd.fault == "bronchospasm":
-            self.vent.mechanics.airway_resistance = 8.0 + 32.0 * s
+            self.vent.mechanics.airway_resistance = BASE_AIRWAY_RESISTANCE + 32.0 * s
+            self._airway_r_raw, self._bronchodilator_s = None, 0.0
         elif cmd.fault == "circuit_air" and self.ecmo:
             self.ecmo.air_in_circuit = s > 0
         elif cmd.fault == "impella_rp_migration" and self.impella_rp:

@@ -364,6 +364,7 @@ class SetVentilator(_Cmd):
     intubate: bool | None = Field(default=None, description="true = intubate and start mechanical ventilation, false = extubate.")
     reconnect: bool = False
     suction_ett: bool = Field(default=False, description="Suction / clear the endotracheal tube.")
+    bronchodilator: bool = Field(default=False, description="Inline bronchodilator (MDI through the circuit): eases bronchospasm over a few minutes.")
 
 
 class DrawABG(_Cmd):

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.models.telemetry import TelemetryFrame
-from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor
 
 from .describe import DRUG_LABEL, fmt_rate
 
@@ -79,7 +79,7 @@ VERB_SPLIT = (
 )
 CONFIRM = re.compile(r"^(yes|yeah|yep|confirm(ed)?|affirmative|do it|go ahead|proceed|correct|that'?s correct|i confirm)\b")
 CANCEL = re.compile(r"^(no|nope|negative|cancel|hold off|don'?t|never ?mind|scratch that)\b")
-ADDRESS = re.compile(r"^(?:hey\s+)?(perfusion(?:ist)?|perf|pump|nurse|rn|bedside)\b[,:]?\s*")
+ADDRESS = re.compile(r"^(?:hey\s+)?(perfusion(?:ist)?|perf|pump|nurse|rn|bedside|rt|respiratory therap(?:y|ist)|resp therapy|therapist)\b[,:]?\s*")
 
 
 def normalise(text: str) -> str:
@@ -195,7 +195,7 @@ def _ecmo(clause: str, frame: TelemetryFrame | None, addressed: Actor | None) ->
     if not (re.search(_ECMO_WORDS, clause) or (perf and (mentions_flow or re.search(r"\b(speed|fio2|o2)\b", clause)))):
         return None
     if re.search(r"\b(vent|ventilator|peep)\b", clause) and not re.search(r"\b(ecmo|circuit|blender|sweep)\b", clause):
-        return Clarify(AI_NURSE, "Ventilator settings are on the vent panel; I can change the ECMO blender or drips.")
+        return Clarify(AI_RT, "That's a ventilator setting, that's mine: which one, and to what? Perfusion has the ECMO blender.")
     e = frame.ecmo if frame else None
     if e is None:
         return Clarify(AI_PERFUSIONIST, "There is no ECMO circuit on this patient.")
@@ -465,15 +465,28 @@ def _transfuse(clause: str) -> Intent | None:
     return ToolIntent("transfuse_blood_product", {"product": product, "units": max(1, min(units, 4))})
 
 
-def _vent(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+def _airway(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """RT airway procedures: suction the tube, reconnect the circuit, inline bronchodilator."""
+    if re.search(r"\b(albuterol|salbutamol|bronchodilator|neb(uli[sz]er)?|inhaler|mdi|duoneb|ipratropium)\b", clause):
+        return ToolIntent("airway_procedure", {"action": "inline_bronchodilator"})
+    if re.search(r"\bsuction\b", clause) and re.search(r"\b(tube|ett|et tube|endotracheal|airway|secretions|patient)\b", clause) \
+            and not re.search(r"\b(impella|lvad|vad|ecmo|cannula|vent line|lv vent)\b", clause):
+        return ToolIntent("airway_procedure", {"action": "suction_ett"})
+    if re.search(r"\b(reconnect|re-?attach|hook (them|him|her|it) back|connect)\b.*\b(vent|ventilator|circuit|tube)\b|\bback on the vent\b", clause) \
+            and not re.search(r"\b(pacer|pacemaker|cables|power|crrt|ecmo)\b", clause):
+        return ToolIntent("airway_procedure", {"action": "reconnect_circuit"})
+    return None
+
+
+def _vent(clause: str, frame: TelemetryFrame | None, addressed: Actor | None = None) -> Intent | None:
     """Ventilator orders: tidal volume, rate, PEEP, ventilator FiO2, pressure control, Ti, tube compensation, mechanics check."""
     if re.search(r"\bextubat", clause):
         return ToolIntent("adjust_ventilator", {"intubate": False})
     if re.search(r"\bintubat", clause):
         return ToolIntent("adjust_ventilator", {"intubate": True})
     vent_ctx = re.search(r"\b(vent|ventilator|peep|tidal volume|tidal|vt|resp(iratory)? rate|plateau|pressure control|volume control|atc|tube compensation|driving pressure|compliance|auto-?peep|i:e|inspiratory)\b", clause)
-    no_ecmo_fio2 = frame is not None and frame.ecmo is None and re.search(r"\bfio2\b", clause)
-    if not vent_ctx and not no_ecmo_fio2:
+    no_ecmo_fio2 = (addressed is AI_RT or (frame is not None and frame.ecmo is None)) and re.search(r"\bfio2\b", clause)
+    if not vent_ctx and not no_ecmo_fio2 and not (addressed is AI_RT and re.search(r"\b(rate|rr|fio2|o2|oxygen|volume|pressure|mode|settings|mechanics)\b", clause)):
         return None
     if re.search(r"\b(ecmo|circuit|blender|sweep|fdo2|membrane|oxygenator)\b", clause):
         return None
@@ -508,7 +521,7 @@ def _vent(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     if not args:
         v = frame.ventilator if frame else None
         now = "" if v is None else f" It is {v.mode} rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%."
-        return Clarify(AI_NURSE, "Which ventilator setting, and to what?" + now)
+        return Clarify(AI_RT, "Which ventilator setting, and to what?" + now)
     return ToolIntent("adjust_ventilator", args)
 
 
@@ -756,7 +769,8 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
     out = Interpretation()
     m = ADDRESS.match(t)
     if m:
-        out.addressed = AI_PERFUSIONIST if m.group(1).startswith(("perf", "pump")) else AI_NURSE
+        g = m.group(1)
+        out.addressed = AI_PERFUSIONIST if g.startswith(("perf", "pump")) else AI_RT if g.startswith(("rt", "resp", "therapist")) else AI_NURSE
         t = t[m.end():]
     if CONFIRM.match(t):
         out.intents.append(Confirm())
@@ -771,7 +785,8 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
             or _oxy_rvad(clause, frame)
             or _lv_vent(clause, frame)
             or _cannula(clause)
-            or _vent(clause, frame)
+            or _airway(clause, frame)
+            or _vent(clause, frame, out.addressed)
             or _labs(clause)
             or _transfuse(clause)
             or _diagnostic(clause)

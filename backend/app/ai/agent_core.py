@@ -17,7 +17,9 @@ from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, Teleme
 from app.models.timeline import AI_NURSE, Actor, Channel, EntryKind
 
 from .orders import Cancel, Clarify, Confirm, ToolIntent, interpret
-from .tools import TOOL_OWNER, ToolBridge, ToolResult, diagnostic_owner
+from .tools import TOOL_OWNER, ToolBridge, ToolResult, covering, diagnostic_owner
+
+SHORT_NAME = {"ai_nurse": "RN", "ai_perfusionist": "perfusionist", "ai_rt": "RT"}
 
 
 class LocalRoomPort:
@@ -55,9 +57,11 @@ class Reply:
         return cls(r.actor, r.status, r.speech)
 
 
-def _owner(intent: ToolIntent, frame: TelemetryFrame | None = None) -> Actor:
+def _owner(intent: ToolIntent, frame: TelemetryFrame | None = None, ai_covers=lambda a: True) -> Actor:  # noqa: ANN001
     if intent.tool == "request_diagnostic_update":
-        return diagnostic_owner(intent.args["type"], frame)
+        return covering(diagnostic_owner(intent.args["type"], frame), ai_covers)
+    if intent.tool == "order_lab_panel":
+        return covering(TOOL_OWNER.get(f"order_lab_panel:{intent.args.get('panel')}", TOOL_OWNER["order_lab_panel"]), ai_covers)
     return TOOL_OWNER[intent.tool]
 
 
@@ -84,9 +88,9 @@ class CareTeamAgent:
                 await self.port.log("clarify", intent.actor, intent.text, "ai")
                 replies.append(Reply(intent.actor, "needs_confirmation", intent.text))
             else:
-                owner = _owner(intent, self.port.frame())
+                owner = _owner(intent, self.port.frame(), self.port.ai_covers)
                 if parsed.addressed is not None and parsed.addressed is not owner and self.port.ai_covers(parsed.addressed):
-                    handoff = f"That one's for the {'RN' if owner is AI_NURSE else 'perfusionist'}."
+                    handoff = f"That one's for the {SHORT_NAME.get(owner.role, 'team')}."
                     await self.port.log("speech", parsed.addressed, handoff, "ai")
                     replies.append(Reply(parsed.addressed, "info", handoff))
                 result = await self.bridge.call(intent.tool, intent.args)

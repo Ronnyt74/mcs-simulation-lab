@@ -42,7 +42,7 @@ from typing import Any
 
 from app.models.commands import Command
 from app.models.telemetry import BloodGas, CommandAck, LabReportOut, PacemakerStatus, TelemetryFrame
-from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind, TimelineEntry
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor, Channel, EntryKind, TimelineEntry
 
 from .livekit_token import AGENT_NAME_DEFAULT, livekit_config, llm_provider
 from .prompts import SYSTEM_PROMPT, telemetry_summary
@@ -86,7 +86,7 @@ class RemoteRoomPort:
         self.base = f"{backend_url}/api/rooms/{room_id}"
         self.backend_url = backend_url
         self.latest: TelemetryFrame | None = None
-        self.roles = {"ai_perfusionist": True, "ai_nurse": True}
+        self.roles = {"ai_perfusionist": True, "ai_nurse": True, "ai_rt": True}
         self.timeline_listeners: list[Any] = []
 
     # RoomPort
@@ -496,7 +496,7 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             intubate: bool | None = None,
             confirmed: bool = False,
         ) -> str:
-            """RN / RT. Change ventilator settings; give only the ones ordered. intubate=true intubates the patient, false extubates.
+            """RT. Change ventilator settings; give only the ones ordered. intubate=true intubates the patient, false extubates.
 
             Args:
                 mode: VC (volume control) or PC (pressure control)
@@ -517,8 +517,20 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
                                                    inspiratory_pressure, ti_s, ett_id_mm, atc_percent, intubate, confirmed)).for_llm()
 
         @function_tool()
+        async def airway_procedure(self, action: str, confirmed: bool = False) -> str:
+            """RT. Airway procedure at the bedside.
+
+            Args:
+                action: suction_ett (inline suction catheter down the tube), reconnect_circuit (after a disconnect), or inline_bronchodilator (MDI through the circuit)
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            if action not in ("suction_ett", "reconnect_circuit", "inline_bronchodilator"):
+                return "NOT executed. Ask whether to suction the tube, reconnect the circuit or give an inline bronchodilator."
+            return (await bridge.airway_procedure(action, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
         async def ventilator_check(self) -> str:
-            """RN / RT. Read out ventilator settings and mechanics (peak, plateau, driving pressure, compliance, resistance, auto-PEEP)."""
+            """RT. Read out ventilator settings and mechanics (peak, plateau, driving pressure, compliance, resistance, auto-PEEP)."""
             return (await bridge.ventilator_check()).for_llm()
 
         @function_tool()
@@ -614,7 +626,8 @@ async def entrypoint(ctx: Any) -> None:  # livekit.agents.JobContext
         if not text:
             return
         last = bridge.last
-        actor = last.actor if last else (AI_PERFUSIONIST if text.lower().startswith("perfusion") else AI_NURSE)
+        lead = text.lower()
+        actor = last.actor if last else (AI_PERFUSIONIST if lead.startswith("perfusion") else AI_RT if lead.startswith(("rt:", "rt ", "respiratory")) else AI_NURSE)
         kind: EntryKind = "readback" if last and last.status == "done" else "clarify" if last else "speech"
         if last and last.status == "info":
             kind = "result"

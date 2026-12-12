@@ -29,12 +29,14 @@ from pydantic import TypeAdapter
 
 from app.ai.describe import describe
 from app.ai.escalation import AlarmEscalator
+from app.ai.respiratory import RespiratoryTherapist
 from app.engine.event_logger import SessionEventLogger
 from app.models.commands import Command
 from app.models.telemetry import RoomState, RoomWelcome, SimTick
 from app.models.timeline import (
     AI_NURSE,
     AI_PERFUSIONIST,
+    AI_RT,
     SYSTEM_ACTOR,
     Actor,
     Channel,
@@ -70,6 +72,8 @@ def callout_actor(role: str | None) -> Actor:
     """Who voices a scenario callout: AI RN / perfusionist, or an AI-voiced physician handoff."""
     if role == "perfusionist":
         return AI_PERFUSIONIST
+    if role == "respiratory_therapist":
+        return AI_RT
     if role in ("attending", "fellow", "resident", "app"):
         return Actor(name=f"AI {role.capitalize() if role != 'app' else 'APP'} (handoff)", role="system", kind="ai")
     return AI_NURSE
@@ -127,7 +131,7 @@ class SimRunner:
         self.publisher: Publisher = publisher or NullPublisher()
         self._subscribers: set[asyncio.Queue[str]] = set()
         self._task: asyncio.Task[None] | None = None
-        self.ai_roles: set[str] = {"ai_perfusionist", "ai_nurse"}  # roles the AI covers (unstaffed)
+        self.ai_roles: set[str] = {"ai_perfusionist", "ai_nurse", "ai_rt"}  # roles the AI covers (unstaffed)
         from app.comms.team import TeamComms
 
         self.team = TeamComms(self)  # people in the room talking to each other
@@ -146,6 +150,7 @@ class SimRunner:
         self._seq = 0
         self._unpublished: list[str] = []
         self.escalator = AlarmEscalator()
+        self.rt = RespiratoryTherapist()
         self._events_logged = 0
         self.session_id = f"{self.room_id}-{int(time.time())}"
         self.events = SessionEventLogger(self.session_id, self.room_id, self.scenario.id, self.scenario.title)
@@ -168,12 +173,15 @@ class SimRunner:
         self.sim.apply_command(command)
         self.command_log.append(LoggedCommand(self.tick_index, command, actor))
         self.escalator.note_command(command)
+        rt_line = self.rt.note_command(command, self.last_frame)
         dumped = _command_adapter.dump_python(command, mode="json")
         who = actor or SYSTEM_ACTOR
         self.events.on_action(self.tick_index * TICK_S, dumped, who.model_dump(), channel, self.last_frame)
         self.record("action", who, describe(command), channel, command=dumped)
         while self.sim.pending_results:
             self.record("result", who, self.sim.pending_results.pop(0), channel)
+        if rt_line is not None and self.ai_covers(AI_RT):
+            self.record("speech", AI_RT, rt_line, "ai")
         return self.tick_index
 
     def record(
@@ -231,6 +239,9 @@ class SimRunner:
         self.events.on_frame(self.tick_index * TICK_S, frame)
         for callout in self.escalator.observe(frame, self.ai_covers):
             self.record("callout", callout.actor, callout.text, "ai")
+        for line in self.rt.observe(frame):
+            if self.ai_covers(AI_RT):
+                self.record("result", AI_RT, line, "ai")
         return SimTick(room_id=self.room_id, tick=self.tick_index, frame=frame)
 
     def _announce_lab_results(self) -> None:

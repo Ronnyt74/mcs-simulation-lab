@@ -870,6 +870,60 @@ def renal_rubric(session: dict) -> list[RubricItem]:
     return [RENAL_ITEMS["hyperkalemia"]] if "hyperkalemia" in keys else []
 
 
+# ------------------------------------------------------------------ oxygenator change (any circuit with a membrane)
+ELSO_OXY_CHANGE = ("ELSO circuit guidance: an oxygenator change stops support while the circuit is clamped and the new membrane is "
+                   "connected and de-aired; prepare first (primed oxygenator, team briefed, ventilator to full support with FiO2 1.0, "
+                   "pressors ready), keep the off-pump time short, then confirm the new membrane with post-oxygenator and patient "
+                   "gases.")
+
+
+def _oxy_changes(log: dict) -> list[dict]:
+    return sorted([a for a in log["actions"]
+                   if (a["command_type"] == "ecmo_circuit_action" and a["command"].get("action") == "exchange_oxygenator")
+                   or (a["command_type"] == "set_temporary_vad" and a["command"].get("exchange_oxygenator"))], key=lambda a: a["t_s"])
+
+
+def _oxy_change_safe(log: dict, m: dict) -> Result:
+    changes = _oxy_changes(log)
+    if not changes:
+        return "missed", ["No oxygenator change."]
+    a = changes[0]
+    t0, t_end = a["t_s"], a["t_s"] + 45.0
+    where = "RVAD oxygenator" if a["command_type"] == "set_temporary_vad" else "ECMO oxygenator"
+    ev = [f"{_act_line(a)}: {where} changed, about 45 s off pump."]
+    score = 0
+    at = _row_after(log, t0 + 15.0) or _row_before(log, t0)
+    fio2 = at.get("vent_fio2")
+    if fio2 is None:
+        ev.append("No ventilator in use: nothing carried gas exchange while the pump was off.")
+    elif fio2 >= 0.9:
+        score += 1
+        ev.append(f"Ventilator FiO2 {round(fio2 * 100)}% while off pump: the lungs carried what they could.")
+    else:
+        ev.append(f"Ventilator FiO2 only {round(fio2 * 100)}% while off pump: turn the vent up to full support before clamping.")
+    low = [r for r in log.get("trends", []) if t0 <= r["t_s"] <= t_end + 30.0 and r.get("spo2") is not None]
+    if low:
+        worst = min(low, key=lambda r: r["spo2"])
+        ev.append(f"Lowest SpO2 {worst['spo2']}% at {fmt_t(worst['t_s'])}.")
+    check = next((d for d in log.get("diagnostics", []) if t_end - 5.0 <= d["t_s"] <= t_end + 180.0
+                  and d["type"] in ("abg", "labs", "circuit")), None)
+    if check is not None:
+        score += 1
+        ev.append(f"{check['t']} {(check.get('panel') or check['type']).replace('_', ' ')} by {check['actor'].get('name', '?')}: new membrane checked.")
+    else:
+        ev.append("No gas or circuit check within 3 min of restarting: confirm the new membrane works (post-oxygenator PO2, delta-P, patient gas).")
+    return ("pass" if score == 2 else "partial" if score == 1 else "missed"), ev
+
+
+OXY_CHANGE_ITEM = RubricItem("oxy_change_safe", "Oxygenator change done safely: vent at full support while off pump, new membrane checked after",
+                             ELSO_OXY_CHANGE, "perfusionist", "Safety & Complications Avoidance", _oxy_change_safe)
+
+
+def circuit_rubric(session: dict) -> list[RubricItem]:
+    """Oxygenator-change item, added to any scenario's rubric when the team changed an oxygenator."""
+    return [OXY_CHANGE_ITEM] if _oxy_changes({"actions": session.get("actions", [])}) else []
+
+
 def rubric_for(scenario_id: str) -> list[RubricItem]:
     """Built-in rubric for the scenario, or the authored rubric of a ScenarioDefinition file (plus any
     computed teaching items registered for it in SCENARIO_EXTRAS)."""

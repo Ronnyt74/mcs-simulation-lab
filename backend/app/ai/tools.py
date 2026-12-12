@@ -16,6 +16,7 @@ debrief sees the full closed loop.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from collections.abc import Callable
 from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
@@ -51,7 +52,7 @@ from app.models.commands import (
 )
 from app.engine.labs_and_oxygenation import PANEL_LABEL, TURNAROUND_S
 from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, TelemetryFrame
-from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor, Channel, EntryKind
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor, Channel, EntryKind
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
 
@@ -76,13 +77,18 @@ TOOL_OWNER: dict[str, Actor] = {
     "titrate_infusion": AI_NURSE,
     "adjust_iabp_settings": AI_NURSE,
     "adjust_hm3_settings": AI_NURSE,
-    "adjust_ventilator": AI_NURSE,
-    "ventilator_check": AI_NURSE,
-    "request_diagnostic_update:abg": AI_NURSE,
+    "adjust_ventilator": AI_RT,
+    "ventilator_check": AI_RT,
+    "airway_procedure": AI_RT,
+    "request_diagnostic_update:abg": AI_RT,
     "request_diagnostic_update:tee_status": AI_NURSE,
     "request_diagnostic_update:circuit_check": AI_PERFUSIONIST,
     "order_lab_panel": AI_NURSE,
     "order_lab_panel:ecmo_circuit_gas": AI_PERFUSIONIST,
+    "order_lab_panel:abg_radial": AI_RT,
+    "order_lab_panel:abg_left_radial": AI_RT,
+    "order_lab_panel:abg_femoral": AI_RT,
+    "order_lab_panel:vbg": AI_RT,
     "transfuse_blood_product": AI_NURSE,
     "inspect_ecmo_circuit": AI_PERFUSIONIST,
     "adjust_cannula_position": AI_PERFUSIONIST,
@@ -100,10 +106,20 @@ TOOL_OWNER: dict[str, Actor] = {
 
 
 def diagnostic_owner(type: str, frame: TelemetryFrame | None) -> Actor:  # noqa: A002
-    """Circuit checks belong to Perfusion when there is ECMO; LVAD / IABP console readouts to the RN."""
+    """Circuit checks belong to Perfusion when there is ECMO; LVAD / IABP console readouts to the RN; blood gases to the RT."""
     if type == "circuit_check" and frame is not None and frame.ecmo is None and not (frame.rvad or frame.temp_lvad) and (frame.heartmate3 or frame.iabp or frame.impella_rp):
         return AI_NURSE
     return TOOL_OWNER[f"request_diagnostic_update:{type}"]
+
+
+GAS_PANELS = ("abg_radial", "abg_left_radial", "abg_femoral", "vbg")
+
+
+def covering(owner: Actor, ai_covers: Callable[[Actor], bool]) -> Actor:
+    """Blood gases are the RT's job; when a person staffs the RT role the AI RN still draws them."""
+    if owner is AI_RT and not ai_covers(AI_RT) and ai_covers(AI_NURSE):
+        return AI_NURSE
+    return owner
 
 
 class RoomPort(Protocol):
@@ -498,7 +514,7 @@ class ToolBridge:
         self, type: DiagnosticType, site: Literal["right_radial", "femoral"] = "right_radial"  # noqa: A002
     ) -> ToolResult:
         """abg: draw a blood gas; tee_status: current echo findings; circuit_check: device circuit readout."""
-        owner = diagnostic_owner(type, self.port.frame())
+        owner = covering(diagnostic_owner(type, self.port.frame()), self.port.ai_covers)
         if not self.port.ai_covers(owner):
             return await self._say("clarify", ToolResult("not_ai", owner, "That role is staffed by a team member; please ask them."))
         frame = self.port.frame()
@@ -514,6 +530,8 @@ class ToolBridge:
                 f"{where} gas: pH {gas.ph:.2f}, CO2 {gas.paco2:.0f}, O2 {gas.pao2:.0f}, "
                 f"bicarb {gas.hco3:.0f}, lactate {gas.lactate:.1f}."
             )
+            if owner is AI_RT and frame is not None:
+                text += vent_context(frame)
             return await self._say("result", ToolResult("info", owner, text))
         if type == "cxr":
             try:
@@ -623,7 +641,7 @@ class ToolBridge:
 
     async def order_lab_panel(self, panel: LabPanelName, stat: bool = False) -> ToolResult:
         """RN (Perfusion for circuit gases): send a lab panel; point-of-care results are read back at once."""
-        owner = TOOL_OWNER.get(f"order_lab_panel:{panel}", TOOL_OWNER["order_lab_panel"])
+        owner = covering(TOOL_OWNER.get(f"order_lab_panel:{panel}", TOOL_OWNER["order_lab_panel"]), self.port.ai_covers)
         if not self.port.ai_covers(owner):
             return await self._say("clarify", ToolResult("not_ai", owner, "That role is staffed by a team member; please ask them."))
         try:
@@ -640,7 +658,11 @@ class ToolBridge:
             mins = max(1, round(TURNAROUND_S.get(panel, 60) / 60))
             text = f"{report.label} sent to the lab, results in about {mins} minute{'s' if mins > 1 else ''}."
             return await self._say("result", ToolResult("info", owner, text, commands=[cmd.model_dump(mode='json')]))
-        return await self._say("result", ToolResult("info", owner, lab_summary(report), commands=[cmd.model_dump(mode='json')]))
+        text = lab_summary(report)
+        frame = self.port.frame()
+        if owner is AI_RT and panel in GAS_PANELS and frame is not None:
+            text += vent_context(frame)
+        return await self._say("result", ToolResult("info", owner, text, commands=[cmd.model_dump(mode='json')]))
 
     async def transfuse_blood_product(self, product: BloodProduct, units: int = 1, confirmed: bool = False) -> ToolResult:
         """RN: hang blood products (checked against the order; pRBC with a normal Hb needs confirmation)."""
@@ -930,8 +952,26 @@ class ToolBridge:
             return await self._say("clarify", self._invalid(owner, exc))
         return await self._run("adjust_ventilator", args, [cmd], "Ventilator: " + describe_vent_change(cmd, v) + ".", confirmed, owner)
 
+    async def airway_procedure(
+        self, action: Literal["suction_ett", "reconnect_circuit", "inline_bronchodilator"], confirmed: bool = False
+    ) -> ToolResult:
+        """RT: pass an inline suction catheter down the tube, reconnect the circuit, or give an inline bronchodilator."""
+        owner = TOOL_OWNER["airway_procedure"]
+        args = {"action": action}
+        cmd = {
+            "suction_ett": SetVentilator(suction_ett=True),
+            "reconnect_circuit": SetVentilator(reconnect=True),
+            "inline_bronchodilator": SetVentilator(bronchodilator=True),
+        }[action]
+        readback = {
+            "suction_ett": "Passing the inline suction catheter down the tube now.",
+            "reconnect_circuit": "Reconnecting the circuit at the tube and checking the connections.",
+            "inline_bronchodilator": "Inline bronchodilator going in through the circuit; I'll watch peak pressure and resistance.",
+        }[action]
+        return await self._run("airway_procedure", args, [cmd], readback, confirmed, owner)
+
     async def ventilator_check(self) -> ToolResult:
-        """RN / RT: read out the ventilator settings and mechanics."""
+        """RT: read out the ventilator settings and mechanics."""
         owner = TOOL_OWNER["ventilator_check"]
         frame = self.port.frame()
         if frame is None or frame.ventilator is None:
@@ -975,7 +1015,23 @@ def describe_vent_change(cmd: SetVentilator, v: Any) -> str:
         parts.append("circuit reconnected")
     if cmd.suction_ett:
         parts.append("tube suctioned")
+    if cmd.bronchodilator:
+        parts.append("inline bronchodilator given")
     return ", ".join(parts) or "no change"
+
+
+def vent_context(frame: TelemetryFrame) -> str:
+    """RT adds what the gas was drawn on (settings and minute ventilation), so the team reads it against the vent."""
+    v = frame.ventilator
+    if v is None:
+        return ""
+    if not v.intubated:
+        return f" Drawn on supplemental oxygen, FiO2 about {round(v.fio2 * 100)}%."
+    if v.disconnected:
+        return " Drawn while the circuit was disconnected."
+    setting = f"volume control {v.set_tidal_volume_ml}" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
+    mv = "" if v.minute_ventilation_lpm is None else f", minute ventilation {v.minute_ventilation_lpm:.1f} litres"
+    return f" That's on {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%{mv}."
 
 
 def ventilator_summary(frame: TelemetryFrame) -> str:
@@ -1248,21 +1304,25 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|heparin|bivalirudin", "rate": "number", "confirmed": "boolean"},
     },
     "order_lab_panel": {
-        "description": "RN (Perfusion for circuit gases). Send labs: abg_radial, abg_left_radial, abg_femoral, vbg (PA gas), ecmo_circuit_gas (pre/post oxygenator), oxygen_transport (DO2/VO2 calculation), cbc, coags_act (ACT, aPTT, anti-Xa, INR, fibrinogen), hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K). Gases are point-of-care; the rest take 1-2 min unless stat.",
+        "description": "RN sends labs (the RT runs arterial / venous gases, Perfusion the circuit gases): abg_radial, abg_left_radial, abg_femoral, vbg (PA gas), ecmo_circuit_gas (pre/post oxygenator), oxygen_transport (DO2/VO2 calculation), cbc, coags_act (ACT, aPTT, anti-Xa, INR, fibrinogen), hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K). Gases are point-of-care; the rest take 1-2 min unless stat.",
         "parameters": {"panel": "abg_radial|abg_left_radial|abg_femoral|vbg|ecmo_circuit_gas|oxygen_transport|cbc|coags_act|hemolysis_bmp", "stat": "boolean"},
     },
     "transfuse_blood_product": {
         "description": "RN. Transfuse blood products: prbc (1 unit ~ +1 g/dL Hb), platelets, ffp, cryo (pooled dose).",
         "parameters": {"product": "prbc|platelets|ffp|cryo", "units": "integer 1-4", "confirmed": "boolean"},
     },
+    "airway_procedure": {
+        "description": "Respiratory therapist. suction_ett (inline suction catheter down the tube: clears secretions / mucus plug), reconnect_circuit (after a disconnect), inline_bronchodilator (MDI through the circuit; lowers airway resistance over a couple of minutes).",
+        "parameters": {"action": "suction_ett|reconnect_circuit|inline_bronchodilator", "confirmed": "boolean"},
+    },
     "adjust_ventilator": {
-        "description": "Bedside RN / RT. Ventilator settings; only the ones named change. mode VC (set tidal volume) or PC (set inspiratory pressure above PEEP).",
+        "description": "Respiratory therapist. Ventilator settings; only the ones named change. mode VC (set tidal volume) or PC (set inspiratory pressure above PEEP).",
         "parameters": {"mode": "VC|PC", "fio2": "number 0.21-1.0", "peep": "number 0-24 cmH2O", "tidal_volume_ml": "number 150-900",
                        "rate": "number 4-40", "inspiratory_pressure": "number 5-40 cmH2O", "ti_s": "number 0.4-3 s",
                        "ett_id_mm": "number 5-9", "atc_percent": "number 0-100", "intubate": "boolean (true intubate, false extubate)", "confirmed": "boolean"},
     },
     "ventilator_check": {
-        "description": "Bedside RN / RT. Read out ventilator settings and mechanics: peak, plateau, driving pressure, exhaled Vt, minute ventilation, static/dynamic compliance, resistance, auto-PEEP.",
+        "description": "Respiratory therapist. Read out ventilator settings and mechanics: peak, plateau, driving pressure, exhaled Vt, minute ventilation, static/dynamic compliance, resistance, auto-PEEP.",
         "parameters": {},
     },
     "inspect_ecmo_circuit": {
@@ -1282,7 +1342,7 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"action": "exchange_oxygenator|deair_circuit|add_parallel_oxygenator|remove_parallel_oxygenator", "confirmed": "boolean"},
     },
     "request_diagnostic_update": {
-        "description": "abg (RN draws an arterial gas), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP / CRRT console), renal_check (RN reads the urine output, fluid balance and CRRT), cxr (portable chest X-ray).",
+        "description": "abg (RT draws an arterial gas and says what vent settings it was on), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP / CRRT console), renal_check (RN reads the urine output, fluid balance and CRRT), cxr (portable chest X-ray).",
         "parameters": {"type": "abg|tee_status|circuit_check|renal_check|cxr", "site": "right_radial|femoral (abg only)"},
     },
 }

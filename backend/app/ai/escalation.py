@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from app.models.commands import Command
 from app.models.telemetry import TelemetryFrame
-from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, Actor
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor
 
 ESCALATE_AFTER_S = 20.0
 REPEAT_S = 30.0
@@ -29,6 +29,7 @@ class Watch:
     active: Callable[[TelemetryFrame], bool]
     message: Callable[[TelemetryFrame], str]
     relevant: frozenset[str]  # command types that count as addressing it
+    after_s: float | None = None  # how long before this team member speaks up (default ESCALATE_AFTER_S)
 
 
 def _codes(f: TelemetryFrame) -> set[str]:
@@ -61,7 +62,50 @@ def _map_msg(f: TelemetryFrame) -> str:
     return f"Doctor, MAP has been {m} for over 20 seconds, {drips}. What do you want for pressure?"
 
 
+def _vent_numbers(f: TelemetryFrame) -> str:
+    v = f.ventilator
+    if v is None:
+        return ""
+    n = lambda x: "n/a" if x is None else f"{x:.0f}"  # noqa: E731
+    return f"peak {n(v.peak_pressure)}, plateau {n(v.plateau_pressure)}, exhaled volume {n(v.exhaled_tidal_volume_ml)} mL"
+
+
+def _disconnect_msg(f: TelemetryFrame) -> str:
+    sat = f" Sats {f.vitals.spo2}%." if f.vitals else ""
+    return f"Vent disconnect alarm, no exhaled volume.{sat} Do you want me to reconnect the circuit?"
+
+
+def _high_peak_msg(f: TelemetryFrame) -> str:
+    v = f.ventilator
+    res = f", resistance {v.resistance:.0f}" if v is not None and v.resistance is not None else ""
+    return f"High airway pressure on the vent: {_vent_numbers(f)}{res}. Do you want me to suction the tube or give an inline bronchodilator?"
+
+
+def _plateau_msg(f: TelemetryFrame) -> str:
+    v = f.ventilator
+    dp = f", driving pressure {v.driving_pressure:.0f}" if v is not None and v.driving_pressure is not None else ""
+    vt = f" on a set volume of {v.set_tidal_volume_ml} mL" if v is not None and v.mode == "VC" else ""
+    return f"Plateau above 30: {_vent_numbers(f)}{dp}{vt}. What do you want for tidal volume or pressure?"
+
+
+def _auto_peep_msg(f: TelemetryFrame) -> str:
+    v = f.ventilator
+    ap = f"{v.auto_peep:.0f}" if v is not None and v.auto_peep is not None else "some"
+    rate = f" at a rate of {v.set_rate}, I:E {v.ie_ratio}" if v is not None else ""
+    return f"Flow isn't returning to zero before the next breath: auto-PEEP {ap}{rate}. Do you want the rate or inspiratory time changed?"
+
+
+def _vent_alarm(code: str) -> Callable[[TelemetryFrame], bool]:
+    return lambda f: f.ventilator is not None and f.ventilator.intubated and code in _codes(f)
+
+
+VENT_FIXES = frozenset({"set_ventilator"})
+
 WATCHES: tuple[Watch, ...] = (
+    Watch("vent_disconnect", AI_RT, _vent_alarm("vent.disconnect"), _disconnect_msg, VENT_FIXES, after_s=8.0),
+    Watch("vent_high_peak", AI_RT, _vent_alarm("vent.high_peak"), _high_peak_msg, VENT_FIXES | {"set_infusion"}, after_s=12.0),
+    Watch("vent_high_plateau", AI_RT, _vent_alarm("vent.high_plateau"), _plateau_msg, VENT_FIXES),
+    Watch("vent_auto_peep", AI_RT, _vent_alarm("vent.auto_peep"), _auto_peep_msg, VENT_FIXES),
     Watch(
         "impella_suction",
         AI_NURSE,
@@ -137,7 +181,7 @@ class AlarmEscalator:
                 continue
             if st.count >= MAX_CALLOUTS or not enabled(w.actor):
                 continue
-            due = st.since + self.escalate_after_s if st.last_callout is None else st.last_callout + self.repeat_s
+            due = st.since + (w.after_s if w.after_s is not None else self.escalate_after_s) if st.last_callout is None else st.last_callout + self.repeat_s
             if t >= due:
                 st.last_callout = t
                 st.count += 1

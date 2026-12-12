@@ -374,6 +374,7 @@ class SessionEventLogger:
                     "pa_sys": frame.vitals.pa_systolic, "pa_dia": frame.vitals.pa_diastolic, "pa_mean": frame.vitals.pa_mean,
                     "papi": round((frame.vitals.pa_systolic - frame.vitals.pa_diastolic) / max(frame.vitals.cvp, 1), 2),
                     "svo2": round(100 * o.svo2, 1),
+                    **({"vent_fio2": frame.ventilator.fio2} if frame.ventilator is not None and frame.ventilator.intubated else {}),
                     **({"do2i": frame.labs.do2i, "o2er": frame.labs.o2er, "lactate": frame.labs.lactate, "hgb": frame.labs.hgb,
                         "pfhb": frame.labs.pfhb, "k": frame.labs.potassium} if frame.labs else {}),
                     **({"urine_ml_h": frame.renal.urine_ml_h, "net_balance_ml": frame.renal.net_balance_ml,

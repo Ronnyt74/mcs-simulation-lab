@@ -158,7 +158,7 @@ function RvadOxygenator({ v }: { v: TemporaryVADStatus }) {
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
         <button
           disabled={!connected || exchanging}
-          onClick={() => { if (window.confirm("Change out the RVAD oxygenator? The pump stops for about 45 s.")) setVad("rvad", { exchange_oxygenator: true }); }}
+          onClick={() => { if (window.confirm("Change out the RVAD oxygenator? The RVAD stops for about 45 s: ventilator to full support and pressors ready first.")) setVad("rvad", { exchange_oxygenator: true }); }}
           className="rounded border border-white/25 px-2 py-1 hover:bg-white/10 disabled:opacity-40"
         >
           Exchange oxygenator

@@ -88,10 +88,10 @@ export function useVoiceLink(roomId: string): VoiceLink {
   const [transmitting, setTransmitting] = useState(false);
   const [openMic, setOpenMicState] = useState(false);
   const [interim, setInterim] = useState("");
-  const [speaking, setSpeaking] = useState<Record<AiRole, boolean>>({ ai_perfusionist: false, ai_nurse: false });
+  const [speaking, setSpeaking] = useState<Record<AiRole, boolean>>({ ai_perfusionist: false, ai_nurse: false, ai_rt: false });
   const [ttsOn, setTtsOn] = useState(true);
   const [speechSupported, setSpeechSupported] = useState(false);
-  const levels = useRef<Levels>({ ai_perfusionist: 0, ai_nurse: 0 });
+  const levels = useRef<Levels>({ ai_perfusionist: 0, ai_nurse: 0, ai_rt: 0 });
   // Roster id doubles as the LiveKit identity, so teammates can address each other's audio.
   const memberId = useSimStore((s) => s.myMemberId);
 
@@ -159,7 +159,7 @@ export function useVoiceLink(roomId: string): VoiceLink {
         room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
           const agentTalking = speakers.some((p) => p.isAgent);
           const role = lastAiRole.current;
-          setSpeaking({ ai_perfusionist: agentTalking && role === "ai_perfusionist", ai_nurse: agentTalking && role === "ai_nurse" });
+          setSpeaking({ ai_perfusionist: agentTalking && role === "ai_perfusionist", ai_nurse: agentTalking && role === "ai_nurse", ai_rt: agentTalking && role === "ai_rt" });
         });
         await room.connect(tok.url, tok.token);
         await room.localParticipant.setMicrophoneEnabled(false);
@@ -169,7 +169,7 @@ export function useVoiceLink(roomId: string): VoiceLink {
         }
         lkRoom.current = room;
         setMode("livekit");
-        setNote("LiveKit voice: realtime AI Perfusionist / Bedside RN in this room.");
+        setNote("LiveKit voice: realtime AI Perfusionist / Bedside RN / Respiratory Therapist in this room.");
         const buf = new Float32Array(512);
         const loop = () => {
           let peak = 0;
@@ -180,7 +180,7 @@ export function useVoiceLink(roomId: string): VoiceLink {
             peak = Math.max(peak, Math.min(1, Math.sqrt(sum / buf.length) * 4));
           }
           const role = lastAiRole.current;
-          levels.current = { ai_perfusionist: role === "ai_perfusionist" ? peak : 0, ai_nurse: role === "ai_nurse" ? peak : 0 };
+          levels.current = { ai_perfusionist: role === "ai_perfusionist" ? peak : 0, ai_nurse: role === "ai_nurse" ? peak : 0, ai_rt: role === "ai_rt" ? peak : 0 };
           raf = requestAnimationFrame(loop);
         };
         raf = requestAnimationFrame(loop);
@@ -340,7 +340,7 @@ export function useVoiceLink(roomId: string): VoiceLink {
   useEffect(() => {
     let lastSeq = useSimStore.getState().timeline.at(-1)?.seq ?? 0;
     let raf = 0;
-    const speakingRef = { current: { ai_perfusionist: false, ai_nurse: false } as Record<AiRole, boolean> };
+    const speakingRef = { current: { ai_perfusionist: false, ai_nurse: false, ai_rt: false } as Record<AiRole, boolean> };
     const synthLevel = () => {
       // Offline TTS has no audio tap: animate a speech-like envelope while an utterance plays.
       const t = performance.now() / 1000;
@@ -348,6 +348,7 @@ export function useVoiceLink(roomId: string): VoiceLink {
       levels.current = {
         ai_perfusionist: sp.ai_perfusionist ? 0.35 + 0.35 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.1 + 1)) : 0,
         ai_nurse: sp.ai_nurse ? 0.35 + 0.35 * Math.abs(Math.sin(t * 8.1) * Math.sin(t * 1.7)) : 0,
+        ai_rt: sp.ai_rt ? 0.35 + 0.35 * Math.abs(Math.sin(t * 6.4) * Math.sin(t * 2.6 + 0.5)) : 0,
       };
       raf = requestAnimationFrame(synthLevel);
     };
@@ -357,8 +358,8 @@ export function useVoiceLink(roomId: string): VoiceLink {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
       const u = new SpeechSynthesisUtterance(e.text);
       const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-      if (voices.length) u.voice = voices[role === "ai_perfusionist" ? 0 : Math.min(1, voices.length - 1)];
-      u.pitch = role === "ai_perfusionist" ? 0.85 : 1.15;
+      if (voices.length) u.voice = voices[role === "ai_perfusionist" ? 0 : role === "ai_rt" ? Math.min(2, voices.length - 1) : Math.min(1, voices.length - 1)];
+      u.pitch = role === "ai_perfusionist" ? 0.85 : role === "ai_rt" ? 1.0 : 1.15;
       u.rate = 1.05;
       u.onstart = () => {
         speakingRef.current = { ...speakingRef.current, [role]: true };
