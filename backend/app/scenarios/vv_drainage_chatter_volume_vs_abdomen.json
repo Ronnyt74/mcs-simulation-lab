@@ -29,7 +29,7 @@
     "situation": "Mid-morning. The circuit is alarming for low drainage pressure. The perfusionist is at the console and the bedside nurse can bring fluids, the echo machine and a bladder pressure kit.",
     "think_about": [
       "What does a very negative drainage pressure actually measure?",
-      "What happens to flow and to the vein when you add RPM to a suction-limited circuit?",
+      "What happens to flow and to the vein when you add RPM to a circuit whose drainage is already maxed out?",
       "What different problems can produce the same drainage alarm, and how would you tell them apart at the bedside?"
     ]
   },

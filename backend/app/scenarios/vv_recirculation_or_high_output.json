@@ -31,7 +31,7 @@
     "situation": "Night shift. You are covering the CICU and have just taken handoff. The bedside nurse and the perfusionist are with the patient.",
     "think_about": [
       "On VV-ECMO, which two ratios decide the arterial saturation?",
-      "How would you estimate how much of the pump flow is recirculating?",
+      "How would you estimate how much of the pump flow actually reaches the patient?",
       "If a drug raises the saturation, has oxygen delivery necessarily improved?"
     ]
   },

@@ -59,6 +59,8 @@ RECIRC_FLOW_GAIN = 0.16  # extra recirculation per L/min above the knee, at full
 RECIRC_FLOW_KNEE_LPM = 3.5
 VA_DRAIN_SHALLOW_CM = -4.0  # drainage tip pulled back this far into the infrahepatic IVC: wall suction
 EXCHANGE_DURATION_S = 45.0
+SUCTION_ENTRAPMENT_GAIN = 0.4  # per 100 mmHg of inlet pressure beyond the onset
+SUCTION_ENTRAPMENT_ONSET = 140.0  # mmHg below zero
 VEIN_TAU_S = 1.5  # time constant of drainage-vein collapse / reopening
 THROMBUS_R_GAIN = 10.0  # blood-path thrombus: resistance x (1 + 10 * burden)
 THROMBUS_GAS_LOSS = 0.50  # share of diffusing capacity lost at full thrombus burden (fibres beyond the clot still work)
@@ -503,6 +505,10 @@ class ECMOCircuit:
             # The vein wall does not snap shut and open within a heartbeat: it collapses and refills over about a second,
             # which keeps a suction-limited circuit at a chattering, partly collapsed operating point instead of
             # flipping between fully open and shut.
+            # Entrapment: the harder the pump pulls on an already collapsing vein (inlet pressure far beyond the chatter
+            # threshold), the more the wall is sucked onto the cannula holes, so extra RPM buys little or no flow.
+            if fraction < 1.0 or self.capped:
+                fraction /= 1.0 + SUCTION_ENTRAPMENT_GAIN * max(0.0, -self.inlet_pressure - SUCTION_ENTRAPMENT_ONSET) / 100.0
             self._vein_open += (fraction - self._vein_open) * min(1.0, dt / VEIN_TAU_S)
             fraction = self._vein_open
         if q > 0.0:
@@ -521,8 +527,11 @@ class ECMOCircuit:
             # Drainage-limited: the vein (or the cannula's ceiling) caps the flow, so the pump's pressure rise is no longer
             # spent on moving blood and the inlet is pulled down to (pre-membrane pressure - pump head at this flow). More
             # RPM then makes the drainage pressure more negative without adding flow (suction, chatter).
+            # A vein that is only starting to collapse still passes part of the pump's pull on to the blood, so the shift
+            # toward the pump-limited inlet pressure grows with the degree of collapse (full by half collapsed).
             pump_inlet = self.pre_membrane - (p.head_coeff * self.rpm**2 - p.pump_slope * q)
-            self.inlet_pressure = min(self.inlet_pressure, pump_inlet)
+            w = 1.0 if self.capped else min(1.0, (1.0 - fraction) / 0.5)
+            self.inlet_pressure += w * min(0.0, pump_inlet - self.inlet_pressure)
         return q
 
     def add_side_inflow(self, p_side: float, conductance: float, p_return_site: float) -> tuple[float, float]:
