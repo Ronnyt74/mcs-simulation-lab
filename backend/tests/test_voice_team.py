@@ -270,7 +270,7 @@ def test_ws_commands_carry_actor_and_transcripts_are_logged(client: TestClient) 
         ack = _next(ws, lambda m: m["type"] == "ack" and m["request_id"] == "b")
         assert ack["command_type"] == "transcript"
     roles = client.put("/api/rooms/voice2/ai-roles", json={"ai_perfusionist": False, "ai_nurse": True}).json()
-    assert roles == {"ai_perfusionist": False, "ai_nurse": True}
+    assert roles == {"ai_perfusionist": False, "ai_nurse": True, "ai_rt": True}  # ai_rt defaults on
     assert client.get("/api/rooms/voice2/ai-roles").json() == roles
 
 

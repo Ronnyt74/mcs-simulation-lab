@@ -499,9 +499,7 @@ def test_debrief_scores_the_authored_rubric() -> None:
     assert [i.id for i in items] == [a.id for a in defn.rubric.critical_actions]
     assert {i.id for i in rubric_for(SAMPLE_ID)} >= {i.id for i in items}
     s = _session(
-        [_act(150, "set_patient", ventilator_fio2=1.0)],
-        comms=[{"t_s": 600.0, "t": "T+10:00", "kind": "speech", "actor": {"name": "Dr A", "role": "attending", "kind": "human"},
-                "text": "Let's change the oxygenator", "channel": "voice"}],
+        [_act(150, "set_patient", ventilator_fio2=1.0), _act(600, "ecmo_circuit_action", action="exchange_oxygenator")],
     )
     s["duration_s"] = 700.0
     s["diagnostics"] = [{"t_s": 170.0, "t": "T+02:50", "type": "circuit", "actor": None}]

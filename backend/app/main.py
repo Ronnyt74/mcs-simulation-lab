@@ -250,6 +250,7 @@ class CommandIn(BaseModel):
 class AiRoles(BaseModel):
     ai_perfusionist: bool = True
     ai_nurse: bool = True
+    ai_rt: bool = True
 
 
 TokenRole = Literal["attending", "fellow", "resident", "perfusionist", "app", "nurse"]
@@ -329,7 +330,7 @@ def get_room(room_id: str) -> dict:
 @app.get("/api/rooms/{room_id}/ai-roles")
 def get_ai_roles(room_id: str) -> AiRoles:
     room: SimRunner = app.state.rooms.get(room_id)
-    return AiRoles(ai_perfusionist="ai_perfusionist" in room.ai_roles, ai_nurse="ai_nurse" in room.ai_roles)
+    return AiRoles(**{r: r in room.ai_roles for r in AiRoles.model_fields})
 
 
 @app.put("/api/rooms/{room_id}/ai-roles")
@@ -347,7 +348,7 @@ def voice_config() -> dict:
         "mode": "livekit" if cfg else "offline",
         "livekit_url": cfg.url if cfg else None,
         "llm_provider": llm_provider(),
-        "ai_roles": ["ai_perfusionist", "ai_nurse"],
+        "ai_roles": ["ai_perfusionist", "ai_nurse", "ai_rt"],
     }
 
 

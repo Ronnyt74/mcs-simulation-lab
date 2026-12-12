@@ -129,17 +129,17 @@
         "target_role": "fellow",
         "max_latency_sec": 180.0,
         "weight_points": 10.0,
-        "success_condition": "action('set_patient', ventilator_fio2__gte=0.8) or action('set_ecmo', sweep_lpm__gte=6)",
+        "success_condition": "action('set_patient', ventilator_fio2__gte=0.8) or action('set_ventilator', fio2__gte=0.8) or action('set_ecmo', sweep_lpm__gte=6)",
         "mode": "achieve",
         "anchor_event_id": "membrane_clot"
       },
       {
         "id": "call_for_change",
-        "description": "Call for an oxygenator change",
-        "target_role": "team",
+        "description": "Change the clotted oxygenator",
+        "target_role": "perfusionist",
         "max_latency_sec": 300.0,
-        "weight_points": 5.0,
-        "success_condition": "said('oxygenator') or said('membrane')",
+        "weight_points": 10.0,
+        "success_condition": "action('ecmo_circuit_action', action='exchange_oxygenator')",
         "mode": "achieve",
         "anchor_event_id": "membrane_clot"
       },

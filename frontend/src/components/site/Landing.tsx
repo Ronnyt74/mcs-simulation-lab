@@ -17,7 +17,7 @@ const ROLES = [
   { role: "Attending / Fellow", owns: "Leads the case: diagnostics (TEE, labs, Swan), escalation decisions and orders to the team." },
   { role: "Resident", owns: "Works up the patient, reads the monitor and labs, presents to the attending and carries out orders." },
   { role: "APP", owns: "Runs the bedside: drips and fluids, Impella purge, IABP timing and LVAD controller checks." },
-  { role: "AI teammates", owns: "An AI perfusionist and bedside nurse run the ECMO and VAD consoles and the drips, and answer spoken orders." },
+  { role: "AI teammates", owns: "An AI perfusionist, bedside nurse and respiratory therapist run the ECMO and VAD consoles, the drips and the ventilator, and answer spoken orders." },
 ];
 
 const STEPS = [

@@ -462,6 +462,7 @@ class Ventilator(_Frozen):
     disconnected: bool = False
     ett_obstruction: float = 0.0
     intubated: bool = Field(default=True, description="False: breathing spontaneously (supplemental O2 at fio2), no ventilator.")
+    bronchodilator_remaining_s: int = Field(default=0, description="Seconds left of the last inline bronchodilator dose's effect window.")
 
 
 class BloodGas(_Frozen):

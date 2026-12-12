@@ -47,7 +47,7 @@ from app.models.timeline import Actor
 
 from .orders import DRUGS
 from .team_debrief import team_comms_report
-from .rubrics import GOLD, REFERENCES, SCENARIO_GOLD, oxygen_rubric, renal_rubric, rubric_for
+from .rubrics import GOLD, REFERENCES, SCENARIO_GOLD, circuit_rubric, oxygen_rubric, renal_rubric, rubric_for
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ LATENCY_TARGETS = {"time_to_first_diagnostic": 120.0, "time_to_lv_venting": 180.
                    "time_to_iabp_timing_correction": 180.0, "time_to_helium_response": 60.0}
 DEVICE_LATENCIES = ("time_to_iabp_timing_correction", "time_to_helium_response")
 ROLE_OF = {"attending": "physician", "fellow": "physician", "resident": "physician", "perfusionist": "perfusionist", "app": "nursing", "nurse": "nursing",
-           "ai_perfusionist": "perfusionist", "ai_nurse": "nursing"}
+           "ai_perfusionist": "perfusionist", "ai_nurse": "nursing", "ai_rt": "nursing"}
 ROLE_TITLE = {"physician": "Physicians (attending / fellow / resident)", "perfusionist": "Perfusionist", "nursing": "ICU nurses / APPs"}
 
 _command_adapter: TypeAdapter[Command] = TypeAdapter(Command)  # type: ignore[arg-type]
@@ -263,7 +263,7 @@ def _role_feedback(session: dict, items: list[CriticalAction], metrics: dict) ->
 
 def deterministic_report(session: dict, metrics: dict | None = None, counterfactual: Counterfactual | None = None) -> DebriefReport:
     metrics = metrics or compute_metrics(session, classify_order)
-    rubric = rubric_for(session["scenario_id"]) + oxygen_rubric(session) + renal_rubric(session)
+    rubric = rubric_for(session["scenario_id"]) + oxygen_rubric(session) + renal_rubric(session) + circuit_rubric(session)
     items, domains_of, weights = [], {}, {}
     for r in rubric:
         status, evidence = r.evaluate(session, metrics)

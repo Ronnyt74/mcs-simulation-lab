@@ -49,7 +49,9 @@ const ORDERS = [
   ["“Impella to P6”", "Impella P-level (the RP when that is the pump in place)"],
   ["“Norepi to 0.1” / “Give 250 of albumin”", "AI bedside RN titrates a drip or gives a bolus"],
   ["“Balloon to 1:2”", "IABP assist ratio"],
-  ["“Send a blood gas” / “Get me a TEE”", "Labs and on-demand echo; results land in the transcript"],
+  ["“RT, PEEP 12” / “Tidal volume 400” / “Vent check”", "AI respiratory therapist changes the ventilator, reads it back, and reports the new peak, plateau, driving pressure and minute ventilation once the change is in"],
+  ["“Suction the tube” / “Give albuterol” / “Reconnect the vent”", "AI respiratory therapist airway procedures (inline suction, inline bronchodilator, circuit reconnect)"],
+  ["“Send a blood gas” / “Get me a TEE”", "Labs and on-demand echo; the RT reads gases out with the vent settings they were drawn on"],
   ["“What's the urine output?” / “Lasix 80”", "AI bedside RN reports urine output and fluid balance, or gives a loop diuretic"],
   ["“Start CRRT through the ECMO circuit, net UF 150”", "AI bedside RN primes and starts CRRT (CVVHDF by default); “CRRT blood flow 200”, “change the filter” and “stop CRRT” work too"],
   ["“Pacer to DDD rate 80” / “Ventricular output 20 mA”", "AI bedside RN programs the temporary pacemaker; “check the ventricular threshold”, “V sensitivity 5”, “pace asynchronously” and “emergency pacing” work too"],
@@ -139,7 +141,7 @@ export default function GuidePage() {
                 <li><strong className="text-white">Nurse / APP:</strong> drips and fluids, Impella purge, IABP timing, LVAD controller, temporary pacemaker.</li>
               </ul>
               <p>
-                Any role nobody has taken is covered by an <strong className="text-white">AI perfusionist</strong> or <strong className="text-white">AI bedside RN</strong>. When a person staffs that role, switch its AI off in the bottom bar.
+                Any role nobody has taken is covered by an <strong className="text-white">AI perfusionist</strong>, <strong className="text-white">AI bedside RN</strong> or <strong className="text-white">AI respiratory therapist</strong> (ventilator, airway and blood gases; it calls out a vent disconnect or high airway pressure with the numbers and asks what you want). When a person staffs that role, switch its AI off in the bottom bar.
               </p>
             </Step>
 
@@ -166,6 +168,9 @@ export default function GuidePage() {
                 The <strong className="text-white">temporary pacemaker</strong> sits under the infusions. With no box connected you can connect it to the epicardial wires left at surgery or float a transvenous wire (about 90 seconds before it captures; ventricular modes only). The box shows the mode (AAI, VVI, DDD, or AOO, VOO, DOO without sensing), rate, atrial and ventricular output in mA, sensitivity in mV (a lower number is more sensitive), AV delay and pace / sense lights. It cannot tell whether a pulse captured: read that on the monitor, where every pulse draws a spike and a captured ventricular beat is wide. Spikes with no QRS mean loss of capture (raise the output, run a threshold test, keep 2 to 3 times the threshold). Spikes landing on native beats mean undersensing. Pauses with no spikes mean oversensing (raise the mV number or pace asynchronously). AAI only works if the AV node conducts; DDD keeps the atrial kick that VVI loses.
               </p>
               <p>Procedures such as an oxygenator exchange or re-exploration ask for a confirmation first and take time to happen, as they would in real life.</p>
+              <p>
+                <strong className="text-white">Changing an oxygenator:</strong> on the ECMO console press <Ui>Change oxygenator…</Ui>. It shows the membrane&apos;s delta-P, resistance (delta-P per L/min of flow) and post-oxygenator saturation, then a short team checklist (primed oxygenator, ventilator to full support, pressors ready; <Ui>Ask RT: FiO₂ 100%</Ui> sends that order to the respiratory therapist). <Ui>Clamp and change</Ui> stops the pump for about 45 seconds while the ventilator carries the patient. The oxy-RVAD console has its own <Ui>Exchange oxygenator</Ui>. The debrief credits a change done with the vent at full support and the new membrane checked afterwards.
+              </p>
             </Step>
 
             <Step id="voice" title="6. Talk to your team and the AI team">

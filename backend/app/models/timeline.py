@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 HumanRole = Literal["attending", "fellow", "resident", "perfusionist", "app", "nurse", "instructor"]
-AiRole = Literal["ai_perfusionist", "ai_nurse"]
+AiRole = Literal["ai_perfusionist", "ai_nurse", "ai_rt"]
 EntryKind = Literal[
     "order", "readback", "clarify", "action", "callout", "result", "speech", "scenario", "system",
     # human-to-human team communication (app/comms/team.py)
@@ -36,6 +36,7 @@ class Actor(_Frozen):
 SYSTEM_ACTOR = Actor(name="Simulator", role="system", kind="system")
 AI_PERFUSIONIST = Actor(name="AI Perfusionist", role="ai_perfusionist", kind="ai")
 AI_NURSE = Actor(name="AI Bedside RN", role="ai_nurse", kind="ai")
+AI_RT = Actor(name="AI Respiratory Therapist", role="ai_rt", kind="ai")
 
 
 class TimelineEntry(_Frozen):

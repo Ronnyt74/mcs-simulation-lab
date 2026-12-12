@@ -5,6 +5,7 @@ import ConsoleAlarmBanner from "@/components/consoles/ConsoleAlarmBanner";
 import ScrollingTrace from "@/components/consoles/ScrollingTrace";
 import type { Ventilator, VentChanges } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
+import { postOrder } from "@/components/comms/useVoiceLink";
 
 /**
  * Generic ICU ventilator: live airway pressure, flow and volume curves, measured mechanics and the
@@ -142,6 +143,12 @@ function Settings({ vent }: { vent: Ventilator }) {
         <button disabled={!connected} onClick={() => setVent({ suction_ett: true })} className="rounded border border-white/20 px-2 py-1 hover:bg-white/10 disabled:opacity-40">
           Suction ETT
         </button>
+        <button disabled={!connected} onClick={() => setVent({ bronchodilator: true })} className="rounded border border-white/20 px-2 py-1 hover:bg-white/10 disabled:opacity-40">
+          Inline bronchodilator
+        </button>
+        {(vent.bronchodilator_remaining_s ?? 0) > 0 && (
+          <span className="self-center text-emerald-300/80">bronchodilator given {Math.floor((600 - (vent.bronchodilator_remaining_s ?? 0)) / 60)}:{String(Math.floor((600 - (vent.bronchodilator_remaining_s ?? 0)) % 60)).padStart(2, "0")} ago</span>
+        )}
         <button
           disabled={!connected}
           onClick={() => {
@@ -157,6 +164,37 @@ function Settings({ vent }: { vent: Ventilator }) {
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The AI Respiratory Therapist at the vent: the RT's latest line, and one-tap asks that go through the same
+ * closed-loop order path as a spoken order (read-back, then the RT acts and reports).
+ */
+function RtStrip() {
+  const roomId = useSimStore((s) => s.roomId);
+  const connected = useSimStore((s) => s.status === "open");
+  const last = useSimStore((s) => {
+    for (let i = s.timeline.length - 1; i >= 0; i--) if (s.timeline[i].actor.role === "ai_rt") return s.timeline[i];
+    return null;
+  });
+  const [err, setErr] = useState<string | null>(null);
+  const ask = (text: string) => {
+    if (!roomId) return;
+    setErr(null);
+    postOrder(roomId, text, "text").catch((e: Error) => setErr(e.message));
+  };
+  const btn = "rounded border border-emerald-500/40 px-2 py-0.5 text-emerald-200 hover:bg-emerald-500/15 disabled:opacity-40";
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-white/10 bg-emerald-950/20 px-3 py-1.5 text-xs" aria-label="AI Respiratory Therapist">
+      <span className="rounded bg-emerald-700/60 px-1.5 py-0.5 font-bold text-emerald-50">AI RT</span>
+      <span className="min-w-0 flex-1 truncate text-white/75" title={last?.text}>
+        {last ? last.text : "Respiratory therapist at the vent. Say or type \"RT, …\" to give vent orders."}
+      </span>
+      <button disabled={!connected} onClick={() => ask("RT, vent check")} className={btn}>Read mechanics</button>
+      <button disabled={!connected} onClick={() => ask("RT, draw an ABG")} className={btn}>Blood gas</button>
+      {err && <span className="text-red-300">{err}</span>}
     </div>
   );
 }
@@ -217,6 +255,7 @@ export default function VentilatorPanel() {
         </span>
       </header>
       <ConsoleAlarmBanner source="ventilator" titles={ALARM_TITLES} />
+      <RtStrip />
       <div className="grid gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="space-y-1">
           <ScrollingTrace title="Paw" traces={[{ channel: "paw", color: "#fde047", label: "cmH₂O" }]} unit="cmH₂O" seconds={10} autoStep={10} minSpan={30} className="h-24" />
