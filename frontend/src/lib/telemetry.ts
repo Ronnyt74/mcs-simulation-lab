@@ -533,6 +533,31 @@ export interface CXRFindings {
   impression: string[];
 }
 
+export interface EchoWindow {
+  quality: number;
+  grade: "good" | "limited" | "poor";
+  reasons: string[];
+}
+
+/** Bedside context for the transthoracic echo (GET /api/rooms/{id}/echo-context). */
+export interface TTEContext {
+  sex: "M" | "F";
+  weight_kg: number;
+  bmi: number;
+  intubated: boolean;
+  peep: number;
+  sternotomy: boolean;
+  thoracotomy: boolean;
+  chest_tubes: string[];
+  parasternal: EchoWindow;
+  apical: EchoWindow;
+  subcostal: EchoWindow;
+  pericardial_cm: number;
+  pericardial_clot: boolean;
+  effusion_left: number;
+  effusion_right: number;
+}
+
 export interface CXRStudy {
   id: number;
   ordered_at_s: number;

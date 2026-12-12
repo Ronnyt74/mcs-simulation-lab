@@ -13,6 +13,7 @@ import CrrtConsole from "@/components/consoles/CrrtConsole";
 import PacemakerConsole from "@/components/consoles/PacemakerConsole";
 import ChestXrayViewer from "@/components/imaging/ChestXrayViewer";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
+import DynamicTteViewport from "@/components/imaging/DynamicTteViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
 import LabsAndOxygenationDrawer from "@/components/diagnostics/LabsAndOxygenationDrawer";
 import VoiceCommsBar from "@/components/comms/VoiceCommsBar";
@@ -223,6 +224,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
   const labsPending = useSimStore((s) => s.labs.filter((l) => l.status === "pending").length);
   // TEE is on demand: hidden until requested here or by a spoken echo request (an "Echo:" result).
   const [teeOpen, setTeeOpen] = useState(false);
+  const [tteOpen, setTteOpen] = useState(false);
   const [cxrOpen, setCxrOpen] = useState(false);
   const cxrCount = useSimStore((s) => s.cxr.filter((c) => c.resulted).length);
   const cxrPending = useSimStore((s) => s.cxr.filter((c) => !c.resulted).length);
@@ -238,10 +240,19 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
     }
     const fresh = timeline.filter((e) => e.seq > (seen.current ?? 0));
     seen.current = Math.max(seen.current, maxSeq);
-    if (fresh.some((e) => e.kind === "result" && e.text.startsWith("Echo:"))) setTeeOpen(true);
+    if (fresh.some((e) => e.kind === "result" && e.text.startsWith("Echo: TTE"))) setTteOpen(true);
+    if (fresh.some((e) => e.kind === "result" && e.text.startsWith("Echo:") && !e.text.startsWith("Echo: TTE"))) setTeeOpen(true);
     if (fresh.some((e) => e.kind === "result" && e.text.startsWith("CXR #"))) setCxrOpen(true);
     if (fresh.some((e) => e.kind === "system" && e.text.startsWith("Scenario stopped"))) onStopped();
   }, [timeline, onStopped]);
+  const requestTte = () => {
+    setTteOpen(true);
+    void fetch(`/api/rooms/${encodeURIComponent(roomId)}/tte`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actor: me }),
+    }).catch(() => {});
+  };
   const requestTee = () => {
     setTeeOpen(true);
     void fetch(`/api/rooms/${encodeURIComponent(roomId)}/tee`, {
@@ -282,6 +293,14 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         >
           Chest X-ray{cxrPending > 0 ? " · processing" : cxrCount > 0 ? ` · ${cxrCount}` : ""}
         </button>
+        {!tteOpen && (
+          <button
+            onClick={requestTte}
+            className="rounded-lg border border-teal-400/60 bg-teal-950/60 px-4 py-2 font-semibold text-teal-100 hover:bg-teal-900/70"
+          >
+            Request TTE
+          </button>
+        )}
         {!teeOpen && (
           <button
             onClick={requestTee}
@@ -305,6 +324,21 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
           <CrrtConsole />
         </section>
         <section aria-label="Imaging and device consoles" className="min-w-0 space-y-4">
+          {tteOpen && (
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs text-white/50">
+                <span>Transthoracic echo on demand</span>
+                <button
+                  onClick={() => setTteOpen(false)}
+                  aria-label="Close TTE"
+                  className="rounded border border-white/30 px-2 py-0.5 text-white hover:bg-white/10"
+                >
+                  Close TTE ✕
+                </button>
+              </div>
+              <DynamicTteViewport roomId={roomId} />
+            </div>
+          )}
           {teeOpen && (
             <div>
               <div className="mb-1 flex items-center justify-between text-xs text-white/50">
