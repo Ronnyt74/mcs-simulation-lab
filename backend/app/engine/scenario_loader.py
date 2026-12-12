@@ -342,6 +342,12 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
     if sim.impella:
         st = sim.impella.status()
         env.update(impella_flow=st.flow_lpm, impella_suction=st.suction)
+    rv_support = 0.0
+    if sim.impella_rp:
+        rv_support += sim.impella_rp.status().flow_lpm
+    if sim.rvad is not None:
+        rv_support += sim.rvad.flow_lpm
+    env["rv_support_flow"] = rv_support
     if sim.hm3:
         st = sim.hm3.status()
         env.update(hm3_flow=st.flow_lpm, hm3_pi=st.pulsatility_index, hm3_power=st.power_w)
@@ -504,10 +510,11 @@ class DefinitionRuntime:
                 if sim.ecmo is None:
                     raise ValueError("no ECMO")
                 return [SetECMO(rpm=_clamp(new(sim.ecmo.rpm), 1000, 5000))]
-            case "heparin_units_kg_hr":
-                from app.engine.pharmacology import Drug as _Drug
+            case "heparin_units_kg_hr" | "norepinephrine_mcg_kg_min" | "vasopressin_units_min" | "dobutamine_mcg_kg_min":
+                from app.engine.pharmacology import MAX_DOSE, Drug as _Drug
 
-                return [SetInfusion(drug="heparin", rate=_clamp(new(sim.drugs.infusions[_Drug.HEPARIN].rate), 0, 40))]
+                drug = _Drug(ch.parameter.split("_")[0])
+                return [SetInfusion(drug=drug.value, rate=_clamp(new(sim.drugs.infusions[drug].rate), 0, MAX_DOSE[drug]))]
             case "vv_recirculation_fraction":
                 if sim.ecmo is None:
                     raise ValueError("no ECMO")

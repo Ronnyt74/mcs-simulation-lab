@@ -209,7 +209,7 @@ EventParameter = Literal[
     "hm3_outflow_obstruction", "hm3_thrombosis", "hm3_driveline_disconnect",
     "hit_onset",
     "intra_abdominal_pressure_mmhg", "oxygenator_thrombosis_delta_p", "oxygenator_co2_failure", "sweep_delivery_loss",
-    "heparin_units_kg_hr", "ecmo_rpm",
+    "heparin_units_kg_hr", "ecmo_rpm", "norepinephrine_mcg_kg_min", "vasopressin_units_min", "dobutamine_mcg_kg_min",
 ]
 FLAG_PARAMETERS = {"impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
 SEVERITY_PARAMETERS = {"hm3_outflow_obstruction", "hm3_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss"}
@@ -237,7 +237,8 @@ class ParameterChange(_Strict):
     consumption, gas exchange largely kept); oxygenator_co2_failure (0-1) blocks membrane CO2 removal with O2 transfer kept;
     sweep_delivery_loss (0-1) is set sweep lost before the oxygenator (kinked line, condensate: the gas check fixes it);
     intra_abdominal_pressure_mmhg is bladder pressure; heparin_units_kg_hr changes the heparin infusion; ecmo_rpm is a scripted
-    pump-speed change made off screen (e.g. the night team turned the pump up before the handoff).
+    pump-speed change made off screen (e.g. the night team turned the pump up before the handoff); norepinephrine_mcg_kg_min,
+    vasopressin_units_min and dobutamine_mcg_kg_min are drip changes made off screen.
     """
 
     parameter: EventParameter
@@ -307,7 +308,7 @@ def _command_types() -> set[str]:
 
 COMMAND_TYPES = _command_types()
 BREACH_KEYS = {b.key for b in BREACHES}
-DIAGNOSTIC_KINDS = {"abg", "tee", "circuit", "ramp", "labs", "iap"}
+DIAGNOSTIC_KINDS = {"abg", "tee", "circuit", "ramp", "labs", "iap", "cxr", "vent"}
 
 
 def _check_action(args: list, kw: dict) -> None:

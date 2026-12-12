@@ -72,6 +72,7 @@ TELEMETRY_VARIABLES: dict[str, str] = {
     "anti_xa": "anti-Xa level, IU/mL",
     "impella_flow": "Impella flow, L/min",
     "impella_suction": "true during an Impella suction event",
+    "rv_support_flow": "right-sided support flow (Impella RP + temporary RVAD), L/min; 0 without",
     "hm3_flow": "HeartMate 3 estimated flow, L/min",
     "hm3_pi": "HeartMate 3 pulsatility index",
     "hm3_power": "HeartMate 3 power, W",
