@@ -72,10 +72,14 @@ TELEMETRY_VARIABLES: dict[str, str] = {
     "anti_xa": "anti-Xa level, IU/mL",
     "impella_flow": "Impella flow, L/min",
     "impella_suction": "true during an Impella suction event",
+    "rv_support_flow": "right-sided support flow (Impella RP + temporary RVAD), L/min; 0 without",
     "hm3_flow": "HeartMate 3 estimated flow, L/min",
     "hm3_pi": "HeartMate 3 pulsatility index",
     "hm3_power": "HeartMate 3 power, W",
     "iabp_augmentation": "IABP diastolic augmentation, mmHg",
+    "iap": "intra-abdominal (bladder) pressure, mmHg",
+    "papi": "pulmonary artery pulsatility index, (PA systolic - PA diastolic) / CVP",
+    "p_ven": "ECMO drainage (pre-pump) pressure, mmHg",
 }
 
 # Variables a rubric success_condition can use: the session log keeps a 1 Hz trend of these.
@@ -99,6 +103,12 @@ TREND_VARIABLES: dict[str, str] = {
     "post_oxy_sat": "post-oxygenator saturation, %",
     "oxygenators": "number of oxygenators in the ECMO circuit",
     "ecmo_co_ratio": "VV-ECMO flow / cardiac output",
+    "iap": "intra-abdominal (bladder) pressure, mmHg",
+    "papi": "pulmonary artery pulsatility index",
+    "p_ven": "ECMO drainage pressure, mmHg",
+    "delta_p": "oxygenator transmembrane pressure, mmHg",
+    "pre_sat": "pre-oxygenator saturation, %",
+    "svo2": "true mixed venous saturation, %",
 }
 
 

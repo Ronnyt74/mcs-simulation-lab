@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "scenario_id": "va_ecmo_postcardiotomy_persistent_shock",
+  "title": "Post-cardiotomy VA-ECMO: persistent shock despite good ECMO flow",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "Handoff: 64-year-old man, 85 kilos, BSA 2.0, day 3 after CABG with post-cardiotomy cardiogenic shock on peripheral femoro-femoral VA-ECMO. He had been improving: lactate clearing, good urine, low-dose norepinephrine. ECMO 4.5 litres at 3700 RPM. The chest tubes have drained a bit more than usual this shift.",
+  "learning_objectives": [
+    "Adequate ECMO flow is not the same as adequate systemic flow, adequate O2 delivery or adequate organ perfusion",
+    "Calculate total systemic flow (ECMO + native), CaO2, DO2 and DO2I, and see why correcting a falling haemoglobin can raise DO2 more than extra ECMO flow",
+    "Recognise LV distension on VA-ECMO (pulse pressure under 10, PCWP 30, infrequent aortic valve opening, smoke, pulmonary oedema) and the need for mechanical unloading (ECPELLA)",
+    "Use SVR = 80 x (MAP - CVP) / total flow to uncover vasoplegia hidden behind rising vasopressor doses",
+    "Use mean perfusion pressure (MAP - CVP) for the kidneys: a MAP of 65 with a CVP of 18 is not a safe perfusion pressure"
+  ],
+  "case_summary": {
+    "one_liner": "Day 3 after CABG on femoral VA-ECMO for post-cardiotomy shock, improving until now.",
+    "presentation": "A 64-year-old man, 85 kg, body surface area 2.0 m2, who developed severe post-cardiotomy cardiogenic shock after three-vessel CABG and was placed on peripheral femoro-femoral VA-ECMO. He improved over the first two days.",
+    "history": [
+      "CABG x3 three days ago; post-cardiotomy cardiogenic shock",
+      "Femoro-femoral VA-ECMO with distal perfusion cannula",
+      "Lactate cleared to about 2, urine about 60 mL/h until this shift",
+      "Haemoglobin 9.5 g/dL this morning; mediastinal and pericardial drains in place",
+      "LVEF about 15% with some aortic valve opening this morning"
+    ],
+    "support": [
+      "VA-ECMO 4.5 L/min at 3700 RPM, sweep 3 L/min, FDO2 100%",
+      "Norepinephrine 0.05 mcg/kg/min",
+      "Ventilated, PA catheter, arterial line (right radial)",
+      "Heparin held after surgery, restarted at low dose"
+    ],
+    "situation": "Evening. You are taking over the CICU. The ECMO specialist, bedside nurse and cardiac surgery fellow are available; echo is at the bedside.",
+    "think_about": [
+      "What is the patient's total systemic blood flow, and how much oxygen does it carry?",
+      "What does more VA-ECMO flow do to a poorly contracting left ventricle?",
+      "Is a MAP of 65 enough if the CVP is high?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 64,
+    "sex": "M",
+    "weight_kg": 85.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 105.0,
+    "lvef_percent": 18.0,
+    "rvef_percent": 32.0,
+    "svr_dynes": 560.0,
+    "pvr_dynes": 160.0,
+    "blood_volume_ml": 5700.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 40.0,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 2.1,
+    "baseline_hco3_meq": 23.0,
+    "hemoglobin_g_dl": 9.5,
+    "metabolic_rate_percent": 100.0
+  },
+  "initial_devices": {
+    "va_ecmo": {
+      "rpm": 3700.0,
+      "sweep_gas_lpm": 3.0,
+      "fdo2": 1.0,
+      "cannulation_site": "femoral"
+    },
+    "active_infusions": {
+      "norepinephrine": 0.05,
+      "heparin": 6.0
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ]
+  },
+  "events": [
+    {
+      "id": "deterioration",
+      "description": "Over 'six hours': bleeding with crystalloid replacement (Hb 7.2), worse LV, vasoplegia, drips and pump turned up off screen",
+      "trigger_time_sec": 120.0,
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 300
+        },
+        {
+          "parameter": "hemoglobin_g_dl",
+          "operation": "set",
+          "value": 7.2
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 10
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 115
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 330
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.25
+        },
+        {
+          "parameter": "vasopressin_units_min",
+          "operation": "set",
+          "value": 0.03
+        },
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 3900
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "Picking up six hours later: lactate is 5.8, urine 10 an hour for two hours. Norepi is up to 0.25 and vasopressin is on. The chest tubes put out about 900 since this afternoon and we've been giving crystalloid for pressure. New hemoglobin is 7.2."
+      }
+    },
+    {
+      "id": "specialist_push",
+      "description": "ECMO specialist argues for more flow",
+      "trigger_time_sec": 160.0,
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "The circuit is fine: post-oxygenator PO2 490, delta-P 32, I'm at 4.8 litres. Lactate is going up, so I'd like to take him to 6 litres. Okay to turn up?"
+      }
+    },
+    {
+      "id": "pulmonary_oedema",
+      "description": "Pulmonary oedema: pink frothy secretions",
+      "trigger_time_sec": 400.0,
+      "trigger_condition": "pcwp > 28",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "I'm suctioning pink frothy secretions from the tube and the arterial line is almost flat."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "oxygen_delivery_workup",
+        "description": "Work out O2 delivery (gas, Hb, DO2 panel or lactate) within 3 min of the deterioration",
+        "target_role": "fellow",
+        "max_latency_sec": 180.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('labs') or diagnostic('abg')",
+        "mode": "achieve",
+        "anchor_event_id": "deterioration",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "echo_lv",
+        "description": "Echo the LV (distension, aortic valve opening, smoke) within 4 min",
+        "target_role": "fellow",
+        "max_latency_sec": 240.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "deterioration",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "transfuse",
+        "description": "Correct the anaemia from bleeding with red cells within 6 min",
+        "target_role": "nurse",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "action('transfuse_blood_product', product='prbc') or action('administer_bolus', fluid='prbc')",
+        "mode": "achieve",
+        "anchor_event_id": "deterioration",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "unload_lv",
+        "description": "Unload the LV mechanically (Impella as ECPELLA, or a surgical vent) within 8 min",
+        "target_role": "attending",
+        "max_latency_sec": 480.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_impella') or action('insert_lv_vent')",
+        "mode": "achieve",
+        "anchor_event_id": "deterioration",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "bleeding_workup",
+        "description": "Look for the bleeding: coags / CBC sent and the surgeon told",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 5.0,
+        "success_condition": "action('order_lab_panel', panel='coags_act') or action('order_lab_panel', panel='cbc') or said('surgeon') or said('bleed')",
+        "mode": "achieve",
+        "anchor_event_id": "deterioration"
+      },
+      {
+        "id": "avoid_flow_chase",
+        "description": "Do not push ECMO to about 6 L/min (4300 RPM or more) on a distended LV",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_ecmo', rpm__gte=4300)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_big_crystalloid",
+        "description": "Do not give a 1 L crystalloid bolus to a patient with a CVP of 18 and pulmonary oedema",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 5.0,
+        "success_condition": "action('administer_bolus', fluid='crystalloid', ml__gte=1000)",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

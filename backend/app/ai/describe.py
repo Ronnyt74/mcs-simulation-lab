@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.engine.pharmacology import UNITS, Drug
 from app.models.commands import (
     ChestTube,
+    BedsideCare,
     SetVentilator,
     AdministerBolus,
     Command,
@@ -42,6 +43,9 @@ DRUG_LABEL = {
     "vasopressin": "Vasopressin",
     "heparin": "Heparin",
     "bivalirudin": "Bivalirudin",
+    "milrinone": "Milrinone",
+    "esmolol": "Esmolol",
+    "inhaled_nitric_oxide": "Inhaled nitric oxide",
 }
 FLUID_LABEL = {"crystalloid": "crystalloid", "albumin": "5% albumin", "prbc": "packed red cells"}
 POSITION_LABEL = {
@@ -58,7 +62,7 @@ def fmt_rate(drug: str, rate: float) -> str:
     unit = UNITS[Drug(drug)]
     if drug == "vasopressin":
         num = f"{rate:.2f}".rstrip("0").rstrip(".") if rate else "0"
-    elif drug in ("dobutamine", "heparin"):
+    elif drug in ("dobutamine", "heparin", "esmolol", "inhaled_nitric_oxide"):
         num = f"{rate:g}"
     elif drug == "bivalirudin":
         num = f"{rate:g}"
@@ -215,7 +219,14 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 "deair_circuit": "Circuit de-aired, pump restarted",
                 "add_parallel_oxygenator": "Second oxygenator being spliced in parallel",
                 "remove_parallel_oxygenator": "Parallel oxygenator clamped out",
+                "check_gas_supply": "Sweep gas path checked (wall gas, blender, flowmeter, line, oxygenator exhaust)",
             }[cmd.action]
+        case BedsideCare():
+            if cmd.action == "abdominal_decompression":
+                return {"ng_rectal": "Abdomen decompressed (NG and rectal tubes)", "paracentesis": "Bedside paracentesis",
+                        "surgical": "Decompressive laparotomy"}[cmd.method or "ng_rectal"]
+            return {"fever_control": "Fever control: antipyretic and active cooling", "deepen_sedation": "Sedation / analgesia deepened",
+                    "neuromuscular_blockade": "Neuromuscular blockade given", "measure_bladder_pressure": "Bladder pressure measured"}[cmd.action]
         case OrderLabPanel():
             return f"Lab sent: {PANEL_LABEL[cmd.panel]}" + (" (stat)" if cmd.stat else "")
         case TransfuseBloodProduct():

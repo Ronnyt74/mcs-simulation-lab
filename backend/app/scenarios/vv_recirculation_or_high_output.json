@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "scenario_id": "vv_recirculation_or_high_output",
+  "title": "VV-ECMO at 2 AM: recirculation or high-output hypoxaemia?",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "Handoff: 38-year-old man, 80 kilos, VV-ECMO day 6 for pneumonia-associated ARDS. Femoral drainage, right internal jugular return. Four and a half litres of flow at 3500 RPM, sweep 5, FDO2 100%. His native lungs contribute very little. Saturations about 91%, temperature normal, lactate 1.5. Cultures were sent this evening.",
+  "learning_objectives": [
+    "Separate the two causes of falling SaO2 on VV-ECMO with a working oxygenator: rising recirculation and rising cardiac output",
+    "Estimate recirculation from saturations, R = (Spre - Sv) / (Spost - Sv), effective flow = Qecmo x (1 - R), and compare effective flow with cardiac output",
+    "Recognise that more pump speed can increase displayed flow while effective flow and membrane O2 transfer fall (the oxygenator is fine; the configuration is inefficient)",
+    "Evaluate cannula position, titrate RPM down while watching SaO2 and pre-oxygenator saturation, and treat fever, shivering and agitation",
+    "Know that a higher SaO2 after beta-blockade can come with lower O2 delivery: judge the intervention by DO2, VO2 and extraction, not saturation alone"
+  ],
+  "case_summary": {
+    "one_liner": "VV-ECMO day 6 for pneumonia ARDS; a quiet evening that may not stay quiet.",
+    "presentation": "A 38-year-old man, 80 kg, with severe pneumonia-associated ARDS on femoral-jugular VV-ECMO for six days. His native lungs add almost nothing to oxygenation.",
+    "history": [
+      "Community-acquired pneumonia, severe ARDS, VV-ECMO day 6",
+      "Femoral drainage (intrahepatic IVC), right internal jugular return (SVC/RA junction)",
+      "Turned and repositioned for skin care this evening",
+      "Blood cultures sent at 22:00, antibiotics running",
+      "Haemoglobin 10 g/dL, heparin in range"
+    ],
+    "support": [
+      "VV-ECMO 4.5 L/min at 3500 RPM, sweep 5 L/min, FDO2 100%",
+      "Lung-rest ventilation: FiO2 30%, PEEP 10",
+      "Propofol and fentanyl sedation, no vasopressors",
+      "PA catheter (cardiac output and mixed venous sampling)"
+    ],
+    "situation": "Night shift. You are covering the CICU and have just taken handoff. The bedside nurse and the perfusionist are with the patient.",
+    "think_about": [
+      "On VV-ECMO, which two ratios decide the arterial saturation?",
+      "How would you estimate how much of the pump flow actually reaches the patient?",
+      "If a drug raises the saturation, has oxygen delivery necessarily improved?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 38,
+    "sex": "M",
+    "weight_kg": 80.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 86.0,
+    "lvef_percent": 60.0,
+    "rvef_percent": 50.0,
+    "svr_dynes": 780.0,
+    "pvr_dynes": 200.0,
+    "blood_volume_ml": 5500.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 22.0,
+    "shunt_fraction": 0.85,
+    "recruitable_shunt_fraction": 0.1,
+    "vent_fio2": 0.3,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.5,
+    "baseline_hco3_meq": 25.0,
+    "hemoglobin_g_dl": 10.0,
+    "metabolic_rate_percent": 100.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 3230.0,
+      "sweep_gas_lpm": 5.0,
+      "fdo2": 1.0,
+      "oxygenator_rated_flow_lpm": 7.0,
+      "cannulae": {
+        "configuration": "VV_Fem_Jugular",
+        "drainage": {
+          "site": "Right Femoral Vein",
+          "size_fr": 25,
+          "tip": "Intrahepatic IVC"
+        },
+        "ret": {
+          "site": "Right Internal Jugular Vein",
+          "size_fr": 21,
+          "tip": "SVC/RA Junction"
+        },
+        "tip_separation_cm": 8.5
+      }
+    },
+    "active_infusions": {
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "fever_and_migration",
+      "description": "2 AM: fever 39.2 with rigors (cardiac output about 10) and the drainage tip has migrated toward the return jet",
+      "trigger_time_sec": 150.0,
+      "changes": [
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 110
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 620
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 63
+        },
+        {
+          "parameter": "metabolic_rate_percent",
+          "operation": "set",
+          "value": 125
+        },
+        {
+          "parameter": "vv_recirculation_fraction",
+          "operation": "set",
+          "value": 0.25
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "It's two o'clock: he's rigoring, temperature 39.2, heart rate in the 120s. Sats are drifting down into the high eighties. The cardiac output on the PA catheter just read about ten."
+      }
+    },
+    {
+      "id": "pump_turned_up",
+      "description": "The night resident has had the pump turned up to 3800 RPM (about 5.5 L/min)",
+      "trigger_time_sec": 200.0,
+      "changes": [
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 3800
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "The resident asked me to go up, so I'm at 3800 and about five and a half litres. But the sats got worse, low eighties now. Post-oxygenator PO2 is still 500-ish and my pre-oxygenator sat has gone up to about 80. Do you want more flow, more sweep, or a new oxygenator?"
+      }
+    },
+    {
+      "id": "esmolol_suggestion",
+      "description": "Consultant on the phone suggests esmolol to slow the heart and lower cardiac output",
+      "trigger_time_sec": 720.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "I'm on the phone. If he's still hyperdynamic, one option is esmolol to bring the cardiac output down so the ECMO flow covers more of it. Before you do that, tell me what it would do to his oxygen delivery."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "circuit_and_venous_gases",
+        "description": "Get pre/post-oxygenator gases and a mixed venous gas (or the O2 transport panel) within 3 min of the pump being turned up",
+        "target_role": "perfusionist",
+        "max_latency_sec": 180.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('circuit') or diagnostic('labs')",
+        "mode": "achieve",
+        "anchor_event_id": "pump_turned_up",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "image_cannulae",
+        "description": "Image the cannula positions (echo or chest X-ray) within 5 min",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee') or diagnostic('cxr') or diagnostic('circuit')",
+        "mode": "achieve",
+        "anchor_event_id": "pump_turned_up",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "titrate_rpm_down",
+        "description": "Titrate the pump back down (3500 RPM or less) within 5 min to cut recirculation",
+        "target_role": "perfusionist",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_ecmo', rpm__lte=3500)",
+        "mode": "achieve",
+        "anchor_event_id": "pump_turned_up",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "fix_cannula_position",
+        "description": "Restore tip separation (pull back the drainage or return cannula under imaging) within 8 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 480.0,
+        "weight_points": 10.0,
+        "success_condition": "action('adjust_cannula', action='pullback_2cm')",
+        "mode": "achieve",
+        "anchor_event_id": "pump_turned_up",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "treat_demand",
+        "description": "Treat the hypermetabolic state: fever control, stop the shivering, deepen sedation (within 6 min)",
+        "target_role": "nurse",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "action('bedside_care', action='fever_control') or action('bedside_care', action='neuromuscular_blockade') or action('bedside_care', action='deepen_sedation')",
+        "mode": "achieve",
+        "anchor_event_id": "fever_and_migration",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_recirculation",
+        "description": "Name both mechanisms: recirculation and a high cardiac output",
+        "target_role": "team",
+        "max_latency_sec": 480.0,
+        "weight_points": 5.0,
+        "success_condition": "said('recirculat') or said('cardiac output') or said('effective flow')",
+        "mode": "achieve",
+        "anchor_event_id": "fever_and_migration"
+      },
+      {
+        "id": "avoid_more_flow",
+        "description": "Do not chase saturation with even more pump speed (4300 RPM or more)",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_ecmo', rpm__gte=4300)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_needless_exchange",
+        "description": "Do not exchange an oxygenator whose post-membrane PO2 is about 500",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('ecmo_circuit_action', action='exchange_oxygenator')",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

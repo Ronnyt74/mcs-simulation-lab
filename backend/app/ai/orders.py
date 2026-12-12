@@ -65,6 +65,9 @@ DRUGS: dict[str, str] = {
     "vasopressin": r"vasopressin|\bvaso\b",
     "heparin": r"heparin|\bhep\b",
     "bivalirudin": r"bivalirudin|\bbival\b|\bbivi\b",
+    "milrinone": r"milrinone|\bmilri\b|primacor",
+    "esmolol": r"esmolol|brevibloc",
+    "inhaled_nitric_oxide": r"nitric oxide|\bi-?no\b|inhaled no\b",
 }
 GENERIC_PRESSOR = r"\b(pressors?|vasopressors?|inotropes?|drips?|the pressure med)\b"
 UP = r"\b(up|increase|increasing|higher|bump|titrate up|go up|turn up|raise|more)\b"

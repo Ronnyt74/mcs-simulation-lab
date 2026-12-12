@@ -172,6 +172,8 @@ class SimRunner:
         who = actor or SYSTEM_ACTOR
         self.events.on_action(self.tick_index * TICK_S, dumped, who.model_dump(), channel, self.last_frame)
         self.record("action", who, describe(command), channel, command=dumped)
+        while self.sim.pending_results:
+            self.record("result", who, self.sim.pending_results.pop(0), channel)
         return self.tick_index
 
     def record(

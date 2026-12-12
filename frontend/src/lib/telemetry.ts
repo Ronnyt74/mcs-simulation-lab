@@ -163,7 +163,7 @@ export interface ECMOStatus {
   circuit?: ECMOCircuitMap | null;
 }
 
-export type EcmoCircuitActionName = "exchange_oxygenator" | "deair_circuit" | "add_parallel_oxygenator" | "remove_parallel_oxygenator";
+export type EcmoCircuitActionName = "exchange_oxygenator" | "deair_circuit" | "add_parallel_oxygenator" | "remove_parallel_oxygenator" | "check_gas_supply";
 
 export type CannulaConfiguration = "VA_Femoral" | "VA_Central" | "V_AV_Hybrid" | "VV_Fem_Jugular" | "VV_Dual_Lumen";
 
@@ -495,6 +495,7 @@ export interface RenalStatus {
   maintenance_ml_h: number;
   gfr_ml_min: number;
   renal_perfusion_pressure: number;
+  intra_abdominal_pressure?: number;
   injury: number;
   diuretic_effect: number;
   time_scale: number;
@@ -762,7 +763,12 @@ export type ServerMessage =
   | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | LabReport | PacemakerStatus | null }
   | { type: "error"; request_id: string | null; detail: string };
 
-export type Drug = "norepinephrine" | "dobutamine" | "epinephrine" | "vasopressin" | "heparin" | "bivalirudin";
+export type Drug =
+  | "norepinephrine" | "dobutamine" | "epinephrine" | "vasopressin" | "milrinone" | "esmolol" | "inhaled_nitric_oxide" | "heparin" | "bivalirudin";
+
+export type BedsideCareAction =
+  | "fever_control" | "deepen_sedation" | "neuromuscular_blockade" | "measure_bladder_pressure" | "abdominal_decompression";
+export type DecompressionMethod = "ng_rectal" | "paracentesis" | "surgical";
 
 export type Command =
   | { type: "administer_bolus"; fluid: "crystalloid" | "prbc" | "albumin"; ml: number }
@@ -799,6 +805,7 @@ export type Command =
   | ({ type: "set_ventilator" } & VentChanges)
   | { type: "adjust_cannula"; cannula: "venous" | "return" | "dpc"; action: "advance_2cm" | "pullback_2cm" | "flush_dpc" }
   | { type: "ecmo_circuit_action"; action: EcmoCircuitActionName }
+  | { type: "bedside_care"; action: BedsideCareAction; method?: DecompressionMethod }
   | { type: "set_impella_purge"; purge_resistance?: number; purge_leak?: boolean };
 
 export interface IabpChanges {
@@ -827,6 +834,9 @@ export const DRUG_LIMITS: Record<Drug, { max: number; step: number; label: strin
   epinephrine: { max: 0.5, step: 0.01, label: "Epinephrine", unit: "mcg/kg/min" },
   vasopressin: { max: 0.1, step: 0.01, label: "Vasopressin", unit: "units/min" },
   dobutamine: { max: 20, step: 0.5, label: "Dobutamine", unit: "mcg/kg/min" },
+  milrinone: { max: 0.75, step: 0.125, label: "Milrinone", unit: "mcg/kg/min" },
+  esmolol: { max: 300, step: 25, label: "Esmolol", unit: "mcg/kg/min" },
+  inhaled_nitric_oxide: { max: 40, step: 5, label: "Inhaled nitric oxide", unit: "ppm" },
   heparin: { max: 40, step: 1, label: "Heparin", unit: "units/kg/hr" },
   bivalirudin: { max: 0.5, step: 0.01, label: "Bivalirudin", unit: "mg/kg/hr" },
 };

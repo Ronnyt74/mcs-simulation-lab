@@ -343,7 +343,8 @@ class RenalStatus(_Frozen):
     crrt_uf_total_ml: int
     maintenance_ml_h: int
     gfr_ml_min: float = Field(description="Ground truth (not shown to learners).")
-    renal_perfusion_pressure: int = Field(description="MAP - CVP, mmHg.")
+    renal_perfusion_pressure: int = Field(description="MAP minus the higher of CVP and intra-abdominal pressure, mmHg.")
+    intra_abdominal_pressure: float = Field(default=7.0, description="Bladder pressure, mmHg (ground truth; learners measure it).")
     injury: float = Field(description="Acute kidney injury 0-0.95 (ground truth).")
     diuretic_effect: float
     time_scale: float = Field(description="Fluid balance and renal time course run this many times faster than real time.")
