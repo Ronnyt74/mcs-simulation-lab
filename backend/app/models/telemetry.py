@@ -533,6 +533,32 @@ class CXRFindings(_Frozen):
     impression: list[str]
 
 
+class EchoWindow(_Frozen):
+    quality: float = Field(ge=0.0, le=1.0, description="0 = no image, 1 = textbook window.")
+    grade: Literal["good", "limited", "poor"]
+    reasons: list[str] = Field(default_factory=list)
+
+
+class TTEContext(_Frozen):
+    """What a transthoracic echo meets at the bedside now (drawn by the browser from the live waveforms)."""
+
+    sex: Literal["M", "F"] = "M"
+    weight_kg: float
+    bmi: float
+    intubated: bool
+    peep: float
+    sternotomy: bool
+    thoracotomy: bool
+    chest_tubes: list[str]
+    parasternal: EchoWindow
+    apical: EchoWindow
+    subcostal: EchoWindow
+    pericardial_cm: float = Field(description="Largest depth of the pericardial collection, cm (0 = none).")
+    pericardial_clot: bool = Field(description="Post-operative collection: echogenic clot rather than free fluid.")
+    effusion_left: float
+    effusion_right: float
+
+
 class CXRStudy(_Frozen):
     id: int
     ordered_at_s: float

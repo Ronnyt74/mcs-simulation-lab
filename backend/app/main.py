@@ -55,7 +55,8 @@ from app.ai.livekit_token import livekit_config, livekit_room_name, llm_provider
 from app.engine.sim_runner import NullPublisher, Publisher, RedisPublisher, SimRunner
 from app.models.commands import ClientMessage, Command
 from app.models.debrief import DebriefReport
-from app.models.telemetry import BloodGas, CommandAck, CommandError, CXRStudy, LabReportOut, PacemakerStatus
+from app.engine.echo_window import tte_context
+from app.models.telemetry import BloodGas, CommandAck, CommandError, CXRStudy, LabReportOut, PacemakerStatus, TTEContext
 from app.models.team import ClientTeam, TeamAck
 from app.models.timeline import SYSTEM_ACTOR as SYSTEM_ACTOR_REF
 from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
@@ -500,6 +501,20 @@ async def request_tee(room_id: str, body: TeeRequestIn) -> TimelineEntry:
     """Bring up the echo on demand. Logged as an echo diagnostic so the debrief can time it."""
     room: SimRunner = app.state.rooms.get(room_id)
     return await room.log("result", body.actor, "Echo: TEE requested, images on screen.", "ui")
+
+
+@app.post("/api/rooms/{room_id}/tte")
+async def request_tte(room_id: str, body: TeeRequestIn) -> TimelineEntry:
+    """Bring up the transthoracic echo. Logged as an echo diagnostic (same debrief timing as a TEE)."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    return await room.log("result", body.actor, "Echo: TTE requested, images on screen.", "ui")
+
+
+@app.get("/api/rooms/{room_id}/echo-context")
+def get_echo_context(room_id: str) -> TTEContext:
+    """Acoustic windows, pericardial collection and effusions for the transthoracic echo renderer."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    return tte_context(room.sim)
 
 
 @app.post("/api/rooms/{room_id}/end")
