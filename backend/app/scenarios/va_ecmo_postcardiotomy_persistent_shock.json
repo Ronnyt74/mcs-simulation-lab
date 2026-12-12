@@ -119,6 +119,11 @@
           "parameter": "ecmo_rpm",
           "operation": "set",
           "value": 3900
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 5.8
         }
       ],
       "callout": {
@@ -133,7 +138,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "The circuit is fine: post-oxygenator PO2 490, delta-P 32, I'm at 4.8 litres. Lactate is going up, so I'd like to take him to 6 litres. Okay to turn up?"
+        "text": "The circuit is fine: post-oxygenator PO2 is over 400, delta-P is low, I'm at 4.8 litres. Lactate is still high, so I'd like to take him to 6 litres. Okay to turn up?"
       }
     },
     {

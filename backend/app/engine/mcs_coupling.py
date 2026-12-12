@@ -116,6 +116,12 @@ LACTATE_CLEAR_TAU_HYPOTENSIVE_S = 1800.0  # hepatic clearance slows while MAP < 
 REFILL_FRACTION = 0.3
 REFILL_TAU_S = 900.0
 # Intra-abdominal pressure (bladder pressure, mmHg)
+CHEMO_PACO2_ONSET = 50.0  # mmHg: hypercapnic acidaemia only (shock acidosis has its own scripted response)
+CHEMO_PH_ONSET = 7.32
+CHEMO_HR_PER_PH = 100.0  # bpm per pH unit (pH 7.15 -> about +17)
+CHEMO_HR_MAX = 35.0
+CHEMO_TAU_S = 45.0
+CHEMO_SETTLE_S = 3.0  # gas exchange settles in the first seconds; the reference pH is taken after that
 IAP_NORMAL = 7.0
 IAP_COLLAPSE_GAIN = 0.8  # mmHg added to the femoral drainage vein's collapse pressure per mmHg of IAP above normal
 IAP_FLUID_THRESHOLD = 15.0  # above this, crystalloid raises IAP (gut-wall oedema, ascites)
@@ -211,6 +217,9 @@ class MCSSimulation:
         self.last_cannula_change: str | None = None
         self.pending_results: list[str] = []  # bedside findings to put on the timeline after the action
         self.intra_abdominal_pressure = 6.0  # mmHg (bladder pressure); > 12 = intra-abdominal hypertension
+        self._chemo_hr = 0.0  # sympathetic heart-rate rise from hypercapnic acidaemia (bpm), low-passed
+        self._chemo_clock = 0.0
+        self._chemo_ref_ph: float | None = None  # pH the patient was built with (its set heart rate already reflects it)
         self._care_targets: dict[str, float] = {}  # gradual effects of bedside care: "vo2" (mL/min), "hr" (bpm)
         self.time_origin = 0.0  # sim time of scenario T+00:00 (after warm-up); lab/gas times are shown from here
         self._pre_bleed_volume_ml = 0.0
@@ -971,7 +980,8 @@ class MCSSimulation:
         self._update_care(elapsed_s)
         if self.drugs.active:
             self.drugs.advance(elapsed_s)
-            self.circ.params = self.drugs.apply(self.baseline_params)
+        self._update_chemoreflex(elapsed_s)
+        self.circ.params = self._effective_params()
         if self._crystalloid_excess_ml > 0.5:
             leave = self._crystalloid_excess_ml * (1.0 - math.exp(-elapsed_s / CRYSTALLOID_REDISTRIBUTION_TAU_S))
             self._crystalloid_excess_ml -= leave
@@ -986,7 +996,28 @@ class MCSSimulation:
 
     def _set_baseline(self, **changes: object) -> None:
         self.baseline_params = replace(self.baseline_params, **changes)  # type: ignore[arg-type]
-        self.circ.params = self.drugs.apply(self.baseline_params) if self.drugs.active else self.baseline_params
+        self.circ.params = self._effective_params()
+
+    def _effective_params(self) -> CirculationParams:
+        params = self.drugs.apply(self.baseline_params) if self.drugs.active else self.baseline_params
+        if self._chemo_hr > 0.05 and params.heart_rate > 0.0:
+            params = replace(params, heart_rate=min(180.0, params.heart_rate + self._chemo_hr))
+        return params
+
+    def _update_chemoreflex(self, elapsed_s: float) -> None:
+        """Worsening hypercapnic acidaemia drives the sympathetic system: heart rate climbs as pH falls with a high PaCO2
+        (about +10 bpm per 0.1 pH unit below 7.32, or below the patient's starting pH if that was already low, since the
+        heart rate a patient is built with already reflects their starting gases). Blunted by beta-blockade; not when paced."""
+        self._chemo_clock += elapsed_s
+        target = 0.0
+        if self._chemo_clock >= CHEMO_SETTLE_S:
+            ph, _ = self.acid_base()
+            if self._chemo_ref_ph is None:
+                self._chemo_ref_ph = min(CHEMO_PH_ONSET, ph)
+            if self.hemodynamics is not None and self.gas.paco2 > CHEMO_PACO2_ONSET and self.pacemaker is None:
+                target = min(CHEMO_HR_MAX, CHEMO_HR_PER_PH * max(0.0, self._chemo_ref_ph - ph))
+                target *= self.drugs.beta_block_factor()
+        self._chemo_hr += (target - self._chemo_hr) * (1.0 - math.exp(-elapsed_s / CHEMO_TAU_S))
 
     def run(self, seconds: float) -> None:
         for _ in range(int(round(seconds / self.dt))):

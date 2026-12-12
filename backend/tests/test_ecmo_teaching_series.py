@@ -249,3 +249,18 @@ def test_thrombosis_item_reports_resistance_and_times_the_exchange() -> None:
     status, ev = _grade(THROMBOSIS, "oxy_thrombus_resistance", _session(THROMBOSIS, trends, [_act(150, "ecmo_circuit_action", action="exchange_oxygenator")]))
     assert status == "pass" and any("22.9 mmHg per L/min" in e for e in ev)
     assert _grade(THROMBOSIS, "oxy_thrombus_resistance", _session(THROMBOSIS, trends, []))[0] == "missed"
+
+
+def test_worsening_hypercapnic_acidosis_raises_heart_rate_and_correction_brings_it_back() -> None:
+    """Preset 14: the nurse reports rising tachycardia as the acidosis worsens; the monitor must show it."""
+    r = build_simulation(load_scenario(CO2_FAIL))
+    r.run(10)
+    hr0 = r.sim.hemodynamics.heart_rate
+    r.run(320)  # CO2 failure worsens at T+05:00
+    hr_acid = r.sim.hemodynamics.heart_rate
+    ph, _ = r.sim.acid_base()
+    assert ph < 7.15 and hr_acid > hr0 + 15
+    r.sim.apply_command(EcmoCircuitAction(action="exchange_oxygenator"))
+    r.sim.apply_command(SetECMO(sweep_lpm=5.0))
+    r.run(300)
+    assert r.sim.hemodynamics.heart_rate < hr_acid - 10

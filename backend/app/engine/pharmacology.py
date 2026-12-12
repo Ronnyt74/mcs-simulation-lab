@@ -95,6 +95,10 @@ class Pharmacology:
     def active(self) -> bool:
         return any((i.rate > 0 or i.effect > 1e-4) for d, i in self.infusions.items() if d not in (Drug.HEPARIN, Drug.BIVALIRUDIN))
 
+    def beta_block_factor(self) -> float:
+        """1 = no beta-blockade; esmolol lowers it toward 0.25 (blunts beta-driven heart-rate rises)."""
+        return 1.0 - _emax(self.infusions[Drug.ESMOLOL].effect, 0.75, 120.0)
+
     def apply(self, base: CirculationParams) -> CirculationParams:
         ne = self.infusions[Drug.NOREPINEPHRINE].effect
         dobu = self.infusions[Drug.DOBUTAMINE].effect

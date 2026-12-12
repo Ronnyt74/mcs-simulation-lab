@@ -118,7 +118,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "It's two o'clock: he's rigoring, temperature 39.2, heart rate in the 120s. Sats are drifting down into the high eighties. The cardiac output on the PA catheter just read about ten."
+        "text": "It's two o'clock: he's rigoring, temperature 39.2, heart rate over 110. Sats are drifting down. The cardiac output on the PA catheter just read about ten."
       }
     },
     {
@@ -134,7 +134,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "The resident asked me to go up, so I'm at 3800 and about five and a half litres. But the sats got worse, low eighties now. Post-oxygenator PO2 is still 500-ish and my pre-oxygenator sat has gone up to about 80. Do you want more flow, more sweep, or a new oxygenator?"
+        "text": "The resident asked me to go up, so I'm at 3800 and about five and a half litres. But the sats got worse, they're in the seventies now. Post-oxygenator PO2 is still over 400 and my pre-oxygenator sat has gone up to about 80. Do you want more flow, more sweep, or a new oxygenator?"
       }
     },
     {

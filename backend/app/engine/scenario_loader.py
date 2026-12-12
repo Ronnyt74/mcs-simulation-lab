@@ -503,6 +503,9 @@ class DefinitionRuntime:
                 return [InjectFault(fault="oxygenator_co2_failure", severity=float(ch.value))]  # type: ignore[arg-type]
             case "sweep_delivery_loss":
                 return [InjectFault(fault="sweep_delivery_failure", severity=float(ch.value))]  # type: ignore[arg-type]
+            case "lactate_mmol":
+                sim.lactate = _clamp(new(sim.lactate if sim.lactate is not None else 1.0), 0.5, 20)
+                return []
             case "intra_abdominal_pressure_mmhg":
                 sim.intra_abdominal_pressure = _clamp(new(sim.intra_abdominal_pressure), 0, 40)
                 return []
