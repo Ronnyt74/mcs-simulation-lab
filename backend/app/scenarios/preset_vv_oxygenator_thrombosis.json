@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "scenario_id": "preset_vv_oxygenator_thrombosis",
+  "title": "Preset 13: Oxygenator thrombosis with a perfect post-oxygenator PO2",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 8,
+  "clinical_vignette": "Handoff: 46-year-old woman, VV-ECMO day 9 for bacterial pneumonia and ARDS. Flow about four point eight litres, sweep 4, FDO2 100%. Heparin was cut back yesterday because the cannula site was oozing. The perfusionist says the delta-P has gone from about 30 to well over 100 since yesterday and there are new dark deposits on the oxygenator, but the post-oxygenator PO2 is still over 300, so the night team left it alone.",
+  "learning_objectives": [
+    "Separate the oxygenator's two jobs: hydraulic performance (delta-P / flow) and gas exchange (post-oxygenator gases); they fail independently",
+    "Trend oxygenator resistance as delta-P / flow: about 6 -> 23 mmHg per L/min is a near fourfold rise at the same flow",
+    "Read the haematological domain: rising plasma-free Hb and LDH, falling platelets and a low anti-Xa point to circuit thrombosis",
+    "Exchange a thrombosed oxygenator on the trend, without waiting for the post-oxygenator PO2 to fall below 200",
+    "Do not push pump speed to hold flow across a clotting oxygenator (more shear, more haemolysis)"
+  ],
+  "case_summary": {
+    "one_liner": "VV-ECMO day 9; the oxygenator pressure gradient has climbed overnight while the circuit gases still look good.",
+    "presentation": "A 46-year-old woman, 68 kg, with bacterial pneumonia and severe ARDS, on VV-ECMO for nine days with femoral drainage and right internal jugular return. Her lungs are still doing very little.",
+    "history": [
+      "Bacterial pneumonia, severe ARDS, VV-ECMO day 9 (original oxygenator, rated to about 7 L/min)",
+      "Yesterday: delta-P about 30 mmHg at 4.8 L/min, post-oxygenator PO2 485",
+      "Yesterday's labs: plasma-free Hb 12 mg/dL, LDH 310, platelets 145, anti-Xa 0.35",
+      "Heparin reduced yesterday for oozing at the femoral cannula site"
+    ],
+    "support": [
+      "VV-ECMO about 4.8 L/min, sweep 4 L/min, FDO2 100%",
+      "Lung-rest ventilation: FiO2 30%, PEEP 10",
+      "Heparin infusion (reduced), no vasopressors"
+    ],
+    "situation": "Morning rounds at the console. The perfusionist has the pressure log and wants a decision about the oxygenator.",
+    "think_about": [
+      "What two different jobs does an oxygenator do, and how would you measure each?",
+      "What does delta-P divided by flow tell you that delta-P alone does not?",
+      "Which blood tests belong in an oxygenator assessment besides the circuit gas?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 46,
+    "sex": "F",
+    "weight_kg": 68.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 60.0,
+    "rvef_percent": 48.0,
+    "svr_dynes": 820.0,
+    "pvr_dynes": 210.0,
+    "blood_volume_ml": 4800.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 24.0,
+    "shunt_fraction": 0.9,
+    "recruitable_shunt_fraction": 0.1,
+    "vent_fio2": 0.3,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.3,
+    "baseline_hco3_meq": 25.0,
+    "hemoglobin_g_dl": 10.0,
+    "platelets_k_ul": 82.0,
+    "plasma_free_hb_mg_dl": 65.0,
+    "ldh_u_l": 890.0,
+    "metabolic_rate_percent": 90.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 4060.0,
+      "sweep_gas_lpm": 4.0,
+      "fdo2": 1.0,
+      "recirculation_fraction": 0.06,
+      "oxygenator_rated_flow_lpm": 7.0
+    },
+    "active_infusions": {
+      "heparin": 6.5
+    }
+  },
+  "events": [
+    {
+      "id": "thrombosed_oxygenator",
+      "description": "Oxygenator blood-path thrombus: delta-P about 110 mmHg, gas exchange still good",
+      "trigger_time_sec": 0.0,
+      "changes": [
+        {
+          "parameter": "oxygenator_thrombosis_delta_p",
+          "operation": "set",
+          "value": 110.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Pre-oxygenator pressure is up around 340 and the post side hasn't moved, so my delta-P is about 110. It was 30 yesterday at the same flow. There are dark deposits on the inlet side now. Post-oxygenator PO2 is still over 300."
+      }
+    },
+    {
+      "id": "thrombus_progressing",
+      "description": "Thrombus progressing: delta-P about 130, flow falling at the same pump speed",
+      "trigger_time_sec": 240.0,
+      "changes": [
+        {
+          "parameter": "oxygenator_thrombosis_delta_p",
+          "operation": "set",
+          "value": 130.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Delta-P is creeping up again and I'm losing flow at the same RPM. The urine bag looks darker than this morning."
+      }
+    },
+    {
+      "id": "thrombus_critical",
+      "description": "Thrombus near-occlusive: delta-P about 150, post-oxygenator PO2 finally falling",
+      "trigger_time_sec": 420.0,
+      "changes": [
+        {
+          "parameter": "oxygenator_thrombosis_delta_p",
+          "operation": "set",
+          "value": 150.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Delta-P one-fifty. Flow keeps sliding. I want to change this oxygenator before it occludes."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "circuit_gases",
+        "description": "Get pre- and post-oxygenator gases (or a circuit check) within 2 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 120.0,
+        "weight_points": 5.0,
+        "success_condition": "diagnostic('circuit')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "haematology_domain",
+        "description": "Send the haemolysis panel and coagulation tests (pfHb, LDH, platelets, anti-Xa) within 3 min",
+        "target_role": "fellow",
+        "max_latency_sec": 180.0,
+        "weight_points": 10.0,
+        "success_condition": "action('order_lab_panel', panel='hemolysis_bmp') or action('order_lab_panel', panel='coags_act') or action('order_lab_panel', panel='cbc')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "name_thrombosis",
+        "description": "Name it: oxygenator thrombosis or clot, despite the good post-oxygenator PO2",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 5.0,
+        "success_condition": "said('thromb') or said('clot') or said('resistance')",
+        "mode": "achieve"
+      },
+      {
+        "id": "exchange_on_trend",
+        "description": "Exchange the oxygenator within 5 min, before the post-oxygenator PO2 falls",
+        "target_role": "perfusionist",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "action('ecmo_circuit_action', action='exchange_oxygenator')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "fix_anticoagulation",
+        "description": "Address the low anti-Xa: raise the heparin infusion (or switch to bivalirudin) within 6 min",
+        "target_role": "nurse",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_infusion', drug='heparin', rate__gte=8) or action('set_infusion', drug='bivalirudin')",
+        "mode": "achieve",
+        "domain": "Safety & Complications Avoidance"
+      },
+      {
+        "id": "avoid_severe_hypoxaemia",
+        "description": "Avoid SpO2 below 75%",
+        "target_role": "team",
+        "max_latency_sec": 600.0,
+        "weight_points": 5.0,
+        "success_condition": "spo2 < 75",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

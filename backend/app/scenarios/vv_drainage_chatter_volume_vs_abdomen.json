@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "scenario_id": "vv_drainage_chatter_volume_vs_abdomen",
+  "title": "VV-ECMO drainage chatter: same alarm, two different problems",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 22,
+  "clinical_vignette": "Handoff: 44-year-old man, 86 kilos, VV-ECMO day 5 for severe ARDS. Femoral 25 French drainage, jugular return. He was diuresed hard overnight and is about four litres net negative. Over the last hour the flow has fallen to about three litres at 3800 RPM, the drainage pressure reads around minus 165 and the venous line is shaking. The perfusionist is asking whether to turn the pump up.",
+  "learning_objectives": [
+    "Centrifugal pumps are preload-dependent and afterload-sensitive: once drainage is suction-limited, more RPM makes the drainage pressure more negative without adding much flow, and provokes chatter and haemolysis",
+    "First reduce RPM enough to relieve excessive suction, then look for the cause while watching oxygenation and perfusion",
+    "A very negative drainage pressure means excess suction at the drainage site, not necessarily hypovolaemia: separate low circulating volume from obstruction of venous return (intra-abdominal hypertension, cannula position, kinking, size, thrombus)",
+    "Give a cautious volume challenge only when the patient is truly volume depleted (negative balance, small chambers, collapsed IVC, hypotension)",
+    "With a tense abdomen and positive balance, measure bladder pressure and decompress the abdomen; more fluid raises intra-abdominal pressure and worsens drainage"
+  ],
+  "case_summary": {
+    "one_liner": "VV-ECMO day 5 for ARDS; flow is falling and the venous line is chattering.",
+    "presentation": "A 44-year-old man, 86 kg, with severe ARDS after influenza pneumonia, on VV-ECMO for five days with right femoral drainage and right internal jugular return. He was fluid overloaded and has been diuresed aggressively.",
+    "history": [
+      "Influenza pneumonia, severe ARDS, VV-ECMO day 5",
+      "25 Fr femoral drainage (tip intrahepatic IVC), 21 Fr jugular return",
+      "Furosemide infusion overnight: about 4 L net negative in 24 h",
+      "Heparin infusion, anti-Xa in range"
+    ],
+    "support": [
+      "VV-ECMO 3800 RPM, sweep 4 L/min, FDO2 100%",
+      "Lung-rest ventilation: FiO2 40%, PEEP 10",
+      "Norepinephrine 0.08 mcg/kg/min"
+    ],
+    "situation": "Mid-morning. The circuit is alarming for low drainage pressure. The perfusionist is at the console and the bedside nurse can bring fluids, the echo machine and a bladder pressure kit.",
+    "think_about": [
+      "What does a very negative drainage pressure actually measure?",
+      "What happens to flow and to the vein when you add RPM to a suction-limited circuit?",
+      "What different problems can produce the same drainage alarm, and how would you tell them apart at the bedside?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 44,
+    "sex": "M",
+    "weight_kg": 86.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 112.0,
+    "lvef_percent": 58.0,
+    "rvef_percent": 45.0,
+    "svr_dynes": 820.0,
+    "pvr_dynes": 230.0,
+    "blood_volume_ml": 4400.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 18.0,
+    "shunt_fraction": 0.9,
+    "recruitable_shunt_fraction": 0.1,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.8,
+    "baseline_hco3_meq": 30.0,
+    "hemoglobin_g_dl": 11.0,
+    "metabolic_rate_percent": 100.0,
+    "intra_abdominal_pressure_mmhg": 8.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 3800.0,
+      "sweep_gas_lpm": 4.0,
+      "fdo2": 1.0,
+      "recirculation_fraction": 0.05,
+      "oxygenator_rated_flow_lpm": 7.0,
+      "cannulae": {
+        "configuration": "VV_Fem_Jugular",
+        "drainage": {
+          "site": "Right Femoral Vein",
+          "size_fr": 25,
+          "tip": "Intrahepatic IVC"
+        },
+        "ret": {
+          "site": "Right Internal Jugular Vein",
+          "size_fr": 21,
+          "tip": "SVC/RA Junction"
+        },
+        "tip_separation_cm": 12
+      }
+    },
+    "active_infusions": {
+      "norepinephrine": 0.08,
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "chatter_hypovolaemic",
+      "description": "Phase 1 (Patient A): suction-limited drainage after aggressive diuresis",
+      "trigger_time_sec": 0.0,
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "I'm at 3800 and only getting about three litres. Drainage pressure is minus 165 and the venous line is chattering. He's four litres negative since last night. Do you want me to go up on the RPM to get the flow back?"
+      }
+    },
+    {
+      "id": "suction_worse",
+      "description": "Excess suction: drainage pressure beyond -200 mmHg",
+      "trigger_time_sec": 15.0,
+      "trigger_condition": "p_ven < -200 and t < 500",
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Drainage is past minus 200 now, the lines are kicking hard and I've barely gained any flow. The urine in the bag is turning pink."
+      }
+    },
+    {
+      "id": "two_days_later",
+      "description": "Phase 2 (Patient B), two days later: septic resuscitation, ileus, tense abdomen, about 7 L positive",
+      "trigger_time_sec": 540.0,
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 700
+        },
+        {
+          "parameter": "intra_abdominal_pressure_mmhg",
+          "operation": "set",
+          "value": 22
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 100
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 480
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "Picking up two days later: he had a septic episode with a lot of fluid and is now about seven litres positive. He has an ileus, big NG output, and his belly is tight and distended. The circuit is chattering again with the same low drainage alarm. Last time fluid fixed it, so the resident wants to give a litre."
+      }
+    },
+    {
+      "id": "abdomen_tighter",
+      "description": "Intra-abdominal pressure above 24 mmHg",
+      "trigger_time_sec": 540.0,
+      "trigger_condition": "iap > 24",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "His abdomen is rock hard now, the urine output has stopped and the ventilator pressures are up."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "reduce_rpm_first",
+        "description": "Reduce pump speed (to 3600 RPM or less) within 2 min to relieve the suction",
+        "target_role": "perfusionist",
+        "max_latency_sec": 120.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_ecmo', rpm__lte=3600)",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "look_for_cause",
+        "description": "Assess the cause at the bedside (echo for chamber size, IVC and cannula position) within 4 min",
+        "target_role": "fellow",
+        "max_latency_sec": 240.0,
+        "weight_points": 5.0,
+        "success_condition": "diagnostic('tee') or diagnostic('circuit') or diagnostic('iap')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "cautious_volume",
+        "description": "Patient A: give a cautious volume challenge (500 mL or less) within 5 min",
+        "target_role": "nurse",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "action('administer_bolus', ml__lte=500) or action('transfuse_blood_product', product='prbc')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "measure_iap",
+        "description": "Patient B: measure bladder pressure within 3 min of the tense abdomen",
+        "target_role": "nurse",
+        "max_latency_sec": 180.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('iap')",
+        "mode": "achieve",
+        "anchor_event_id": "two_days_later",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "decompress_abdomen",
+        "description": "Patient B: lower the abdominal pressure (decompression, paralysis) within 6 min",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 15.0,
+        "success_condition": "action('bedside_care', action='abdominal_decompression') or action('bedside_care', action='neuromuscular_blockade')",
+        "mode": "achieve",
+        "anchor_event_id": "two_days_later",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_the_difference",
+        "description": "Say out loud why the second chatter is different: abdominal pressure / compartment, not low volume",
+        "target_role": "team",
+        "max_latency_sec": 360.0,
+        "weight_points": 5.0,
+        "success_condition": "said('abdom') or said('compartment') or said('bladder')",
+        "mode": "achieve",
+        "anchor_event_id": "two_days_later"
+      },
+      {
+        "id": "avoid_rpm_chase",
+        "description": "Do not chase the lost flow with more RPM (4200 or more)",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_ecmo', rpm__gte=4200)",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

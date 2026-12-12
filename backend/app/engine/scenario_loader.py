@@ -40,6 +40,7 @@ from app.engine.mcs_coupling import LACTATE_BASELINE, MCSSimulation
 from app.engine.oxygenation import saturation
 from app.models.commands import (
     Command,
+    SetECMO,
     GiveVolume,
     InjectFault,
     SetHeartMate3,
@@ -139,7 +140,7 @@ def purge_resistance_for(pressure_mmhg: float, dextrose_percent: int = 20) -> fl
     return max(1.0, pressure_mmhg / (120.0 * visc))  # purge flow at its 2 mL/hr floor
 
 
-def membrane_clot_for(sim: MCSSimulation, target_delta_p: float) -> float:
+def membrane_clot_for(sim: MCSSimulation, target_delta_p: float, attr: str = "membrane_clot") -> float:
     """Clot severity that gives this transmembrane pressure at the current site pressures.
 
     Clotting raises membrane resistance *and* lowers pump flow, so solve on a copy of the
@@ -153,7 +154,7 @@ def membrane_clot_for(sim: MCSSimulation, target_delta_p: float) -> float:
 
     def delta_p(clot: float) -> float:
         probe = copy.deepcopy(sim.ecmo)
-        probe.membrane_clot = clot
+        setattr(probe, attr, clot)
         q = probe.compute_flow(pr.sv, ret)
         return probe.membrane_resistance * q
 
@@ -295,6 +296,10 @@ def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
     if b.metabolic_rate_percent != 100.0:
         sim.gas.params.vo2_ml_min = 2.5 * b.metabolic_rate_percent
         sim.gas.params.vco2_ml_min = 2.0 * b.metabolic_rate_percent
+    sim.intra_abdominal_pressure = b.intra_abdominal_pressure_mmhg
+    sim.labs.seed_hemolysis(b.plasma_free_hb_mg_dl, b.ldh_u_l)
+    # Anticoagulant levels start at the steady state of the running infusion (not from zero).
+    sim.labs.anti_xa = 0.028 * defn.initial_devices.active_infusions.heparin
     spec = (d.va_ecmo.cannulae if d.va_ecmo else d.vv_ecmo.cannulae if d.vv_ecmo else None)
     if spec is not None and sim.ecmo:
         apply_cannulae(sim, spec, d.vv_ecmo.recirculation_fraction if d.vv_ecmo and spec.tip_separation_cm is None else None)
@@ -318,11 +323,13 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
             spo2=100 * g.spo2_upper, spo2_lower=100 * g.spo2_lower, svo2=100 * g.svo2,
             co=h.total_systemic_flow, native_co=h.native_cardiac_output, lvef=100 * h.lv_ejection_fraction,
             av_closed=h.aortic_valve_closed, lactate=sim.lactate, paco2=g.paco2,
+            papi=(h.pa_systolic - h.pa_diastolic) / max(h.cvp, 1.0),
         )
+    env["iap"] = sim.intra_abdominal_pressure
     if sim.ecmo:
         e = sim.ecmo
         env.update(ecmo_flow=e.flow_lpm, ecmo_delta_p=e.transmembrane_pressure, recirculation=e.recirculation,
-                   ecmo_sweep=e.sweep_lpm, oxygenators=e.oxygenator_count)
+                   ecmo_sweep=e.sweep_lpm, oxygenators=e.oxygenator_count, p_ven=e.mean_inlet)
         g = sim.gas
         if g.pre_oxy_po2 is not None and g.post_oxy_po2 is not None:
             env.update(pre_oxy_sat=100 * saturation(g.pre_oxy_po2), post_oxy_sat=100 * saturation(g.post_oxy_po2))
@@ -481,6 +488,26 @@ class DefinitionRuntime:
                     raise ValueError("no ECMO")
                 target = new(sim.ecmo.transmembrane_pressure)
                 return [InjectFault(fault="ecmo_membrane_clot", severity=membrane_clot_for(sim, target))]
+            case "oxygenator_thrombosis_delta_p":
+                if sim.ecmo is None:
+                    raise ValueError("no ECMO")
+                target = new(sim.ecmo.transmembrane_pressure)
+                return [InjectFault(fault="oxygenator_thrombosis", severity=membrane_clot_for(sim, target, attr="oxygenator_thrombus"))]
+            case "oxygenator_co2_failure":
+                return [InjectFault(fault="oxygenator_co2_failure", severity=float(ch.value))]  # type: ignore[arg-type]
+            case "sweep_delivery_loss":
+                return [InjectFault(fault="sweep_delivery_failure", severity=float(ch.value))]  # type: ignore[arg-type]
+            case "intra_abdominal_pressure_mmhg":
+                sim.intra_abdominal_pressure = _clamp(new(sim.intra_abdominal_pressure), 0, 40)
+                return []
+            case "ecmo_rpm":
+                if sim.ecmo is None:
+                    raise ValueError("no ECMO")
+                return [SetECMO(rpm=_clamp(new(sim.ecmo.rpm), 1000, 5000))]
+            case "heparin_units_kg_hr":
+                from app.engine.pharmacology import Drug as _Drug
+
+                return [SetInfusion(drug="heparin", rate=_clamp(new(sim.drugs.infusions[_Drug.HEPARIN].rate), 0, 40))]
             case "vv_recirculation_fraction":
                 if sim.ecmo is None:
                     raise ValueError("no ECMO")

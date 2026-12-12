@@ -102,11 +102,13 @@ class RenalModel:
         h = sim.hemodynamics
         if h is None:
             return 0.0
-        self.rpp = h.mean_arterial_pressure - h.cvp
+        # Renal venous outflow pressure: the higher of CVP and intra-abdominal pressure (abdominal compartment).
+        venous = max(h.cvp, getattr(sim, "intra_abdominal_pressure", 0.0))
+        self.rpp = h.mean_arterial_pressure - venous
         ci = h.total_systemic_flow / max(sim.labs.bsa, 1.0)
         f_p = _smoothstep((self.rpp - 35.0) / 30.0)
         f_q = min(1.0, max(0.0, ci / 2.2))
-        f_c = min(1.0, max(0.25, 1.0 - 0.05 * max(0.0, h.cvp - 12.0)))
+        f_c = min(1.0, max(0.25, 1.0 - 0.05 * max(0.0, venous - 12.0)))
         perfusion = f_p * f_q
         self.gfr = GFR_NORMAL * perfusion * f_c * (1.0 - self.injury)
 
@@ -137,7 +139,7 @@ class RenalModel:
         self.intake_ml += maint
         return maint - urine
 
-    def status(self, crrt_net_uf_ml_h: float = 0.0) -> RenalStatus:
+    def status(self, crrt_net_uf_ml_h: float = 0.0, iap: float = 7.0) -> RenalStatus:
         uo = self.urine_ml_h or 0.0
         return RenalStatus(
             urine_ml_h=round(uo),
@@ -151,6 +153,7 @@ class RenalModel:
             maintenance_ml_h=round(self.maintenance_ml_h or 0.0),
             gfr_ml_min=round(self.gfr, 1),
             renal_perfusion_pressure=round(self.rpp),
+            intra_abdominal_pressure=round(iap, 1),
             injury=round(self.injury, 2),
             diuretic_effect=round(self.diuretic_effect, 2),
             time_scale=FLUID_TIME_SCALE,

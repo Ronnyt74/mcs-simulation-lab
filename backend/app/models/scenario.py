@@ -72,6 +72,9 @@ class PatientBaseline(_Strict):
     hemoglobin_g_dl: float = Field(default=12.0, ge=5, le=18, description="Starting haemoglobin; feeds O2 content, DO2 and lactate.")
     platelets_k_ul: float = Field(default=220.0, ge=10, le=600, description="Starting platelet count, x10^3/uL.")
     metabolic_rate_percent: float = Field(default=100.0, ge=50, le=250, description="O2 consumption and CO2 production vs a resting adult (fever, sepsis, shivering raise it).")
+    intra_abdominal_pressure_mmhg: float = Field(default=7.0, ge=0, le=40, description="Bladder pressure; > 12 = intra-abdominal hypertension (squeezes the IVC around a femoral drainage cannula, kidneys).")
+    plasma_free_hb_mg_dl: float | None = Field(default=None, ge=0, le=300, description="Starting plasma-free Hb when haemolysis is already under way (default normal).")
+    ldh_u_l: float | None = Field(default=None, ge=100, le=5000, description="Starting LDH (default normal).")
     arterial_line_damping: Literal["optimal", "underdamped", "overdamped"] | None = Field(
         default=None, description="Arterial-line transducer response; None = chosen per case.")
     aortic_stenosis: bool = Field(default=False, description="Arterial line shows a slow, late-peaking (parvus et tardus) upstroke.")
@@ -172,6 +175,9 @@ class ActiveInfusions(_Strict):
     epinephrine: float = Field(default=0, ge=0, le=0.5, description="mcg/kg/min")
     vasopressin: float = Field(default=0, ge=0, le=0.1, description="units/min")
     heparin: float = Field(default=0, ge=0, le=40, description="units/kg/hr")
+    milrinone: float = Field(default=0, ge=0, le=0.75, description="mcg/kg/min")
+    esmolol: float = Field(default=0, ge=0, le=300, description="mcg/kg/min")
+    inhaled_nitric_oxide: float = Field(default=0, ge=0, le=40, description="ppm")
 
 
 class InitialDeviceState(_Strict):
@@ -202,11 +208,14 @@ EventParameter = Literal[
     "iabp_helium_leak", "iabp_trigger_loss", "iabp_inflation_offset_ms", "iabp_deflation_offset_ms",
     "hm3_outflow_obstruction", "hm3_thrombosis", "hm3_driveline_disconnect",
     "hit_onset",
+    "intra_abdominal_pressure_mmhg", "oxygenator_thrombosis_delta_p", "oxygenator_co2_failure", "sweep_delivery_loss",
+    "heparin_units_kg_hr", "ecmo_rpm",
 ]
 FLAG_PARAMETERS = {"impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
-SEVERITY_PARAMETERS = {"hm3_outflow_obstruction", "hm3_thrombosis"}
+SEVERITY_PARAMETERS = {"hm3_outflow_obstruction", "hm3_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss"}
 DEVICE_OF_PARAMETER = {
     "ecmo_delta_p": "ecmo", "vv_recirculation_fraction": "vv_ecmo",
+    "oxygenator_thrombosis_delta_p": "ecmo", "ecmo_rpm": "ecmo", "oxygenator_co2_failure": "ecmo", "sweep_delivery_loss": "ecmo",
     "impella_malpositioned": "impella", "impella_purge_pressure_mmhg": "impella",
     "iabp_helium_leak": "iabp", "iabp_trigger_loss": "iabp", "iabp_inflation_offset_ms": "iabp", "iabp_deflation_offset_ms": "iabp",
     "hm3_outflow_obstruction": "heartmate3", "hm3_thrombosis": "heartmate3", "hm3_driveline_disconnect": "heartmate3",
@@ -224,6 +233,11 @@ class ParameterChange(_Strict):
     takes a rhythm name; ecmo_delta_p is the target transmembrane pressure in mmHg; metabolic_rate_percent is O2
     consumption / CO2 production vs rest (100); hemoglobin_g_dl changes red-cell mass at constant volume (occult
     bleeding replaced by crystalloid, or haemolysis); vent_rate_bpm / vent_tidal_volume_ml change the ventilator.
+    oxygenator_thrombosis_delta_p is the target delta-P from blood-path thrombus (hydraulic failure: haemolysis, platelet
+    consumption, gas exchange largely kept); oxygenator_co2_failure (0-1) blocks membrane CO2 removal with O2 transfer kept;
+    sweep_delivery_loss (0-1) is set sweep lost before the oxygenator (kinked line, condensate: the gas check fixes it);
+    intra_abdominal_pressure_mmhg is bladder pressure; heparin_units_kg_hr changes the heparin infusion; ecmo_rpm is a scripted
+    pump-speed change made off screen (e.g. the night team turned the pump up before the handoff).
     """
 
     parameter: EventParameter
@@ -293,7 +307,7 @@ def _command_types() -> set[str]:
 
 COMMAND_TYPES = _command_types()
 BREACH_KEYS = {b.key for b in BREACHES}
-DIAGNOSTIC_KINDS = {"abg", "tee", "circuit", "ramp", "labs"}
+DIAGNOSTIC_KINDS = {"abg", "tee", "circuit", "ramp", "labs", "iap"}
 
 
 def _check_action(args: list, kw: dict) -> None:
