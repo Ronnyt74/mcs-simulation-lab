@@ -56,7 +56,7 @@ from app.engine.sim_runner import NullPublisher, Publisher, RedisPublisher, SimR
 from app.models.commands import ClientMessage, Command
 from app.models.debrief import DebriefReport
 from app.engine.echo_window import tte_context
-from app.models.telemetry import BloodGas, CommandAck, CommandError, CXRStudy, LabReportOut, PacemakerStatus, TTEContext
+from app.models.telemetry import BloodGas, CommandAck, CommandError, CXRStudy, ECGStudy, LabReportOut, PacemakerStatus, TTEContext
 from app.models.team import ClientTeam, TeamAck
 from app.models.timeline import SYSTEM_ACTOR as SYSTEM_ACTOR_REF
 from app.models.timeline import Actor, ClientTranscript, TimelineEntry, TranscriptIn
@@ -482,6 +482,14 @@ async def restart_case(room_id: str, body: CaseControlIn | None = None) -> dict:
     manager.care_teams.pop(room_id, None)  # drop pending read-backs / confirmations
     await room.restart(body.actor if body else None)
     return {"restarted": True, "scenario_id": room.scenario.id}
+
+
+@app.get("/api/rooms/{room_id}/ecg")
+def get_ecg(room_id: str) -> list[ECGStudy]:
+    """12-lead EKGs for this room, newest first (tracing and measurements once printed)."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    sim = room.sim
+    return [sim.ecg_out(e) for e in reversed(sim.ecg_studies)]
 
 
 @app.get("/api/rooms/{room_id}/cxr")

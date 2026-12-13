@@ -89,6 +89,9 @@ class ConductionSystem:
         self.pacer: TemporaryPacemaker | None = None
         self.events: deque[DepolEvent] = deque(maxlen=16)
         self.spikes: list[str] = []  # pacing spikes not yet drawn on the ECG
+        # Longer history for the 12-lead EKG (a 10 s acquisition): depolarisations and delivered pacing spikes.
+        self.history: deque[DepolEvent] = deque(maxlen=192)
+        self.spike_history: deque[tuple[float, str]] = deque(maxlen=192)
         self.resp_period = 60.0 / SPONTANEOUS_RESP_RATE
         self.v_count = 0
         self.t_last_v = 0.0
@@ -102,7 +105,7 @@ class ConductionSystem:
         self._af_next = 0.0
         self.period = 60.0 / params.heart_rate * (afib_rr_factor(0) if params.rhythm == "afib_rvr" else 1.0)
         self._schedule_atria(params, 0.0, initial=True)
-        self.events.append(DepolEvent(0.0, "V", self.v_kind, self.period))
+        self._push(DepolEvent(0.0, "V", self.v_kind, self.period))
         if params.rhythm == "junctional":
             self._atrial_depol(0.0, "retro")
 
@@ -127,7 +130,11 @@ class ConductionSystem:
 
     def _atrial_depol(self, t: float, kind: str) -> None:
         self.t_last_a = t
-        self.events.append(DepolEvent(t, "A", kind))
+        self._push(DepolEvent(t, "A", kind))
+
+    def _push(self, ev: DepolEvent) -> None:
+        self.events.append(ev)
+        self.history.append(ev)
 
     def on_params_changed(self, old: CirculationParams, new: CirculationParams, t: float) -> None:
         if old.rhythm != new.rhythm:
@@ -185,7 +192,7 @@ class ConductionSystem:
                 pc.ventricular_depolarised(t)
             pc.record_beat(kind == "paced")
         self.period = min(3.0, max(0.25, self._predict_next_v(p, t) - t))
-        self.events.append(DepolEvent(t, "V", kind, self.period))
+        self._push(DepolEvent(t, "V", kind, self.period))
         if p.rhythm == "junctional" and t - self.t_last_a >= A_REFRACTORY_S:
             self._atrial_depol(t, "retro")
 
@@ -223,6 +230,7 @@ class ConductionSystem:
                 delivering = pc.delivering
                 if delivering:
                     self.spikes.append(ch)
+                    self.spike_history.append((t, ch))
                 if ch == "A":
                     cap = delivering and pc.captures("A") and r != "afib_rvr" and t - self.t_last_a >= A_REFRACTORY_S
                     pc.record_capture("A", cap)

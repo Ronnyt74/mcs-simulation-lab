@@ -30,7 +30,7 @@ from pydantic import TypeAdapter
 from app.ai.describe import describe
 from app.ai.escalation import AlarmEscalator
 from app.ai.respiratory import RespiratoryTherapist
-from app.engine.event_logger import SessionEventLogger
+from app.engine.event_logger import SessionEventLogger, fmt_t
 from app.models.commands import Command
 from app.models.telemetry import RoomState, RoomWelcome, SimTick
 from app.models.timeline import (
@@ -157,6 +157,7 @@ class SimRunner:
         self.ended = False
         self._labs_announced: set[int] = set()
         self._cxr_announced: set[int] = set()
+        self._ecg_announced: set[int] = set()
         self.team.reset()
 
     @property
@@ -234,6 +235,7 @@ class SimRunner:
                 self.record("speech", callout_actor(ev.callout_role), ev.callout, "ai")
         self._announce_lab_results()
         self._announce_cxr()
+        self._announce_ecg()
         frame = self.sim.frame()
         self.last_frame = frame
         self.events.on_frame(self.tick_index * TICK_S, frame)
@@ -269,6 +271,23 @@ class SimRunner:
             self._cxr_announced.add(sid)
             actor = AI_NURSE if self.ai_covers(AI_NURSE) else SYSTEM_ACTOR
             self.record("result", actor, f"CXR #{sid}: " + " ".join(findings.impression[:3]), "ai" if actor is AI_NURSE else "scenario")
+
+    def _announce_ecg(self) -> None:
+        """A printed 12-lead lands on the timeline with rhythm and rate only: the team reads the tracing.
+        The cart's full read goes to the session log for the debrief."""
+        sim = self.sim
+        for e in sim.ecg_studies:
+            if e["id"] in self._ecg_announced or e["data"] is None or e["result_at"] > sim.time:
+                continue
+            self._ecg_announced.add(e["id"])
+            d = e["data"]
+            actor = AI_NURSE if self.ai_covers(AI_NURSE) else SYSTEM_ACTOR
+            rate = d["measurements"].vent_rate
+            self.record("result", actor, f"EKG #{e['id']}: 12-lead printed, ventricular rate {rate}. Tracing is up for review.",
+                        "ai" if actor is AI_NURSE else "scenario")
+            t = self.tick_index * TICK_S
+            self.events.ecg_reads.append({"t_s": round(t, 2), "t": fmt_t(t), "id": e["id"], "rhythm": d["rhythm"],
+                                          "impression": list(d["impression"])})
 
     def end_session(self) -> dict:
         """Freeze the drill and return its structured session log (with the replayable command log)."""

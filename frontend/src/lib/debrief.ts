@@ -112,6 +112,7 @@ export interface SessionLog {
   }[];
   communications: { t_s: number; t: string; kind: string; actor: LogActor; text: string; channel: string; to?: LogActor; ref?: string }[];
   diagnostics: { t_s: number; t: string; type: string; actor: LogActor }[];
+  ecg_reads?: { t_s: number; t: string; id: number; rhythm: string; impression: string[] }[];
   trends: { t_s: number; map: number; pcwp: number; total_flow: number; spo2: number }[];
 }
 

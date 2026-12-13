@@ -44,7 +44,11 @@
     "lv_edpvr_a": 0.4,
     "lv_edpvr_b": 0.03,
     "svr": 0.42,
-    "extra_volume_ml": 400
+    "extra_volume_ml": 400,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "acute"
+    }
   },
   "devices": {
     "ecmo": {

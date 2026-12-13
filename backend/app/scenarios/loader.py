@@ -18,6 +18,7 @@ from app.engine.arterial_waveform import ArterialMorphology, morphology_for_pati
 from app.engine.mcs_coupling import MCSSimulation
 from app.engine.patients import PRESETS
 from app.models.commands import Command
+from app.models.ecg import ECGSubstrate
 from app.models.scenario import CaseSummary, ScenarioDefinition
 
 SCENARIO_DIR = Path(__file__).parent
@@ -68,6 +69,7 @@ class PatientOverrides(_Model):
     renal_injury: float | None = Field(default=None, ge=0, le=0.95, description="Established acute kidney injury at start (0-0.95).")
     creatinine: float | None = Field(default=None, ge=0.3, le=12, description="mg/dL at scenario start.")
     potassium: float | None = Field(default=None, ge=2.5, le=8, description="mmol/L at scenario start.")
+    ecg: ECGSubstrate | None = Field(default=None, description="Fixed ECG background for the 12-lead (infarct, BBB, LVH...).")
     hco3_base: float | None = Field(default=None, ge=8, le=35, description="Bicarbonate at baseline lactate (lower = metabolic acidosis).")
 
 
@@ -308,6 +310,9 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     sim.time_origin = sim.time
     sim.renal.recapture()
     sim.cxr_tracker.oedema = None  # the case opens with an established picture: no radiographic lag
+    sim.ecg_substrate = o.ecg or ECGSubstrate()
+    sim.ecg_seed = sum((i + 1) * ord(ch) for i, ch in enumerate(scenario.id)) % 9973
+    sim.patient_age = scenario.identity.age_years
     return runner
 
 

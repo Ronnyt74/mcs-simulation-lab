@@ -25,6 +25,8 @@ from dataclasses import replace
 from app.engine.arterial_waveform import NEUTRAL, ArterialLineShaper, ArterialMorphology
 from app.engine.circulation import LA, PA, RA, CirculationParams, ExternalFlows
 from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
+from app.engine import ecg12
+from app.models.ecg import ECGSubstrate
 from app.engine.devices.crrt import CIRCUIT_VOLUME_ML, CRRT
 from app.engine.devices.heartmate3 import HeartMate3
 from app.engine.devices.iabp import IABP
@@ -57,6 +59,7 @@ from app.models.commands import (
     SetInfusion,
     InjectFault,
     OrderCXR,
+    OrderECG,
     OrderLabPanel,
     SetECMO,
     RemoveDevice,
@@ -87,6 +90,7 @@ from app.models.telemetry import (
     CRRTLimb,
     CXRFindings,
     CXRStudy,
+    ECGStudy,
     DistalPerfusionOut,
     ECMOCircuitMap,
     MixingZone,
@@ -221,6 +225,11 @@ class MCSSimulation:
         self.cxr_tracker = CXRTracker()
         self.chest_tubes: dict[str, str] = {}  # site -> route (subxiphoid | lateral); radiographic only
         self.cxr_studies: list[tuple[int, float, float, CXRFindings]] = []  # id, shot at, resulted at, findings
+        # 12-lead EKGs: {"id", "ordered", "acquire_at", "result_at", "data" (None until recorded)}
+        self.ecg_studies: list[dict] = []
+        self.ecg_substrate = ECGSubstrate()  # scenario sets infarct / BBB / LVH background
+        self.ecg_seed = 1
+        self.patient_age = 58
         self._refill_pending_ml = 0.0
         self.last_cannula_change: str | None = None
         self.pending_results: list[str] = []  # bedside findings to put on the timeline after the action
@@ -654,6 +663,7 @@ class MCSSimulation:
         self._update_lactate(h.total_systemic_flow, T)
         self.labs.update(self, T)
         self.cxr_tracker.update(self, T)
+        self._record_ecgs()
         self._renal_beat(h, T)
 
         self._update_drugs_and_fluids(T)
@@ -1227,7 +1237,33 @@ class MCSSimulation:
             pacemaker=self.pacemaker.status() if self.pacemaker is not None else None,
             cxr_resulted=sum(1 for c in self.cxr_studies if c[2] <= self.time),
             cxr_pending=sum(1 for c in self.cxr_studies if c[2] > self.time),
+            ecg_resulted=sum(1 for e in self.ecg_studies if e["data"] is not None and e["result_at"] <= self.time),
+            ecg_pending=sum(1 for e in self.ecg_studies if e["data"] is None or e["result_at"] > self.time),
         )
+
+    def order_ecg(self) -> ECGStudy:
+        if self.hemodynamics is None:
+            raise ValueError("No completed heartbeat yet; record again in a moment")
+        now = self.time
+        acq = now + ecg12.EKG_ACQUIRE_DELAY_S
+        self.ecg_studies.append({"id": len(self.ecg_studies) + 1, "ordered": now, "acquire_at": acq,
+                                 "result_at": acq + ecg12.EKG_PRINT_S, "data": None})
+        return self.ecg_out(self.ecg_studies[-1])
+
+    def _record_ecgs(self) -> None:
+        for e in self.ecg_studies:
+            if e["data"] is None and self.time >= e["acquire_at"]:
+                e["data"] = ecg12.acquire(self)
+                e["acquire_at"] = self.time
+                e["result_at"] = self.time + ecg12.EKG_PRINT_S
+
+    def ecg_out(self, e: dict) -> ECGStudy:
+        o = self.time_origin
+        done = e["data"] is not None and e["result_at"] <= self.time
+        base = dict(id=e["id"], ordered_at_s=round(e["ordered"] - o, 1), result_at_s=round(e["result_at"] - o, 1), resulted=done)
+        if not done:
+            return ECGStudy(**base)
+        return ECGStudy(**base, acquired_at_s=round(e["acquire_at"] - o, 1), **e["data"])
 
     def order_cxr(self) -> CXRStudy:
         findings = cxr_findings(self)
@@ -1560,6 +1596,8 @@ class MCSSimulation:
                 self.last_lab = self.labs.order(self, cmd.panel, cmd.stat)
             case OrderCXR():
                 self.order_cxr()
+            case OrderECG():
+                self.order_ecg()
             case TransfuseBloodProduct():
                 ml = PRODUCT_ML[cmd.product] * cmd.units
                 c.add_volume(ml)

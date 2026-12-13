@@ -28,6 +28,7 @@ from app.engine.expressions import (
 )
 from app.models.commands import Command
 from app.models.debrief import Domain
+from app.models.ecg import ECGSubstrate
 
 Difficulty = Literal["junior_fellow", "senior_fellow", "multidisciplinary_crisis"]
 Rhythm = Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"]
@@ -58,6 +59,7 @@ class PatientBaseline(_Strict):
     pvr_dynes: float = Field(ge=40, le=800, description="Pulmonary vascular resistance, dyn·s·cm⁻⁵.")
     blood_volume_ml: float = Field(ge=2500, le=6500, description="Total circulating blood volume (normal adult ~4800-5000 mL).")
     native_rhythm: Rhythm = "sinus"
+    ecg: ECGSubstrate | None = Field(default=None, description="Fixed ECG background (infarct, bundle branch block, LVH...) for the 12-lead.")
     pericardial_pressure_mmhg: float = Field(default=0.0, ge=0, le=30, description="> 0 models tamponade physiology.")
     # Pulmonary & metabolic
     lung_compliance_ml_cmh2o: float = Field(ge=10, le=100)
@@ -308,7 +310,7 @@ def _command_types() -> set[str]:
 
 COMMAND_TYPES = _command_types()
 BREACH_KEYS = {b.key for b in BREACHES}
-DIAGNOSTIC_KINDS = {"abg", "tee", "circuit", "ramp", "labs", "iap", "cxr", "vent"}
+DIAGNOSTIC_KINDS = {"abg", "tee", "circuit", "ramp", "labs", "iap", "cxr", "ecg", "vent"}
 
 
 def _check_action(args: list, kw: dict) -> None:

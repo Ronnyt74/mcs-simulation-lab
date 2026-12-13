@@ -38,6 +38,7 @@ from app.models.commands import (
     InsertLVVent,
     SetLVVent,
     OrderCXR,
+    OrderECG,
     OrderLabPanel,
     SetECMO,
     SetHeartMate3,
@@ -64,7 +65,7 @@ DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin",
 LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport", "cardiac_output_study"]
 BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
 FluidType = Literal["crystalloid", "albumin", "prbc"]
-DiagnosticType = Literal["abg", "tee_status", "circuit_check", "renal_check", "cxr"]
+DiagnosticType = Literal["abg", "tee_status", "circuit_check", "renal_check", "cxr", "ecg"]
 IabpRatio = Literal["1:1", "1:2", "1:3"]
 IABP_OFFSET_LIMIT_MS = 100
 HM3_TYPICAL_RPM = (4800, 6200)
@@ -100,6 +101,7 @@ TOOL_OWNER: dict[str, Actor] = {
     "administer_diuretic": AI_NURSE,
     "request_diagnostic_update:renal_check": AI_NURSE,
     "request_diagnostic_update:cxr": AI_NURSE,
+    "request_diagnostic_update:ecg": AI_NURSE,
     "adjust_pacemaker": AI_NURSE,
     "pacemaker_check": AI_NURSE,
 }
@@ -539,6 +541,12 @@ class ToolBridge:
             except ValueError as exc:
                 return await self._say("clarify", ToolResult("refused", owner, f"Unable: {exc}"))
             return await self._say("readback", ToolResult("ok", owner, "Portable chest film shot; images up in about a minute."))
+        if type == "ecg":
+            try:
+                await self.port.submit(OrderECG(), owner, self.channel)
+            except ValueError as exc:
+                return await self._say("clarify", ToolResult("refused", owner, f"Unable: {exc}"))
+            return await self._say("readback", ToolResult("ok", owner, "Getting a 12-lead now; leads on, it will print in about thirty seconds."))
         if frame is None or frame.hemodynamics is None:
             return await self._say("result", ToolResult("info", owner, "No reading yet, give me a few seconds."))
         h = frame.hemodynamics
@@ -1360,7 +1368,7 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"action": "exchange_oxygenator|deair_circuit|add_parallel_oxygenator|remove_parallel_oxygenator", "confirmed": "boolean"},
     },
     "request_diagnostic_update": {
-        "description": "abg (RT draws an arterial gas and says what vent settings it was on), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP / CRRT console), renal_check (RN reads the urine output, fluid balance and CRRT), cxr (portable chest X-ray).",
-        "parameters": {"type": "abg|tee_status|circuit_check|renal_check|cxr", "site": "right_radial|femoral (abg only)"},
+        "description": "abg (RT draws an arterial gas and says what vent settings it was on), tee_status (current echo findings), circuit_check (perfusionist reads out the circuit, or the RN reads the LVAD / IABP / CRRT console), renal_check (RN reads the urine output, fluid balance and CRRT), cxr (portable chest X-ray), ecg (12-lead EKG).",
+        "parameters": {"type": "abg|tee_status|circuit_check|renal_check|cxr|ecg", "site": "right_radial|femoral (abg only)"},
     },
 }

@@ -32,7 +32,7 @@
   },
   "identity": {"synthetic_id": "SIM-PRE-107", "display_name": "Synthetic Patient Quentin", "age_years": 57, "sex": "M", "weight_kg": 82},
   "preset": "cardiogenic_shock",
-  "overrides": {"extra_volume_ml": 400, "initial_lactate": 2.8, "hemoglobin": 9.0, "intubated": true},
+  "overrides": {"ecg": {"pericarditis": true}, "extra_volume_ml": 400, "initial_lactate": 2.8, "hemoglobin": 9.0, "intubated": true},
   "devices": {
     "chest_tubes": ["mediastinal", "pericardial", "right_pleural", "left_pleural"],
     "temporary_lvad": {"speed_rpm": 3600, "inflow_site": "la"},

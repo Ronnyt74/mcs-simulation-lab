@@ -58,5 +58,11 @@
         "severity": 0.5
       }
     }
-  ]
+  ],
+  "overrides": {
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "old"
+    }
+  }
 }

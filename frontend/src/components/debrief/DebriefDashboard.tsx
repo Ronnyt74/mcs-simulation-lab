@@ -343,6 +343,19 @@ export default function DebriefDashboard({
               <h3 className="mb-2 font-semibold">Event timeline</h3>
               <EventTimelineChart session={session} />
             </section>
+            {session.ecg_reads && session.ecg_reads.length > 0 && (
+              <section aria-label="12-lead EKGs">
+                <h3 className="mb-2 font-semibold">12-lead EKGs: what the tracing showed</h3>
+                <ul className="space-y-2 text-sm">
+                  {session.ecg_reads.map((e) => (
+                    <li key={e.id} className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
+                      <span className="font-mono text-white/60">{e.t}</span> <span className="font-semibold">EKG #{e.id}</span>
+                      <span className="text-white/80">: {e.impression.join("; ")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <section aria-label="Coaching" className="grid gap-6 xl:grid-cols-2">
               <div>
                 <h3 className="mb-2 font-semibold">Critical action checklist</h3>

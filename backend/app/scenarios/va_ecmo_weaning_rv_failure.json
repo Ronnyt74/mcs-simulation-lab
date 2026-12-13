@@ -56,7 +56,10 @@
     "baseline_lactate_mmol": 1.2,
     "baseline_hco3_meq": 24.0,
     "hemoglobin_g_dl": 10.5,
-    "metabolic_rate_percent": 100.0
+    "metabolic_rate_percent": 100.0,
+    "ecg": {
+      "myocarditis": true
+    }
   },
   "initial_devices": {
     "va_ecmo": {

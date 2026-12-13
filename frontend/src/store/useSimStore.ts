@@ -11,6 +11,7 @@ import type {
   BloodGas,
   BloodProduct,
   CXRStudy,
+  ECGStudy,
   Command,
   Drug,
   Hm3Changes,
@@ -80,6 +81,7 @@ interface SimState {
   labs: LabReport[];
   /** Portable chest films, newest first. */
   cxr: CXRStudy[];
+  ecg: ECGStudy[];
   /** Closed-loop order / event timeline for this room (oldest first). */
   timeline: TimelineEntry[];
   /** Who is at this browser (timeline attribution, LiveKit identity). */
@@ -152,6 +154,7 @@ interface SimState {
   _upsertLab: (r: LabReport) => void;
   _setLabs: (labs: LabReport[]) => void;
   _setCxr: (cxr: CXRStudy[]) => void;
+  _setEcg: (ecg: ECGStudy[]) => void;
   _clearRoomData: () => void;
   _setTimeline: (entries: TimelineEntry[]) => void;
   _addTimeline: (entry: TimelineEntry) => void;
@@ -171,6 +174,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   bloodGases: [],
   labs: [],
   cxr: [],
+  ecg: [],
   timeline: [],
   me: { name: "Attending", role: "attending", kind: "human" },
   setMe: (name, role) => {
@@ -254,7 +258,8 @@ export const useSimStore = create<SimState>()((set, get) => ({
   _upsertLab: (r) => set((s) => ({ labs: [r, ...s.labs.filter((x) => x.id !== r.id)].sort((a, b) => b.id - a.id).slice(0, 60) })),
   _setLabs: (labs) => set({ labs: [...labs].sort((a, b) => b.id - a.id).slice(0, 60) }),
   _setCxr: (cxr) => set({ cxr }),
-  _clearRoomData: () => set({ bloodGases: [], labs: [], cxr: [], timeline: [] }),
+  _setEcg: (ecg) => set({ ecg }),
+  _clearRoomData: () => set({ bloodGases: [], labs: [], cxr: [], ecg: [], timeline: [] }),
   _setTimeline: (timeline) => set({ timeline: timeline.slice(-TIMELINE_KEEP) }),
   _addTimeline: (entry) =>
     set((s) => {

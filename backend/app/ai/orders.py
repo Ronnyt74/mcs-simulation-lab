@@ -610,6 +610,8 @@ CRRT_WORDS = r"\b(crrt|cvvh\w*|scuf|dialysis|dialyze|dialyse|renal replacement|h
 
 def _crrt(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     """CRRT machine (bedside RN), loop diuretics and urine output / fluid balance questions."""
+    if re.search(r"\b(12[- ]?leads?|twelve[- ]leads?|(an? |the )?(ekg|ecg)s?|electrocardiograms?)\b", clause) and not re.search(r"\b(monitor|leads? off|telemetry)\b", clause):
+        return ToolIntent("request_diagnostic_update", {"type": "ecg"})
     if re.search(r"\b(cxr|chest (x ?-?ray|xray|film|radiograph)|portable (film|x ?-?ray|xray)|x ?-?ray|xray)\b", clause):
         return ToolIntent("request_diagnostic_update", {"type": "cxr"})
     m = re.search(r"\b(furosemide|lasix|bumetanide|bumex)\b", clause)

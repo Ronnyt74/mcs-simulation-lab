@@ -41,6 +41,7 @@
   },
   "preset": "healthy_adult",
   "overrides": {
+    "ecg": {"lvh": true, "pericarditis": true},
     "heart_rate": 50,
     "rhythm": "sinus",
     "lv_ees": 1.3,

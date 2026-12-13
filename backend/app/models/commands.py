@@ -380,6 +380,12 @@ class OrderCXR(_Cmd):
     type: Literal["order_cxr"] = "order_cxr"
 
 
+class OrderECG(_Cmd):
+    """12-lead EKG. The RN places the electrodes, the cart records 10 s and prints about 30 s after the order."""
+
+    type: Literal["order_ecg"] = "order_ecg"
+
+
 class OrderLabPanel(_Cmd):
     """Send a lab panel. Values are sampled at the draw. Gases and the DO2/VO2 calculation are
     point-of-care (immediate); CBC, coags and the haemolysis/chemistry panel come back from the
@@ -478,6 +484,7 @@ Command = Annotated[
     | DrawABG
     | OrderLabPanel
     | OrderCXR
+    | OrderECG
     | TransfuseBloodProduct
     | InjectFault,
     Field(discriminator="type"),
