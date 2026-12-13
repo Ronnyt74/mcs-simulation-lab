@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { CASE_LEVELS, type CaseKind, type CaseLevel } from "@/lib/caseKinds";
 
 export type CaseSummary = {
   one_liner: string;
@@ -21,16 +22,15 @@ export type ScenarioSummary = {
   difficulty?: "junior_fellow" | "senior_fellow" | "multidisciplinary_crisis" | null;
   estimated_duration_min?: number | null;
   devices?: string[];
-};
-
-const DIFFICULTY: Record<string, string> = {
-  junior_fellow: "junior fellow",
-  senior_fellow: "senior fellow",
-  multidisciplinary_crisis: "team crisis",
+  /** Case library tags (backend app/engine/case_catalog.py). */
+  level?: CaseLevel;
+  case_format?: CaseKind;
+  device_families?: string[];
+  topics?: string[];
 };
 
 function label(s: ScenarioSummary): string {
-  const extra = [s.difficulty ? DIFFICULTY[s.difficulty] : null, s.estimated_duration_min ? `${s.estimated_duration_min} min` : null]
+  const extra = [s.estimated_duration_min ? `${s.estimated_duration_min} min` : null]
     .filter(Boolean)
     .join(", ");
   return extra ? `${s.title} (${extra})` : s.title;
@@ -57,11 +57,18 @@ export default function ScenarioPicker({ scenarios, current }: { scenarios: Scen
         className="rounded border border-white/20 bg-zinc-900 px-2 py-1 text-sm text-white"
       >
         <option value="">Default (ECPELLA shock)</option>
-        {scenarios.map((s) => (
-          <option key={s.id} value={s.id}>
-            {label(s)}
-          </option>
-        ))}
+        {CASE_LEVELS.map((lv) => {
+          const group = scenarios.filter((s) => (s.level ?? "advanced") === lv.level);
+          return group.length ? (
+            <optgroup key={lv.level} label={lv.label}>
+              {group.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {label(s)}
+                </option>
+              ))}
+            </optgroup>
+          ) : null;
+        })}
       </select>
     </label>
   );

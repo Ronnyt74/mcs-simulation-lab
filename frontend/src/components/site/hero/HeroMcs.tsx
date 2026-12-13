@@ -148,7 +148,7 @@ export default function HeroMcs({ scenarioCount }: { scenarioCount: number }) {
                   <span className="font-light">Real physiology.</span> <span className="font-bold">Ready teams.</span>
                 </p>
                 <p className="mt-1 max-w-xl text-sm text-white/70">
-                  Multiplayer MCS crisis simulation · {scenarioCount || 18} cases.
+                  Multiplayer MCS crisis simulation · {scenarioCount || "40+"} cases, Foundations to Masterclass.
                 </p>
               </div>
             </div>

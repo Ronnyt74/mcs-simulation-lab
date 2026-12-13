@@ -1,0 +1,160 @@
+"""Case library tags: training level, device family and topic for every scenario.
+
+The case library (frontend ``/cases``) groups cases by **training level** and filters them by
+**device** and **topic**. Tags live here, in one table, so the faculty view of "who is this case
+for" can be adjusted without touching scenario files. ``tests/test_case_catalog.py`` fails if a
+scenario in ``app/scenarios`` has no entry, so new cases must be placed on purpose.
+
+Scenarios saved later by the generator CLI that are not in the table fall back to a level from
+their ``difficulty`` and to device families derived from their initial devices.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+Level = Literal["start", "foundations", "advanced", "team_crisis", "masterclass"]
+CaseFormat = Literal["sandbox", "drill", "scenario"]
+
+#: Order and wording shared with the frontend (it keeps its own copy of the descriptions).
+LEVELS: tuple[Level, ...] = ("start", "foundations", "advanced", "team_crisis", "masterclass")
+
+#: Device families used by the library filter. Headline MCS devices only.
+DEVICE_FAMILIES: tuple[str, ...] = (
+    "VA-ECMO", "VV-ECMO", "Impella", "IABP", "HeartMate 3", "Temporary VAD / BiVAD", "LA-FA VAD",
+)
+
+#: Topics used by the library filter.
+TOPICS: tuple[str, ...] = (
+    "LV distension & venting",
+    "Suction & preload",
+    "Oxygenation & CO2",
+    "Oxygenator & circuit",
+    "Recirculation",
+    "Differential hypoxaemia",
+    "Balloon pump timing",
+    "Pump thrombosis",
+    "Bleeding & tamponade",
+    "RV failure",
+    "Post-cardiotomy",
+    "Weaning & recovery",
+    "Device selection",
+    "Valve & structural lesions",
+    "Kidneys & CRRT",
+    "Pacing & rhythm",
+    "Orientation",
+)
+
+
+@dataclass(frozen=True)
+class CaseTags:
+    level: Level
+    topics: tuple[str, ...]
+    #: Devices the case teaches beyond those in place at the start (for example the device the
+    #: team is expected to choose in a device-selection case).
+    extra_devices: tuple[str, ...] = field(default=())
+
+
+_T = CaseTags
+CASE_TAGS: dict[str, CaseTags] = {
+    # ---------------------------------------------------------------- start here
+    "healthy_baseline": _T("start", ("Orientation",)),
+    # ---------------------------------------------------------------- foundations
+    # One device, one problem with a textbook presentation: recognise it and fix it.
+    "preset_va_ecmo_lv_distension": _T("foundations", ("LV distension & venting",), ("Impella",)),
+    "preset_impella_suction": _T("foundations", ("Suction & preload",)),
+    "preset_harlequin": _T("foundations", ("Differential hypoxaemia",)),
+    "preset_iabp_timing_helium": _T("foundations", ("Balloon pump timing", "Post-cardiotomy")),
+    "iabp_timing": _T("foundations", ("Balloon pump timing",)),
+    "preset_hm3_low_flow": _T("foundations", ("Suction & preload", "RV failure")),
+    "hm3_low_flow": _T("foundations", ("Suction & preload", "Bleeding & tamponade")),
+    "preset_vv_hypercapnia_sweep": _T("foundations", ("Oxygenation & CO2",)),
+    "vv_ecmo_recirculation": _T("foundations", ("Recirculation", "Oxygenator & circuit")),
+    "preset_pacing_post_cardiotomy": _T("foundations", ("Pacing & rhythm", "Post-cardiotomy")),
+    # ---------------------------------------------------------------- advanced
+    # Less common devices, two interacting problems, or a diagnosis that needs circuit numbers.
+    "preset_rv_failure_impella_rp": _T("advanced", ("RV failure",)),
+    "preset_temporary_bivad_bleeding": _T("advanced", ("Bleeding & tamponade", "Post-cardiotomy")),
+    "preset_crrt_aki_overload": _T("advanced", ("Kidneys & CRRT",)),
+    "preset_vv_oxygenator_failure": _T("advanced", ("Oxygenator & circuit", "Oxygenation & CO2")),
+    "preset_central_ecmo_lv_vent": _T("advanced", ("LV distension & venting", "Post-cardiotomy", "Oxygenator & circuit")),
+    "preset_vv_oxygenator_thrombosis": _T("advanced", ("Oxygenator & circuit",)),
+    "preset_vv_co2_clearance_failure": _T("advanced", ("Oxygenator & circuit", "Oxygenation & CO2")),
+    "preset_la_fa_vad_shock": _T("advanced", ("Suction & preload",)),
+    "hm3_pump_thrombosis": _T("advanced", ("Pump thrombosis",)),
+    "ecpella_suction": _T("team_crisis", ("Suction & preload", "Bleeding & tamponade")),
+    "harlequin_lv_recovery": _T("advanced", ("Differential hypoxaemia", "Weaning & recovery")),
+    "vv_ards_membrane_failure": _T("advanced", ("Oxygenator & circuit", "Oxygenation & CO2")),
+    "vv_ecmo_oxygenation_limits": _T("advanced", ("Oxygenation & CO2", "Oxygenator & circuit")),
+    "vv_drainage_chatter_volume_vs_abdomen": _T("advanced", ("Suction & preload", "Oxygenator & circuit")),
+    "vv_recirculation_or_high_output": _T("advanced", ("Recirculation", "Oxygenation & CO2")),
+    "vv_ecmo_oxygen_content_transfer_delivery": _T("advanced", ("Oxygenation & CO2",)),
+    # ---------------------------------------------------------------- team crisis
+    # Evolving cases built for the whole team: recognise, escalate, coordinate, debrief.
+    "ecpella_shock": _T("team_crisis", ("LV distension & venting",), ("Impella",)),
+    "cs_va_ecmo_lv_distension": _T("team_crisis", ("LV distension & venting",), ("Impella",)),
+    "ecpella_stemi_lv_distension_suction": _T("team_crisis", ("LV distension & venting", "Suction & preload"), ("Impella",)),
+    "va_ecmo_postcardiotomy_persistent_shock": _T("team_crisis", ("Post-cardiotomy", "Bleeding & tamponade")),
+    "va_ecmo_weaning_rv_failure": _T("team_crisis", ("Weaning & recovery", "RV failure"), ("Temporary VAD / BiVAD",)),
+    # ---------------------------------------------------------------- masterclass
+    # Device strategy: the right device is often not in yet, and the choice is the test.
+    "device_selection_postcardiotomy_lv_vent": _T("masterclass", ("Device selection", "LV distension & venting", "Post-cardiotomy"), ("Impella", "IABP", "LA-FA VAD")),
+    "device_selection_rvad_failing_lv_bivad": _T("masterclass", ("Device selection", "RV failure"), ()),
+    "device_selection_post_mi_vsd_ecpella": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "Impella")),
+    "device_selection_papillary_rupture_mr": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "IABP")),
+    "device_selection_myocarditis_wean": _T("masterclass", ("Device selection", "Weaning & recovery"), ("VA-ECMO", "Impella")),
+    "device_selection_massive_pe": _T("masterclass", ("Device selection", "RV failure"), ("VA-ECMO", "Temporary VAD / BiVAD")),
+    "device_selection_aortic_root_failure": _T("masterclass", ("Device selection", "Post-cardiotomy", "LV distension & venting"), ("VA-ECMO",)),
+    "device_selection_severe_ai": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "IABP")),
+    "device_selection_lvot_obstruction": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "IABP")),
+    "device_selection_pah_rv_failure": _T("masterclass", ("Device selection", "RV failure"), ("VA-ECMO",)),
+    "device_selection_transplant_pgd": _T("masterclass", ("Device selection", "RV failure", "Post-cardiotomy"), ("VA-ECMO", "Temporary VAD / BiVAD")),
+}
+
+_DIFFICULTY_LEVEL: dict[str, Level] = {
+    "junior_fellow": "foundations",
+    "senior_fellow": "advanced",
+    "multidisciplinary_crisis": "team_crisis",
+}
+
+
+def case_format(scenario_id: str) -> CaseFormat:
+    """Quick drill (``preset_*``), sandbox, or evolving scenario."""
+    if scenario_id.startswith("preset_"):
+        return "drill"
+    if scenario_id == "healthy_baseline":
+        return "sandbox"
+    return "scenario"
+
+
+def device_family(device: str) -> str | None:
+    """Catalogue device label ("Impella CP", "Temporary RVAD", ...) -> library filter family."""
+    if device.startswith("Impella"):
+        return "Impella"
+    if device.startswith("Temporary RVAD") or device.startswith("Temporary LVAD"):
+        return "Temporary VAD / BiVAD"
+    if device == "Percutaneous LA-FA VAD":
+        return "LA-FA VAD"
+    return device if device in DEVICE_FAMILIES else None
+
+
+def library_tags(scenario_id: str, devices: list[str], difficulty: str | None) -> dict[str, object]:
+    """Level, case format, device families and topics for one catalogue entry."""
+    tags = CASE_TAGS.get(scenario_id)
+    families = [f for f in (device_family(d) for d in devices) if f]
+    if tags:
+        families += list(tags.extra_devices)
+    ordered = [f for f in DEVICE_FAMILIES if f in families]
+    if tags:
+        level: Level = tags.level
+    elif case_format(scenario_id) == "sandbox":
+        level = "start"
+    else:
+        level = _DIFFICULTY_LEVEL.get(difficulty or "", "advanced")
+    return {
+        "level": level,
+        "case_format": case_format(scenario_id),
+        "device_families": ordered,
+        "topics": list(tags.topics) if tags else [],
+    }
