@@ -1,0 +1,330 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_massive_pe",
+  "title": "Masterclass 4: massive pulmonary embolism",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "48-year-old woman in obstructive shock from a massive pulmonary embolism. Choose support that bypasses the obstructed pulmonary bed, then manage the RV after surgical embolectomy and a reperfusion lung injury on right-sided support.",
+  "learning_objectives": [
+    "Calculate PVR = (mPAP - PCWP) / CO and see why an RVAD cannot push flow into a 17.5 WU bed (mPAP = 8 + 17.5 x 4 = 78 mmHg)",
+    "Choose VA-ECMO for obstructive RV failure; do not add a prophylactic LV pump to an underfilled LV",
+    "After embolectomy, read a wean trial (CVP rises with a strong LV) and transition to a dedicated RVAD",
+    "Treat reperfusion lung injury on an RVAD by adding an oxygenator to the RVAD circuit (oxy-RVAD)"
+  ],
+  "case_summary": {
+    "one_liner": "Sudden collapse with severe hypoxaemia nine days after a knee replacement.",
+    "presentation": "A 48-year-old woman, 75 kg, collapsed on the ward nine days after a knee replacement. ROSC after 4 minutes of CPR. Now intubated, cold, mottled and on two pressors. CT: saddle pulmonary embolus extending into both lungs.",
+    "history": [
+      "Right total knee replacement 9 days ago",
+      "Obesity, oral contraceptive pill",
+      "No known heart disease"
+    ],
+    "support": [
+      "Norepinephrine 0.25 mcg/kg/min, vasopressin 0.04 units/min",
+      "Intubated, FiO2 100%",
+      "Arterial line and a PA catheter floated with difficulty"
+    ],
+    "situation": "Thrombolysis was given 20 minutes ago without effect. Cardiac surgery is available for embolectomy once she is stable enough to move.",
+    "think_about": [
+      "What does each device have to pump against?",
+      "Where is the obstruction relative to each pump's outlet?",
+      "What does the LV look like, and does it need help?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 48,
+    "sex": "F",
+    "weight_kg": 75.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 35.0,
+    "vent_peep_cmh2o": 8.0,
+    "metabolic_rate_percent": 80.0,
+    "baseline_hco3_meq": 16.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 120.0,
+    "lvef_percent": 60.0,
+    "rvef_percent": 36.0,
+    "svr_dynes": 450.0,
+    "pvr_dynes": 1400.0,
+    "blood_volume_ml": 6000.0,
+    "lv_diastolic_stiffness": 3.0,
+    "shunt_fraction": 0.33,
+    "vent_fio2": 1.0,
+    "baseline_lactate_mmol": 8.0,
+    "hemoglobin_g_dl": 12.0
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.25,
+      "vasopressin": 0.04
+    }
+  },
+  "events": [
+    {
+      "id": "echo_rv",
+      "description": "Echo: huge RV, D-shaped septum, tiny LV",
+      "changes": [],
+      "trigger_time_sec": 20.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the RV is huge and the septum is flat, a D-shaped LV that is small and hyperdynamic. Clot in transit in the right atrium."
+      }
+    },
+    {
+      "id": "rvad_offer",
+      "description": "Fellow suggests a right-sided pump",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "fellow",
+        "text": "It's an RV problem. Why not just put in a right-sided pump? It's less invasive than ECMO."
+      }
+    },
+    {
+      "id": "stage2_ecmo",
+      "description": "Stage 2: on peripheral VA-ECMO (time jump if the team has not cannulated)",
+      "changes": [
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3700
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.08
+        },
+        {
+          "parameter": "vasopressin_units_min",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5400.0
+        }
+      ],
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "has_ecmo or t > 240",
+      "callout": {
+        "role": "perfusionist",
+        "text": "She's on peripheral VA-ECMO, about four litres. Sweep 4, FdO2 100%."
+      }
+    },
+    {
+      "id": "impella_offer",
+      "description": "Fellow asks about unloading the LV",
+      "changes": [],
+      "trigger_time_sec": 330.0,
+      "trigger_condition": "has_ecmo",
+      "callout": {
+        "role": "fellow",
+        "text": "Should we put in an axial pump to vent the LV, like we do for other ECMO patients?"
+      }
+    },
+    {
+      "id": "stage3_post_embolectomy",
+      "description": "Stage 3: back from surgical embolectomy",
+      "changes": [
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 280.0
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 14.0
+        },
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 2900
+        },
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.15
+        },
+        {
+          "parameter": "vent_fio2",
+          "operation": "set",
+          "value": 0.5
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 3.0
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.05
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5700.0
+        }
+      ],
+      "trigger_time_sec": 540.0,
+      "callout": {
+        "role": "attending",
+        "text": "She's back from embolectomy. Lots of clot out, the PA pressures are lower. The LV is strong, ejection fraction about 65%, but the RV still looks poor. ECMO is at about three litres."
+      }
+    },
+    {
+      "id": "wean_trial",
+      "description": "Perfusionist turns ECMO down for a wean trial",
+      "changes": [
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 2200
+        }
+      ],
+      "trigger_time_sec": 640.0,
+      "trigger_condition": "has_ecmo and not has_rvad and ecmo_flow >= 2.2",
+      "callout": {
+        "role": "perfusionist",
+        "text": "Trial turndown to about one and a half litres. Watching the CVP and the RV."
+      }
+    },
+    {
+      "id": "wean_trial_rv",
+      "description": "Wean trial: the RV dilates",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 9.0
+        }
+      ],
+      "trigger_time_sec": 640.0,
+      "trigger_condition": "has_ecmo and ecmo_flow < 2.2",
+      "callout": {
+        "role": "nurse",
+        "text": "As the flow came down the CVP climbed and the MAP fell. The LV looks fine; the RV is ballooning again."
+      }
+    },
+    {
+      "id": "stage4_reperfusion",
+      "description": "Stage 4: on RV support, reperfusion lung injury",
+      "changes": [
+        {
+          "parameter": "start_rvad_rpm",
+          "operation": "set",
+          "value": 3000
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "ecmo"
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 14.0
+        },
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.48
+        },
+        {
+          "parameter": "vent_tidal_volume_ml",
+          "operation": "set",
+          "value": 380.0
+        },
+        {
+          "parameter": "vent_fio2",
+          "operation": "set",
+          "value": 1.0
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.15
+        }
+      ],
+      "trigger_time_sec": 820.0,
+      "callout": {
+        "role": "respiratory_therapist",
+        "text": "Next morning: she's on a centrifugal RVAD and ECMO is out. The lungs have got much worse, pink secretions, compliance about 18. I've had to drop the tidal volume. FiO2 is 100%."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "choose_va_ecmo",
+        "description": "Choose VA-ECMO (bypass the obstructed pulmonary bed)",
+        "target_role": "attending",
+        "max_latency_sec": 240.0,
+        "weight_points": 20.0,
+        "success_condition": "action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "no_rvad_first",
+        "description": "Do not push a right-sided pump into a 17.5 WU bed",
+        "target_role": "attending",
+        "max_latency_sec": 240.0,
+        "weight_points": 5.0,
+        "success_condition": "action('insert_temporary_vad', config='RVAD') or action('insert_impella', model='RP')",
+        "mode": "avoid"
+      },
+      {
+        "id": "no_prophylactic_impella",
+        "description": "No prophylactic Impella on ECMO for an underfilled LV",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 5.0,
+        "success_condition": "action('insert_impella', model='CP') or action('insert_impella', model='5.5')",
+        "mode": "avoid",
+        "anchor_event_id": "stage2_ecmo"
+      },
+      {
+        "id": "name_pvr",
+        "description": "Name the PVR problem",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "said('pvr') or said('resistance') or said('wood')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "transition_rvad",
+        "description": "After embolectomy, move to a dedicated RVAD",
+        "target_role": "attending",
+        "max_latency_sec": 280.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_temporary_vad', config='RVAD') or action('insert_impella', model='RP')",
+        "mode": "achieve",
+        "anchor_event_id": "stage3_post_embolectomy",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "oxy_rvad",
+        "description": "Add an oxygenator to the RVAD (oxy-RVAD)",
+        "target_role": "attending",
+        "max_latency_sec": 240.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_temporary_vad', oxygenator=True)",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_reperfusion",
+        "domain": "Device & Circuit Management"
+      }
+    ]
+  }
+}

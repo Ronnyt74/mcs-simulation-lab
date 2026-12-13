@@ -1,0 +1,392 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_transplant_pgd",
+  "title": "Masterclass 9: primary graft dysfunction after heart transplant",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 30,
+  "clinical_vignette": "58-year-old man with severe biventricular primary graft dysfunction after heart transplant. Choose early support, vent the LV on central ECMO, read a day-3 wean test, optimise PVR before an RVAD, transition to isolated RV support, then manage bradycardia on the RVAD.",
+  "learning_objectives": [
+    "Exclude secondary causes (anastomoses, coronaries, tamponade, rejection, vasoplegia) and recognise biventricular PGD (PAPi 0.65, CVP/PCWP 0.92)",
+    "Choose early VA-ECMO rather than escalating catecholamines; vent the LV (central ECMO still raises LV afterload)",
+    "Read a wean test: CVP and PA pressure jump, wedge falls, MAP and SvO2 fall = the donor RV cannot take the load",
+    "Calculate PVR before an RVAD: (mPAP - PCWP) / CO = 12 WU needs vasodilator optimisation first; 5 WU is acceptable",
+    "On an RVAD, treat bradycardia (pace or chronotrope): LV output = HR x SV limits how much RVAD flow the lungs can take"
+  ],
+  "case_summary": {
+    "one_liner": "Cannot separate from bypass after heart transplant.",
+    "presentation": "A 58-year-old man, 80 kg, with ischaemic cardiomyopathy received a heart transplant (donor ischaemic time 4.5 hours). He cannot be separated from bypass despite high-dose inotropes.",
+    "history": [
+      "Ischaemic cardiomyopathy, prior durable LVAD explanted at transplant",
+      "Pre-transplant PVR about 5 WU (CVP 15, PA 55/28, PCWP 20, CO 3.4)",
+      "Diabetes, CKD stage 3"
+    ],
+    "support": [
+      "Epinephrine 0.10, norepinephrine 0.20, milrinone 0.375 mcg/kg/min",
+      "Inhaled nitric oxide 20 ppm",
+      "Chest open, TEE and PA catheter in place"
+    ],
+    "situation": "The surgeon has ruled out anastomotic and coronary problems on TEE. The team is asked to choose support.",
+    "think_about": [
+      "Which ventricle(s) are failing, and which numbers prove it?",
+      "What happens to the LV when antegrade flow returns to the aorta?",
+      "What does the recipient's pulmonary vasculature ask of a new RV?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 58,
+    "sex": "M",
+    "weight_kg": 80.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 35.0,
+    "vent_peep_cmh2o": 8.0,
+    "metabolic_rate_percent": 100.0,
+    "baseline_hco3_meq": 16.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 108.0,
+    "lvef_percent": 6.0,
+    "rvef_percent": 17.0,
+    "svr_dynes": 500.0,
+    "pvr_dynes": 300.0,
+    "blood_volume_ml": 6100.0,
+    "lv_diastolic_stiffness": 1.5,
+    "shunt_fraction": 0.15,
+    "vent_fio2": 0.6,
+    "baseline_lactate_mmol": 7.8,
+    "hemoglobin_g_dl": 9.5
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.2,
+      "epinephrine": 0.1,
+      "milrinone": 0.375
+    }
+  },
+  "events": [
+    {
+      "id": "tee_pgd",
+      "description": "TEE: both ventricles barely moving",
+      "changes": [],
+      "trigger_time_sec": 20.0,
+      "callout": {
+        "role": "attending",
+        "text": "TEE: anastomoses look fine, good flow in both coronaries, no collection. Both ventricles are barely moving, LV ejection fraction about 15%."
+      }
+    },
+    {
+      "id": "more_drugs",
+      "description": "Fellow suggests more catecholamine",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Could we add vasopressin and go higher on the epinephrine before committing to a device?"
+      }
+    },
+    {
+      "id": "stage2_ecmo",
+      "description": "Stage 2: on central VA-ECMO (time jump if not cannulated)",
+      "changes": [
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3800
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.03
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.06
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5600.0
+        }
+      ],
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "has_ecmo or t > 260",
+      "callout": {
+        "role": "perfusionist",
+        "text": "He's on central VA-ECMO, about four and a half litres. Sweep 4, FdO2 100%."
+      }
+    },
+    {
+      "id": "stage2_wedge",
+      "description": "Stage 2: wedge rising on central ECMO",
+      "changes": [],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "has_ecmo and not has_lv_vent and not has_impella and pcwp > 26",
+      "callout": {
+        "role": "attending",
+        "text": "TEE: the aortic valve opens only every few beats and the LV is getting bigger. The wedge is climbing."
+      }
+    },
+    {
+      "id": "stage3_day3",
+      "description": "Stage 3: day 3, LV recovering, wean test",
+      "changes": [
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "lv_vent"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 28.0
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 22.0
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 400.0
+        },
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 3000
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5600.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 1.6
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.02
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.04
+        }
+      ],
+      "trigger_time_sec": 520.0,
+      "callout": {
+        "role": "attending",
+        "text": "Day 3. The LV vent came out yesterday and the LV has recovered well. ECMO is at three litres. Let's do a wean test."
+      }
+    },
+    {
+      "id": "wean_test",
+      "description": "Perfusionist: wean test to 1.5 L/min",
+      "changes": [
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 2200
+        }
+      ],
+      "trigger_time_sec": 600.0,
+      "trigger_condition": "has_ecmo and ecmo_flow >= 2.0",
+      "callout": {
+        "role": "perfusionist",
+        "text": "Coming down to about one and a half litres for the wean test."
+      }
+    },
+    {
+      "id": "wean_test_rv",
+      "description": "Wean test: the RV fails",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 8.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 500.0
+        }
+      ],
+      "trigger_time_sec": 600.0,
+      "trigger_condition": "has_ecmo and ecmo_flow < 2.0",
+      "callout": {
+        "role": "nurse",
+        "text": "At the low flow the CVP and PA pressures jumped, the wedge fell, and the MAP and mixed venous dropped. TEE: the RV is ballooning."
+      }
+    },
+    {
+      "id": "stage4_pvr",
+      "description": "Stage 4: PVR measured on the wean test",
+      "changes": [
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 3000
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 18.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5600.0
+        }
+      ],
+      "trigger_time_sec": 720.0,
+      "trigger_condition": "t > 0",
+      "callout": {
+        "role": "fellow",
+        "text": "I measured during the wean test: mean PA 40, wedge 10, cardiac output 2.5. Can we just put in an RVAD now?"
+      }
+    },
+    {
+      "id": "stage5_rvad_ready",
+      "description": "Stage 5: PVR improved, transition to RV support",
+      "changes": [
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 300.0
+        }
+      ],
+      "trigger_time_sec": 860.0,
+      "callout": {
+        "role": "attending",
+        "text": "After two days on vasodilators: CVP 19, mean PA 26, wedge 10, native output 3.2, LVEF 50%. The RV is still poor. What now?"
+      }
+    },
+    {
+      "id": "stage6_brady",
+      "description": "Stage 6: on an RVAD, ECMO out, heart rate falling",
+      "changes": [
+        {
+          "parameter": "start_rvad_rpm",
+          "operation": "set",
+          "value": 3300
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "ecmo"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "lv_vent"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 65.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5500.0
+        }
+      ],
+      "trigger_time_sec": 1040.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Next day: he's on a centrifugal RVAD and ECMO is out. His heart rate has drifted down into the seventies and the MAP and mixed venous are falling."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "early_ecmo",
+        "description": "Choose early VA-ECMO for biventricular PGD",
+        "target_role": "attending",
+        "max_latency_sec": 260.0,
+        "weight_points": 20.0,
+        "success_condition": "action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "vent_lv",
+        "description": "Vent the LV on ECMO",
+        "target_role": "attending",
+        "max_latency_sec": 260.0,
+        "weight_points": 10.0,
+        "success_condition": "action('insert_lv_vent') or action('insert_impella')",
+        "mode": "achieve",
+        "anchor_event_id": "stage2_ecmo",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_rv",
+        "description": "Name it on the wean test: the RV, not the LV, is failing",
+        "target_role": "team",
+        "max_latency_sec": 200.0,
+        "weight_points": 5.0,
+        "success_condition": "said('right ventricle') or said('rv fail') or said('rv not') or said('rv is') or said('rv can')",
+        "mode": "achieve",
+        "anchor_event_id": "stage3_day3"
+      },
+      {
+        "id": "optimise_pvr",
+        "description": "Optimise pulmonary vasodilation before an RVAD (PVR 12 WU)",
+        "target_role": "team",
+        "max_latency_sec": 160.0,
+        "weight_points": 10.0,
+        "success_condition": "said('pvr') or said('vasodilat') or said('nitric') or said('epoprostenol') or said('wood') or action('set_infusion', drug='milrinone', rate__gte=0.25)",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_pvr"
+      },
+      {
+        "id": "transition_rvad",
+        "description": "Transition to dedicated RV support",
+        "target_role": "attending",
+        "max_latency_sec": 200.0,
+        "weight_points": 10.0,
+        "success_condition": "action('insert_temporary_vad', config='RVAD') or action('insert_impella', model='RP')",
+        "mode": "achieve",
+        "anchor_event_id": "stage5_rvad_ready",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "treat_brady",
+        "description": "Treat the bradycardia (pace or chronotrope)",
+        "target_role": "attending",
+        "max_latency_sec": 150.0,
+        "weight_points": 15.0,
+        "success_condition": "action('connect_pacemaker') or action('set_pacemaker') or action('set_infusion', drug='epinephrine', rate__gte=0.02) or action('set_infusion', drug='dobutamine', rate__gte=2)",
+        "mode": "achieve",
+        "anchor_event_id": "stage6_brady",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "no_rvad_push",
+        "description": "Do not raise RVAD flow into a slow LV",
+        "target_role": "attending",
+        "max_latency_sec": 200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_temporary_vad', speed_rpm__gte=3600)",
+        "mode": "avoid",
+        "anchor_event_id": "stage6_brady"
+      }
+    ]
+  }
+}

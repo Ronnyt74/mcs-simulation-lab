@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_pah_rv_failure",
+  "title": "Masterclass 8: decompensated pulmonary arterial hypertension",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "42-year-old woman with idiopathic pulmonary arterial hypertension in RV failure and shock. Work out why a right-sided pump is the wrong tool, what VA-ECMO does and does not change, why low pulsatility is not LV distension here, and what the LV does after lung transplant.",
+  "learning_objectives": [
+    "Calculate PVR = (mPAP - PCWP) / CO = (63 - 9) / 2.4 = 22.5 WU, and see why PAPi 1.7 looks falsely reassuring (CVP/PCWP 2.9 is the truth)",
+    "Explain why an RVAD fails: it must push into the same bed (mPAP = 9 + 22.5 x 4.5 = 110 mmHg for 4.5 L/min)",
+    "Choose VA-ECMO (bridge to transplant) and recognise that a lower PA pressure on ECMO reflects lower native pulmonary flow, not lower PVR",
+    "Recognise low pulsatility with a small LV and low wedge as underfilling, not distension: no Impella",
+    "After lung transplant, verify a wedge above the mPAP; if real, a chronically underfilled LV may need temporary support"
+  ],
+  "case_summary": {
+    "one_liner": "Known pulmonary hypertension, now in shock despite maximal pulmonary vasodilators.",
+    "presentation": "A 42-year-old woman, 62 kg, with idiopathic PAH listed for lung transplant, presented with syncope, ascites and rising creatinine. She has deteriorated despite IV prostacyclin, milrinone and two pressors, and was intubated for hypoxaemia.",
+    "history": [
+      "Idiopathic PAH for 8 years, on triple therapy",
+      "Listed for bilateral lung transplant",
+      "No left heart disease"
+    ],
+    "support": [
+      "Norepinephrine 0.15 mcg/kg/min, vasopressin 0.04 units/min, milrinone 0.25 mcg/kg/min",
+      "IV prostacyclin, inhaled nitric oxide",
+      "Intubated, FiO2 80%"
+    ],
+    "situation": "The transplant team asks which mechanical support can bridge her to new lungs.",
+    "think_about": [
+      "What does each pump have to push against?",
+      "Which numbers tell you how bad the RV is, and which can mislead?",
+      "What has the LV been doing for the last eight years?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 42,
+    "sex": "F",
+    "weight_kg": 62.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 35.0,
+    "vent_peep_cmh2o": 8.0,
+    "metabolic_rate_percent": 100.0,
+    "baseline_hco3_meq": 17.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 120.0,
+    "lvef_percent": 60.0,
+    "rvef_percent": 40.0,
+    "svr_dynes": 450.0,
+    "pvr_dynes": 1800.0,
+    "blood_volume_ml": 6300.0,
+    "lv_diastolic_stiffness": 3.0,
+    "shunt_fraction": 0.3,
+    "vent_fio2": 0.8,
+    "baseline_lactate_mmol": 7.1,
+    "hemoglobin_g_dl": 13.0
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.15,
+      "vasopressin": 0.04,
+      "milrinone": 0.25
+    }
+  },
+  "events": [
+    {
+      "id": "echo_pah",
+      "description": "Echo: huge pressure-loaded RV, tiny LV",
+      "changes": [],
+      "trigger_time_sec": 20.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the RV is massively dilated and thick, the septum bows into a small, underfilled LV. Large pericardial effusion is absent. Severe TR."
+      }
+    },
+    {
+      "id": "rvad_offer",
+      "description": "Fellow suggests an RVAD",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "fellow",
+        "text": "It's pure RV failure. Isn't an RVAD the obvious choice? The PAPi isn't even that bad."
+      }
+    },
+    {
+      "id": "stage2_ecmo",
+      "description": "Stage 2: on peripheral VA-ECMO (time jump if not cannulated)",
+      "changes": [
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3500
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5700.0
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.05
+        },
+        {
+          "parameter": "vasopressin_units_min",
+          "operation": "set",
+          "value": 0.0
+        }
+      ],
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "has_ecmo or t > 260",
+      "callout": {
+        "role": "perfusionist",
+        "text": "She's on peripheral VA-ECMO, about four litres. Sweep 4, FdO2 100%."
+      }
+    },
+    {
+      "id": "pa_down_question",
+      "description": "Fellow: the PA pressure is better, so PVR improved?",
+      "changes": [],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "has_ecmo and t > 300",
+      "callout": {
+        "role": "fellow",
+        "text": "The PA pressures came right down on ECMO. Does that mean the pulmonary vascular resistance is better?"
+      }
+    },
+    {
+      "id": "stage3_low_pulsatility",
+      "description": "Stage 3: ECMO turned up, low pulsatility",
+      "changes": [
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 4000
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -400.0
+        }
+      ],
+      "trigger_time_sec": 520.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Overnight they turned the flow up to nearly five litres. The arterial line is almost flat. Should we put in an axial pump to vent the LV?"
+      }
+    },
+    {
+      "id": "stage4_pa_la",
+      "description": "Stage 4: transplant team asks about a PA-to-LA oxygenator",
+      "changes": [],
+      "trigger_time_sec": 680.0,
+      "callout": {
+        "role": "attending",
+        "text": "The transplant team could convert her to a pumpless PA-to-LA oxygenator so she can wake up and mobilise. When does that work, and when doesn't it?"
+      }
+    },
+    {
+      "id": "stage5_post_tx",
+      "description": "Stage 5: after bilateral lung transplant",
+      "changes": [
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "ecmo"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 220.0
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 50.0
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 40.0
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 650.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5100.0
+        },
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.1
+        },
+        {
+          "parameter": "vent_fio2",
+          "operation": "set",
+          "value": 0.5
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.2
+        },
+        {
+          "parameter": "milrinone_mcg_kg_min",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 3.0
+        }
+      ],
+      "trigger_time_sec": 780.0,
+      "callout": {
+        "role": "attending",
+        "text": "Back from bilateral lung transplant, off ECMO in the OR. The new lungs look good and the PA pressures are near normal, but the wedge is reading in the low thirties, not far below the mean PA pressure, and the MAP is low."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "choose_va_ecmo",
+        "description": "Choose VA-ECMO (bypass the pulmonary bed)",
+        "target_role": "attending",
+        "max_latency_sec": 260.0,
+        "weight_points": 20.0,
+        "success_condition": "action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "no_rvad",
+        "description": "Do not push an RVAD into a 22 WU bed",
+        "target_role": "attending",
+        "max_latency_sec": 260.0,
+        "weight_points": 5.0,
+        "success_condition": "action('insert_temporary_vad', config='RVAD') or action('insert_impella', model='RP')",
+        "mode": "avoid"
+      },
+      {
+        "id": "name_pvr",
+        "description": "Name the PVR (or CVP/PCWP) problem",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "said('pvr') or said('resistance') or said('wood') or said('cvp/pcwp')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "no_impella_underfilled",
+        "description": "No Impella for low pulsatility with a small LV",
+        "target_role": "attending",
+        "max_latency_sec": 200.0,
+        "weight_points": 10.0,
+        "success_condition": "action('insert_impella')",
+        "mode": "avoid",
+        "anchor_event_id": "stage3_low_pulsatility"
+      },
+      {
+        "id": "refill_or_ease",
+        "description": "Ease ECMO flow or refill when the LV is underfilled",
+        "target_role": "perfusionist",
+        "max_latency_sec": 200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_ecmo', rpm__lte=3700) or action('give_volume', ml__gte=200)",
+        "mode": "achieve",
+        "anchor_event_id": "stage3_low_pulsatility"
+      },
+      {
+        "id": "verify_wedge",
+        "description": "Verify the wedge (zero, level, true wedge position) before acting",
+        "target_role": "team",
+        "max_latency_sec": 200.0,
+        "weight_points": 10.0,
+        "success_condition": "said('zero') or said('level') or said('verify') or said('recheck') or said('re-check') or said('true wedge') or said('measure')",
+        "mode": "achieve",
+        "anchor_event_id": "stage5_post_tx"
+      },
+      {
+        "id": "lv_support_post_tx",
+        "description": "If real, support the maladapted LV",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "action('initiate_ecmo', mode='VA') or action('insert_impella') or action('insert_temporary_vad', config='LVAD')",
+        "mode": "achieve",
+        "anchor_event_id": "stage5_post_tx"
+      }
+    ]
+  }
+}
