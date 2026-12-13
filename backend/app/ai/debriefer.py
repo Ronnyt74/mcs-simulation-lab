@@ -47,7 +47,7 @@ from app.models.timeline import Actor
 
 from .orders import DRUGS
 from .team_debrief import team_comms_report
-from .rubrics import GOLD, REFERENCES, SCENARIO_GOLD, circuit_rubric, oxygen_rubric, renal_rubric, rubric_for
+from .rubrics import GOLD, REFERENCES, SCENARIO_GOLD, circuit_rubric, hemodynamic_rubric, oxygen_rubric, renal_rubric, rubric_for
 
 log = logging.getLogger(__name__)
 
@@ -263,7 +263,7 @@ def _role_feedback(session: dict, items: list[CriticalAction], metrics: dict) ->
 
 def deterministic_report(session: dict, metrics: dict | None = None, counterfactual: Counterfactual | None = None) -> DebriefReport:
     metrics = metrics or compute_metrics(session, classify_order)
-    rubric = rubric_for(session["scenario_id"]) + oxygen_rubric(session) + renal_rubric(session) + circuit_rubric(session)
+    rubric = rubric_for(session["scenario_id"]) + oxygen_rubric(session) + hemodynamic_rubric(session) + renal_rubric(session) + circuit_rubric(session)
     items, domains_of, weights = [], {}, {}
     for r in rubric:
         status, evidence = r.evaluate(session, metrics)

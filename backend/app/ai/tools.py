@@ -61,7 +61,7 @@ from .guardrails import has_alarm, review
 
 ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai"]
 DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin"]
-LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport"]
+LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport", "cardiac_output_study"]
 BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
 FluidType = Literal["crystalloid", "albumin", "prbc"]
 DiagnosticType = Literal["abg", "tee_status", "circuit_check", "renal_check", "cxr"]
@@ -1164,6 +1164,8 @@ def lab_summary(r: LabReportOut) -> str:
     if p == "oxygen_transport":
         return (f"DO2 index about {v['do2i']:.0f}, VO2 index {v['vo2i']:.0f}, extraction {v['o2er']:.0f}%, "
                 f"total flow {v['q_total']:.1f} L/min, hemoglobin {v['hgb']:.1f}.")
+    if p == "cardiac_output_study":
+        return co_study_summary(v)
     if p == "cbc":
         return f"CBC: hemoglobin {v['hgb']:.1f}, hematocrit {v['hct']:.0f}, platelets {v['platelets']:.0f}."
     if p == "coags_act":
@@ -1173,6 +1175,22 @@ def lab_summary(r: LabReportOut) -> str:
         return (f"Hemolysis labs: plasma-free hemoglobin {v['pfhb']:.0f}, LDH {v['ldh']:.0f}, bilirubin {v['bilirubin']:.1f}, "
                 f"creatinine {v['creatinine']:.1f}, potassium {v['k']:.1f}, AST {v['ast']:.0f}, ALT {v['alt']:.0f}.")
     return f"{r.label} resulted."
+
+
+def co_study_summary(v: dict) -> str:
+    """Spoken read-back of a PA-catheter cardiac output study, with the MCS caveat when it applies."""
+    runs = ", ".join(f"{x:.1f}" for x in v.get("td_runs", []))
+    text = (f"Cardiac output study: thermodilution {runs}, average {v['td_co']:.1f} L/min, index {v['td_ci']:.1f}, "
+            f"SVR {v['svr_td']:.0f}. Estimated Fick {v['fick_co']:.1f} L/min, index {v['fick_ci']:.1f}.")
+    if v.get("on_support"):
+        text += (f" On support: device flow {v['device_flow']:.1f} plus native about {v['native_echo_co']:.1f} gives total systemic "
+                 f"flow {v['support_total_co']:.1f} L/min, index {v['support_total_ci']:.1f}, SVR {v['svr_support']:.0f}.")
+    text += f" PVR {v['pvr']:.0f}, PAPi {v['papi']:.1f}, cardiac power {v['cpo']:.2f} watts."
+    if v.get("td_reliability") == "unreliable":
+        text += " Caution: thermodilution is not valid here. " + (v.get("td_note") or "")
+    elif v.get("td_reliability") == "caution":
+        text += " Interpret thermodilution with caution. " + (v.get("td_note") or "")
+    return text
 
 
 def right_heart_echo(frame: TelemetryFrame) -> str:
@@ -1304,8 +1322,8 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|heparin|bivalirudin", "rate": "number", "confirmed": "boolean"},
     },
     "order_lab_panel": {
-        "description": "RN sends labs (the RT runs arterial / venous gases, Perfusion the circuit gases): abg_radial, abg_left_radial, abg_femoral, vbg (PA gas), ecmo_circuit_gas (pre/post oxygenator), oxygen_transport (DO2/VO2 calculation), cbc, coags_act (ACT, aPTT, anti-Xa, INR, fibrinogen), hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K). Gases are point-of-care; the rest take 1-2 min unless stat.",
-        "parameters": {"panel": "abg_radial|abg_left_radial|abg_femoral|vbg|ecmo_circuit_gas|oxygen_transport|cbc|coags_act|hemolysis_bmp", "stat": "boolean"},
+        "description": "RN sends labs (the RT runs arterial / venous gases, Perfusion the circuit gases): abg_radial, abg_left_radial, abg_femoral, vbg (PA gas), ecmo_circuit_gas (pre/post oxygenator), oxygen_transport (DO2/VO2 calculation), cardiac_output_study (PA catheter thermodilution x3 + estimated Fick + CI/SVR/PVR/CPO profile), cbc, coags_act (ACT, aPTT, anti-Xa, INR, fibrinogen), hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K). Gases are point-of-care; the rest take 1-2 min unless stat.",
+        "parameters": {"panel": "abg_radial|abg_left_radial|abg_femoral|vbg|ecmo_circuit_gas|oxygen_transport|cardiac_output_study|cbc|coags_act|hemolysis_bmp", "stat": "boolean"},
     },
     "transfuse_blood_product": {
         "description": "RN. Transfuse blood products: prbc (1 unit ~ +1 g/dL Hb), platelets, ffp, cryo (pooled dose).",

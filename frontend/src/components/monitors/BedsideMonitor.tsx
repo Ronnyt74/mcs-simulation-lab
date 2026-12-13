@@ -6,6 +6,7 @@ import { useSimStore } from "@/store/useSimStore";
 import type { Alarm } from "@/lib/telemetry";
 
 const dash = "--";
+const CO_COLOR = "#f5f5f5";
 
 function Box({
   label,
@@ -14,6 +15,8 @@ function Box({
   sub,
   unit,
   tag,
+  onClick,
+  title,
 }: {
   label: string;
   color: string;
@@ -21,9 +24,17 @@ function Box({
   sub?: string;
   unit?: string;
   tag?: string;
+  onClick?: () => void;
+  title?: string;
 }) {
+  const Tag = onClick ? "button" : "div";
   return (
-    <div className="flex h-full flex-col justify-center border-b border-white/10 px-3" style={{ color }}>
+    <Tag
+      onClick={onClick}
+      title={title}
+      className={`flex h-full w-full flex-col justify-center border-b border-white/10 px-3 text-left ${onClick ? "cursor-pointer hover:bg-white/[0.06]" : ""}`}
+      style={{ color }}
+    >
       <div className="flex items-baseline justify-between text-xs font-semibold tracking-wide">
         <span>
           {label}
@@ -33,7 +44,7 @@ function Box({
       </div>
       <div className="font-mono text-4xl leading-tight tabular-nums">{main}</div>
       {sub && <div className="font-mono text-lg tabular-nums opacity-90">{sub}</div>}
-    </div>
+    </Tag>
   );
 }
 
@@ -70,6 +81,9 @@ function OxygenationBar() {
   const hm3 = useSimStore((s) => s.readouts?.heartmate3);
   const renal = useSimStore((s) => s.readouts?.renal);
   const pacer = useSimStore((s) => s.readouts?.pacemaker);
+  const p = useSimStore((s) => s.readouts?.profile);
+  const openProfile = useSimStore((s) => s.setProfileOpen);
+  const onMcs = p?.flow_basis === "native_plus_devices";
   const c = TRACE_COLORS.spo2;
   return (
     <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-t border-white/15 px-4 py-2" style={{ color: c }}>
@@ -85,6 +99,19 @@ function OxygenationBar() {
         <div className="text-xs font-semibold">SpO₂ lower body</div>
         <div className="font-mono text-2xl tabular-nums">{v ? `${v.spo2_lower_body}%` : dash}</div>
       </div>
+      <button
+        onClick={() => openProfile(true)}
+        title={onMcs ? "Total systemic flow (native + pump). Click for the full CO / CI / SVR profile." : "Click for the full CO / CI / SVR profile."}
+        className="rounded border border-white/15 px-3 py-1 text-left hover:bg-white/[0.08]"
+        style={{ color: CO_COLOR }}
+      >
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          CO / CI <span className="font-normal opacity-60">L/min · /m²</span>
+          {onMcs && <span className="rounded bg-white/15 px-1 text-[10px]">TOTAL</span>}
+        </div>
+        <div className="font-mono text-3xl tabular-nums">{p ? `${p.total_flow_lpm.toFixed(1)}/${p.cardiac_index.toFixed(1)}` : dash}</div>
+        <div className="font-mono text-sm tabular-nums opacity-85">SVR {p ? p.svr : dash}</div>
+      </button>
       <div className="ml-auto flex gap-6 text-white/80">
         {ecmo && (
           <div className="font-mono text-sm leading-5">
@@ -137,8 +164,8 @@ function OxygenationBar() {
         )}
         {v && (
           <div className="font-mono text-sm leading-5">
-            <div className="text-xs font-semibold text-white/60">Flow / LVEF</div>
-            {v.cardiac_output_lpm.toFixed(1)} L/min
+            <div className="text-xs font-semibold text-white/60">Native / LVEF</div>
+            AV {(v.native_cardiac_output_lpm ?? v.cardiac_output_lpm).toFixed(1)} L/min
             <div>LVEF {v.lvef_percent}%</div>
           </div>
         )}

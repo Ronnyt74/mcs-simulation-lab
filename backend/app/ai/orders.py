@@ -426,7 +426,11 @@ def _labs(clause: str) -> Intent | None:
     """Lab panels beyond the plain arterial gas."""
     stat = bool(re.search(r"\bstat\b|point[- ]of[- ]care", clause))
     panel = None
-    if re.search(r"\b(do2|vo2|oxygen delivery|o2 delivery|delivery and consumption|extraction)\b", clause):
+    if re.search(r"\b(thermodilution|co study|(hemo|haemo)dynamic profile|swan numbers|fick (co|cardiac output)|cardiac output study)\b", clause) or (
+            re.search(r"\b(cardiac outputs?|cardiac index|svr|systemic vascular resistance)\b", clause)
+            and re.search(r"\b(check|get|measure|shoot|run|do|send|need|what)\b", clause)):
+        panel = "cardiac_output_study"
+    elif re.search(r"\b(do2|vo2|oxygen delivery|o2 delivery|delivery and consumption|extraction)\b", clause):
         panel = "oxygen_transport"
     elif re.search(r"\b(pre ?(and|&|/) ?post (oxygenator )?gas(es)?|circuit gas(es)?|post[- ]oxygenator gas|oxygenator gas(es)?)\b", clause):
         panel = "ecmo_circuit_gas"

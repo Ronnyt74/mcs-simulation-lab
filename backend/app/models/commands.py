@@ -388,7 +388,7 @@ class OrderLabPanel(_Cmd):
     type: Literal["order_lab_panel"] = "order_lab_panel"
     panel: Literal[
         "abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas",
-        "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp",
+        "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp", "cardiac_output_study",
     ]
     stat: bool = False
 

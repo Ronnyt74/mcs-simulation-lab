@@ -35,6 +35,7 @@ from app.engine.devices.temporary_vad import TemporaryVAD
 from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
 from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
+from app.engine.hemodynamic_profile import compute_profile
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
 from app.engine.renal import FLUID_TIME_SCALE, RenalModel
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
@@ -1108,6 +1109,9 @@ class MCSSimulation:
             spo2_lower_body=round(100 * g.spo2_lower),
             svo2=round(100 * g.svo2),
             cardiac_output_lpm=round(h.total_systemic_flow, 1),
+            cardiac_index=round(h.total_systemic_flow / max(self.labs.bsa, 0.5), 1),
+            svr=round(80.0 * (h.mean_arterial_pressure - h.cvp) / max(h.total_systemic_flow, 0.1)),
+            native_cardiac_output_lpm=round(max(0.0, h.native_cardiac_output), 1),
             lvef_percent=round(100 * h.lv_ejection_fraction),
             rhythm=self.circ.params.rhythm,  # type: ignore[arg-type]
             paced=self.circ.conduction.v_kind == "paced",
@@ -1217,6 +1221,7 @@ class MCSSimulation:
             alarms=self.alarms(),
             waveforms=chunk,
             labs=self.labs_live(),
+            profile=compute_profile(self),
             crrt=self.crrt.status(self.labs.hemoglobin * 3.0 / 100.0) if self.crrt is not None and self.crrt.state != "stopped" else None,
             renal=self.renal.status(iap=self.intra_abdominal_pressure) if self.hemodynamics is not None else None,
             pacemaker=self.pacemaker.status() if self.pacemaker is not None else None,
