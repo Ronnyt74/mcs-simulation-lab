@@ -84,15 +84,18 @@ class SetTemporaryVAD(_Cmd):
 
     type: Literal["set_temporary_vad"] = "set_temporary_vad"
     vad: Literal["rvad", "lvad"]
-    speed_rpm: float | None = Field(default=None, ge=0, le=5500)
+    speed_rpm: float | None = Field(default=None, ge=0, le=7500, description="Surgical / dual-lumen pumps 0-5500; percutaneous LA-FA VAD 3000-7500 (0 = off).")
     low_flow_alarm_lpm: float | None = Field(default=None, ge=0, le=8)
     hand_crank: bool | None = Field(default=None, description="Drive the pump by the manual crank (power failure).")
     restore_power: bool | None = None
-    reposition: bool | None = Field(default=None, description="RVAD: pull/advance the dual-lumen cannula so the outflow sits in the PA again.")
-    oxygenator: bool | None = Field(default=None, description="RVAD: splice a membrane oxygenator into the circuit (oxy-RVAD) or take it out.")
-    sweep_lpm: float | None = Field(default=None, ge=0, le=10, description="Oxy-RVAD sweep gas flow.")
-    fio2: float | None = Field(default=None, ge=0.21, le=1.0, description="Oxy-RVAD sweep gas FdO2.")
-    exchange_oxygenator: bool | None = Field(default=None, description="Oxy-RVAD: change the oxygenator (pump off ~45 s).")
+    reposition: bool | None = Field(default=None, description="RVAD: pull/advance the dual-lumen cannula so the outflow sits in the PA again. LA-FA VAD: readvance the transseptal cannula into the LA under TEE / fluoro (~90 s).")
+    oxygenator: bool | None = Field(default=None, description="RVAD or LA-FA VAD: splice a membrane oxygenator into the circuit or take it out.")
+    sweep_lpm: float | None = Field(default=None, ge=0, le=10, description="Circuit oxygenator sweep gas flow.")
+    fio2: float | None = Field(default=None, ge=0.21, le=1.0, description="Circuit oxygenator sweep gas FdO2.")
+    exchange_oxygenator: bool | None = Field(default=None, description="Change the circuit oxygenator (pump off ~45 s).")
+    distal_perfusion: bool | None = Field(default=None, description="LA-FA VAD: place a distal perfusion catheter into the cannulated leg.")
+    infusate_rate_ml_h: float | None = Field(default=None, ge=0, le=30, description="LA-FA VAD pump infusate (heparinised saline) rate.")
+    infusate_action: Literal["clear_line", "change_bag"] | None = Field(default=None, description="LA-FA VAD: clear an occluded infusate line or hang a new bag / reconnect.")
 
 
 class InsertTemporaryVAD(_Cmd):
@@ -100,8 +103,10 @@ class InsertTemporaryVAD(_Cmd):
 
     type: Literal["insert_temporary_vad"] = "insert_temporary_vad"
     config: Literal["RVAD", "LVAD"]
-    speed_rpm: float = Field(default=3000.0, ge=0, le=5500)
+    speed_rpm: float = Field(default=3000.0, ge=0, le=7500)
     inflow_site: Literal["ra", "la", "lv"] | None = None
+    cannula: Literal["surgical", "LA_FA_Transseptal"] | None = Field(default=None, description="LVAD: LA_FA_Transseptal = percutaneous transseptal LA -> femoral artery pump (cath lab).")
+    arterial_fr: Literal[15, 17] = 17
 
 
 VentSite = Literal["lv_apex", "rspv_lv", "la", "pa"]
@@ -442,6 +447,10 @@ class InjectFault(_Cmd):
         "rvad_oxygenator_clot",
         "rvad_sweep_failure",
         "temp_lvad_circuit_thrombus",
+        "la_fa_cannula_migration",
+        "la_fa_infusate_occlusion",
+        "la_fa_infusate_disconnect",
+        "la_fa_limb_ischemia",
         "lv_vent_thrombus",
         "crrt_filter_clotting",
         "crrt_access_obstruction",

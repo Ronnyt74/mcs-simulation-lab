@@ -111,6 +111,12 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
         case SetTemporaryVAD():
             name = "RVAD" if cmd.vad == "rvad" else "Temporary LVAD"
             parts = []
+            if cmd.distal_perfusion:
+                parts.append("distal perfusion catheter placed")
+            if cmd.infusate_rate_ml_h is not None:
+                parts.append(f"infusate {cmd.infusate_rate_ml_h:g} mL/h")
+            if cmd.infusate_action:
+                parts.append({"clear_line": "infusate line cleared", "change_bag": "new infusate bag"}[cmd.infusate_action])
             if cmd.restore_power:
                 parts.append("power restored")
             if cmd.hand_crank is not None:
@@ -118,7 +124,7 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
             if cmd.speed_rpm is not None:
                 parts.append(f"{cmd.speed_rpm:.0f} RPM")
             if cmd.reposition:
-                parts.append("cannula repositioned into the PA")
+                parts.append("cannula repositioned into the PA" if cmd.vad == "rvad" else "transseptal cannula readvanced into the LA")
             if cmd.low_flow_alarm_lpm is not None:
                 parts.append(f"low-flow alarm {cmd.low_flow_alarm_lpm:g} L/min")
             if cmd.oxygenator is not None:
@@ -131,6 +137,8 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append("oxygenator exchange")
             return f"{name}: " + (", ".join(parts) or "no change")
         case InsertTemporaryVAD():
+            if cmd.cannula == "LA_FA_Transseptal":
+                return f"Percutaneous LA-FA VAD started (21 Fr transseptal inflow, {cmd.arterial_fr} Fr femoral arterial return) at {max(3000.0, cmd.speed_rpm):.0f} RPM"
             where = {"RVAD": "RA to PA dual-lumen", "LVAD": "left atrium to aorta"}[cmd.config]
             if cmd.config == "LVAD" and cmd.inflow_site == "lv":
                 where = "LV apex to aorta"

@@ -1,0 +1,48 @@
+{
+  "id": "preset_la_fa_vad_shock",
+  "title": "Preset 15: Percutaneous LA-to-femoral VAD in cardiogenic shock",
+  "description": "Anterior STEMI with cardiogenic shock after PCI, supported by a percutaneous transseptal left atrial-to-femoral artery centrifugal VAD (TandemHeart-type): a 21 Fr inflow cannula from the right femoral vein across the interatrial septum into the left atrium, and a 17 Fr left femoral arterial return. A groin bleed empties the left atrium (inflow chatter); when the patient is turned the transseptal cannula slips back into the right atrium (sudden desaturation from a right-to-left shunt, dark blood in the inflow line, rising PCWP); the cannulated leg turns ischaemic; then the pump infusate line occludes. The team must read the pump as preload- and RV-dependent, fix filling rather than speed, recognise and reposition a migrated cannula, protect the leg and keep the infusate running.",
+  "learning_objectives": [
+    "Explain how a transseptal LA-to-femoral artery pump unloads the left atrium, why it needs an adequate RV and preload, and why the aortic valve may stop opening",
+    "Treat LA suction (inflow chatter) with volume or blood and less speed, never more speed",
+    "Recognise transseptal cannula migration into the right atrium: sudden hypoxaemia, dark inflow blood, rising PCWP; turn the pump down and reposition under TEE / fluoroscopy",
+    "Monitor the cannulated leg and place a distal perfusion catheter for ischaemia",
+    "Keep the pump infusate flowing: high infusate pressure means an occluded line, low pressure an empty bag or disconnection"
+  ],
+  "case_summary": {
+    "one_liner": "Anterior STEMI shock on a percutaneous left atrial-to-femoral artery pump, 2 hours after the cath lab.",
+    "presentation": "A 66-year-old woman had an anterior STEMI with cardiogenic shock. The LAD was stented, and a percutaneous left atrial-to-femoral artery pump was placed in the cath lab: a long inflow cannula from the right femoral vein across the atrial septum into the left atrium, and a return cannula in the left femoral artery. The pump sits on her thigh.",
+    "history": [
+      "Anterior STEMI, LAD stented today",
+      "Severe LV dysfunction, RV function acceptable on the cath lab echo",
+      "Peripheral arterial disease, small femoral arteries",
+      "Lactate 3.6"
+    ],
+    "support": [
+      "Percutaneous LA-to-femoral artery pump at 6,000 RPM (21 Fr transseptal inflow, 17 Fr femoral arterial return)",
+      "Heparin infusion, pump infusate running",
+      "Norepinephrine",
+      "Arterial line and PA catheter; breathing supplemental oxygen"
+    ],
+    "situation": "Two hours after arrival from the cath lab. The perfusionist and the bedside nurse are doing a handover check of the pump, the groins and the legs.",
+    "think_about": [
+      "What does this pump need from the right heart to work?",
+      "Where is the inflow cannula, and how would you know if it moved?",
+      "What do you check on the legs and the pump at every handover?"
+    ]
+  },
+  "identity": {"synthetic_id": "SIM-PRE-115", "display_name": "Synthetic Patient Rosalind", "age_years": 66, "sex": "F", "weight_kg": 68},
+  "preset": "cardiogenic_shock",
+  "overrides": {"ecg": {"infarct_territory": "anterior", "infarct_stage": "acute"}, "extra_volume_ml": 450, "initial_lactate": 3.6, "hemoglobin": 10.5, "intubated": false},
+  "devices": {
+    "temporary_lvad": {"speed_rpm": 6000, "cannula": "LA_FA_Transseptal", "arterial_fr": 17, "distal_perfusion": false, "limb_risk": 0.0}
+  },
+  "events": [
+    {"at_s": 1, "note": "Heparin infusion running", "command": {"type": "set_infusion", "drug": "heparin", "rate": 12}},
+    {"at_s": 1, "note": "Norepinephrine running", "command": {"type": "set_infusion", "drug": "norepinephrine", "rate": 0.06}},
+    {"at_s": 30, "note": "Right groin swelling: retroperitoneal bleed from the venous access site", "command": {"type": "give_volume", "ml": -850}},
+    {"at_s": 170, "note": "Patient turned for a skin check: transseptal cannula slips back towards the right atrium", "command": {"type": "inject_fault", "fault": "la_fa_cannula_migration", "severity": 0.5}},
+    {"at_s": 290, "note": "Left leg cooling below the arterial cannula", "command": {"type": "inject_fault", "fault": "la_fa_limb_ischemia", "severity": 0.9}},
+    {"at_s": 380, "note": "Infusate line kinked under the patient", "command": {"type": "inject_fault", "fault": "la_fa_infusate_occlusion", "severity": 1.0}}
+  ]
+}

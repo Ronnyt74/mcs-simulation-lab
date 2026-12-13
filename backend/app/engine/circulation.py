@@ -193,6 +193,7 @@ class ExternalFlows:
     ra_to_rv: float = 0.0  # RVAD outflow fallen back into the RV
     la_to_sa: float = 0.0  # temporary LVAD with left atrial inflow, surgical LA vent
     pa_to_sa: float = 0.0  # surgical PA vent into the VA-ECMO venous line
+    ra_to_sa: float = 0.0  # percutaneous LA-FA VAD inflow migrated into the RA (right-to-left shunt)
 
 
 class LumpedCirculation:
@@ -285,13 +286,13 @@ class LumpedCirculation:
         """Advance one time step using precomputed flows. Returns True when a new beat starts."""
         v = self.v
         v[SV] += dt * (flows.systemic - flows.ra_inflow - ext.sv_to_sa)
-        v[RA] += dt * (flows.ra_inflow - flows.tricuspid - ext.ra_to_pa - ext.ra_to_rv)
+        v[RA] += dt * (flows.ra_inflow - flows.tricuspid - ext.ra_to_pa - ext.ra_to_rv - ext.ra_to_sa)
         v[RV] += dt * (flows.tricuspid - flows.pulmonic + ext.ra_to_rv)
         v[PA] += dt * (flows.pulmonic - flows.pulmonary + ext.ra_to_pa - ext.pa_to_sa)
         v[PV] += dt * (flows.pulmonary + flows.bronchial - flows.la_inflow)
         v[LA] += dt * (flows.la_inflow - flows.mitral - ext.la_to_sa)
         v[LV] += dt * (flows.mitral - flows.aortic - ext.lv_to_sa)
-        v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.la_to_sa + ext.pa_to_sa + ext.sv_to_sa - flows.systemic - flows.bronchial)
+        v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.la_to_sa + ext.pa_to_sa + ext.sv_to_sa + ext.ra_to_sa - flows.systemic - flows.bronchial)
         # VV-ECMO drains and returns to the same compartment: no net volume change.
         self.t += dt
         new_v = self.conduction.advance(self.t, self.params)

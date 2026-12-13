@@ -47,6 +47,7 @@ const ORDERS = [
   ["“Perfusion, RPM to 3,800”", "AI perfusionist changes the ECMO speed and reads it back"],
   ["“Sweep to 5” / “FdO2 80%”", "ECMO or oxy-RVAD gas settings"],
   ["“Impella to P6”", "Impella P-level (the RP when that is the pump in place)"],
+  ["“Readvance the transseptal cannula” / “Clear the infusate line”", "AI perfusionist works the percutaneous LA→FA VAD (also “distal perfusion catheter”, “new infusate bag”, “tandem to 5,500”)"],
   ["“Norepi to 0.1” / “Give 250 of albumin”", "AI bedside RN titrates a drip or gives a bolus"],
   ["“Balloon to 1:2”", "IABP assist ratio"],
   ["“RT, PEEP 12” / “Tidal volume 400” / “Vent check”", "AI respiratory therapist changes the ventilator, reads it back, and reports the new peak, plateau, driving pressure and minute ventilation once the change is in"],
@@ -166,6 +167,9 @@ export default function GuidePage() {
               </p>
               <p>
                 The <strong className="text-white">temporary pacemaker</strong> sits under the infusions. With no box connected you can connect it to the epicardial wires left at surgery or float a transvenous wire (about 90 seconds before it captures; ventricular modes only). The box shows the mode (AAI, VVI, DDD, or AOO, VOO, DOO without sensing), rate, atrial and ventricular output in mA, sensitivity in mV (a lower number is more sensitive), AV delay and pace / sense lights. It cannot tell whether a pulse captured: read that on the monitor, where every pulse draws a spike and a captured ventricular beat is wide. Spikes with no QRS mean loss of capture (raise the output, run a threshold test, keep 2 to 3 times the threshold). Spikes landing on native beats mean undersensing. Pauses with no spikes mean oversensing (raise the mV number or pace asynchronously). AAI only works if the AV node conducts; DDD keeps the atrial kick that VVI loses.
+              </p>
+              <p>
+                The <strong className="text-white">percutaneous LA→FA VAD</strong> (a transseptal left atrial-to-femoral artery pump, TandemHeart-type) has its own console: speed 3,000 to 7,500 RPM, flow, the pump infusate (rate, pressure, bag), the cannulated-leg NIRS and the colour of the blood in the inflow line. Its patient and circuit map zooms into the atria to show where the transseptal tip sits. Dark inflow blood with a falling SpO₂ and a rising wedge means the cannula has slipped back into the right atrium: turn the pump down, then <Ui>Reposition transseptal cannula</Ui> (about 90 seconds under TEE and fluoroscopy). The pump only moves what the right heart delivers, so low flow with chatter is a filling or RV problem, not a reason to add speed.
               </p>
               <p>Procedures such as an oxygenator exchange or re-exploration ask for a confirmation first and take time to happen, as they would in real life.</p>
               <p>

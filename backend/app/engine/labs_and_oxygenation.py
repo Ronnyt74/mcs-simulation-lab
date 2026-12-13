@@ -334,6 +334,9 @@ class LabEngine:
         for vad in (sim.rvad, sim.temp_lvad):
             if vad is not None:
                 gen += (6.0 if vad.chatter else 0.0) + 4.0 * vad.thrombus
+        lafa = sim.la_fa_vad
+        if lafa is not None:  # shear at very high speed through the small cannulae
+            gen += 1.5 * max(0.0, (lafa.speed - 7000.0) / 500.0)
         self.pfhb += gen * mins
         self.pfhb += (3.0 - self.pfhb) * (1.0 - math.exp(-dt / PFHB_CLEAR_TAU_S))
         free_hb_excess = max(0.0, self.pfhb - 3.0)

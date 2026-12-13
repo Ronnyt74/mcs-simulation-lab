@@ -268,11 +268,29 @@ class HeartMate3Status(_Frozen):
     ramp: HM3Ramp | None = None
 
 
+class PercutaneousLVADStatus(_Frozen):
+    """Percutaneous transseptal LA -> femoral artery centrifugal VAD (cannula LA_FA_Transseptal)."""
+
+    inflow_position: Literal["la", "partial_ra", "ra"] = Field(description="Transseptal cannula tip: LA (correct), side holes in the RA, or whole tip back in the RA.")
+    reposition_remaining_s: float | None = None
+    arterial_cannula_fr: int
+    transseptal_cannula_fr: int = 21
+    distal_perfusion: bool
+    limb_nirs: float = Field(description="Cannulated-leg NIRS (%).")
+    infusate_rate_set_ml_h: float
+    infusate_rate_ml_h: float
+    infusate_pressure_mmhg: float
+    infusate_bag_ml: float
+    seal_at_risk: bool = Field(description="No infusate reaching the pump seal for > 30 s.")
+    inflow_saturation: float | None = Field(default=None, description="Saturation of blood in the inflow line (0-1): dark when venous blood is drained.")
+    ra_shunt_lpm: float = Field(default=0.0, description="Right-to-left shunt through the pump (RA blood to the femoral artery).")
+
+
 class TemporaryVADStatus(_Frozen):
-    """Temporary extracorporeal centrifugal VAD (RVAD: RA -> PA, LVAD: LA/LV -> aorta)."""
+    """Temporary extracorporeal centrifugal VAD (RVAD: RA -> PA, LVAD: LA/LV -> aorta or femoral artery)."""
 
     config: Literal["RVAD", "LVAD"]
-    cannula: str = Field(description="RVAD_Dual_Lumen, LA_to_aorta or LV_apex_to_aorta (generic names).")
+    cannula: str = Field(description="RVAD_Dual_Lumen, LA_to_aorta, LV_apex_to_aorta or LA_FA_Transseptal (generic names).")
     inflow_site: str = Field(description="'ra', 'la' or 'lv'.")
     speed_set_rpm: float
     speed_rpm: float
@@ -288,7 +306,7 @@ class TemporaryVADStatus(_Frozen):
     powered: bool
     hand_crank: bool
     thrombus: float
-    oxygenator: bool = Field(default=False, description="RVAD only: membrane oxygenator in the circuit (oxy-RVAD).")
+    oxygenator: bool = Field(default=False, description="Membrane oxygenator in the circuit (oxy-RVAD, or the percutaneous LA-FA VAD).")
     sweep_lpm: float | None = None
     fio2: float | None = Field(default=None, description="Sweep gas FdO2 (0.21-1.0).")
     pre_membrane_pressure_mmhg: float | None = None
@@ -297,6 +315,8 @@ class TemporaryVADStatus(_Frozen):
     oxygenator_exchange_remaining_s: float | None = None
     pre_oxygenator_saturation: float | None = None
     post_oxygenator_saturation: float | None = None
+    outflow_site: str = Field(default="aorta", description="'pa' (RVAD), 'aorta' or 'femoral' (percutaneous LA-FA VAD).")
+    percutaneous: PercutaneousLVADStatus | None = Field(default=None, description="Percutaneous transseptal LA-FA VAD details.")
 
 
 class CRRTStatus(_Frozen):

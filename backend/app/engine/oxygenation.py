@@ -98,6 +98,12 @@ class GasExchangeInputs:
     recirculation: float = 0.0
     vav_fraction: float = 0.0  # V-AV: share of ECMO return sent to the right atrium
     upper_body_return: bool = False  # VA return via axillary / central cannula (arch perfused first)
+    # Percutaneous LA-FA VAD (no ECMO): pump stream returned retrograde up the femoral artery. Its blood
+    # is pulmonary venous, plus systemic venous blood when the transseptal inflow sits in the RA
+    # (right-to-left shunt), optionally through an oxygenator. lv_output_lpm then excludes the LA share.
+    femoral_pump_flow_lpm: float = 0.0
+    femoral_pump_venous_fraction: float = 0.0
+    femoral_pump_oxygenator: Callable[[float, float], float] | None = None
 
 
 @dataclass
@@ -179,6 +185,27 @@ class GasExchange:
                 if q_art <= 1e-6:
                     c_lower = c_pv
                 c_art_mean = (q_upper * c_upper + q_lower * c_lower) / max(q_systemic, 1e-6)
+            elif x.femoral_pump_flow_lpm > 0.0:
+                c_pv = (1.0 - shunt) * c_cap + shunt * c_v
+                f = x.femoral_pump_venous_fraction
+                c_pump = (1.0 - f) * c_pv + f * c_v
+                if x.femoral_pump_oxygenator is not None:
+                    pre = c_pump
+                    c_pump = content(x.femoral_pump_oxygenator(po2_from_content(c_pump, hb), hb), hb)
+                    post = c_pump
+                q_art = x.femoral_pump_flow_lpm
+                q_systemic = q_lv + q_art
+                q_upper = p.upper_body_flow_fraction * q_systemic
+                native_to_upper = min(q_lv, q_upper)  # LV ejection reaches the arch first
+                c_upper = (native_to_upper * c_pv + (q_upper - native_to_upper) * c_pump) / max(q_upper, 1e-6)
+                q_lower = q_systemic - q_upper
+                native_to_lower = q_lv - native_to_upper
+                c_lower = (native_to_lower * c_pv + (q_lower - native_to_lower) * c_pump) / max(q_lower, 1e-6)
+                c_art_mean = (q_upper * c_upper + q_lower * c_lower) / max(q_systemic, 1e-6)
+                # The smaller femoral cannula jet mixes more in the descending aorta than VA-ECMO return:
+                # stream halfway, mix halfway.
+                c_upper = 0.5 * (c_upper + c_art_mean)
+                c_lower = 0.5 * (c_lower + c_art_mean)
             else:
                 c_pv = (1.0 - shunt) * c_cap + shunt * c_v
                 c_upper = c_lower = c_pv

@@ -355,25 +355,34 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             sweep_gas: float | None = None,
             fdo2: float | None = None,
             exchange_oxygenator: bool = False,
+            distal_perfusion: bool = False,
+            infusate_rate_ml_h: float | None = None,
+            infusate_action: str | None = None,
         ) -> str:
-            """Perfusionist. Temporary centrifugal VAD console (RVAD: RA to PA dual-lumen cannula; LVAD: LA or LV apex to aorta).
+            """Perfusionist. Temporary centrifugal VAD console (RVAD: RA to PA dual-lumen cannula; LVAD: LA or LV apex to aorta,
+            or the percutaneous transseptal LA to femoral artery pump).
 
             Args:
                 vad: "rvad" or "lvad"; omit if only one is running
-                target_rpm: new pump speed in RPM (0-5500, change in 200-300 RPM steps)
+                target_rpm: new pump speed in RPM (0-5500; percutaneous LA-FA pump 3000-7500; change in 200-300 RPM steps)
                 hand_crank: true to drive the pump by hand after a console power failure
                 restore_power: true once console power is back
-                reposition_cannula: true to bring the RVAD outflow tip back into the PA under fluoro
+                reposition_cannula: true to bring the RVAD outflow tip back into the PA under fluoro, or (LA-FA pump) readvance the transseptal cannula into the left atrium
                 low_flow_alarm_lpm: new low-flow alarm limit
                 confirmed: true only after the clinician confirmed a flagged order
-                oxygenator: RVAD only, true to splice a membrane oxygenator into the circuit (oxy-RVAD), false to take it out
+                oxygenator: true to splice a membrane oxygenator into the RVAD or LA-FA circuit, false to take it out
                 sweep_gas: oxy-RVAD sweep gas flow in L/min (0-10); more sweep clears more CO2
                 fdo2: oxy-RVAD sweep gas oxygen fraction 0.21-1.0
-                exchange_oxygenator: true to change out a clotted RVAD oxygenator (pump off about 45 s)
+                exchange_oxygenator: true to change out a clotted circuit oxygenator (pump off about 45 s)
+                distal_perfusion: LA-FA pump, true to place a distal perfusion catheter in the cannulated leg
+                infusate_rate_ml_h: LA-FA pump infusate (heparinised saline to the pump seal) rate, 0-30 mL/h
+                infusate_action: LA-FA pump, "clear_line" for an occluded infusate line or "change_bag" for an empty bag / disconnection
             """
             return (await bridge.adjust_temporary_vad(vad, target_rpm, hand_crank, restore_power, reposition_cannula,  # type: ignore[arg-type]
                                                       low_flow_alarm_lpm, confirmed=confirmed, oxygenator=oxygenator,
-                                                      sweep_gas=sweep_gas, fdo2=fdo2, exchange_oxygenator=exchange_oxygenator)).for_llm()
+                                                      sweep_gas=sweep_gas, fdo2=fdo2, exchange_oxygenator=exchange_oxygenator,
+                                                      distal_perfusion=distal_perfusion, infusate_rate_ml_h=infusate_rate_ml_h,
+                                                      infusate_action=infusate_action)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
         async def adjust_iabp_settings(

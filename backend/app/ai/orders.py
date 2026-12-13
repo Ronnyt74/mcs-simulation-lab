@@ -367,6 +367,81 @@ def _oxy_rvad(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     return ToolIntent("adjust_temporary_vad", args)
 
 
+LA_FA_WORDS = r"\b(tandem ?heart|tandem|la-?fa|la to fa|transseptal|trans-septal|percutaneous lvad|perc lvad|left atrial (to femoral )?pump)\b"
+
+
+def _la_fa(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """Percutaneous transseptal LA -> femoral artery VAD: cannula, infusate, distal perfusion, circuit oxygenator, speed."""
+    lv = frame.temp_lvad if frame else None
+    if lv is None or lv.percutaneous is None:
+        return None
+    pc = lv.percutaneous
+    if re.search(r"\bimpella\b", clause):
+        return None
+    named = re.search(LA_FA_WORDS, clause) or re.search(r"\b(lvad|left vad)\b", clause)
+    infusate = re.search(r"\b(infusate|seal (line|flush))\b", clause) or (
+        re.search(r"\bpurge\b", clause) and (frame is None or (frame.impella is None and frame.impella_rp is None)))
+    dpc = re.search(r"\b(distal perfusion|reperfusion|dpc|antegrade (perfusion )?(sheath|cannula|catheter))\b", clause)
+    septal = re.search(r"\b(left atrium|la|septum|transseptal|inflow cannula|cannula)\b", clause) and re.search(
+        r"\b(reposition|re-position|readvance|re-advance|advance|push|back (in|into|across)|fix)\b", clause)
+    oxy = re.search(r"\b(sweep|fdo2|fd o2|blender|membrane|oxygenator)\b", clause)
+    if not (named or infusate or dpc or septal or (oxy and (frame is None or (frame.ecmo is None and not (frame.rvad and frame.rvad.oxygenator))))):
+        return None
+    args: dict[str, Any] = {"vad": "lvad"}
+    if infusate:
+        if re.search(r"\b(bag|hang|new|empty|reconnect|connect)\b", clause):
+            args["infusate_action"] = "change_bag"
+        elif re.search(r"\b(clear|unkink|kink|occlu|block|flush|open)\w*", clause):
+            args["infusate_action"] = "clear_line"
+        v = _num(clause)
+        if v is not None and 0 <= v <= 30 and re.search(r"\b(rate|ml|mls|cc)\b", clause):
+            args["infusate_rate_ml_h"] = v
+        if len(args) == 1:
+            if re.search(r"\b(check|read|numbers|status|how|pressure)\b", clause):
+                return ToolIntent("request_diagnostic_update", {"type": "circuit_check"})
+            return Clarify(AI_PERFUSIONIST, f"Infusate is running {pc.infusate_rate_ml_h:g} mL/h at {pc.infusate_pressure_mmhg:.0f} mmHg; clear the line, hang a new bag, or change the rate?")
+        return ToolIntent("adjust_temporary_vad", args)
+    if dpc:
+        if pc.distal_perfusion:
+            return Clarify(AI_PERFUSIONIST, f"There is already a distal perfusion catheter; leg NIRS is {pc.limb_nirs:.0f}%.")
+        return ToolIntent("adjust_temporary_vad", {"vad": "lvad", "distal_perfusion": True})
+    if septal:
+        return ToolIntent("adjust_temporary_vad", {"vad": "lvad", "reposition_cannula": True})
+    if oxy:
+        if not lv.oxygenator and re.search(r"\b(splice|add|put|insert|start|need)\b", clause):
+            return ToolIntent("adjust_temporary_vad", {"vad": "lvad", "oxygenator": True})
+        if not lv.oxygenator:
+            return Clarify(AI_PERFUSIONIST, "There is no oxygenator in the LA-FA circuit; do you want one spliced in?")
+        if re.search(r"\b(remove|take out)\b.*\b(oxygenator|membrane)\b|\b(oxygenator|membrane)\b.*\bout\b", clause):
+            return ToolIntent("adjust_temporary_vad", {"vad": "lvad", "oxygenator": False})
+        if re.search(r"\b(exchange|change out|swap|replace)\b", clause):
+            return ToolIntent("adjust_temporary_vad", {"vad": "lvad", "exchange_oxygenator": True})
+        if re.search(r"\bsweep\b", clause):
+            seg = clause.split("sweep", 1)[1]
+            v, _ = _target(seg if _num(seg) is not None else clause, lv.sweep_lpm or 0.0)
+            if v is None:
+                return Clarify(AI_PERFUSIONIST, f"LA-FA oxygenator sweep is {lv.sweep_lpm:g} liters; to what?")
+            args["sweep_gas"] = round(max(0.0, v), 1)
+        if re.search(r"\b(fdo2|fd o2|blender)\b", clause):
+            seg = clause[list(re.finditer(r"\b(?:fdo2|fd o2|blender)\b", clause))[-1].end():]
+            v = _num(seg)
+            if v is None:
+                return Clarify(AI_PERFUSIONIST, f"LA-FA oxygenator FdO2 is {round((lv.fio2 or 1.0) * 100)}%; to what?")
+            args["fdo2"] = v / 100 if v > 1 else v
+        if len(args) == 1:
+            return ToolIntent("request_diagnostic_update", {"type": "circuit_check"})
+        return ToolIntent("adjust_temporary_vad", args)
+    if re.search(r"\b(turn (it )?off|stop|clamp)\b", clause):
+        return Clarify(AI_PERFUSIONIST, "Stopping the LA-FA pump lets arterial blood run backwards into the left atrium; clamp both lines first. Do you want it at 3000 RPM instead?")
+    target, _ = _target(clause, lv.speed_set_rpm)
+    if target is not None and target >= 500:
+        args["target_rpm"] = int(round(target))
+        return ToolIntent("adjust_temporary_vad", args)
+    if re.search(r"\b(check|read|numbers|status|how|flow)\b", clause):
+        return ToolIntent("request_diagnostic_update", {"type": "circuit_check"})
+    return Clarify(AI_PERFUSIONIST, f"LA-FA pump is at {lv.speed_set_rpm:.0f} RPM, {lv.flow_lpm:.1f} L/min; what change?")
+
+
 def _tvad(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     """Temporary centrifugal RVAD / LVAD (perfusionist console)."""
     r = frame.rvad if frame else None
@@ -788,6 +863,7 @@ def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
         intent = (
             _pacer(clause, frame)
             or _crrt(clause, frame)
+            or _la_fa(clause, frame)
             or _oxy_rvad(clause, frame)
             or _lv_vent(clause, frame)
             or _cannula(clause)

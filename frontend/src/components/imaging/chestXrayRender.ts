@@ -747,6 +747,23 @@ function devices(ctx: Ctx, list: CXRDevice[], g: Geo) {
         marker(ctx, [518, 478], 12, 8);
         marker(ctx, [404, 600], 20, 5);
         break;
+      case "la_fa_transseptal": {
+        // 21 Fr inflow from the right femoral vein up the IVC into the RA, then across the septum into the LA.
+        const tip: Pt = dv.position === "ra" ? [416, 606] : dv.position === "partial_ra" ? [450, 584] : [492, 532];
+        const path: Pt[] = dv.position === "ra" ? [[420, FILM_H], [416, 860], [410, 720], [412, 650], tip]
+          : [[420, FILM_H], [416, 860], [410, 720], [418, 640], [440, 596], tip];
+        tube(ctx, path, 15, 105, true);
+        marker(ctx, tip, 9, 8);
+        const back: Pt = path[path.length - 2];
+        for (let i = 1; i <= 3; i++) {
+          const f = 0.18 * i;
+          ctx.fillStyle = d(40);
+          ctx.beginPath();
+          ctx.arc(tip[0] + (back[0] - tip[0]) * f, tip[1] + (back[1] - tip[1]) * f, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
       case "temp_lvad": {
         const inflow: Pt = dv.tip.startsWith("left atrial") ? [472, 526] : apex;
         tube(ctx, [[300, FILM_H], [330, 900], [382, 722], inflow], 21, 100, true);

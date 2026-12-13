@@ -16,7 +16,7 @@ const DEVICES: Device[] = [
   { name: "Impella", sub: "CP · 5.5 · RP", x: 135, y: 215, label: "left", icon: <ImpellaIcon /> },
   { name: "IABP", sub: "Balloon pump", x: 165, y: 350, label: "left", icon: <IabpIcon /> },
   { name: "Durable LVAD", sub: "Speed · flow · PI", x: 280, y: 462, label: "below", icon: <LvadIcon /> },
-  { name: "Temporary VAD", sub: "RVAD · LVAD · BiVAD", x: 450, y: 450, label: "below", icon: <TempVadIcon /> },
+  { name: "Temporary VAD", sub: "RVAD · LVAD · BiVAD · LA-FA", x: 450, y: 450, label: "below", icon: <TempVadIcon /> },
 ];
 
 const BADGE_R = 34;
