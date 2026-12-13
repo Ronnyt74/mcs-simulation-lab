@@ -195,6 +195,7 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         svr=dynes_to_engine(b.svr_dynes),
         pvr=dynes_to_engine(b.pvr_dynes),
         pericardial_pressure=b.pericardial_pressure_mmhg,
+        ecg=b.ecg,
         extra_volume_ml=round(b.blood_volume_ml - _circulation_volume(dilated), 1),
         shunt_fraction=b.shunt_fraction,
         ventilator_fio2=b.vent_fio2,

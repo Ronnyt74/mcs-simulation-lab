@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import BedsideMonitor from "@/components/monitors/BedsideMonitor";
 import BedsideInfusionsPanel from "@/components/consoles/BedsideInfusionsPanel";
 import EcmoConsole from "@/components/consoles/EcmoConsole";
@@ -12,6 +12,7 @@ import VentilatorPanel from "@/components/consoles/VentilatorPanel";
 import CrrtConsole from "@/components/consoles/CrrtConsole";
 import PacemakerConsole from "@/components/consoles/PacemakerConsole";
 import ChestXrayViewer from "@/components/imaging/ChestXrayViewer";
+import EkgViewer from "@/components/imaging/EkgViewer";
 import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import DynamicTteViewport from "@/components/imaging/DynamicTteViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
@@ -231,6 +232,13 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
   const [cxrOpen, setCxrOpen] = useState(false);
   const cxrCount = useSimStore((s) => s.cxr.filter((c) => c.resulted).length);
   const cxrPending = useSimStore((s) => s.cxr.filter((c) => !c.resulted).length);
+  const [ekgOpen, setEkgOpen] = useState(false);
+  const ekgCount = useSimStore((s) => s.ecg.filter((c) => c.resulted).length);
+  const ekgPending = useSimStore((s) => s.ecg.filter((c) => !c.resulted).length);
+  const ekgPatient = useMemo(
+    () => ({ id: `SIM-${(info?.id ?? scenario ?? "patient").toUpperCase().replace(/_/g, "-").slice(0, 22)}`, age_years: info?.patient?.age_years, sex: info?.patient?.sex }),
+    [info, scenario],
+  );
   const me = useSimStore((s) => s.me);
   const timeline = useSimStore((s) => s.timeline);
   const seen = useRef<number | null>(null);
@@ -246,6 +254,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
     if (fresh.some((e) => e.kind === "result" && e.text.startsWith("Echo: TTE"))) setTteOpen(true);
     if (fresh.some((e) => e.kind === "result" && e.text.startsWith("Echo:") && !e.text.startsWith("Echo: TTE"))) setTeeOpen(true);
     if (fresh.some((e) => e.kind === "result" && e.text.startsWith("CXR #"))) setCxrOpen(true);
+    if (fresh.some((e) => e.kind === "result" && e.text.startsWith("EKG #"))) setEkgOpen(true);
     if (fresh.some((e) => e.kind === "system" && e.text.startsWith("Scenario stopped"))) onStopped();
   }, [timeline, onStopped]);
   const requestTte = () => {
@@ -309,6 +318,12 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         >
           Chest X-ray{cxrPending > 0 ? " · processing" : cxrCount > 0 ? ` · ${cxrCount}` : ""}
         </button>
+        <button
+          onClick={() => setEkgOpen(true)}
+          className="rounded-lg border border-rose-200/50 bg-rose-950/40 px-4 py-2 font-semibold text-rose-50 hover:bg-rose-900/60"
+        >
+          12-lead EKG{ekgPending > 0 ? " · recording" : ekgCount > 0 ? ` · ${ekgCount}` : ""}
+        </button>
         {!tteOpen && (
           <button
             onClick={requestTte}
@@ -331,6 +346,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
       <LabsAndOxygenationDrawer open={labsOpen} onClose={() => setLabsOpen(false)} />
       <HemodynamicProfileDrawer open={profileOpen} onClose={() => setProfileOpen(false)} />
       <ChestXrayViewer open={cxrOpen} onClose={() => setCxrOpen(false)} />
+      <EkgViewer open={ekgOpen} onClose={() => setEkgOpen(false)} patient={ekgPatient} />
       {caseOpen && info?.case_summary && <CaseBriefingModal scenario={info} summary={info.case_summary} onClose={() => setCaseOpen(false)} />}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section aria-label="Bedside" className="min-w-0 space-y-4">

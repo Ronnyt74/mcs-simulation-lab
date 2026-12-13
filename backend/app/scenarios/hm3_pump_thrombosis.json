@@ -35,6 +35,7 @@
     "weight_kg": 72
   },
   "preset": "advanced_heart_failure",
+  "overrides": {"ecg": {"conduction": "lbbb"}},
   "devices": {
     "heartmate3": {
       "speed_rpm": 5400

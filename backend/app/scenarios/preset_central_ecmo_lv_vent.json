@@ -44,7 +44,10 @@
     "svr": 0.7,
     "extra_volume_ml": 0,
     "initial_lactate": 3.8,
-    "ventilator_fio2": 0.4
+    "ventilator_fio2": 0.4,
+    "ecg": {
+      "pericarditis": true
+    }
   },
   "devices": {
     "ecmo": {

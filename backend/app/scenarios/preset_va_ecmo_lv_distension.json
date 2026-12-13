@@ -29,6 +29,7 @@
   "identity": {"synthetic_id": "SIM-PRE-101", "display_name": "Synthetic Patient Kilo", "age_years": 57, "sex": "M", "weight_kg": 84},
   "preset": "cardiogenic_shock",
   "overrides": {
+    "ecg": {"infarct_territory": "anterior", "infarct_stage": "evolving"},
     "heart_rate": 100, "lv_ees": 0.25, "lv_v0": 20, "lv_edpvr_a": 0.12, "lv_edpvr_b": 0.04,
     "svr": 0.65, "extra_volume_ml": 200, "initial_lactate": 4.5, "ventilator_fio2": 0.4
   },

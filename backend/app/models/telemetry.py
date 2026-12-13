@@ -355,7 +355,7 @@ class WaveformChunk(_Frozen):
     """Samples recorded since the previous frame, at ``sample_rate_hz``."""
 
     sample_rate_hz: float
-    ecg: list[float] = Field(description="Lead II ECG, mV (synthesised from the engine's cardiac cycle).")
+    ecg: list[float] = Field(description="Monitor ECG lead (TelemetryFrame.ecg_lead, default II), mV, from the same beat templates as the 12-lead.")
     abp: list[float]
     pap: list[float]
     cvp: list[float]
@@ -602,6 +602,87 @@ class CXRStudy(_Frozen):
     findings: CXRFindings | None = Field(default=None, description="Present once resulted.")
 
 
+class ECGComponent(_Frozen):
+    """One wave of a beat template as a cardiac dipole: an asymmetric Gaussian in time (or an ST plateau)
+    pointing along vector v = (x left, y inferior, z anterior), in mV. Each lead sees its projection."""
+
+    t: float = Field(description="Centre (s). Measured from the depolarisation, or from the QT end when anchor == 'qt'.")
+    w1: float = Field(description="Rise width (s); plateau: edge softness.")
+    w2: float = Field(description="Fall width (s).")
+    v: tuple[float, float, float]
+    anchor: Literal["onset", "qt"] = "onset"
+    t1: float | None = Field(default=None, description="Plateau end (s), from the QT end; set only for ST plateaus.")
+    qrs: bool = Field(default=False, description="Part of the QRS (scaled by electrical alternans).")
+
+
+class ECGTemplate(_Frozen):
+    comps: list[ECGComponent]
+    qrs_s: float = 0.0
+    qt_k: float = Field(default=0.40, description="QT = qt_k * sqrt(RR) + qt_extra_s.")
+    qt_extra_s: float = 0.0
+
+
+class ECGBeat(_Frozen):
+    t: float = Field(description="Seconds from the start of the 10 s acquisition (may be slightly negative).")
+    ch: Literal["A", "V"]
+    kind: str = Field(description="A: native | paced | retro. V: native | paced | vt.")
+    rr: float = Field(default=0.8, description="Preceding RR interval (V beats), for the QT.")
+    alt: bool = Field(default=False, description="Alternate beat with a smaller QRS (electrical alternans).")
+
+
+class ECGArtifact(_Frozen):
+    kind: Literal["lvad_emi", "crrt_pump", "muscle", "wander"]
+    amp_mv: float
+    freq_hz: float
+    label: str
+
+
+class ECGLeadMeasure(_Frozen):
+    lead: str
+    st_mv: float = Field(description="ST deviation 20 ms after the J point (native beat).")
+    qrs_pp_mv: float = Field(description="QRS peak-to-peak amplitude.")
+    q_wave: bool
+
+
+class ECGMeasurements(_Frozen):
+    vent_rate: int
+    atrial_rate: int | None
+    pr_ms: int | None
+    qrs_ms: int
+    qt_ms: int
+    qtc_ms: int
+    p_axis: int | None
+    qrs_axis: int
+    t_axis: int
+
+
+class ECGTracing(_Frozen):
+    """Everything the browser needs to draw the 12-lead: beat templates as dipoles plus the beat timeline."""
+
+    duration_s: float = 10.0
+    templates: dict[str, ECGTemplate] = Field(description="Keys 'A:native', 'V:paced', ... matching beat ch:kind.")
+    beats: list[ECGBeat]
+    spikes: list[tuple[float, str]] = Field(default_factory=list, description="(t, chamber) of delivered pacing stimuli.")
+    spike_mv: float = Field(default=1.2, description="Pacing artifact height (large for unipolar epicardial wires).")
+    af_mv: float = Field(default=0.0, description="Fibrillatory wave amplitude (atrial fibrillation).")
+    alternans: float = Field(default=0.0, description="Fractional QRS drop on alternate beats.")
+    artifacts: list[ECGArtifact] = Field(default_factory=list)
+    seed: int = 1
+
+
+class ECGStudy(_Frozen):
+    id: int
+    ordered_at_s: float
+    result_at_s: float
+    resulted: bool
+    acquired_at_s: float | None = None
+    tracing: ECGTracing | None = Field(default=None, description="Present once resulted.")
+    measurements: ECGMeasurements | None = None
+    leads: list[ECGLeadMeasure] = Field(default_factory=list)
+    rhythm: str | None = None
+    impression: list[str] = Field(default_factory=list)
+
+
 class TelemetryFrame(_Frozen):
     sim_time_s: float
     beat_index: int
@@ -626,6 +707,9 @@ class TelemetryFrame(_Frozen):
     pacemaker: PacemakerStatus | None = None
     cxr_resulted: int = 0
     cxr_pending: int = 0
+    ecg_lead: str = "II"
+    ecg_resulted: int = 0
+    ecg_pending: int = 0
 
 
 # ----------------------------------------------------------------- WebSocket messages

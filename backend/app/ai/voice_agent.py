@@ -440,13 +440,13 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
         async def request_diagnostic_update(self, type: str, site: str = "right_radial") -> str:  # noqa: A002
             """Get a diagnostic: abg (RN draws an arterial blood gas), tee_status (current echo findings),
             circuit_check (Perfusion reads out the ECMO circuit; without ECMO the RN reads the LVAD, IABP or CRRT console)
-            or renal_check (RN reads the urine output, fluid balance and CRRT), or cxr (portable chest X-ray).
+            or renal_check (RN reads the urine output, fluid balance and CRRT), cxr (portable chest X-ray), or ecg (12-lead EKG).
 
             Args:
-                type: abg, tee_status, circuit_check, renal_check or cxr
+                type: abg, tee_status, circuit_check, renal_check, cxr or ecg
                 site: right_radial or femoral, for abg only
             """
-            if type not in ("abg", "tee_status", "circuit_check", "renal_check", "cxr"):
+            if type not in ("abg", "tee_status", "circuit_check", "renal_check", "cxr", "ecg"):
                 return "NOT executed. Ask whether they want an ABG, echo status, a circuit check or the urine output."
             site_ = "femoral" if site.startswith("fem") else "right_radial"
             return (await bridge.request_diagnostic_update(type, site_)).for_llm()  # type: ignore[arg-type]

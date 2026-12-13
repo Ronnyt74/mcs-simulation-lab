@@ -605,6 +605,83 @@ export interface CXRStudy {
   findings: CXRFindings | null;
 }
 
+/** One wave of a 12-lead beat template: a cardiac dipole (x left, y inferior, z anterior; mV). */
+export interface ECGComponent {
+  t: number;
+  w1: number;
+  w2: number;
+  v: [number, number, number];
+  anchor: "onset" | "qt";
+  t1?: number | null;
+  qrs: boolean;
+}
+
+export interface ECGTemplate {
+  comps: ECGComponent[];
+  qrs_s: number;
+  qt_k: number;
+  qt_extra_s: number;
+}
+
+export interface ECGBeat {
+  t: number;
+  ch: "A" | "V";
+  kind: string;
+  rr: number;
+  alt: boolean;
+}
+
+export interface ECGArtifact {
+  kind: "lvad_emi" | "crrt_pump" | "muscle" | "wander";
+  amp_mv: number;
+  freq_hz: number;
+  label: string;
+}
+
+export interface ECGTracing {
+  duration_s: number;
+  templates: Record<string, ECGTemplate>;
+  beats: ECGBeat[];
+  spikes: [number, "A" | "V"][];
+  spike_mv: number;
+  af_mv: number;
+  alternans: number;
+  artifacts: ECGArtifact[];
+  seed: number;
+}
+
+export interface ECGMeasurements {
+  vent_rate: number;
+  atrial_rate: number | null;
+  pr_ms: number | null;
+  qrs_ms: number;
+  qt_ms: number;
+  qtc_ms: number;
+  p_axis: number | null;
+  qrs_axis: number;
+  t_axis: number;
+}
+
+export interface ECGLeadMeasure {
+  lead: string;
+  st_mv: number;
+  qrs_pp_mv: number;
+  q_wave: boolean;
+}
+
+export interface ECGStudy {
+  id: number;
+  ordered_at_s: number;
+  result_at_s: number;
+  resulted: boolean;
+  acquired_at_s?: number | null;
+  tracing?: ECGTracing | null;
+  measurements?: ECGMeasurements | null;
+  leads?: ECGLeadMeasure[];
+  rhythm?: string | null;
+  impression?: string[];
+}
+
 export type PacingMode = "AAI" | "VVI" | "DDD" | "AOO" | "VOO" | "DOO";
 
 /** Temporary pacemaker box (what the pulse generator shows; capture is read off the ECG). */
@@ -669,6 +746,9 @@ export interface TelemetryFrame {
   pacemaker?: PacemakerStatus | null;
   cxr_resulted?: number;
   cxr_pending?: number;
+  ecg_lead?: string;
+  ecg_resulted?: number;
+  ecg_pending?: number;
 }
 
 export type HumanRole = "attending" | "fellow" | "resident" | "perfusionist" | "app" | "nurse" | "instructor";
@@ -832,6 +912,8 @@ export type Command =
   | ({ type: "set_crrt" } & CrrtSettings)
   | { type: "crrt_action"; action: CrrtAction }
   | { type: "order_cxr" }
+  | { type: "order_ecg" }
+  | { type: "set_monitor_lead"; lead: string }
   | { type: "administer_diuretic"; drug: "furosemide" | "bumetanide"; dose_mg: number }
   | { type: "connect_pacemaker"; lead_type: "epicardial" | "transvenous"; mode?: PacingMode; rate?: number; atrial_wires?: boolean }
   | ({ type: "set_pacemaker" } & PacemakerChanges)

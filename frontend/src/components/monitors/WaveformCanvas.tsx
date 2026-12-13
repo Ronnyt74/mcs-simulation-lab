@@ -27,7 +27,18 @@ export const TRACE_COLORS = {
 } as const;
 
 const TRACES: Trace[] = [
-  { channel: "ecg", label: "II", color: TRACE_COLORS.ecg, unit: "mV", ranges: [[-0.6, 1.4]], pick: () => 0 },
+  {
+    channel: "ecg",
+    label: "II",
+    color: TRACE_COLORS.ecg,
+    unit: "mV",
+    // precordial leads and aVR have deep negative deflections: give them a symmetric scale
+    ranges: [[-0.6, 1.4], [-1.9, 1.9]],
+    pick: () => {
+      const lead = useSimStore.getState().readouts?.ecg_lead ?? "II";
+      return lead.startsWith("V") || lead === "aVR" ? 1.9 : 0;
+    },
+  },
   {
     channel: "abp",
     label: "ABP",
@@ -57,6 +68,29 @@ const TRACES: Trace[] = [
 function chooseRange(t: Trace): [number, number] {
   const v = t.pick();
   return t.ranges.find(([, max]) => v <= max * 0.85) ?? t.ranges[t.ranges.length - 1];
+}
+
+const MONITOR_LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
+
+/** Which ECG lead the monitor shows (shared by the room: it is a monitor setting, like on a real bedside monitor). */
+function LeadSelector() {
+  const lead = useSimStore((s) => s.readouts?.ecg_lead ?? "II");
+  const send = useSimStore((s) => s.send);
+  return (
+    <select
+      aria-label="Monitor ECG lead"
+      value={lead}
+      onChange={(e) => send({ type: "set_monitor_lead", lead: e.target.value })}
+      className="absolute left-1 top-0.5 z-10 cursor-pointer appearance-none rounded bg-transparent px-1 text-[13px] font-bold text-[#22ff55] hover:bg-white/10 focus:outline-none"
+      title="Change the monitored ECG lead"
+    >
+      {MONITOR_LEADS.map((l) => (
+        <option key={l} value={l} className="bg-zinc-900">
+          {l}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 /**
@@ -117,7 +151,7 @@ export default function WaveformCanvas() {
         }
         g.setLineDash([]);
         g.font = "bold 13px ui-sans-serif, system-ui";
-        g.fillText(t.label, 6, row * h + 16);
+        if (t.channel !== "ecg") g.fillText(t.label, 6, row * h + 16); // ECG lead name is the selector below
         if (row > 0) {
           g.strokeStyle = "rgba(255,255,255,0.15)";
           g.beginPath();
@@ -241,6 +275,7 @@ export default function WaveformCanvas() {
     <div ref={wrapRef} className="relative h-full w-full">
       <canvas ref={gridRef} className="absolute inset-0 h-full w-full" />
       <canvas ref={traceRef} className="absolute inset-0 h-full w-full" />
+      <LeadSelector />
     </div>
   );
 }

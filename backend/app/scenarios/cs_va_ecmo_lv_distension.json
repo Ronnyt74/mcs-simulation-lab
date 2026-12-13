@@ -52,5 +52,11 @@
         "rpm": 4300
       }
     }
-  ]
+  ],
+  "overrides": {
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "acute"
+    }
+  }
 }

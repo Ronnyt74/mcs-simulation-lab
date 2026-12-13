@@ -62,5 +62,10 @@
         "ml": -600
       }
     }
-  ]
+  ],
+  "overrides": {
+    "ecg": {
+      "conduction": "lbbb"
+    }
+  }
 }

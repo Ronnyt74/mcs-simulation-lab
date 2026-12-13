@@ -380,6 +380,19 @@ class OrderCXR(_Cmd):
     type: Literal["order_cxr"] = "order_cxr"
 
 
+class OrderECG(_Cmd):
+    """12-lead EKG. The RN places the electrodes, the cart records 10 s and prints about 30 s after the order."""
+
+    type: Literal["order_ecg"] = "order_ecg"
+
+
+class SetMonitorLead(_Cmd):
+    """Choose which ECG lead the bedside monitor displays (e.g. V2 to watch an anterior STEMI)."""
+
+    type: Literal["set_monitor_lead"] = "set_monitor_lead"
+    lead: Literal["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"] = "II"
+
+
 class OrderLabPanel(_Cmd):
     """Send a lab panel. Values are sampled at the draw. Gases and the DO2/VO2 calculation are
     point-of-care (immediate); CBC, coags and the haemolysis/chemistry panel come back from the
@@ -478,6 +491,8 @@ Command = Annotated[
     | DrawABG
     | OrderLabPanel
     | OrderCXR
+    | OrderECG
+    | SetMonitorLead
     | TransfuseBloodProduct
     | InjectFault,
     Field(discriminator="type"),

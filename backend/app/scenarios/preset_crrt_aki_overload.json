@@ -52,7 +52,11 @@
     "potassium": 6.2,
     "hco3_base": 17.0,
     "svr": 0.45,
-    "rv_ees": 0.3
+    "rv_ees": 0.3,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    }
   },
   "devices": {
     "ecmo": {

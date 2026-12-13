@@ -51,7 +51,11 @@
     "vent_fio2": 0.4,
     "vent_peep_cmh2o": 8.0,
     "baseline_lactate_mmol": 4.5,
-    "baseline_hco3_meq": 20.0
+    "baseline_hco3_meq": 20.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "acute"
+    }
   },
   "initial_devices": {
     "va_ecmo": {

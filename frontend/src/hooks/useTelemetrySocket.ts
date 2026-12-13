@@ -33,6 +33,15 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
     };
 
     let lastCxr = -1;
+    let lastEcg = -1;
+    const refreshEcg = async () => {
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/ecg`);
+        if (res.ok) store._setEcg(await res.json());
+      } catch {
+        /* next change retries */
+      }
+    };
     let tickHz = 30;
     const refreshCxr = async () => {
       try {
@@ -129,6 +138,11 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
               lastCxr = films;
               void refreshCxr();
             }
+            const ekgs = (readouts.ecg_resulted ?? 0) * 100 + (readouts.ecg_pending ?? 0);
+            if (ekgs !== lastEcg) {
+              lastEcg = ekgs;
+              void refreshEcg();
+            }
             const now = performance.now();
             if (now - lastReadout >= READOUT_INTERVAL_MS) {
               lastReadout = now;
@@ -142,6 +156,7 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
             store._clearRoomData();
             lastResulted = -1;
             lastCxr = -1;
+            lastEcg = -1;
             store._setWelcome(msg.room_id, msg.scenario_title);
             store._setTimeline(msg.timeline ?? []);
             store._setPaused(msg.paused ?? false);

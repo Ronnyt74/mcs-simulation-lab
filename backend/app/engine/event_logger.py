@@ -305,6 +305,7 @@ class SessionEventLogger:
         self.actions: list[dict] = []
         self.communications: list[dict] = []
         self.diagnostics: list[dict] = []
+        self.ecg_reads: list[dict] = []  # 12-lead cart reads, revealed in the debrief
         self.scenario_events: list[dict] = []
         self.trends: list[dict] = []
         self._open: dict[str, _Open] = {b.key: _Open() for b in BREACHES}
@@ -335,6 +336,8 @@ class SessionEventLogger:
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": kind, "actor": actor, "panel": panel})
         if command["type"] == "order_cxr":
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "cxr", "actor": actor})
+        if command["type"] == "order_ecg":
+            self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "ecg", "actor": actor})
         if command["type"] == "set_heartmate3" and command.get("speed_ramp") == "start":
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "ramp", "actor": actor})
 
@@ -447,6 +450,7 @@ class SessionEventLogger:
             "actions": self.actions,
             "communications": self.communications,
             "diagnostics": self.diagnostics,
+            "ecg_reads": self.ecg_reads,
             "scenario_events": self.scenario_events,
             "trends": self.trends,
         }
