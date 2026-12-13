@@ -11,7 +11,6 @@ import {
   dist,
   dot,
   lerp,
-  makeSpeckle,
   mul,
   norm,
   normals,
@@ -26,6 +25,7 @@ import {
   ventricle,
   type Ventricle,
 } from "./teeGeometry";
+import { tissue, UltrasoundImager } from "./ultrasoundImager";
 
 /**
  * Synthetic, live transoesophageal echo. Nothing is a recorded loop: every frame is built from the
@@ -44,8 +44,13 @@ import {
  * - Devices: Impella across the aortic valve, durable LVAD inflow at the apex, Impella RP
  *   (RA -> tricuspid -> RV -> PA), RVAD / venous ECMO cannula tips, PA catheter.
  *
- * Rendering imitates the scanner: Rayleigh speckle smeared along the scan lines, slight blur,
- * near-field clutter and depth attenuation. Geometry is schematic, not a measurement tool.
+ * Rendering goes through the same simulated scanner as the transthoracic echo (ultrasoundImager.ts):
+ * each frame is painted as acoustic properties (echogenicity, attenuation), every scan line is traced
+ * from the probe so catheters and cannulae cast shadows and ring down, speckle is formed by the
+ * point-spread function (finer than TTE: 5-7 MHz probe), then time-gain compensation, log compression,
+ * persistence and scan conversion. TEE-specific: no ribs or lung in the way, a bright oesophageal-wall
+ * near field under the probe, the LA right in the near field, 90° sector. Depth and gain are adjustable.
+ * Geometry is schematic, not a measurement tool.
  */
 
 type View = "me_4c" | "me_lax" | "rv_io" | "bicaval" | "plax";
@@ -61,8 +66,73 @@ const VIEW_ORDER: View[] = ["me_4c", "me_lax", "rv_io", "bicaval", "plax"];
 
 const PROBE = { x: 0.5, y: 0.04 };
 const SECTOR_R = 0.93;
-const SECTOR_HALF_ANGLE = (47 * Math.PI) / 180;
-const CM = SECTOR_R / 15; // 15 cm depth
+const HALF_ANGLE_DEG = 45;
+const SECTOR_HALF_ANGLE = (HALF_ANGLE_DEG * Math.PI) / 180;
+const CM = SECTOR_R / 15; // scene units per cm (scenes are laid out for 15 cm)
+
+/** Acoustic properties (see ultrasoundImager.ts): echogenicity, attenuation. */
+const BLOOD = tissue(0.012);
+const VALVE = tissue(0.85, 0.06);
+const BACKGROUND = tissue(0.085);
+
+/**
+ * Tissue heterogeneity: a smooth value-noise texture of echogenicity between lo and hi (attenuation
+ * fixed), so the pericardium is brighter in places and drops out in others, and myocardium and fat
+ * are not uniformly grey, as in a real image.
+ */
+function heteroTexture(lo: number, hi: number, cell: number, atten: number, seed: number): HTMLCanvasElement {
+  const N = 128;
+  const c = document.createElement("canvas");
+  c.width = N;
+  c.height = N;
+  const x = c.getContext("2d")!;
+  const img = x.createImageData(N, N);
+  let a = seed >>> 0 || 1;
+  const rnd = () => {
+    a ^= a << 13;
+    a ^= a >>> 17;
+    a ^= a << 5;
+    return (a >>> 0) / 4294967296;
+  };
+  const G = Math.ceil(N / cell);
+  const grid = Array.from({ length: G * G }, rnd);
+  const at = (i: number, j: number) => grid[((j + G) % G) * G + ((i + G) % G)];
+  for (let y = 0; y < N; y++) {
+    for (let xx = 0; xx < N; xx++) {
+      const fx = xx / cell;
+      const fy = y / cell;
+      const i = Math.floor(fx);
+      const j = Math.floor(fy);
+      const u = fx - i;
+      const v = fy - j;
+      const su = u * u * (3 - 2 * u);
+      const sv = v * v * (3 - 2 * v);
+      const n = (at(i, j) * (1 - su) + at(i + 1, j) * su) * (1 - sv) + (at(i, j + 1) * (1 - su) + at(i + 1, j + 1) * su) * sv;
+      const o = (y * N + xx) * 4;
+      img.data[o] = Math.round((lo + (hi - lo) * n) * 255);
+      img.data[o + 1] = Math.round(atten * 255);
+      img.data[o + 2] = 0;
+      img.data[o + 3] = 255;
+    }
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+/** Map a display grey (scene drawing colours) to a specular device / tissue reflector. */
+function ech(color: string): string {
+  const m = color.match(/rgba?\(([^)]+)\)/);
+  let v: number;
+  let a = 1;
+  if (m) {
+    const parts = m[1].split(",").map((x) => Number(x));
+    v = parts[0] / 255;
+    if (parts.length > 3) a = parts[3];
+  } else {
+    v = parseInt(color.slice(1, 3), 16) / 255;
+  }
+  const lvl = v * (0.35 + 0.65 * a);
+  return lvl > 0.9 ? tissue(1, 0.5) : tissue(lvl * 0.95, lvl * 0.25);
+}
 
 interface Shape {
   pts: P[];
@@ -97,19 +167,25 @@ export default function DynamicTeeViewport() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<View>("me_4c");
+  const [depth, setDepth] = useState(15);
+  const [gain, setGain] = useState(0);
+  const [labels, setLabels] = useState(true);
   const viewRef = useRef<View>(view);
   viewRef.current = view;
+  const knobs = useRef({ depth, gain, labels });
+  knobs.current = { depth, gain, labels };
 
   useEffect(() => {
     const wrap = wrapRef.current!;
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
-    const buf = document.createElement("canvas");
-    const g = buf.getContext("2d")!;
+    // 5-7 MHz multiplane probe: finer speckle than the 2.5 MHz transthoracic probe
+    const imager = new UltrasoundImager(HALF_ANGLE_DEG, 620, { resolution: 0.8, attenuation: 0.5, seed: 5 });
+    const g = imager.mg;
+    const periTex = g.createPattern(heteroTexture(0.32, 0.85, 16, 0.025, 7), "repeat")!;
+    const myoTex = g.createPattern(heteroTexture(0.13, 0.22, 10, 0, 31), "repeat")!;
+    const fatTex = g.createPattern(heteroTexture(0.07, 0.15, 12, 0, 77), "repeat")!;
     const clock = new PlaybackClock();
-    const env = g.createPattern(makeSpeckle(160, 160, 7, 0.4), "repeat")!;
-    const myo = g.createPattern(makeSpeckle(160, 160, 31, 0.78), "repeat")!;
-        const blood = g.createPattern(makeSpeckle(128, 128, 99, 0.22), "repeat")!;
     const smoke: Smoke[] = Array.from({ length: 170 }, (_, i) => ({
       s: ((i * 37) % 100) / 100,
       r: (((i * 53) % 100) / 100) * 2 - 1,
@@ -123,17 +199,18 @@ export default function DynamicTeeViewport() {
     let mirror = false;
     let zoom = { k: 1, c: { x: 0.5, y: 0.45 }, dy: 0 }; // per-view framing
     let ox = 0;
+    // scene units -> pixels: probe position and scale, either in the acoustic map or on screen
+    let PX = 0;
+    let PY = 0;
+    let S = 1;
 
     const resize = () => {
       const r = wrap.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       size = Math.min(r.width, r.height);
-      for (const c of [canvas, buf]) {
-        c.width = Math.round(r.width * dpr);
-        c.height = Math.round(r.height * dpr);
-      }
+      canvas.width = Math.round(r.width * dpr);
+      canvas.height = Math.round(r.height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     const sample = (ch: Parameters<typeof waveforms.at>[0], idx: number, fallback: number) => {
@@ -161,7 +238,7 @@ export default function DynamicTeeViewport() {
 
     const X = (p0: P): [number, number] => {
       const p = { x: zoom.c.x + (p0.x - zoom.c.x) * zoom.k, y: zoom.c.y + (p0.y - zoom.c.y) * zoom.k + zoom.dy };
-      return [ox + p.x * size, (mirror ? 1.06 - p.y : p.y) * size];
+      return [PX + (p.x - PROBE.x) * S, PY + ((mirror ? 1.06 - p.y : p.y) - PROBE.y) * S];
     };
     const trace = (c: CanvasRenderingContext2D, pts: P[], close: boolean) => {
       c.beginPath();
@@ -170,8 +247,8 @@ export default function DynamicTeeViewport() {
     };
     const line = (pts: P[], width: number, color: string, alpha = 1) => {
       g.globalAlpha = alpha;
-      g.strokeStyle = color;
-      g.lineWidth = Math.max(1, width * size);
+      g.strokeStyle = ech(color);
+      g.lineWidth = Math.max(1, width * S);
       g.lineCap = "round";
       g.lineJoin = "round";
       trace(g, pts, false);
@@ -185,8 +262,9 @@ export default function DynamicTeeViewport() {
     };
     const dot2 = (p: P, r = 3) => {
       const [x, y] = X(p);
-      g.fillStyle = "#ffffff";
-      g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      const rr = (r / 420) * S;
+      g.fillStyle = tissue(1, 0.6);
+      g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr);
     };
 
     // ------------------------------------------------------------------ scenes
@@ -416,10 +494,10 @@ export default function DynamicTeeViewport() {
           dot2(outlet);
           const tip = depth >= 0 ? inside(Math.max(0, tipDepth)) : add(avC, aoDir, -depth - 0.07);
           const [tx, ty] = X(tip);
-          g.strokeStyle = "#f4f4f5";
-          g.lineWidth = Math.max(1, size * 0.0045);
+          g.strokeStyle = tissue(1, 0.5);
+          g.lineWidth = Math.max(1, S * 0.0045);
           g.beginPath();
-          g.arc(tx, ty, size * 0.014, 0, Math.PI * 1.6);
+          g.arc(tx, ty, S * 0.014, 0, Math.PI * 1.6);
           g.stroke();
           if (b.suction) notes.push(["◀ inlet", add(inlet, { x: 0.02, y: 0 }), "rgba(255,60,60,0.95)"]);
         }
@@ -656,52 +734,49 @@ export default function DynamicTeeViewport() {
     };
 
     // ------------------------------------------------------------------ render
-    const renderScene = (scene: Scene, showSmoke: boolean, dt: number) => {
+    /** Paint the scene's acoustic properties: pericardium, fat, myocardium, blood pools, valves, devices. */
+    const renderScene = (scene: Scene, showSmoke: boolean, t: number) => {
       const HALO = 0.034;
       g.lineJoin = "round";
       g.lineCap = "round";
-      const pass = (style: CanvasPattern, extra: number, alpha: number) => {
-        g.globalAlpha = alpha;
+      const layer = (style: string | CanvasPattern, extra: number, fillToo = true) => {
         g.fillStyle = style;
         g.strokeStyle = style;
         for (const s of scene.shapes) {
           trace(g, s.pts, true);
-          g.lineWidth = 2 * (s.wall + extra) * size;
+          g.lineWidth = 2 * (s.wall + extra) * S;
           g.stroke();
           g.fill();
         }
-        for (const s of [...scene.solids, ...(extra > 0 ? (scene.fill ?? []) : [])]) {
+        for (const s of [...scene.solids, ...(fillToo && extra > 0 ? (scene.fill ?? []) : [])]) {
           trace(g, s, true);
-          g.lineWidth = 2 * extra * size;
+          g.lineWidth = 2 * extra * S;
           if (extra > 0) g.stroke();
           g.fill();
         }
-        g.globalAlpha = 1;
       };
-            pass(env, HALO, 0.55); // epicardial fat / mediastinum between the chambers
-      pass(myo, 0, 0.92); // myocardium and septa
-      // Blood pools carved out of the tissue.
+      layer(periTex, HALO + 0.009, false); // pericardium: the bright outer line, uneven
+      layer(fatTex, HALO); // epicardial fat / mediastinum between the chambers
+      layer(myoTex, 0); // myocardium and septa
       for (const s of scene.shapes) {
         trace(g, s.pts, true);
-        g.fillStyle = "#030303";
+        g.fillStyle = BLOOD;
         g.fill();
-        g.globalAlpha = 0.07;
-        g.fillStyle = blood;
-        g.fill();
-        g.globalAlpha = 1;
       }
       const lv = scene.lvFrame;
       if (showSmoke && lv) {
+        // spontaneous echo contrast: slow swirling low-level echoes in the stagnant LV
         g.save();
         trace(g, lv.poly, true);
         g.clip();
         for (const p of smoke) {
-          p.phase += dt * p.speed * 6;
-          const s = 0.08 + 0.84 * ((p.s + 0.08 * Math.sin(p.phase)) % 1);
-          const r = p.r * 0.85 + 0.1 * Math.cos(p.phase * 0.7);
+          const s = 0.06 + 0.88 * ((p.s + p.speed * t * 2 + 0.05 * Math.sin(p.phase + t * 0.8)) % 1);
+          const r = p.r * 0.85 + 0.12 * Math.cos(p.phase + t * 0.6);
           const [x, y] = X(lv.at(s, r));
-          g.fillStyle = `rgba(200,200,200,${0.2 + 0.12 * Math.sin(p.phase * 2)})`;
-          g.fillRect(x, y, 2.4, 1.6);
+          g.fillStyle = tissue(0.05 + 0.03 * Math.sin(p.phase + t * 1.7));
+          g.beginPath();
+          g.arc(x, y, (0.006 + 0.003 * (p.phase % 1)) * S, 0, Math.PI * 2);
+          g.fill();
         }
         g.restore();
       }
@@ -711,9 +786,9 @@ export default function DynamicTeeViewport() {
         const mid = lerp(v.hinge, tip, 0.5);
         const n = norm(perp(sub(tip, v.hinge)));
         const ctrl = add(mid, n, (v.curl ?? 0) * (1 - 0.5 * v.k));
-        g.strokeStyle = "#ececec";
+        g.strokeStyle = VALVE;
         g.lineCap = "round";
-        g.lineWidth = Math.max(1.8, size * 0.0075);
+        g.lineWidth = Math.max(1.5, S * 0.0075);
         g.beginPath();
         g.moveTo(...X(v.hinge));
         g.quadraticCurveTo(...X(ctrl), ...X(tip));
@@ -772,90 +847,83 @@ export default function DynamicTeeViewport() {
         dt,
       };
       const v = viewRef.current;
+      const K = knobs.current;
       mirror = v === "plax";
       zoom = v === "rv_io" ? { k: 0.86, c: { x: 0.5, y: 0.45 }, dy: 0.07 } : { k: 1, c: { x: 0.5, y: 0.45 }, dy: 0 };
       ox = (w - size) / 2;
       const scene = v === "me_4c" ? scene4C(beat) : v === "rv_io" ? sceneRVIO(beat) : v === "bicaval" ? sceneBicaval(beat) : sceneLAX(beat);
       const ventFlow = (imp?.flow_lpm ?? 0) + (hm3?.flow_lpm ?? 0);
       const showSmoke = !!hemo?.lv_stasis && ventFlow < 1.0;
+      const t = idx / waveforms.sampleRate;
+      const depthCm = K.depth;
 
-      // ---- image buffer: sector, tissue, chambers, valves, devices
+      // ---- acoustic property map (centimetres from the probe), then the simulated scanner
+      const mg = imager.begin(depthCm);
+      mg.fillStyle = BACKGROUND; // mediastinal tissue around the heart
+      mg.fillRect(-40, 0, 80, 40);
+      // oesophageal wall and probe contact: a thin bright band right under the transducer
+      mg.fillStyle = tissue(0.32);
+      mg.beginPath();
+      mg.arc(0, 0, 0.45, 0, Math.PI * 2);
+      mg.fill();
+      mg.fillStyle = tissue(0.12);
+      mg.beginPath();
+      mg.arc(0, 0, 0.18, 0, Math.PI * 2);
+      mg.fill();
+      mg.setTransform(1, 0, 0, 1, 0, 0);
+      PX = imager.map.width / 2;
+      PY = 0;
+      S = imager.pxPerCm / CM;
+      renderScene(scene, showSmoke, t);
+      const out = imager.render({ gainDb: K.gain, dynamicRangeDb: 54, haze: 0.06, time: t });
+
+      // ---- display: the sector apex sits on the probe; depth changes the scale
       const ax = ox + PROBE.x * size;
       const ay = PROBE.y * size;
-      const a0 = Math.PI / 2 - SECTOR_HALF_ANGLE;
-      const a1 = Math.PI / 2 + SECTOR_HALF_ANGLE;
-      const sector = (c: CanvasRenderingContext2D) => {
-        c.beginPath();
-        c.moveTo(ax, ay);
-        c.arc(ax, ay, SECTOR_R * size, a0, a1);
-        c.closePath();
-      };
-      g.clearRect(0, 0, w, h);
-      g.save();
-      sector(g);
-      g.fillStyle = "#040404";
-      g.fill();
-      g.clip();
-      g.globalAlpha = 0.42; // lung / mediastinum
-      g.fillStyle = env;
-      g.fillRect(0, 0, w, h);
-      g.globalAlpha = 1;
-      renderScene(scene, showSmoke, dt);
-      // near-field clutter under the probe
-      const nf = g.createRadialGradient(ax, ay, 0, ax, ay, 0.09 * size);
-      nf.addColorStop(0, "rgba(200,200,200,0.55)");
-      nf.addColorStop(1, "rgba(200,200,200,0)");
-      g.globalCompositeOperation = "lighter";
-      g.globalAlpha = 0.5;
-      g.fillStyle = env;
-      g.beginPath();
-      g.arc(ax, ay, 0.07 * size, 0, Math.PI * 2);
-      g.fill();
-      g.globalAlpha = 1;
-      g.fillStyle = nf;
-      g.fillRect(ax - 0.1 * size, ay, 0.2 * size, 0.1 * size);
-      g.globalCompositeOperation = "source-over";
-      g.restore();
+      const R = SECTOR_R * size;
+      const sh = Math.sin(SECTOR_HALF_ANGLE);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(out, ax - R * sh, ay, 2 * R * sh, R);
+      PX = ax;
+      PY = ay;
+      S = (size * 15) / depthCm;
+      const pxCm = R / depthCm;
 
-      // ---- composite: slight blur (beam width), then depth attenuation
-      ctx.save();
-      ctx.filter = "blur(0.75px)";
-      ctx.drawImage(buf, 0, 0, w, h);
-      ctx.filter = "none";
-      sector(ctx);
-      ctx.clip();
-      const tgc = ctx.createRadialGradient(ax, ay, 0.25 * size, ax, ay, SECTOR_R * size);
-      tgc.addColorStop(0, "rgba(0,0,0,0)");
-      tgc.addColorStop(1, "rgba(0,0,0,0.5)");
-      ctx.fillStyle = tgc;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-
-      // ---- frame, depth scale, labels, ECG
-      ctx.strokeStyle = "rgba(255,255,255,0.25)";
-      ctx.lineWidth = 1;
-      sector(ctx);
-      ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,0.45)";
+      // ---- depth scale, labels, ECG
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
       ctx.font = "10px ui-monospace, monospace";
-      for (let cm = 2; cm <= 14; cm += 2) {
-        const y = ay + cm * CM * size;
-        ctx.fillRect(ax + Math.sin(SECTOR_HALF_ANGLE) * (y - ay) + 6, y, 4, 1);
-        ctx.fillText(String(cm), ax + Math.sin(SECTOR_HALF_ANGLE) * (y - ay) + 12, y + 3);
+      for (let cm = 1; cm <= depthCm; cm++) {
+        const y = ay + cm * pxCm;
+        const x = ax + sh * cm * pxCm + 6;
+        ctx.fillRect(x, y, cm % 5 === 0 ? 7 : 4, 1);
+        if (cm % 5 === 0) ctx.fillText(String(cm), x + 9, y + 3);
       }
+      // focus marker
       ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.beginPath();
+      const fy = ay + depthCm * 0.45 * pxCm;
+      ctx.moveTo(w - 14, fy);
+      ctx.lineTo(w - 8, fy - 4);
+      ctx.lineTo(w - 8, fy + 4);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.6)";
       ctx.font = "bold 11px ui-monospace, monospace";
-      ctx.fillText(VIEW_LABEL[v][2], 12, 18);
+      ctx.fillText(`TEE ${VIEW_LABEL[v][0]}  ${VIEW_LABEL[v][2]}`, 12, 18);
+      ctx.font = "10px ui-monospace, monospace";
+      ctx.fillStyle = "rgba(255,255,255,0.45)";
+      ctx.fillText(`D ${depthCm} cm  G ${K.gain >= 0 ? "+" : ""}${K.gain} dB  DR 54`, 12, 32);
+      ctx.fillText("6.0 MHz  FR 52 Hz", 12, 44);
       ctx.fillStyle = "#38bdf8";
       ctx.beginPath();
       ctx.arc(ax - 0.06 * size, ay + 4, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.font = "bold 12px ui-sans-serif, system-ui";
       ctx.fillStyle = "rgba(255,255,255,0.72)";
-      for (const [t, p] of scene.labels) {
-        const [x, y] = X(p);
-        ctx.fillText(t, x - 8, y + 4);
-      }
+      if (K.labels)
+        for (const [tx, p] of scene.labels) {
+          const [x, y] = X(p);
+          ctx.fillText(tx, x - 8, y + 4);
+        }
       ctx.font = "bold 10px ui-sans-serif, system-ui";
       for (const [t, p, color] of scene.notes) {
         const [x, y] = X(p);
@@ -907,7 +975,27 @@ export default function DynamicTeeViewport() {
           ))}
         </div>
       </header>
-      <div ref={wrapRef} className="relative h-[420px] w-full">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-3 py-1.5 text-xs text-white/70">
+        <span className="flex items-center gap-1">
+          Depth
+          <button aria-label="Less depth" onClick={() => setDepth((d) => Math.max(8, d - 1))} className="rounded bg-white/10 px-1.5 hover:bg-white/20">
+            −
+          </button>
+          <span className="w-10 text-center font-mono">{depth} cm</span>
+          <button aria-label="More depth" onClick={() => setDepth((d) => Math.min(20, d + 1))} className="rounded bg-white/10 px-1.5 hover:bg-white/20">
+            +
+          </button>
+        </span>
+        <label className="flex items-center gap-1">
+          Gain
+          <input type="range" min={-15} max={15} step={1} value={gain} onChange={(e) => setGain(Number(e.target.value))} className="w-24 accent-violet-400" />
+        </label>
+        <label className="flex items-center gap-1">
+          <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} className="accent-violet-400" />
+          Labels
+        </label>
+      </div>
+      <div ref={wrapRef} className="relative h-[440px] w-full">
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
         <span className="pointer-events-none absolute bottom-1 right-2 text-[10px] text-white/35">Synthetic echo from the live model · not to scale</span>
       </div>

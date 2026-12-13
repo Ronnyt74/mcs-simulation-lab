@@ -2,8 +2,10 @@
  * Procedural portable AP chest radiograph.
  *
  * Works like a radiograph: every structure adds X-ray attenuation ("density") to an accumulation
- * buffer (additive canvas compositing), air in the lungs removes it, and the sum is mapped through an
- * exposure curve 1 - exp(-d / k) with film grain. Soft tissue is heavily blurred, bone edges less,
+ * buffer (additive canvas compositing), air in the lungs removes it, and the sum goes through a
+ * simulated portable detector: Beer-Lambert transmission, scatter fog (no grid), anode heel effect,
+ * quantum mottle, log transform and S-shaped characteristic curve, then multi-frequency edge
+ * processing as on a digital radiograph. The body outline (neck, shoulders, arms) sits in air. Soft tissue is heavily blurred, bone edges less,
  * devices are sharp and very dense. Findings (heart size and shape, oedema, ARDS, effusions, devices
  * and their tip positions) come from the engine. No photographs: everything is generated, seeded per
  * study so a film never changes.
@@ -98,16 +100,38 @@ function geometry(f: CXRFindings): Geo {
 
 // ------------------------------------------------------------------ soft tissue (heavily blurred)
 function softTissue(ctx: Ctx, g: Geo, f: CXRFindings) {
-  // chest wall slab: denser laterally (tangential path through the wall) and over the shoulders
-  ctx.fillStyle = d(70);
-  smooth(ctx, [[-20, 170], [40, 110], [180, 78], [330, 58], [450, 50], [570, 58], [720, 78], [860, 110], [920, 170], [920, 1100], [-20, 1100]], true);
+  // Body outline: neck, sloping shoulders, lateral chest wall; outside the body is air (no density).
+  ctx.fillStyle = d(58);
+  smooth(ctx, [[372, -20], [376, 40], [350, 92], [250, 112], [140, 128], [62, 160], [22, 230], [6, 420], [10, 700], [16, 1000], [20, 1120], [450, 1120], [880, 1120], [884, 1000], [890, 700], [894, 420], [878, 230], [838, 160], [760, 128], [650, 112], [550, 92], [524, 40], [528, -20]], true);
   ctx.fill();
-  for (const x of [95, 805]) blob(ctx, x, 560, 120, 520, 38);
-  blob(ctx, MID, 70, 170, 90, 30); // neck / shoulders
+  // tangential path through the lateral chest wall and axillary folds: denser toward the edges
+  for (const s of [-1, 1]) {
+    blob(ctx, MID + s * 440, 620, 150, 560, 34);
+    blob(ctx, MID + s * 395, 250, 90, 140, 26); // axillary fold / pectoral muscle near the shoulder
+    blob(ctx, MID + s * 400, 150, 120, 70, 22); // trapezius / shoulder soft tissue
+  }
+  blob(ctx, MID, 40, 90, 110, 26); // neck soft tissue
+  // arms at the film edge (upper arm soft tissue)
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = d(40);
+    smooth(ctx, [[MID + s * 470, 170], [MID + s * 430, 210], [MID + s * 432, 600], [MID + s * 438, 1100]], false);
+    ctx.lineTo(MID + s * 480, 1100);
+    ctx.lineTo(MID + s * 480, 170);
+    ctx.closePath();
+    ctx.fill();
+  }
   // pectoral and breast soft tissue over the lower zones
   blob(ctx, 270, 760, 170, 120, 14);
   blob(ctx, 630, 770, 170, 120, 14);
-  // abdomen below the domes (liver right, spleen and stomach left)
+  void f;
+}
+
+/**
+ * Upper abdomen below the domes (liver right, spleen and stomach left). Painted in its own, heavily
+ * blurred layer: its outline is only sharp where aerated lung meets the diaphragm (the air mask),
+ * not laterally over the chest wall.
+ */
+function abdomen(ctx: Ctx, g: Geo) {
   ctx.fillStyle = d(46);
   ctx.beginPath();
   ctx.moveTo(-20, g.baseR + 80);
@@ -119,7 +143,7 @@ function softTissue(ctx: Ctx, g: Geo, f: CXRFindings) {
   ctx.lineTo(-20, 1100);
   ctx.closePath();
   ctx.fill();
-  void f;
+  blob(ctx, 290, g.baseR + 120, 230, 150, 20); // liver
 }
 
 function heartPath(ctx: Ctx, g: Geo) {
@@ -238,6 +262,15 @@ function lungAir(ctx: Ctx, g: Geo, r: () => number) {
   ctx.beginPath();
   ctx.ellipse(612, g.baseL + 45, 54, 36, 0, 0, Math.PI * 2);
   ctx.fill();
+  // splenic flexure / transverse colon gas, irregular and faint
+  for (let i = 0; i < 7; i++) {
+    const x = 540 + r() * 260;
+    const y = g.baseL + 120 + r() * 140;
+    ctx.fillStyle = `rgba(255,255,255,${0.06 + 0.12 * r()})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 10 + r() * 18, 7 + r() * 10, r() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -311,7 +344,7 @@ function vessels(ctx: Ctx, g: Geo, f: CXRFindings, r: () => number) {
     const x2 = x + Math.cos(ang) * len;
     const y2 = y + Math.sin(ang) * len;
     const upper = y2 < 440;
-    const k = upper ? 1 + 0.8 * ceph : 1 - 0.2 * Math.min(1, ceph);
+    const k = (upper ? 1 + 0.8 * ceph : 1 - 0.2 * Math.min(1, ceph)) * (0.45 + 0.55 * Math.min(1, depth / 5)); // fade toward the periphery
     ctx.strokeStyle = d(Math.round(Math.min(24, (5 + wid * 1.4) * k)));
     ctx.lineWidth = Math.max(1, wid * (upper ? 1 + 0.25 * ceph : 1));
     ctx.beginPath();
@@ -344,6 +377,23 @@ function vessels(ctx: Ctx, g: Geo, f: CXRFindings, r: () => number) {
         ctx.lineTo(lateral - dir * (20 + r() * 16), y + (r() - 0.5) * 2);
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+  // lung parenchyma: fine, faint reticulonodular texture (end-on vessels, interstitium)
+  for (const lung of [g.lungR, g.lungL]) {
+    ctx.save();
+    smooth(ctx, lung, true);
+    ctx.clip();
+    const x0 = lung === g.lungR ? 160 : 460;
+    for (let i = 0; i < 900; i++) {
+      const x = x0 + r() * 290;
+      const y = 160 + r() * 640;
+      const rad = 1.5 + r() * 3.5;
+      ctx.fillStyle = d(Math.round(3 + r() * 6));
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -452,6 +502,7 @@ function bones(ctx: Ctx, r: () => number) {
     ctx.lineWidth = 7;
     smooth(ctx, [[MID + s * 330, 150], [MID + s * 300, 260], [MID + s * 285, 400], [MID + s * 300, 520]]);
     ctx.stroke();
+    rib(ctx, [[MID + s * 404, 210], [MID + s * 428, 420], [MID + s * 446, 640], [MID + s * 455, 800]], 58, 46); // humeral shaft
     blob(ctx, MID + s * 405, 185, 70, 76, 52);
     blob(ctx, MID + s * 368, 180, 22, 40, 30);
   }
@@ -774,6 +825,67 @@ function devices(ctx: Ctx, list: CXRDevice[], g: Geo) {
   ctx.stroke();
 }
 
+/**
+ * Gaussian-ish blur of a film-sized float field: downsample by `down`, three box passes of radius
+ * `sigma` (in downsampled pixels), bilinear upsample.
+ */
+function blurFloat(src: Float32Array, down: number, sigma: number): Float32Array {
+  const W = Math.ceil(FILM_W / down);
+  const H = Math.ceil(FILM_H / down);
+  let a = new Float32Array(W * H);
+  if (down === 1) a.set(src);
+  else {
+    const cnt = new Float32Array(W * H);
+    for (let y = 0; y < FILM_H; y++) {
+      const yy = Math.floor(y / down) * W;
+      for (let x = 0; x < FILM_W; x++) {
+        const k = yy + Math.floor(x / down);
+        a[k] += src[y * FILM_W + x];
+        cnt[k]++;
+      }
+    }
+    for (let k = 0; k < a.length; k++) a[k] /= cnt[k];
+  }
+  const r = Math.max(1, Math.round(sigma));
+  let b = new Float32Array(W * H);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < H; y++) {
+      let acc = 0;
+      const row = y * W;
+      for (let x = -r; x <= r; x++) acc += a[row + Math.min(W - 1, Math.max(0, x))];
+      for (let x = 0; x < W; x++) {
+        b[row + x] = acc / (2 * r + 1);
+        acc += a[row + Math.min(W - 1, x + r + 1)] - a[row + Math.max(0, x - r)];
+      }
+    }
+    [a, b] = [b, a];
+    for (let x = 0; x < W; x++) {
+      let acc = 0;
+      for (let y = -r; y <= r; y++) acc += a[Math.min(H - 1, Math.max(0, y)) * W + x];
+      for (let y = 0; y < H; y++) {
+        b[y * W + x] = acc / (2 * r + 1);
+        acc += a[Math.min(H - 1, y + r + 1) * W + x] - a[Math.max(0, y - r) * W + x];
+      }
+    }
+    [a, b] = [b, a];
+  }
+  if (down === 1) return a;
+  const out = new Float32Array(FILM_W * FILM_H);
+  for (let y = 0; y < FILM_H; y++) {
+    const fy = Math.min(H - 1.001, Math.max(0, (y + 0.5) / down - 0.5));
+    const y0 = Math.floor(fy);
+    const ty = fy - y0;
+    for (let x = 0; x < FILM_W; x++) {
+      const fx = Math.min(W - 1.001, Math.max(0, (x + 0.5) / down - 0.5));
+      const x0 = Math.floor(fx);
+      const tx = fx - x0;
+      const i = y0 * W + x0;
+      out[y * FILM_W + x] = (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + W] * (1 - tx) + a[i + W + 1] * tx) * ty;
+    }
+  }
+  return out;
+}
+
 /** Draw the whole film (900 x 1080). */
 export function renderChestXray(ctx: CanvasRenderingContext2D, f: CXRFindings, seed: number, meta: { label: string }) {
   const r = rng(seed * 9973 + 17);
@@ -782,6 +894,8 @@ export function renderChestXray(ctx: CanvasRenderingContext2D, f: CXRFindings, s
   const [softC, soft] = layer();
   softTissue(soft, g, f);
   mediastinum(soft, g);
+  const [abdC, abd] = layer();
+  abdomen(abd, g);
   const [disC, dis] = layer();
   lungDisease(dis, g, f, r);
 
@@ -790,8 +904,9 @@ export function renderChestXray(ctx: CanvasRenderingContext2D, f: CXRFindings, s
   airC.height = FILM_H;
   lungAir(airC.getContext("2d")!, g, r);
 
+  const [vesC, ves] = layer();
+  vessels(ves, g, f, r);
   const [fineC, fine] = layer();
-  vessels(fine, g, f, r);
   bones(fine, r);
   const [breC, bre] = layer();
   if (f.sex === "F") breasts(bre, g);
@@ -814,33 +929,62 @@ export function renderChestXray(ctx: CanvasRenderingContext2D, f: CXRFindings, s
   };
   const softBroad = read(softC, 10);
   const softEdge = read(softC, 2.5);
+  const abdD = read(abdC, 22);
   const air = read(airC, 4, true);
   const disD = read(disC, 7);
   const fineD = read(fineC, 2);
+  const vesD = read(vesC, 2.6);
   const breD = read(breC, 5);
   const devD = read(devC, 0.6);
 
-  // density -> exposure curve, with grain
-  const img = ctx.createImageData(FILM_W, FILM_H);
-  const px = img.data;
-  const nr = rng(seed + 991);
-  for (let i = 0; i < px.length; i += 4) {
-    const softD = 0.5 * softBroad[i] + 0.5 * softEdge[i];
+  // ---- image formation, like a portable digital radiograph:
+  // 1. primary transmission T = exp(-mu*x) from the summed density (Beer-Lambert);
+  // 2. scatter (no grid on a portable): a broad, blurred fraction of the transmitted beam fogs the image
+  //    and lowers contrast, most visibly over the dense mediastinum and abdomen;
+  // 3. anode heel effect: slightly less exposure toward the top of the film;
+  // 4. quantum mottle: Poisson-like noise, relatively larger where fewer photons arrive (dense areas);
+  // 5. log transform and the detector's characteristic S-curve;
+  // 6. multi-frequency processing (unsharp masking) that sharpens ribs, vessels and line edges.
+  const N = FILM_W * FILM_H;
+  const T = new Float32Array(N);
+  for (let p = 0, i = 0; p < N; p++, i += 4) {
+    const softD = 0.5 * softBroad[i] + 0.5 * softEdge[i] + abdD[i];
     const fluid = disD[i];
     const aer = (air[i + 3] / 255) * Math.max(0, 1 - fluid / 70); // fluid replaces air
-    const dens = softD * (1 - 0.8 * aer) + 0.9 * fluid + fineD[i] * (1 - Math.min(0.6, fluid / 90)) + breD[i] + devD[i];
-    const v = 255 * (1 - Math.exp(-dens / 72));
-    const out = Math.max(0, Math.min(255, v * 0.97 + 6 + (nr() - 0.5) * 14));
+    const dens = softD * (1 - 0.8 * aer) + 0.9 * fluid + (fineD[i] + vesD[i]) * (1 - Math.min(0.6, fluid / 90)) + breD[i] + devD[i];
+    const heel = 1 - 0.12 * (1 - p / N); // anode side up
+    T[p] = Math.exp(-dens / 46) * heel;
+  }
+  const scatter = blurFloat(T, 6, 9); // broad scatter kernel (downsampled blur)
+  const nr = rng(seed + 991);
+  const white = new Float32Array(N);
+  for (let p = 0; p < N; p++) white[p] = nr() - 0.5;
+  const mottle = blurFloat(white, 1, 1.1);
+  const V = new Float32Array(N);
+  for (let p = 0; p < N; p++) {
+    const sig = T[p] + 0.28 * scatter[p] + 0.004;
+    const noise = (mottle[p] * 2.2 + white[p] * 0.5) * 0.06 / Math.sqrt(sig + 0.02);
+    const logE = Math.log(sig) + noise * 0.9;
+    // characteristic curve: bright (white) where little reaches the detector
+    V[p] = 1 / (1 + Math.exp((logE + 1.35) / 0.75));
+  }
+  const b1 = blurFloat(V, 1, 2.2);
+  const b2 = blurFloat(V, 4, 6);
+  const img = ctx.createImageData(FILM_W, FILM_H);
+  const px = img.data;
+  for (let p = 0, i = 0; p < N; p++, i += 4) {
+    const v = V[p] + 0.9 * (V[p] - b1[p]) + 0.35 * (V[p] - b2[p]);
+    const out = Math.max(0, Math.min(255, 255 * (0.03 + 0.95 * v)));
     px[i] = out;
     px[i + 1] = out;
     px[i + 2] = out;
     px[i + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
-  // slight edge vignette (collimation)
-  const vig = ctx.createRadialGradient(MID, 520, 330, MID, 520, 780);
+  // slight edge fall-off (collimation)
+  const vig = ctx.createRadialGradient(MID, 520, 380, MID, 520, 820);
   vig.addColorStop(0, "rgba(0,0,0,0)");
-  vig.addColorStop(1, "rgba(0,0,0,0.45)");
+  vig.addColorStop(1, "rgba(0,0,0,0.3)");
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, FILM_W, FILM_H);
 

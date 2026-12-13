@@ -140,8 +140,18 @@ export class UltrasoundImager {
   private readonly disp = new Float32Array(LINES * SAMPLES);
   private readonly prev = new Float32Array(LINES * SAMPLES);
   private hasPrev = false;
+  private readonly atten: number;
 
-  constructor(halfAngleDeg = 42, outWidth = 640) {
+  /**
+   * @param halfAngleDeg sector half angle
+   * @param outWidth scan-converted output width (px)
+   * @param opts.resolution speckle grain / point-spread scale: 1 = 2.5 MHz transthoracic, ~0.7 = 5-7 MHz TEE
+   * @param opts.attenuation depth attenuation scale (higher frequency attenuates more per cm, but TEE depths are short)
+   */
+  constructor(halfAngleDeg = 42, outWidth = 640, opts: { resolution?: number; attenuation?: number; seed?: number } = {}) {
+    const res = opts.resolution ?? 1;
+    this.atten = opts.attenuation ?? 0.55;
+    const seed = opts.seed ?? 0;
     this.halfAngle = (halfAngleDeg * Math.PI) / 180;
     const s = Math.sin(this.halfAngle);
     this.OW = outWidth;
@@ -193,11 +203,11 @@ export class UltrasoundImager {
       }
     }
     // Lateral resolution worsens with depth (beam spreads beyond the focus at ~45% depth).
-    const lat = (k: number) => 1.1 + 2.2 * Math.abs(k / SAMPLES - 0.45);
-    this.spkA = speckleField(LINES, SAMPLES, 11, lat, 1.1);
-    this.spkB = speckleField(LINES, SAMPLES, 23, lat, 1.1);
-    this.flick = speckleField(LINES, SAMPLES * 2, 37, () => 0.8, 0.9);
-    this.clutter = speckleField(LINES, SAMPLES, 53, () => 1.6, 2.2);
+    const lat = (k: number) => res * (1.1 + 2.2 * Math.abs(k / SAMPLES - 0.45));
+    this.spkA = speckleField(LINES, SAMPLES, 11 + seed, lat, 1.1 * res);
+    this.spkB = speckleField(LINES, SAMPLES, 23 + seed, lat, 1.1 * res);
+    this.flick = speckleField(LINES, SAMPLES * 2, 37 + seed, () => 0.8 * res, 0.9 * res);
+    this.clutter = speckleField(LINES, SAMPLES, 53 + seed, () => 1.6, 2.2);
   }
 
   /** Clear the property map and set its transform to centimetres from the probe. */
@@ -290,7 +300,7 @@ export class UltrasoundImager {
       for (let k = 0; k < SAMPLES; k++) {
         const i = l * SAMPLES + k;
         const z = k / SAMPLES;
-        const tgc = Math.exp(-0.55 * z) * (1 - 0.35 * f.haze * z);
+        const tgc = Math.exp(-this.atten * z) * (1 - 0.35 * f.haze * z);
         const nearClutter = (0.06 + 0.22 * f.haze) * Math.exp(-z / (0.05 + 0.07 * f.haze));
         const haze = f.haze * 0.0035 * Math.exp(-z * 2);
         const e = E[i] * tgc * edgeLoss + (nearClutter + haze) * this.clutter[i];
