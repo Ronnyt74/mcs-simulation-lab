@@ -90,8 +90,12 @@ def test_la_vent_lowers_wedge_and_lv_size_and_over_venting_shuts_the_valve() -> 
     r.sim.apply_command(SetLVVent(open_pct=100))
     r.sim.apply_command(SetECMO(rpm=4300))
     r.run(60)
-    assert _mean(r, 30, lambda x: x.hemodynamics.pcwp) < 13
+    assert _mean(r, 30, lambda x: x.hemodynamics.pcwp) < 9  # over-vented: wedge in single digits
     assert _av_open_fraction(r, 30) < 0.1
+    r.sim.apply_command(SetLVVent(open_pct=40))
+    r.sim.apply_command(SetECMO(rpm=3800))
+    r.run(60)
+    assert _mean(r, 20, lambda x: x.hemodynamics.pcwp) > 12  # easing off lets the LA refill
 
 
 # ------------------------------------------------------------------ Case B: RVAD with a failing LV

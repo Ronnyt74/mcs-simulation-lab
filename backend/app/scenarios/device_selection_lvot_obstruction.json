@@ -45,13 +45,13 @@
     "baseline_hco3_meq": 18.0,
     "pericardial_pressure_mmhg": 0.0,
     "heart_rate_bpm": 128.0,
-    "lvef_percent": 55.0,
+    "lvef_percent": 43.0,
     "rvef_percent": 28.0,
-    "svr_dynes": 650.0,
+    "svr_dynes": 950.0,
     "pvr_dynes": 200.0,
     "blood_volume_ml": 5000.0,
-    "lv_diastolic_stiffness": 1.7,
-    "lvot_obstruction": 0.7,
+    "lv_diastolic_stiffness": 1.8,
+    "lvot_obstruction": 0.5,
     "shunt_fraction": 0.15,
     "vent_fio2": 0.5,
     "baseline_lactate_mmol": 5.9,
@@ -111,12 +111,17 @@
         {
           "parameter": "svr_dynes",
           "operation": "set",
-          "value": 520.0
+          "value": 850.0
         },
         {
           "parameter": "blood_volume_ml",
           "operation": "add",
-          "value": -450.0
+          "value": -250.0
+        },
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 0.85
         }
       ],
       "trigger_time_sec": 285.0,
@@ -133,12 +138,17 @@
         {
           "parameter": "svr_dynes",
           "operation": "set",
-          "value": 650.0
+          "value": 950.0
         },
         {
           "parameter": "blood_volume_ml",
           "operation": "add",
           "value": 250.0
+        },
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 0.5
         }
       ],
       "trigger_time_sec": 300.0,
@@ -166,12 +176,17 @@
         {
           "parameter": "norepinephrine_mcg_kg_min",
           "operation": "set",
-          "value": 0.06
+          "value": 0.0
         },
         {
           "parameter": "vasopressin_units_min",
           "operation": "set",
           "value": 0.0
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 800.0
         }
       ],
       "trigger_time_sec": 520.0,
@@ -192,7 +207,12 @@
         {
           "parameter": "blood_volume_ml",
           "operation": "add",
-          "value": -600.0
+          "value": -300.0
+        },
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 0.9
         }
       ],
       "trigger_time_sec": 700.0,
@@ -200,6 +220,19 @@
         "role": "nurse",
         "text": "The night team turned the ECMO up to about five litres for a soft pressure. The CVP has dropped right down and TEE shows a tiny LV with SAM back."
       }
+    },
+    {
+      "id": "lv_refilled",
+      "description": "LV refilled: SAM eases",
+      "changes": [
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 0.5
+        }
+      ],
+      "trigger_time_sec": 720.0,
+      "trigger_condition": "ecmo_flow < 3.9 and cvp > 4"
     },
     {
       "id": "stage5_impella",

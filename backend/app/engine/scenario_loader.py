@@ -346,12 +346,13 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
     env["iap"] = sim.intra_abdominal_pressure
     env.update(vsd_flow=sim.vsd_lr_lpm - sim.vsd_rl_lpm, has_ecmo=sim.ecmo is not None, has_impella=sim.impella is not None,
                has_rvad=sim.rvad is not None, has_lv_vent=sim.lv_vent is not None, has_iabp=sim.iabp is not None,
-               impella_p=sim.impella.p_level if sim.impella is not None else None, ar_flow=sim.ar_lpm)
+               impella_p=sim.impella.p_level if sim.impella is not None else None, ar_flow=sim.ar_lpm,
+               lv_vent_open=sim.lv_vent.open_pct if sim.lv_vent is not None else None)
     if h is not None:
         env["lvot_gradient"] = max(0.0, h.lv_peak_systolic_pressure - h.systolic_bp)
     if sim.ecmo:
         e = sim.ecmo
-        env.update(ecmo_flow=e.flow_lpm, ecmo_delta_p=e.transmembrane_pressure, recirculation=e.recirculation,
+        env.update(ecmo_flow=e.flow_lpm, ecmo_rpm=e.rpm, ecmo_delta_p=e.transmembrane_pressure, recirculation=e.recirculation,
                    ecmo_sweep=e.sweep_lpm, oxygenators=e.oxygenator_count, p_ven=e.mean_inlet)
         g = sim.gas
         if g.pre_oxy_po2 is not None and g.post_oxy_po2 is not None:

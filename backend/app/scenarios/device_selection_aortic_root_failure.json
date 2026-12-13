@@ -152,7 +152,12 @@
         {
           "parameter": "ecmo_rpm",
           "operation": "set",
-          "value": 4000
+          "value": 4400
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 12.0
         },
         {
           "parameter": "blood_volume_ml",
@@ -163,7 +168,7 @@
       "trigger_time_sec": 520.0,
       "callout": {
         "role": "attending",
-        "text": "Overnight the vent was opened right up and he was diuresed hard. The wedge has fallen a long way. TEE: the LV is small, the aortic valve hasn't opened for hours and there's smoke in the root."
+        "text": "Overnight the vent was opened right up and he was diuresed hard. The wedge is down in single digits. TEE: the LV is small, the aortic valve hasn't opened for hours and there's smoke in the root."
       }
     },
     {

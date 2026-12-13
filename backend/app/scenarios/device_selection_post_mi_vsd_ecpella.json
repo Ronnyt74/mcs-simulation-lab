@@ -144,12 +144,32 @@
           "parameter": "start_va_ecmo_rpm",
           "operation": "set",
           "value": 3100
+        },
+        {
+          "parameter": "vsd_severity",
+          "operation": "set",
+          "value": 1.0
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 530.0
+        },
+        {
+          "parameter": "metabolic_rate_percent",
+          "operation": "set",
+          "value": 120.0
+        },
+        {
+          "parameter": "hemoglobin_g_dl",
+          "operation": "set",
+          "value": 9.0
         }
       ],
       "trigger_time_sec": 620.0,
       "callout": {
         "role": "attending",
-        "text": "Picking up the next morning. Overnight they upsized to an Impella 5.5 and ran it at P9 'to keep the LV empty', and brought ECMO down to about three litres."
+        "text": "Picking up the next morning. Overnight they upsized to an Impella 5.5 and ran it at P9 'to keep the LV empty', and brought ECMO down to about three litres. He's febrile, the haemoglobin drifted to 9, and the morning film shows more oedema."
       }
     },
     {

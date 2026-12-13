@@ -129,14 +129,40 @@
       }
     },
     {
+      "id": "full_flow_drain",
+      "description": "Full ECMO flow with a wide-open vent: the circuit captures most of the venous return, so the RV and LA empty",
+      "trigger_time_sec": 150.0,
+      "trigger_condition": "has_lv_vent and lv_vent_open >= 90 and ecmo_rpm >= 4100",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -1200.0
+        }
+      ]
+    },
+    {
+      "id": "full_flow_eased",
+      "description": "ECMO flow eased: venous return reaches the right heart again",
+      "trigger_time_sec": 160.0,
+      "trigger_condition": "cvp < 6 and (not has_lv_vent or lv_vent_open < 70 or ecmo_rpm < 4000)",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 1200.0
+        }
+      ]
+    },
+    {
       "id": "over_vented",
       "description": "Over-venting: LV tiny, aortic valve shut, stasis returns",
       "trigger_time_sec": 120.0,
-      "trigger_condition": "pcwp < 11 and t > 120",
+      "trigger_condition": "pcwp < 9 and av_closed and t > 120",
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "The wedge is down to about 10. The LV is small, the walls almost touch, and the aortic valve has stopped opening at all. There's a swirl of smoke sitting just below the new valve."
+        "text": "The wedge is down in single digits. The LV is small, the walls almost touch, and the aortic valve has stopped opening at all. There's a swirl of smoke sitting just below the new valve."
       }
     }
   ],

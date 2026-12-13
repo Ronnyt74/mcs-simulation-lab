@@ -82,6 +82,8 @@ TELEMETRY_VARIABLES: dict[str, str] = {
     "p_ven": "ECMO drainage (pre-pump) pressure, mmHg",
     "vsd_flow": "net ventricular septal defect flow, L/min (+ left-to-right, - right-to-left; 0 without a VSD)",
     "impella_p": "Impella P-level (None without an Impella)",
+    "lv_vent_open": "surgical LV / LA vent clamp opening, % (None without a vent)",
+    "ecmo_rpm": "ECMO pump speed set on the console, rpm (None without ECMO)",
     "ar_flow": "aortic regurgitant flow back into the LV, L/min (0 with a competent valve)",
     "lvot_gradient": "LV peak systolic minus arterial systolic pressure, mmHg (dynamic LVOT obstruction)",
     "has_ecmo": "true while an ECMO circuit is running",

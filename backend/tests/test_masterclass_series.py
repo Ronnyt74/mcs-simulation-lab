@@ -15,7 +15,7 @@ from app.ai.rubrics import rubric_for
 from app.engine.labs_and_oxygenation import oximetry_run
 from app.engine.mcs_coupling import MCSSimulation
 from app.engine.scenario_loader import load_definition, validate_scenario_physics
-from app.models.commands import InitiateECMO, SetInfusion, SetPatient
+from app.models.commands import InitiateECMO, InsertLVVent, SetInfusion, SetPatient
 from app.models.scenario import ParameterChange
 from app.scenarios.loader import build_simulation, load_scenario
 
@@ -92,6 +92,23 @@ def test_va_ecmo_raises_the_wedge_in_severe_ai() -> None:
 def _gradient(s: MCSSimulation) -> float:
     h = s.hemodynamics
     return max(0.0, h.lv_peak_systolic_pressure - h.systolic_bp)
+
+
+def test_vsd_reversal_overnight_desaturates_the_right_radial() -> None:
+    r = _run(CASES[0], 1)
+    t3 = next(e.trigger_time_sec for e in load_definition(CASES[0]).events if e.description.startswith("Stage 3"))
+    r.run(t3 + 90 - 1)
+    upper = _mean(r, 20, lambda s: 100 * s.gas.spo2_upper)
+    lower = _mean(r, 20, lambda s: 100 * s.gas.spo2_lower)
+    assert r.sim.vsd_rl_lpm > 1.0 and 75 < upper < 87 and lower > 92
+
+
+def test_aortic_root_stage3_over_venting_drops_the_wedge_to_single_digits() -> None:
+    r = _run(CASES[4], 300)
+    r.sim.apply_command(InsertLVVent(site="lv_apex", size_fr=20, open_pct=50))
+    r.run(330)  # Stage 3 at T+08:40 opens the vent wide overnight
+    assert _mean(r, 20, lambda s: s.hemodynamics.pcwp) < 9
+    assert r.sim.hemodynamics.aortic_valve_closed
 
 
 def test_lvot_obstruction_inotrope_off_lowers_the_gradient_and_raises_map() -> None:
