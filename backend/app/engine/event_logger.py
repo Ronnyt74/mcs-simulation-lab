@@ -143,7 +143,20 @@ def _anemia(f: TelemetryFrame) -> float | None:
 def _limb_ischemia(f: TelemetryFrame) -> float | None:
     c = f.ecmo.circuit if f.ecmo else None
     nirs = c.cannulae.limb_nirs if c else None
+    pc = f.temp_lvad.percutaneous if f.temp_lvad else None
+    if nirs is None and pc is not None:
+        nirs = pc.limb_nirs
     return nirs if nirs is not None and nirs < 45 else None
+
+
+def _la_fa_malposition(f: TelemetryFrame) -> float | None:
+    pc = f.temp_lvad.percutaneous if f.temp_lvad else None
+    return f.oxygenation.spo2_right_radial * 100 if pc is not None and pc.inflow_position != "la" else None
+
+
+def _la_fa_infusate(f: TelemetryFrame) -> float | None:
+    pc = f.temp_lvad.percutaneous if f.temp_lvad else None
+    return pc.infusate_rate_ml_h if pc is not None and any(a.code in ("temp_lvad.infusate_high_pressure", "temp_lvad.infusate_low_pressure") for a in f.alarms) else None
 
 
 def _alarm(code: str, value: Callable[[TelemetryFrame], float]) -> Callable[[TelemetryFrame], float | None]:
@@ -179,6 +192,8 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("tvad_suction", "Temporary VAD inflow suction / chatter", _tvad("chatter"), "min"),
     BreachDef("tvad_power_failure", "Temporary VAD stopped (power failure)", _tvad_power, "min"),
     BreachDef("rvad_malposition", "RVAD outflow out of the PA", _rvad_malposition, "min"),
+    BreachDef("la_fa_malposition", "LA-FA transseptal cannula slipped into the right atrium (right-to-left shunt)", _la_fa_malposition, "min"),
+    BreachDef("la_fa_infusate", "LA-FA pump infusate not flowing (occluded line / empty bag)", _la_fa_infusate, "min"),
     BreachDef("hyperkalemia", "Potassium > 6.0 mmol/L", _hyperkalemia, "max"),
     BreachDef("crrt_filter_clotting", "CRRT filter clotting (rising TMP / filter pressure drop)",
               _alarm("crrt.filter_clotting", lambda f: f.crrt.clot if f.crrt else 0.0), "max"),

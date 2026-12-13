@@ -42,6 +42,13 @@ PACING_SENSING = "Temporary pacing troubleshooting: pauses without pacing spikes
 SHOCK_PROFILE = ("SCAI / AHA cardiogenic shock and PA-catheter practice: phenotype shock with CO/CI, SVR and filling pressures "
                  "(cardiac power output, PAPi); thermodilution is invalid on VA-ECMO (and unreliable on VV-ECMO), where total "
                  "systemic flow is pump flow plus native output and SVR must use that total.")
+SCAI_LAFA = ("SCAI/ACC/HFSA/STS expert consensus on percutaneous MCS (Rihal et al., 2015) and 2023 ISHLT MCS guideline: a transseptal "
+             "LA-to-femoral artery pump needs an adequate RV and preload; sudden hypoxaemia with dark inflow blood and rising PCWP means "
+             "the inflow cannula has slipped into the right atrium (right-to-left shunt): reduce pump flow and reposition under TEE / fluoroscopy.")
+LAFA_LIMB = ("Large-bore femoral arterial access (SCAI / ELSO): monitor the cannulated limb (pulses, Doppler, NIRS) and place an antegrade "
+             "distal perfusion catheter for ischaemia.")
+LAFA_INFUSATE = ("LA-FA pump care: the heparinised infusate lubricates and cools the pump seal; an infusate alarm (high pressure = occlusion, "
+                 "low pressure = empty bag / disconnection) must be fixed at once or clot forms in the pump housing.")
 CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
 
 REFERENCES = [
@@ -50,6 +57,7 @@ REFERENCES = [
     "ELSO Interim Guidelines for Venoarterial ECMO in Adult Cardiac Patients (Lorusso et al., ASAIO J 2021).",
     "ELSO Adult Respiratory Failure (VV-ECMO) Guideline (Tonna et al., ASAIO J 2021).",
     "2023 ISHLT Guidelines for Mechanical Circulatory Support (Saeed et al., J Heart Lung Transplant 2023).",
+    "2015 SCAI/ACC/HFSA/STS Clinical Expert Consensus Statement on the Use of Percutaneous Mechanical Circulatory Support Devices in Cardiovascular Care (Rihal et al., J Am Coll Cardiol 2015).",
     "Contemporary Management of Cardiogenic Shock: AHA Scientific Statement (van Diepen et al., Circulation 2017) and SCAI SHOCK stage classification (2022 update).",
 ]
 
@@ -442,6 +450,47 @@ def _tamponade_relieved(log: dict, m: dict) -> Result:
     return ("pass" if dt <= 240 else "partial"), [f"{b['onset']} tamponade.", _act_line(act) + f" after {fmt_duration(dt)}."]
 
 
+def _la_fa_fixed(log: dict, m: dict) -> Result:
+    b = _breach(log, "la_fa_malposition")
+    if b is None:
+        return "pass", ["The transseptal cannula never migrated."]
+    acts = [a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "set_temporary_vad"]
+    down = next((a for a in acts if (a["delta"].get("speed_rpm", {}).get("to") or 1e9) < (a["delta"].get("speed_rpm", {}).get("from") or 0)), None)
+    fix = next((a for a in acts if a["command"].get("reposition")), None)
+    ev = [f"{b['onset']} transseptal cannula slipped into the right atrium."]
+    if down is not None:
+        ev.append(_act_line(down) + f" after {fmt_duration(down['t_s'] - b['onset_s'])} (limits the shunt).")
+    if fix is None:
+        return "missed", ev + ["Cannula never readvanced into the left atrium."]
+    dt = fix["t_s"] - b["onset_s"]
+    ev.append(_act_line(fix) + f" after {fmt_duration(dt)}.")
+    return ("pass" if dt <= 180 and down is not None else "partial"), ev
+
+
+def _la_fa_dpc(log: dict, m: dict) -> Result:
+    b = _breach(log, "limb_ischemia")
+    if b is None:
+        return "pass", ["Cannulated-leg NIRS stayed above 45%."]
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 60 and a["command_type"] == "set_temporary_vad"
+                and a["command"].get("distal_perfusion")), None)
+    if act is None:
+        return "missed", [f"{b['onset']} cannulated-leg NIRS below 45%; no distal perfusion catheter."]
+    dt = max(0.0, act["t_s"] - b["onset_s"])
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} cannulated-leg NIRS below 45%.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
+def _la_fa_infusate_fixed(log: dict, m: dict) -> Result:
+    b = _breach(log, "la_fa_infusate")
+    if b is None:
+        return "pass", ["No infusate alarm."]
+    act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "set_temporary_vad"
+                and a["command"].get("infusate_action")), None)
+    if act is None:
+        return "missed", [f"{b['onset']} infusate alarm; never cleared."]
+    dt = act["t_s"] - b["onset_s"]
+    return ("pass" if dt <= 120 else "partial"), [f"{b['onset']} infusate alarm.", _act_line(act) + f" after {fmt_duration(dt)}."]
+
+
 RP_PRESET = [
     RubricItem("rp_assess", "Echo / gas within 3 min of low output", ISHLT_RV_MCS, "physician", "Hemodynamic Recognition",
                _diagnostic_within(("tee", "abg", "circuit"), ("map_low", "do2_critical"), 180, "Low output")),
@@ -517,6 +566,22 @@ VENT_PRESET = [
     RubricItem("vent_no_air", "No air entrained at the vent site", ELSO_LV_VENT, "perfusionist", "Safety & Complications Avoidance", _no_circuit_air),
 ]
 
+LAFA_PRESET = [
+    RubricItem("lafa_suction_check", "Echo / console check within 2 min of LA suction (inflow chatter)", SCAI_LAFA, "physician", "Hemodynamic Recognition",
+               _diagnostic_within(("tee", "circuit"), ("tvad_suction",), 120, "LA suction")),
+    RubricItem("lafa_preload", "Restore preload (blood / volume) or lower speed within 3 min of LA suction", SCAI_LAFA, "perfusionist",
+               "Device & Circuit Management", lambda log, m: _tvad_volume(log, m)),
+    RubricItem("lafa_no_speed_up", "Never raise pump speed during inflow chatter", SCAI_LAFA, "perfusionist", "Safety & Complications Avoidance",
+               lambda log, m: _no_tvad_speed_up(log, m)),
+    RubricItem("lafa_migration_recognised", "Gas, echo or console check within 2 min of the sudden desaturation", SCAI_LAFA, "physician",
+               "Hemodynamic Recognition", _diagnostic_within(("abg", "tee", "circuit", "cxr"), ("la_fa_malposition",), 120, "Cannula migration")),
+    RubricItem("lafa_migration_fixed", "Turn the pump down and readvance the transseptal cannula into the LA within 3 min", SCAI_LAFA, "physician",
+               "Device & Circuit Management", _la_fa_fixed),
+    RubricItem("lafa_limb", "Distal perfusion catheter within 3 min of leg ischaemia", LAFA_LIMB, "nursing", "Safety & Complications Avoidance", _la_fa_dpc),
+    RubricItem("lafa_infusate", "Clear the infusate line / hang a new bag within 2 min of the alarm", LAFA_INFUSATE, "perfusionist",
+               "Device & Circuit Management", _la_fa_infusate_fixed),
+]
+
 SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
     "ecpella_shock": LV_DISTENSION,
     "cs_va_ecmo_lv_distension": LV_DISTENSION,
@@ -534,6 +599,7 @@ SCENARIO_RUBRICS: dict[str, list[RubricItem]] = {
     "preset_rv_failure_impella_rp": RP_PRESET,
     "preset_temporary_bivad_bleeding": TVAD_PRESET,
     "preset_central_ecmo_lv_vent": VENT_PRESET,
+    "preset_la_fa_vad_shock": LAFA_PRESET,
 }
 
 # Gold-standard action used for the "what-if" replay when a problem was handled late or not at all.
@@ -556,6 +622,9 @@ GOLD: dict[str, tuple[tuple[str, ...], str | None, Callable[[dict], list[dict]],
            lambda s: [{"type": "set_impella", "device": "impella_rp", "position": "correct"}], "total_flow", True),
     "tvad": (("tamponade",), None,
              lambda s: [{"type": "relieve_tamponade", "method": "surgical_reexploration"}], "map", True),
+    "la_fa": (("la_fa_malposition",), None,
+              lambda s: [{"type": "set_temporary_vad", "vad": "lvad", "speed_rpm": 4000}, {"type": "set_temporary_vad", "vad": "lvad", "reposition": True}],
+              "spo2", True),
     "lv_vent": (("lv_vent_low_flow",), None, lambda s: [{"type": "set_lv_vent", "action": "revise"}], "pcwp", False),
     "pacing": (("bradycardia",), None,
                lambda s: [{"type": "set_pacemaker", "mode": "DDD", "v_output_ma": 20, "v_sensitivity_mv": 5}], "map", True),
@@ -571,6 +640,7 @@ SCENARIO_GOLD = {
     "preset_rv_failure_impella_rp": "rp", "preset_temporary_bivad_bleeding": "tvad",
     "preset_pacing_post_cardiotomy": "pacing",
     "preset_central_ecmo_lv_vent": "lv_vent",
+    "preset_la_fa_vad_shock": "la_fa",
 }
 
 

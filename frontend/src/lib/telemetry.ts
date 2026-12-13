@@ -357,6 +357,25 @@ export interface TemporaryVADStatus {
   oxygenator_exchange_remaining_s?: number | null;
   pre_oxygenator_saturation?: number | null;
   post_oxygenator_saturation?: number | null;
+  outflow_site?: "pa" | "aorta" | "femoral";
+  percutaneous?: PercutaneousLvadStatus | null;
+}
+
+/** Percutaneous transseptal LA -> femoral artery centrifugal VAD (cannula LA_FA_Transseptal). */
+export interface PercutaneousLvadStatus {
+  inflow_position: "la" | "partial_ra" | "ra";
+  reposition_remaining_s?: number | null;
+  arterial_cannula_fr: number;
+  transseptal_cannula_fr: number;
+  distal_perfusion: boolean;
+  limb_nirs: number;
+  infusate_rate_set_ml_h: number;
+  infusate_rate_ml_h: number;
+  infusate_pressure_mmhg: number;
+  infusate_bag_ml: number;
+  seal_at_risk: boolean;
+  inflow_saturation?: number | null;
+  ra_shunt_lpm: number;
 }
 
 export interface TemporaryVadChanges {
@@ -369,6 +388,9 @@ export interface TemporaryVadChanges {
   sweep_lpm?: number;
   fio2?: number;
   exchange_oxygenator?: boolean;
+  distal_perfusion?: boolean;
+  infusate_rate_ml_h?: number;
+  infusate_action?: "clear_line" | "change_bag";
 }
 
 export type ImpellaDevice = "impella" | "impella_rp";
@@ -900,7 +922,7 @@ export type Command =
   | { type: "set_impella"; device?: ImpellaDevice; p_level?: number; position?: ImpellaPosition }
   | { type: "set_impella_purge"; device?: ImpellaDevice; action?: "flush" | "replace_cassette"; dextrose_percent?: 5 | 10 | 20 }
   | ({ type: "set_temporary_vad"; vad: "rvad" | "lvad" } & TemporaryVadChanges)
-  | { type: "insert_temporary_vad"; config: "RVAD" | "LVAD"; speed_rpm: number; inflow_site?: "ra" | "la" | "lv" }
+  | { type: "insert_temporary_vad"; config: "RVAD" | "LVAD"; speed_rpm: number; inflow_site?: "ra" | "la" | "lv"; cannula?: "surgical" | "LA_FA_Transseptal"; arterial_fr?: 15 | 17 }
   | { type: "relieve_tamponade"; method: "surgical_reexploration" | "pericardiocentesis" }
   | { type: "insert_lv_vent"; site: VentSite; size_fr?: number; open_pct?: number }
   | { type: "set_lv_vent"; open_pct?: number; action?: "flush" | "revise" }

@@ -345,8 +345,23 @@ export default function DynamicTeeViewport() {
       const imp = st?.impella ?? null;
       const hm3 = st?.heartmate3 ?? null;
       const rp = st?.impella_rp ?? null;
+      const lafa = st?.temp_lvad?.percutaneous ?? null;
       const notes: Scene["notes"] = [];
       const draw = () => {
+        if (lafa) {
+          // Transseptal LA-FA inflow: from the IVC through the RA, across the IAS (fossa) into the LA.
+          const raC = add(tvMid, up, raDepth * 0.6);
+          const fossa = lerp(add(mvS, up, laDepth * 0.5), add(tvS, up, raDepth * 0.5), 0.5);
+          const laC = add(mvMid, up, laDepth * 0.5);
+          const entry = add(raC, { x: -0.06, y: -0.1 });
+          const tip = lafa.inflow_position === "la" ? laC : lafa.inflow_position === "partial_ra" ? fossa : add(raC, { x: 0.02, y: 0.02 });
+          const pts = lafa.inflow_position === "ra" ? [entry, raC, tip] : [entry, raC, fossa, tip];
+          catheter(spline(pts, 6), 0.017);
+          dot2(tip, 4);
+          const bad = lafa.inflow_position !== "la";
+          notes.push([bad ? (lafa.inflow_position === "ra" ? "LA-FA cannula tip in RA (migrated)" : "LA-FA side holes in RA") : "LA-FA transseptal cannula in LA",
+            add(tip, { x: 0.03, y: -0.04 }), bad ? "rgba(255,90,90,0.95)" : undefined]);
+        }
         if (hm3) {
           const tip = add(lv.apex, d, -0.075);
           const tail = add(lv.apex, d, 0.06);
@@ -648,6 +663,7 @@ export default function DynamicTeeViewport() {
       const cann = st?.ecmo?.circuit?.cannulae ?? null;
       const rp = st?.impella_rp ?? null;
       const rvad = st?.rvad ?? null;
+      const lafaB = st?.temp_lvad?.percutaneous ?? null;
       const crrtCath = st?.crrt && st.crrt.access === "catheter";
       // IAS bows toward the lower-pressure atrium (LA mean vs instantaneous RA pressure).
       const bowIas = clamp(((hemo?.pcwp ?? 10) - b.cvp) / 20, -0.8, 0.8) * 0.03;
@@ -709,6 +725,22 @@ export default function DynamicTeeViewport() {
         if (rvad) {
           catheter([{ x: 0.98, y: 0.28 }, { x: 0.66, y: 0.4 }, { x: 0.52, y: 0.46 }, tvOut], 0.012);
           notes.push(["RVAD cannula → RV/PA", { x: 0.56, y: 0.6 }]);
+        }
+        if (lafaB) {
+          // Transseptal inflow from the IVC, through the RA and the fossa ovalis into the LA (classic bicaval check).
+          const fossa = iasC(0.5, 0);
+          const laTip: P = { x: 0.52, y: 0.315 - laDepth * 0.55 };
+          const raTip: P = { x: 0.44, y: 0.33 + raDepth * 0.45 };
+          const pos = lafaB.inflow_position;
+          const tip = pos === "la" ? laTip : pos === "partial_ra" ? { x: fossa.x - 0.01, y: fossa.y + 0.012 } : raTip;
+          const path: P[] = [{ x: 0.02, y: 0.56 }, { x: 0.2, y: 0.5 }, { x: 0.38, y: 0.33 + raDepth * 0.5 }];
+          if (pos !== "ra") path.push(fossa);
+          path.push(tip);
+          catheter(spline(path, 6), 0.02);
+          dot2(tip, 4);
+          const bad = pos !== "la";
+          notes.push([pos === "la" ? "transseptal cannula across fossa, tip in LA" : pos === "partial_ra" ? "cannula pulled back: side holes in RA" : "cannula tip back in RA: shunt",
+            { x: 0.5, y: pos === "la" ? 0.315 - laDepth - 0.03 : 0.6 }, bad ? "rgba(255,90,90,0.95)" : undefined]);
         }
         catheter([{ x: 0.98, y: 0.31 }, { x: 0.7, y: 0.41 }, { x: 0.5, y: 0.47 }, tvOut], 0, "rgba(230,230,230,0.5)"); // PA catheter
         if (crrtCath) catheter([{ x: 0.98, y: 0.33 }, { x: 0.68, y: 0.42 }], 0.007, "rgba(240,240,240,0.8)");

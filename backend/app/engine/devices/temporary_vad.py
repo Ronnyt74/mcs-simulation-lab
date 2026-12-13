@@ -48,6 +48,7 @@ INLET_TAU_S = 2.0
 MAX_RPM = 5500.0
 R_MEMBRANE = 0.25  # mmHg per mL/s, clean membrane (same as the ECMO oxygenator)
 OXY_EXCHANGE_S = 45.0
+CHATTER_HOLD_S = 3.0
 
 
 def _smooth(x: float) -> float:
@@ -55,6 +56,9 @@ def _smooth(x: float) -> float:
 
 
 class TemporaryVAD:
+    max_rpm = MAX_RPM
+    head_coeff = HEAD_COEFF
+
     def __init__(self, config: str = "LVAD", speed_rpm: float = 3200.0, inflow_site: str | None = None) -> None:
         if config not in ("RVAD", "LVAD"):
             raise ValueError("config must be RVAD or LVAD")
@@ -96,6 +100,7 @@ class TemporaryVAD:
         self.chatter = False
         self.suction_events = 0
         self._chatter_latched = False
+        self._chatter_hold = 0.0
         self._reset_acc()
 
     def _reset_acc(self) -> None:
@@ -111,32 +116,32 @@ class TemporaryVAD:
 
     # --------------------------------------------------------------- controls
     def set_speed(self, rpm: float) -> None:
-        if not 0.0 <= rpm <= MAX_RPM:
-            raise ValueError(f"Speed must be 0-{MAX_RPM:.0f} rpm")
+        if not 0.0 <= rpm <= self.max_rpm:
+            raise ValueError(f"Speed must be 0-{self.max_rpm:.0f} rpm")
         self.speed_set = rpm
 
     def set_oxygenator(self, on: bool) -> None:
-        if on and self.config != "RVAD":
+        if on and not self.oxygenator_allowed:
             raise ValueError("The oxygenator option is for the RVAD circuit")
         self.oxygenator = on
 
     def set_sweep(self, sweep_lpm: float) -> None:
         if not self.oxygenator:
-            raise ValueError("No oxygenator in the RVAD circuit")
+            raise ValueError(f"No oxygenator in the {self.short} circuit")
         if not 0.0 <= sweep_lpm <= 10.0:
             raise ValueError("Sweep must be 0-10 L/min")
         self.sweep_lpm = sweep_lpm
 
     def set_fio2(self, fio2: float) -> None:
         if not self.oxygenator:
-            raise ValueError("No oxygenator in the RVAD circuit")
+            raise ValueError(f"No oxygenator in the {self.short} circuit")
         if not 0.21 <= fio2 <= 1.0:
             raise ValueError("FdO2 must be 0.21-1.0")
         self.fio2 = fio2
 
     def start_oxygenator_exchange(self) -> None:
         if not self.oxygenator:
-            raise ValueError("No oxygenator in the RVAD circuit")
+            raise ValueError(f"No oxygenator in the {self.short} circuit")
         if self.exchange_remaining_s > 0.0:
             raise ValueError("Oxygenator exchange already in progress")
         self.exchange_remaining_s = OXY_EXCHANGE_S
@@ -148,8 +153,20 @@ class TemporaryVAD:
                 self.membrane_clot = 0.0
 
     @property
+    def oxygenator_allowed(self) -> bool:
+        return self.config == "RVAD"
+
+    @property
+    def cannula_r(self) -> float:
+        return CANNULA_R[self.config]
+
+    @property
     def tag(self) -> str:
         return "rvad" if self.config == "RVAD" else "temp_lvad"
+
+    @property
+    def short(self) -> str:
+        return "RVAD" if self.config == "RVAD" else "LVAD"
 
     @property
     def label(self) -> str:
@@ -165,8 +182,8 @@ class TemporaryVAD:
     def compute_flow(self, p_in: float, p_out: float, inlet_volume: float, inlet_v0: float, dt: float) -> float:
         """Flow from the inlet chamber to the outlet vessel (mL/s; negative = backflow)."""
         self.speed = self.running_speed
-        head = HEAD_COEFF * self.speed**2
-        r = PUMP_SLOPE + CANNULA_R[self.config] + 4.0 * self.thrombus + self.membrane_resistance
+        head = self.head_coeff * self.speed**2
+        r = PUMP_SLOPE + self.cannula_r + 4.0 * self.thrombus + self.membrane_resistance
         q = (head - (p_out - p_in)) / r
         if self.exchange_remaining_s > 0.0:
             # Circuit clamped while the oxygenator is changed: no forward or back flow.
@@ -192,9 +209,9 @@ class TemporaryVAD:
         self.flow = q
         # Pressure at the pump inlet: chamber pressure minus the drop across the inflow cannula and
         # the obstructed inlet (very negative during suction).
-        r_in = 0.5 * CANNULA_R[self.config]
-        self.inlet_pressure = p_in - r_in * max(q, 0.0) - 120.0 * (1.0 - patency) * (self.speed / 3000.0) ** 2
-        self.outlet_pressure = p_out + 0.5 * CANNULA_R[self.config] * q
+        r_in = 0.5 * self.cannula_r
+        self.inlet_pressure = p_in - r_in * max(q, 0.0) - 120.0 * (1.0 - patency) * (self.speed / (0.55 * self.max_rpm)) ** 2
+        self.outlet_pressure = p_out + 0.5 * self.cannula_r * q
         self.post_membrane = self.outlet_pressure
         self.pre_membrane = self.outlet_pressure + self.membrane_resistance * q
         return q
@@ -220,7 +237,11 @@ class TemporaryVAD:
             self.mean_post_membrane = self._ppost / self._t
             self.flow_min = self._qmin
             self.flow_max = self._qmax
-            chatter = self._obstructed_t / self._t > 0.05
+            raw = self._obstructed_t / self._t > 0.05
+            # The console holds the suction / chatter flag for a few seconds after the last obstructed beat,
+            # so cyclic suck-down / refill reads as one episode.
+            self._chatter_hold = CHATTER_HOLD_S if raw else max(0.0, self._chatter_hold - self._t)
+            chatter = raw or self._chatter_hold > 0.0
             if chatter and not self._chatter_latched:
                 self.suction_events += 1
             self._chatter_latched = chatter
@@ -287,11 +308,11 @@ class TemporaryVAD:
             out.append(Alarm(code=f"{src}.position", message="RVAD outflow not in the PA (fallen back into the RV): check cannula depth on imaging and reposition.", priority=AlarmPriority.HIGH, source=src))
         if self.oxygenator:
             if self.exchange_remaining_s > 0.0:
-                out.append(Alarm(code=f"{src}.oxygenator_exchange", message=f"RVAD oxygenator exchange in progress: pump off {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source=src))
+                out.append(Alarm(code=f"{src}.oxygenator_exchange", message=f"{self.short} oxygenator exchange in progress: pump off {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source=src))
             elif self.transmembrane_pressure > 50.0:
-                out.append(Alarm(code=f"{src}.high_delta_p", message=f"RVAD oxygenator gradient {self.transmembrane_pressure:.0f} mmHg: membrane clotting, gas transfer falling. Plan an oxygenator exchange.", priority=AlarmPriority.MEDIUM, source=src))
+                out.append(Alarm(code=f"{src}.high_delta_p", message=f"{self.short} oxygenator gradient {self.transmembrane_pressure:.0f} mmHg: membrane clotting, gas transfer falling. Plan an oxygenator exchange.", priority=AlarmPriority.MEDIUM, source=src))
             if self.sweep_lpm < 0.2 and self.flow_lpm > 0.5 and self.exchange_remaining_s <= 0.0:
-                out.append(Alarm(code=f"{src}.sweep_off", message="RVAD oxygenator sweep off: no O2 added or CO2 removed. Check gas line and blender.", priority=AlarmPriority.HIGH, source=src))
+                out.append(Alarm(code=f"{src}.sweep_off", message=f"{self.short} oxygenator sweep off: no O2 added or CO2 removed. Check gas line and blender.", priority=AlarmPriority.HIGH, source=src))
         if self.thrombus >= 0.3:
             out.append(Alarm(code=f"{src}.circuit_thrombus", message=f"{self.label} flow falling at constant speed: inspect circuit for thrombus, check anticoagulation.", priority=AlarmPriority.MEDIUM, source=src))
         return out
@@ -300,6 +321,7 @@ class TemporaryVAD:
         return TemporaryVADStatus(
             config=self.config,  # type: ignore[arg-type]
             cannula=self.cannula,
+            outflow_site="pa" if self.config == "RVAD" else "aorta",
             inflow_site=self.inflow_site,
             speed_set_rpm=self.speed_set,
             speed_rpm=self.speed,

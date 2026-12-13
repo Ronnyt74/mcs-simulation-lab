@@ -319,21 +319,31 @@ class ToolBridge:
         sweep_gas: float | None = None,
         fdo2: float | None = None,
         exchange_oxygenator: bool = False,
+        distal_perfusion: bool = False,
+        infusate_rate_ml_h: float | None = None,
+        infusate_action: Literal["clear_line", "change_bag"] | None = None,
     ) -> ToolResult:
-        """Perfusionist: temporary centrifugal RVAD / LVAD console: speed, hand crank, power, RVAD cannula reposition,
-        and the oxy-RVAD membrane (splice in / out, sweep, FdO2, oxygenator exchange)."""
+        """Perfusionist: temporary centrifugal RVAD / LVAD console: speed, hand crank, power, cannula reposition
+        (RVAD outflow into the PA; LA-FA transseptal inflow back into the LA), the circuit oxygenator (oxy-RVAD or
+        LA-FA: splice in / out, sweep, FdO2, exchange), and for the percutaneous LA-FA pump the infusate and a
+        distal perfusion catheter."""
         owner = AI_PERFUSIONIST
         frame = self.port.frame()
         if vad is None and frame is not None:
             vad = "rvad" if frame.rvad is not None and frame.temp_lvad is None else ("lvad" if frame.temp_lvad is not None and frame.rvad is None else None)
         args = {"vad": vad, "target_rpm": target_rpm, "hand_crank": hand_crank, "restore_power": restore_power,
                 "reposition_cannula": reposition_cannula, "low_flow_alarm_lpm": low_flow_alarm_lpm,
-                "oxygenator": oxygenator, "sweep_gas": sweep_gas, "fdo2": fdo2, "exchange_oxygenator": exchange_oxygenator}
+                "oxygenator": oxygenator, "sweep_gas": sweep_gas, "fdo2": fdo2, "exchange_oxygenator": exchange_oxygenator,
+                "distal_perfusion": distal_perfusion, "infusate_rate_ml_h": infusate_rate_ml_h, "infusate_action": infusate_action}
         if fdo2 is not None and fdo2 > 1:
             fdo2 = fdo2 / 100.0
         oxy_args = (oxygenator, sweep_gas, fdo2)
+        lafa_args = distal_perfusion or infusate_rate_ml_h is not None or infusate_action is not None
+        has_lafa = frame is not None and frame.temp_lvad is not None and frame.temp_lvad.percutaneous is not None
+        if vad is None and lafa_args:
+            vad = "lvad"
         if vad is None and (any(x is not None for x in oxy_args) or exchange_oxygenator):
-            vad = "rvad"
+            vad = "lvad" if has_lafa and not (frame and frame.rvad and frame.rvad.oxygenator) else "rvad"
         if frame is None or (frame.rvad is None and frame.temp_lvad is None):
             return await self._say("clarify", ToolResult("refused", owner, "There is no temporary VAD on this patient."))
         if vad is None:
@@ -344,15 +354,21 @@ class ToolBridge:
         name = "RVAD" if vad == "rvad" else "LVAD"
         if v is None:
             return await self._say("clarify", ToolResult("refused", owner, f"There is no temporary {name} on this patient."))
-        if (any(x is not None for x in (sweep_gas, fdo2)) or exchange_oxygenator) and vad == "rvad" and not v.oxygenator and not oxygenator:
-            return await self._say("clarify", ToolResult("refused", owner, "There is no oxygenator in the RVAD circuit. Splice one in first?"))
-        if all(x is None for x in (target_rpm, hand_crank, restore_power, low_flow_alarm_lpm, *oxy_args)) and not reposition_cannula and not exchange_oxygenator:
+        pc = v.percutaneous
+        if pc is not None:
+            name = "LA-FA pump"
+        if lafa_args and pc is None:
+            return await self._say("clarify", ToolResult("refused", owner, "Infusate and distal perfusion belong to the percutaneous LA-FA pump; there isn't one on this patient."))
+        if (any(x is not None for x in (sweep_gas, fdo2)) or exchange_oxygenator) and not v.oxygenator and not oxygenator:
+            return await self._say("clarify", ToolResult("refused", owner, f"There is no oxygenator in the {name} circuit. Splice one in first?"))
+        if all(x is None for x in (target_rpm, hand_crank, restore_power, low_flow_alarm_lpm, *oxy_args)) and not reposition_cannula and not exchange_oxygenator and not lafa_args:
             return await self._say("clarify", ToolResult("needs_confirmation", owner,
                 f"What change on the {name}? {v.speed_set_rpm:.0f} RPM, {v.flow_lpm:.1f} L/min, inlet {v.inlet_pressure_mmhg:.0f} mmHg."))
         try:
             cmd = SetTemporaryVAD(vad=vad, speed_rpm=target_rpm, hand_crank=hand_crank, restore_power=restore_power,
                                   reposition=reposition_cannula or None, low_flow_alarm_lpm=low_flow_alarm_lpm,
-                                  oxygenator=oxygenator, sweep_lpm=sweep_gas, fio2=fdo2, exchange_oxygenator=exchange_oxygenator or None)
+                                  oxygenator=oxygenator, sweep_lpm=sweep_gas, fio2=fdo2, exchange_oxygenator=exchange_oxygenator or None,
+                                  distal_perfusion=distal_perfusion or None, infusate_rate_ml_h=infusate_rate_ml_h, infusate_action=infusate_action)
         except ValidationError as exc:
             return await self._say("clarify", self._invalid(owner, exc))
         parts = []
@@ -365,19 +381,28 @@ class ToolBridge:
         if target_rpm is not None:
             parts.append(f"{name} from {v.speed_set_rpm:.0f} to {target_rpm} RPM")
         if reposition_cannula:
-            parts.append("repositioning the RVAD cannula into the PA under fluoro")
+            parts.append("readvancing the transseptal cannula into the left atrium under TEE and fluoro, about 90 seconds" if pc is not None
+                         else "repositioning the RVAD cannula into the PA under fluoro")
+        if distal_perfusion:
+            parts.append("placing a distal perfusion catheter in the cannulated leg")
+        if infusate_action == "clear_line":
+            parts.append("clearing the infusate line")
+        elif infusate_action == "change_bag":
+            parts.append("hanging a new infusate bag and reconnecting")
+        if infusate_rate_ml_h is not None and pc is not None:
+            parts.append(f"infusate from {pc.infusate_rate_set_ml_h:g} to {infusate_rate_ml_h:g} mL/h")
         if low_flow_alarm_lpm is not None:
             parts.append(f"{name} low-flow alarm at {low_flow_alarm_lpm:g} L/min")
         if oxygenator:
-            parts.append("splicing an oxygenator into the RVAD circuit")
+            parts.append(f"splicing an oxygenator into the {name} circuit")
         elif oxygenator is False:
-            parts.append("taking the oxygenator out of the RVAD circuit")
+            parts.append(f"taking the oxygenator out of the {name} circuit")
         if sweep_gas is not None:
-            parts.append(f"RVAD oxygenator sweep {'from ' + format(v.sweep_lpm, 'g') + ' ' if v.sweep_lpm is not None else ''}to {sweep_gas:g} L/min")
+            parts.append(f"{name} oxygenator sweep {'from ' + format(v.sweep_lpm, 'g') + ' ' if v.sweep_lpm is not None else ''}to {sweep_gas:g} L/min")
         if fdo2 is not None:
-            parts.append(f"RVAD oxygenator FdO2 to {round(fdo2 * 100)}%")
+            parts.append(f"{name} oxygenator FdO2 to {round(fdo2 * 100)}%")
         if exchange_oxygenator:
-            parts.append("changing out the RVAD oxygenator, pump off about 45 seconds")
+            parts.append(f"changing out the {name} oxygenator, pump off about 45 seconds")
         readback = _cap(", ".join(parts) + ".")
         return await self._run("adjust_temporary_vad", args, [cmd], readback, confirmed, owner)
 
@@ -1224,7 +1249,16 @@ def right_heart_echo(frame: TelemetryFrame) -> str:
         if r.chatter:
             out += " RA collapsing on the inflow ports."
     lv = frame.temp_lvad
-    if lv is not None:
+    if lv is not None and lv.percutaneous is not None:
+        pos = lv.percutaneous.inflow_position
+        if pos == "la":
+            out += " Transseptal LA-FA cannula crosses the interatrial septum, tip in the left atrium" + (
+                ", LA collapsing around it." if lv.chatter else ", LA decompressed.")
+        elif pos == "partial_ra":
+            out += " Transseptal cannula has slipped back: tip at the septum with side holes in the right atrium; colour Doppler shows right atrial blood entering the cannula, LA fuller."
+        else:
+            out += " Transseptal cannula tip is back in the RIGHT ATRIUM, nothing across the septum; the LA is distended, a residual septal puncture with left-to-right flow."
+    elif lv is not None:
         site = {"la": "left atrial", "lv": "LV apical"}.get(lv.inflow_site, lv.inflow_site)
         out += f" Temporary LVAD {site} inflow cannula" + (" with the chamber collapsing around it." if lv.chatter else " unobstructed.")
     return out
@@ -1241,18 +1275,30 @@ def support_summary(frame: TelemetryFrame) -> str:
     for v in (frame.rvad, frame.temp_lvad):
         if v is None:
             continue
-        name = "RVAD" if v.config == "RVAD" else "LVAD"
+        name = "RVAD" if v.config == "RVAD" else ("LA-FA pump" if v.percutaneous is not None else "LVAD")
         state = "" if v.powered else (" ON HAND CRANK" if v.hand_crank else " STOPPED, NO POWER")
         parts.append(f"{name}{state}: {v.speed_rpm:.0f} RPM, {v.flow_lpm:.1f} L/min, inlet {v.inlet_pressure_mmhg:.0f}, outlet {v.outlet_pressure_mmhg:.0f} mmHg"
                      + (", line chatter" if v.chatter else "") + (", outflow in the RV" if v.position == "outlet_in_rv" else "") + ".")
+        pc = v.percutaneous
+        if pc is not None:
+            sat = pc.inflow_saturation
+            colour = "" if sat is None else (" Blood in the inflow line is DARK, like venous blood." if sat < 0.85 else " Inflow blood bright red.")
+            leg = f" Cannulated leg NIRS {pc.limb_nirs:.0f}%" + (", distal perfusion catheter in" if pc.distal_perfusion else ", no distal perfusion catheter") + (
+                ", leg cool and mottled." if pc.limb_nirs < 45 else ".")
+            inf = f" Infusate {pc.infusate_rate_ml_h:g} mL/h at {pc.infusate_pressure_mmhg:.0f} mmHg, bag {pc.infusate_bag_ml:.0f} mL"
+            if pc.infusate_rate_ml_h < 2:
+                inf += ", NOT FLOWING"
+            elif pc.infusate_pressure_mmhg > 1100:
+                inf += ", pressure HIGH, line occluded"
+            parts.append(inf + "." + colour + leg + (" Repositioning under way." if pc.reposition_remaining_s else ""))
         if v.oxygenator:
             if v.oxygenator_exchange_remaining_s:
-                parts.append(f"RVAD oxygenator being changed, pump off {v.oxygenator_exchange_remaining_s:.0f} s.")
+                parts.append(f"{name} oxygenator being changed, pump off {v.oxygenator_exchange_remaining_s:.0f} s.")
             else:
                 sats = ""
                 if v.pre_oxygenator_saturation is not None and v.post_oxygenator_saturation is not None:
                     sats = f", pre {round(v.pre_oxygenator_saturation * 100)}% post {round(v.post_oxygenator_saturation * 100)}%"
-                parts.append(f"RVAD oxygenator: sweep {v.sweep_lpm:g} L/min, FdO2 {round((v.fio2 or 0) * 100)}%, delta-P {v.transmembrane_pressure_mmhg or 0:.0f}{sats}"
+                parts.append(f"{name} oxygenator: sweep {v.sweep_lpm:g} L/min, FdO2 {round((v.fio2 or 0) * 100)}%, delta-P {v.transmembrane_pressure_mmhg or 0:.0f}{sats}"
                              + (", delta-P high, membrane clotting" if (v.transmembrane_pressure_mmhg or 0) > 50 else "")
                              + (", SWEEP OFF" if (v.sweep_lpm or 0) < 0.2 else "") + ".")
     r, lv, h = frame.rvad, frame.temp_lvad, frame.hemodynamics
@@ -1281,10 +1327,11 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"method": "surgical_reexploration|pericardiocentesis", "confirmed": "boolean"},
     },
     "adjust_temporary_vad": {
-        "description": "Perfusionist. Temporary centrifugal VAD console: vad rvad (RA to PA dual-lumen) or lvad (LA/LV to aorta); speed RPM, hand crank on power failure, restore power, reposition the RVAD cannula, low-flow alarm. RVAD oxygenator (oxy-RVAD): splice in/out, sweep gas L/min, FdO2, oxygenator exchange.",
-        "parameters": {"vad": "rvad|lvad", "target_rpm": "integer 0-5500", "hand_crank": "boolean", "restore_power": "boolean",
+        "description": "Perfusionist. Temporary centrifugal VAD console: vad rvad (RA to PA dual-lumen) or lvad (LA/LV to aorta, or the percutaneous transseptal LA to femoral artery pump); speed RPM, hand crank on power failure, restore power, reposition the cannula (RVAD outflow into the PA; LA-FA transseptal tip back into the LA, ~90 s), low-flow alarm. Circuit oxygenator (RVAD or LA-FA): splice in/out, sweep gas L/min, FdO2, oxygenator exchange. LA-FA pump only: distal perfusion catheter, infusate rate mL/h, infusate clear_line / change_bag.",
+        "parameters": {"vad": "rvad|lvad", "target_rpm": "integer 0-7500", "hand_crank": "boolean", "restore_power": "boolean",
                        "reposition_cannula": "boolean", "low_flow_alarm_lpm": "number", "oxygenator": "boolean",
-                       "sweep_gas": "number 0-10 L/min", "fdo2": "number 0.21-1.0", "exchange_oxygenator": "boolean", "confirmed": "boolean"},
+                       "sweep_gas": "number 0-10 L/min", "fdo2": "number 0.21-1.0", "exchange_oxygenator": "boolean",
+                       "distal_perfusion": "boolean", "infusate_rate_ml_h": "number 0-30", "infusate_action": "clear_line|change_bag", "confirmed": "boolean"},
     },
     "adjust_crrt": {
         "description": "Bedside RN. CRRT: start=true starts it (access ecmo = in line with the ECMO circuit, catheter = dialysis catheter); otherwise change the prescription (modality, blood flow mL/min, dialysate / replacement mL/h, replacement site, net UF mL/h, anticoagulation) or do a circuit action (pause, resume, change_filter, clear_air, reverse_lines, reposition_catheter, stop_return_blood, stop_no_return).",

@@ -10,7 +10,7 @@ const DEVICES = [
   { name: "Impella CP / 5.5 / RP", text: "P-levels, placement signal, motor current, purge pressure and suction. Includes venting the LV on VA-ECMO (ECPELLA) and right-sided support." },
   { name: "Intra-aortic balloon pump", text: "Inflation and deflation timing against the arterial waveform, assist ratio and a helium leak." },
   { name: "HeartMate 3", text: "Speed, flow, PI and power. Covers low flow and suction, pump thrombosis, outflow graft twist and the echo-guided ramp study." },
-  { name: "Temporary VADs", text: "Centrifugal RVAD and LVAD alone or as a BiVAD, inflow chatter, power failure with hand crank, and an oxygenator in the RVAD circuit." },
+  { name: "Temporary VADs", text: "Centrifugal RVAD and LVAD alone or as a BiVAD, inflow chatter, power failure with hand crank, and an oxygenator in the RVAD circuit. Includes a percutaneous left atrial-to-femoral artery VAD (TandemHeart-type): transseptal cannula migration, LA suction, leg ischaemia and the pump infusate." },
 ];
 
 const ROLES = [

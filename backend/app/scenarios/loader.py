@@ -111,9 +111,14 @@ class ImpellaRPConfig(_Model):
 
 
 class TemporaryVADConfig(_Model):
-    speed_rpm: float = Field(ge=0, le=5500)
+    speed_rpm: float = Field(ge=0, le=7500)
     inflow_site: str | None = Field(default=None, pattern="^(ra|la|lv)$", description="LVAD: la (default) or lv apex.")
-    oxygenator: bool = Field(default=False, description="RVAD only: membrane oxygenator in the circuit (oxy-RVAD).")
+    cannula: str | None = Field(default=None, pattern="^(surgical|LA_FA_Transseptal)$",
+                                description="LVAD: LA_FA_Transseptal = percutaneous transseptal LA -> femoral artery pump (3000-7500 rpm).")
+    arterial_fr: int = Field(default=17, ge=15, le=17, description="LA-FA VAD femoral arterial cannula (15 or 17 Fr).")
+    distal_perfusion: bool = Field(default=False, description="LA-FA VAD: distal perfusion catheter already in the leg.")
+    limb_risk: float = Field(default=0.0, ge=0, le=1, description="LA-FA VAD hidden truth: how much the arterial cannula obstructs leg flow.")
+    oxygenator: bool = Field(default=False, description="Membrane oxygenator in the circuit (oxy-RVAD, or LA-FA VAD).")
     sweep_lpm: float = Field(default=2.0, ge=0, le=10)
     fio2: float = Field(default=1.0, ge=0.21, le=1.0)
 
@@ -270,7 +275,17 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
             rvad.set_sweep(d.temporary_rvad.sweep_lpm)
             rvad.set_fio2(d.temporary_rvad.fio2)
     if d.temporary_lvad:
-        sim.attach_temporary_vad("LVAD", d.temporary_lvad.speed_rpm, d.temporary_lvad.inflow_site)
+        tl = d.temporary_lvad
+        if tl.cannula == "LA_FA_Transseptal":
+            if d.ecmo:
+                raise ValueError("The percutaneous LA-FA VAD cannot be combined with ECMO in a scenario")
+            lafa = sim.attach_percutaneous_lvad(tl.speed_rpm, tl.arterial_fr, tl.distal_perfusion, tl.limb_risk)
+            if tl.oxygenator:
+                lafa.set_oxygenator(True)
+                lafa.set_sweep(tl.sweep_lpm)
+                lafa.set_fio2(tl.fio2)
+        else:
+            sim.attach_temporary_vad("LVAD", tl.speed_rpm, tl.inflow_site)
     if o.renal_injury is not None:
         sim.renal.set_injury(o.renal_injury)
     if o.creatinine is not None:

@@ -7,7 +7,7 @@ import ScrollingTrace from "@/components/consoles/ScrollingTrace";
 import type { TemporaryVADStatus } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 
-type Vad = "rvad" | "lvad";
+export type Vad = "rvad" | "lvad";
 
 const CANNULA_LABEL: Record<string, string> = {
   RVAD_Dual_Lumen: "Dual-lumen cannula (RIJ): RA → PA",
@@ -15,7 +15,7 @@ const CANNULA_LABEL: Record<string, string> = {
   LV_apex_to_aorta: "LV apex → ascending aorta",
 };
 
-function titles(source: string, name: string): Record<string, string> {
+export function titles(source: string, name: string): Record<string, string> {
   return {
     [`${source}.power_failure`]: `${name} stopped: power failure`,
     [`${source}.hand_crank`]: `${name} on hand crank`,
@@ -31,22 +31,22 @@ function titles(source: string, name: string): Record<string, string> {
 }
 
 /** Staged speed change: pick a new speed, then confirm (no live dragging of a running pump). */
-function SpeedControl({ vad, v }: { vad: Vad; v: TemporaryVADStatus }) {
+export function SpeedControl({ vad, v, min = 0, max = 5500, steps = [100, 200] }: { vad: Vad; v: TemporaryVADStatus; min?: number; max?: number; steps?: number[] }) {
   const setVad = useSimStore((s) => s.setTemporaryVad);
   const connected = useSimStore((s) => s.status === "open");
   const [draft, setDraft] = useState<number | null>(null);
   const target = draft ?? v.speed_set_rpm;
-  const step = (d: number) => setDraft(Math.max(0, Math.min(5500, target + d)));
+  const step = (d: number) => setDraft(Math.max(min, Math.min(max, target + d)));
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-white/60">Speed</span>
-      {[-200, -100].map((d) => (
+      {[...steps].reverse().map((s) => -s).map((d) => (
         <button key={d} onClick={() => step(d)} className="rounded bg-white/10 px-2 py-1 font-mono hover:bg-white/20">
           {d}
         </button>
       ))}
       <span className={`w-20 text-center font-mono text-lg ${draft !== null ? "text-amber-300" : ""}`}>{Math.round(target)}</span>
-      {[100, 200].map((d) => (
+      {steps.map((d) => (
         <button key={d} onClick={() => step(d)} className="rounded bg-white/10 px-2 py-1 font-mono hover:bg-white/20">
           +{d}
         </button>
@@ -74,7 +74,7 @@ function SpeedControl({ vad, v }: { vad: Vad; v: TemporaryVADStatus }) {
 }
 
 /** Staged numeric setting with +/- steps and Confirm (sweep, FdO2). */
-function StagedSetting({
+export function StagedSetting({
   label, value, unit, steps, min, max, fmt, onConfirm,
 }: {
   label: string; value: number; unit: string; steps: number[]; min: number; max: number;
@@ -113,20 +113,22 @@ function StagedSetting({
 
 const pct = (x: number | null | undefined) => (x == null ? "--" : `${Math.round(x * 100)}`);
 
-/** Oxy-RVAD: membrane oxygenator spliced into the RVAD circuit (RA blood oxygenated before it reaches the PA). */
-function RvadOxygenator({ v }: { v: TemporaryVADStatus }) {
+/** Circuit oxygenator: oxy-RVAD (RA blood oxygenated before the PA) or in the LA-FA circuit (before the femoral artery). */
+export function CircuitOxygenator({ v, vad = "rvad" }: { v: TemporaryVADStatus; vad?: Vad }) {
   const setVad = useSimStore((s) => s.setTemporaryVad);
   const connected = useSimStore((s) => s.status === "open");
+  const pump = vad === "rvad" ? "RVAD" : "LA-FA";
+  const heart = vad === "rvad" ? "the RV" : "the LV";
   if (!v.oxygenator) {
     return (
       <div className="flex items-center justify-between border-t border-white/10 px-3 py-2 text-xs">
         <span className="text-white/50">No oxygenator in circuit</span>
         <button
           disabled={!connected}
-          onClick={() => { if (window.confirm("Splice a primed oxygenator into the RVAD circuit (oxy-RVAD)?")) setVad("rvad", { oxygenator: true }); }}
+          onClick={() => { if (window.confirm(`Splice a primed oxygenator into the ${pump} circuit?`)) setVad(vad, { oxygenator: true }); }}
           className="rounded border border-sky-400/60 px-2 py-1 text-sky-200 hover:bg-sky-400/10 disabled:opacity-40"
         >
-          Add oxygenator (oxy-RVAD)
+          {vad === "rvad" ? "Add oxygenator (oxy-RVAD)" : "Add oxygenator"}
         </button>
       </div>
     );
@@ -151,21 +153,21 @@ function RvadOxygenator({ v }: { v: TemporaryVADStatus }) {
       </div>
       <div className="space-y-1.5">
         <StagedSetting key={`s${v.sweep_lpm}`} label="Sweep" value={v.sweep_lpm ?? 0} unit="L/min" steps={[-0.5, 0.5]} min={0} max={10}
-          fmt={(x) => x.toFixed(1)} onConfirm={(x) => setVad("rvad", { sweep_lpm: x })} />
+          fmt={(x) => x.toFixed(1)} onConfirm={(x) => setVad(vad, { sweep_lpm: x })} />
         <StagedSetting key={`f${v.fio2}`} label="FdO₂" value={v.fio2 ?? 1} unit="%" steps={[-0.1, 0.1]} min={0.21} max={1}
-          fmt={(x) => `${Math.round(x * 100)}`} onConfirm={(x) => setVad("rvad", { fio2: x })} />
+          fmt={(x) => `${Math.round(x * 100)}`} onConfirm={(x) => setVad(vad, { fio2: x })} />
       </div>
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
         <button
           disabled={!connected || exchanging}
-          onClick={() => { if (window.confirm("Change out the RVAD oxygenator? The RVAD stops for about 45 s: ventilator to full support and pressors ready first.")) setVad("rvad", { exchange_oxygenator: true }); }}
+          onClick={() => { if (window.confirm(`Change out the ${pump} oxygenator? The pump stops for about 45 s and ${heart} carries the circulation: ventilator to full support and pressors ready first.`)) setVad(vad, { exchange_oxygenator: true }); }}
           className="rounded border border-white/25 px-2 py-1 hover:bg-white/10 disabled:opacity-40"
         >
           Exchange oxygenator
         </button>
         <button
           disabled={!connected || exchanging}
-          onClick={() => { if (window.confirm("Take the oxygenator out of the RVAD circuit?")) setVad("rvad", { oxygenator: false }); }}
+          onClick={() => { if (window.confirm(`Take the oxygenator out of the ${pump} circuit?`)) setVad(vad, { oxygenator: false }); }}
           className="rounded border border-white/15 px-2 py-1 text-white/60 hover:bg-white/10 disabled:opacity-40"
         >
           Remove oxygenator
@@ -239,7 +241,7 @@ function VadPanel({ vad, v }: { vad: Vad; v: TemporaryVADStatus }) {
           )}
         </div>
       </div>
-      {vad === "rvad" && <RvadOxygenator v={v} />}
+      {vad === "rvad" && <CircuitOxygenator v={v} />}
     </div>
   );
 }
@@ -247,17 +249,19 @@ function VadPanel({ vad, v }: { vad: Vad; v: TemporaryVADStatus }) {
 /** Temporary centrifugal VAD console (generic styling): one panel per running pump (RVAD, LVAD or both = BiVAD). */
 export default function TemporaryVadConsole() {
   const rvad = useSimStore((s) => s.readouts?.rvad ?? null);
-  const lvad = useSimStore((s) => s.readouts?.temp_lvad ?? null);
+  const anyLvad = useSimStore((s) => s.readouts?.temp_lvad ?? null);
+  const lvad = anyLvad?.percutaneous ? null : anyLvad; // the percutaneous LA-FA pump has its own console
   const relieve = useSimStore((s) => s.relieveTamponade);
   const connected = useSimStore((s) => s.status === "open");
   const lastReply = useSimStore((s) => s.lastReply);
   if (!rvad && !lvad) return null;
-  const imbalance = rvad && lvad && rvad.flow_lpm >= lvad.flow_lpm - 0.3;
+  const left = lvad ?? anyLvad;
+  const imbalance = rvad && left && rvad.flow_lpm >= left.flow_lpm - 0.3;
   return (
     <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white" aria-label="Temporary VAD console">
       <header className="flex items-center justify-between border-b border-white/10 px-3 py-2">
         <span className="text-sm font-bold tracking-wide">Temporary centrifugal VAD {rvad && lvad ? "· BiVAD" : ""}</span>
-        {imbalance && <span className="rounded bg-yellow-400/20 px-2 py-0.5 text-xs text-yellow-200">RVAD flow ≥ LVAD flow</span>}
+        {imbalance && <span className="rounded bg-yellow-400/20 px-2 py-0.5 text-xs text-yellow-200">RVAD flow ≥ left-sided flow</span>}
       </header>
       {lvad && <VadPanel vad="lvad" v={lvad} />}
       {rvad && <VadPanel vad="rvad" v={rvad} />}

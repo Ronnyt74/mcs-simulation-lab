@@ -590,7 +590,8 @@ def scenario_catalog(directory: Path = SCENARIO_DIR) -> list[dict[str, Any]]:
             (f"Impella {d.impella.model}" if d.impella else "", d.impella is not None),
             ("IABP", d.iabp is not None), ("HeartMate 3", d.heartmate3 is not None),
             ("Impella RP", d.impella_rp is not None), ("Temporary RVAD", d.temporary_rvad is not None),
-            ("Temporary LVAD", d.temporary_lvad is not None),
+            ("Temporary LVAD", d.temporary_lvad is not None and d.temporary_lvad.cannula != "LA_FA_Transseptal"),
+            ("Percutaneous LA-FA VAD", d.temporary_lvad is not None and d.temporary_lvad.cannula == "LA_FA_Transseptal"),
             ("Temporary pacemaker" + (" (transvenous)" if d.pacemaker and d.pacemaker.lead_type == "transvenous" else " (epicardial)"), d.pacemaker is not None)) if on]
         defn = sc.definition
         out.append({

@@ -33,6 +33,7 @@ from app.engine.devices.iabp import IABP
 from app.engine.devices.impella import Impella, ImpellaModel, ImpellaPosition
 from app.engine.devices.temporary_pacemaker import TemporaryPacemaker
 from app.engine.devices.surgical_vent import INSERT_CLOSED_CHEST_S, INSERT_OPEN_CHEST_S, SurgicalVent
+from app.engine.devices.percutaneous_lvad import PercutaneousLAFAVAD
 from app.engine.devices.temporary_vad import TemporaryVAD
 from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
 from app.engine.pharmacology import Drug, Pharmacology
@@ -337,6 +338,25 @@ class MCSSimulation:
             self.temp_lvad = vad
         return vad
 
+    def attach_percutaneous_lvad(self, speed_rpm: float = 5500.0, arterial_fr: int = 17, distal_perfusion: bool = False,
+                                 limb_risk: float = 0.0) -> PercutaneousLAFAVAD:
+        """Percutaneous transseptal LA -> femoral artery centrifugal VAD (TandemHeart-type, generic name LA_FA_Transseptal).
+
+        Occupies the temporary LVAD slot (same console commands, vad="lvad")."""
+        if self.temp_lvad is not None:
+            raise ValueError("A temporary LVAD is already in place")
+        if self.hm3 is not None:
+            raise ValueError("Not with a durable LVAD in place")
+        if self.ecmo is not None:
+            raise ValueError("Not on VA/VV-ECMO: add an oxygenator to the LA-FA circuit instead, or stay on ECMO with an LV vent")
+        vad = PercutaneousLAFAVAD(speed_rpm, arterial_fr, distal_perfusion, limb_risk)
+        self.temp_lvad = vad
+        return vad
+
+    @property
+    def la_fa_vad(self) -> PercutaneousLAFAVAD | None:
+        return self.temp_lvad if isinstance(self.temp_lvad, PercutaneousLAFAVAD) else None
+
     def attach_lv_vent(self, site: str = "lv_apex", size_fr: float = 20.0, open_pct: float = 50.0, immediate: bool = False) -> SurgicalVent:
         """Surgical vent (LV apex, RSPV->LV, LA or PA) Y-connected into the VA-ECMO venous line.
 
@@ -421,7 +441,12 @@ class MCSSimulation:
             rv_.accumulate(dt)
         if self.temp_lvad is not None:
             tl = self.temp_lvad
-            if tl.inflow_site == "la":
+            if isinstance(tl, PercutaneousLAFAVAD):
+                # Femoral arterial return; transseptal inflow may have slipped back into the RA.
+                q_la, q_ra = tl.compute_dual(pr.la, c.v[LA], c.params.la.v0, pr.ra, c.v[RA], ra_v0, pr.sa, dt)
+                ext.la_to_sa += q_la
+                ext.ra_to_sa += q_ra
+            elif tl.inflow_site == "la":
                 ext.la_to_sa += tl.compute_flow(pr.la, pr.sa, c.v[LA], c.params.la.v0, dt)
             else:
                 ext.lv_to_sa += tl.compute_flow(pr.lv, pr.sa, v_lv, lv_v0, dt)
@@ -639,7 +664,27 @@ class MCSSimulation:
         oxy_rvad = self.rvad if self.rvad is not None and self.rvad.oxygenator else None
         if oxy_rvad is not None:
             oxy_rvad.tick_exchange(T)
-        if ecmo is None and oxy_rvad is not None and oxy_rvad.gas_exchange_active:
+        lafa = self.la_fa_vad
+        if lafa is not None:
+            lafa.tick_exchange(T)
+            lafa.systemic_anticoag = (self.labs.anti_xa >= 0.1 or self.labs.bivalirudin > 0.05
+                                     or any(self.drugs.infusions[d].rate > 0 for d in (Drug.HEPARIN, Drug.BIVALIRUDIN)))
+            lafa.tick(T, h.mean_arterial_pressure)
+        if ecmo is None and lafa is not None and (lafa.ra_fraction > 0.0 or lafa.gas_exchange_active):
+            # LA-FA VAD with a right-to-left shunt (inflow in the RA) and / or an oxygenator: the pump
+            # stream returns retrograde up the femoral artery and mixes like femoral VA-ECMO return.
+            q_pump = max(0.0, lafa.flow_lpm)
+            inputs = GasExchangeInputs(
+                lv_output_lpm=max(0.0, lv_output_lpm - q_pump * (1.0 - lafa.ra_fraction)),
+                pulmonary_flow_lpm=pulmonary_flow,
+                ecmo_flow_lpm=0.0,
+                ecmo_mode=None,
+                membrane_co2_clearance_lpm=lafa.co2_clearance_lpm(),
+                femoral_pump_flow_lpm=q_pump,
+                femoral_pump_venous_fraction=lafa.ra_fraction,
+                femoral_pump_oxygenator=lafa.post_oxygenator_po2 if lafa.gas_exchange_active else None,
+            )
+        elif ecmo is None and oxy_rvad is not None and oxy_rvad.gas_exchange_active:
             # Oxy-RVAD: RA blood is oxygenated and returned to the PA (or RV if migrated), i.e. VV
             # physiology without recirculation (inflow and outflow separated by the RV).
             inputs = GasExchangeInputs(
@@ -664,6 +709,10 @@ class MCSSimulation:
                 upper_body_return=bool(ecmo and ecmo.return_site != "femoral"),
             )
         self.gas.update(inputs, elapsed_s=T)
+        if lafa is not None:
+            g = self.gas
+            f = lafa.ra_fraction
+            lafa.inflow_saturation = (1.0 - f) * saturation(g.po2_native) + f * saturation(g.po2_venous)
         self._update_lactate(h.total_systemic_flow, T)
         self.labs.update(self, T)
         self.cxr_tracker.update(self, T)
@@ -1102,6 +1151,14 @@ class MCSSimulation:
             return self.rvad.status(round(saturation(g.pre_oxy_po2), 4), round(saturation(g.post_oxy_po2), 4))
         return self.rvad.status()
 
+    def _temp_lvad_status(self) -> TemporaryVADStatus:
+        tl = self.temp_lvad
+        assert tl is not None
+        g = self.gas
+        if tl.oxygenator and self.ecmo is None and g.pre_oxy_po2 is not None and g.post_oxy_po2 is not None:
+            return tl.status(round(saturation(g.pre_oxy_po2), 4), round(saturation(g.post_oxy_po2), 4))
+        return tl.status()
+
     def vitals(self) -> Vitals | None:
         h = self.hemodynamics
         if h is None:
@@ -1230,7 +1287,7 @@ class MCSSimulation:
             heartmate3=self.hm3.status() if self.hm3 else None,
             impella_rp=self.impella_rp.status() if self.impella_rp else None,
             rvad=self._rvad_status() if self.rvad else None,
-            temp_lvad=self.temp_lvad.status() if self.temp_lvad else None,
+            temp_lvad=self._temp_lvad_status() if self.temp_lvad else None,
             ventilator=self.ventilator_out(),
             infusions={k: v for k, v in self.drugs.rates().items() if v > 0},
             alarms=self.alarms(),
@@ -1390,13 +1447,31 @@ class MCSSimulation:
                     if cmd.hand_crank and vad.powered:
                         raise ValueError("Console has power: the hand crank is only for a power failure")
                     vad.hand_crank = cmd.hand_crank
+                lafa = vad if isinstance(vad, PercutaneousLAFAVAD) else None
                 if cmd.reposition:
-                    if vad.config != "RVAD":
-                        raise ValueError("Reposition applies to the dual-lumen RVAD cannula")
-                    vad.position = "correct"
+                    if lafa is not None:
+                        lafa.start_reposition()
+                    elif vad.config != "RVAD":
+                        raise ValueError("Reposition applies to the dual-lumen RVAD cannula or the transseptal LA-FA cannula")
+                    else:
+                        vad.position = "correct"
+                if cmd.distal_perfusion or cmd.infusate_rate_ml_h is not None or cmd.infusate_action:
+                    if lafa is None:
+                        raise ValueError("Distal perfusion and infusate apply to the percutaneous LA-FA VAD")
+                    if cmd.distal_perfusion:
+                        lafa.place_distal_perfusion()
+                    if cmd.infusate_rate_ml_h is not None:
+                        lafa.set_infusate_rate(cmd.infusate_rate_ml_h)
+                    if cmd.infusate_action == "clear_line":
+                        lafa.clear_infusate_line()
+                    elif cmd.infusate_action == "change_bag":
+                        lafa.change_infusate_bag()
                 if cmd.oxygenator is not None:
                     if cmd.oxygenator and self.ecmo is not None:
                         raise ValueError("Already on ECMO: the ECMO membrane is doing the gas exchange")
+                    other = self.temp_lvad if vad is self.rvad else self.rvad
+                    if cmd.oxygenator and other is not None and other.oxygenator:
+                        raise ValueError("The other pump already has an oxygenator in its circuit")
                     vad.set_oxygenator(cmd.oxygenator)
                 if cmd.sweep_lpm is not None:
                     vad.set_sweep(cmd.sweep_lpm)
@@ -1407,7 +1482,14 @@ class MCSSimulation:
             case InsertTemporaryVAD():
                 if (self.rvad if cmd.config == "RVAD" else self.temp_lvad) is not None:
                     raise ValueError(f"A temporary {cmd.config} is already in place")
-                self.attach_temporary_vad(cmd.config, cmd.speed_rpm, cmd.inflow_site)
+                if cmd.cannula == "LA_FA_Transseptal":
+                    if cmd.config != "LVAD":
+                        raise ValueError("The transseptal LA-FA pump is a left-sided device")
+                    self.attach_percutaneous_lvad(cmd.speed_rpm if cmd.speed_rpm >= 3000 else 3000.0, cmd.arterial_fr)
+                else:
+                    if cmd.speed_rpm > 5500:
+                        raise ValueError("Speed must be 0-5500 rpm")
+                    self.attach_temporary_vad(cmd.config, cmd.speed_rpm, cmd.inflow_site)
             case InsertLVVent():
                 self.attach_lv_vent(cmd.site, cmd.size_fr, cmd.open_pct)
             case SetLVVent():
@@ -1688,6 +1770,15 @@ class MCSSimulation:
             self.rvad.sweep_lpm = 0.0 if s > 0 else 2.0
         elif cmd.fault in ("rvad_circuit_thrombus", "temp_lvad_circuit_thrombus") and (vad := self.rvad if cmd.fault.startswith("rvad") else self.temp_lvad):
             vad.thrombus = s
+        elif cmd.fault.startswith("la_fa_") and (lafa := self.la_fa_vad) is not None:
+            if cmd.fault == "la_fa_cannula_migration":
+                lafa.migrate(s)
+            elif cmd.fault == "la_fa_infusate_occlusion":
+                lafa.infusate_occlusion = s
+            elif cmd.fault == "la_fa_infusate_disconnect":
+                lafa.infusate_disconnected = s > 0
+            elif cmd.fault == "la_fa_limb_ischemia":
+                lafa.limb_risk = s
         elif cmd.fault == "lv_vent_thrombus" and self.lv_vent:
             self.lv_vent.thrombus = s
             self.lv_vent.clot_progressing = s > 0

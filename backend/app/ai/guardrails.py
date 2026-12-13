@@ -117,6 +117,13 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             name = "RVAD" if cmd.vad == "rvad" else "temporary LVAD"
             if vad is None:
                 return Concern("refuse", f"There is no {name} on this patient.")
+            pc = vad.percutaneous
+            if pc is not None:
+                name = "LA-FA pump"
+                if cmd.speed_rpm is not None and pc.inflow_position != "la" and cmd.speed_rpm > vad.speed_set_rpm:
+                    return Concern("confirm", "The transseptal cannula is drawing from the right atrium: more speed pumps more venous blood into the femoral artery (right-to-left shunt). Turn it down and reposition first? Still go up?")
+                if cmd.infusate_rate_ml_h is not None and cmd.infusate_rate_ml_h < 5:
+                    return Concern("confirm", f"Infusate under 5 mL/h leaves the pump seal under-lubricated; clot builds in the housing. Confirm {cmd.infusate_rate_ml_h:g} mL/h?")
             if cmd.speed_rpm is not None:
                 if cmd.speed_rpm == 0:
                     return Concern("confirm", f"Zero RPM on a centrifugal {name} lets blood run backwards through the pump unless the line is clamped. Confirm?")
@@ -133,9 +140,10 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             if cmd.oxygenator is False and vad.oxygenator and (vad.sweep_lpm or 0) > 0.2:
                 return Concern("confirm", "Taking the oxygenator out stops all membrane gas exchange; SpO2 and CO2 will depend on the lungs alone. Confirm?")
             if cmd.sweep_lpm == 0 and vad.oxygenator:
-                return Concern("confirm", "Sweep off means no gas exchange across the RVAD oxygenator. Confirm sweep to zero?")
+                return Concern("confirm", f"Sweep off means no gas exchange across the {name} oxygenator. Confirm sweep to zero?")
             if cmd.exchange_oxygenator:
-                return Concern("confirm", "Changing the oxygenator stops the RVAD for about 45 seconds; the RV has to carry the circulation alone. Primed circuit and team ready?")
+                heart = "the LV" if cmd.vad == "lvad" else "the RV"
+                return Concern("confirm", f"Changing the oxygenator stops the {name} for about 45 seconds; {heart} has to carry the circulation alone. Primed circuit and team ready?")
         case SetIABP():
             b = frame.iabp if frame else None
             if b is None:

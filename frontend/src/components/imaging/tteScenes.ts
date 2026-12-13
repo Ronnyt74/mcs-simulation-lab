@@ -780,6 +780,14 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
     } else if (tl && tl.inflow_site === "lv") {
       catheter(g, [add(apex, dd, -1.5), add(apex, dd, 1.6)], 0.55, 0.5);
       notes.push(["Temporary LVAD inflow", add(apex, { x: 1.2, y: 1.8 })]);
+    } else if (tl && tl.percutaneous) {
+      // Transseptal LA-FA inflow: enters from the RA side (RV / RA are on +nS) and crosses the septum.
+      const t = add(mvMid, up, laDepth * 0.5);
+      const pos = tl.percutaneous.inflow_position;
+      const tip = pos === "la" ? add(t, nS, -0.4) : pos === "partial_ra" ? add(t, nS, 1.4) : add(t, nS, 2.6);
+      catheter(g, [add(add(t, nS, 4.2), up, 1.2), add(t, nS, 2.4), tip], 0.5, 0.5);
+      notes.push([pos === "la" ? "Transseptal LA-FA cannula (LA)" : pos === "partial_ra" ? "LA-FA cannula at septum, holes in RA" : "LA-FA cannula tip in RA (migrated)",
+        add(tip, { x: 0.6, y: 0.8 }), pos === "la" ? undefined : "rgba(255,90,90,0.95)"]);
     } else if (tl && tl.inflow_site === "la") {
       const t = add(mvMid, up, laDepth * 0.5);
       catheter(g, [add(t, nS, -2.5), t], 0.5, 0.5);

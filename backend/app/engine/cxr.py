@@ -126,7 +126,15 @@ def _devices(sim: "MCSSimulation") -> list[CXRDevice]:
     if sim.rvad is not None:
         rij_used = True
         out.append(CXRDevice(kind="rvad_dual_lumen", label="Dual-lumen RVAD cannula (right IJ)", tip="outflow tip in the main pulmonary artery", ok=True))
-    if sim.temp_lvad is not None:
+    lafa = sim.la_fa_vad
+    if lafa is not None:
+        pos = lafa.inflow_position
+        tip = {"la": "transseptal inflow from the right femoral vein, tip across the septum in the left atrium",
+               "partial_ra": "transseptal inflow pulled back: tip at the interatrial septum, side holes in the right atrium",
+               "ra": "transseptal inflow pulled back into the right atrium (no longer across the septum)"}[pos]
+        out.append(CXRDevice(kind="la_fa_transseptal", label="Percutaneous LA-FA VAD transseptal cannula (21 Fr, femoral vein)",
+                             tip=tip, ok=pos == "la", position=pos))
+    elif sim.temp_lvad is not None:
         la = sim.temp_lvad.inflow_site == "la"
         out.append(CXRDevice(kind="temp_lvad", label="Temporary LVAD cannulae", tip=("left atrial inflow" if la else "LV apical inflow") + ", ascending aortic outflow", ok=True))
         if not any(d.kind == "sternal_wires" for d in out):
