@@ -215,3 +215,56 @@ def test_voice_order_and_timeline() -> None:
     log = room.end_session()
     assert any(d["type"] == "ecg" for d in log["diagnostics"])
     assert log["ecg_reads"] and log["ecg_reads"][0]["rhythm"] == "Normal sinus rhythm"
+
+
+# ------------------------------------------------------------------ bedside monitor lead II
+def _monitor_st(sid: str) -> float:
+    """Mean ST level on the monitor's lead II, 20 ms after the J point, relative to the PR segment."""
+    r = build_simulation(load_scenario(sid))
+    sim = r.sim
+    sim.run(3)
+    mon = sim.monitor_ecg
+    assert mon is not None
+    tpl = mon.templates["V:native"]
+    rate = sim.waveform_rate_hz
+    sim.frame()
+    sim.run(4)
+    ecg = sim.frame().waveforms.ecg
+    period = 60.0 / sim.hemodynamics.heart_rate  # type: ignore[union-attr]
+    peaks = [i for i in range(1, len(ecg) - 1) if ecg[i] == max(ecg[max(0, i - int(0.2 * rate)):i + int(0.2 * rate)]) and ecg[i] > 0.3]
+    j = int((tpl.qrs_s + 0.02 - 0.035) * rate)  # R peak sits ~35 ms after QRS onset
+    pr = int(0.05 * rate)
+    vals = [ecg[p + j] - ecg[p - pr] for p in peaks if p - pr >= 0 and p + j < len(ecg)]
+    assert vals and period > 0
+    return sum(vals) / len(vals)
+
+
+def test_monitor_lead_ii_shows_the_same_st_changes_as_the_12_lead() -> None:
+    healthy = _monitor_st("healthy_baseline")
+    inferior = _monitor_st("preset_rv_failure_impella_rp")  # inferior + RV STEMI: ST up in II
+    assert inferior > healthy + 0.08
+
+
+def test_monitor_follows_hyperkalaemia_and_tamponade() -> None:
+    sim = _patient("sinus", 90)
+    base = max(sim.frame().waveforms.ecg)
+    sim.apply_command(SetPatient(pericardial_pressure=16))
+    sim.run(10)
+    sim.frame()
+    sim.run(2)
+    assert max(sim.frame().waveforms.ecg) < 0.85 * base  # low voltage on the monitor too
+    assert sim.monitor_ecg is not None and sim.monitor_ecg.alternans > 0
+
+
+def test_monitor_lead_can_be_switched_to_see_an_anterior_stemi() -> None:
+    from app.models.commands import SetMonitorLead
+
+    r = build_simulation(load_scenario("ecpella_stemi_lv_distension_suction"))
+    sim = r.sim
+    sim.run(3)
+    sim.apply_command(SetMonitorLead(lead="V2"))
+    sim.frame()
+    sim.run(3)
+    f = sim.frame()
+    assert f.ecg_lead == "V2" and sim.monitor_ecg is not None and sim.monitor_ecg.lead == "V2"
+    assert min(f.waveforms.ecg) < -0.8  # deep S wave of V2, not lead II

@@ -327,6 +327,54 @@ def lead_value(tr: ECGTracing, lead: str, t: float) -> float:
     return v
 
 
+# ----------------------------------------------------------------------------- bedside monitor lead II
+@dataclass
+class MonitorECG:
+    """Beat templates the bedside monitor draws lead II from, refreshed every beat, so the monitor shows
+    the same ST segments, T waves, voltage, alternans and paced morphology as a 12-lead taken now."""
+
+    templates: dict[str, ECGTemplate]
+    alternans: float = 0.0
+    af_mv: float = 0.0
+    lead: str = "II"
+
+
+def monitor_templates(sim: MCSSimulation) -> MonitorECG | None:
+    if sim.hemodynamics is None:
+        return None
+    ctx = context_from_sim(sim)
+    templates, alternans = build_templates(ctx)
+    return MonitorECG(templates=templates, alternans=alternans, af_mv=0.06 if sim.circ.params.rhythm == "afib_rvr" else 0.0,
+                      lead=getattr(sim, "monitor_lead", "II"))
+
+
+def monitor_value(cond, t: float, mon: MonitorECG) -> float:  # noqa: ANN001 - rhythm.ConductionSystem
+    """Monitor lead II (mV) at time t from the recent depolarisations; pacing spikes drawn upward once each,
+    as monitors with pacer enhancement do."""
+    axis = lead_axis(mon.lead)
+    v = 0.0
+    v_seen = 0
+    for ev in reversed(cond.events):
+        d = t - ev.t
+        if d < -0.05 or d > 1.4:
+            continue
+        tpl = mon.templates.get(f"{ev.chamber}:{ev.kind}")
+        if tpl is None:
+            continue
+        alt = False
+        if ev.chamber == "V":
+            alt = mon.alternans > 0 and (cond.v_count - v_seen) % 2 == 0
+            v_seen += 1
+        v += template_value(tpl, axis, d, ev.period if ev.chamber == "V" else 0.8, 1.0 - mon.alternans if alt else 1.0)
+    if mon.af_mv > 0:
+        p = _dot(AF_V, axis)
+        v += mon.af_mv * p * (math.sin(2 * math.pi * 6.1 * t) + 0.6 * math.sin(2 * math.pi * 8.7 * t + 1.3) + 0.4 * math.sin(2 * math.pi * 5.3 * t + 0.4))
+    if cond.spikes:
+        v += 1.3 if "V" in cond.spikes else 0.9
+        cond.spikes.clear()
+    return v
+
+
 # ----------------------------------------------------------------------------- measurements and read
 def _area_vec(tpl: ECGTemplate, which: str) -> Vec:
     acc: Vec = (0.0, 0.0, 0.0)

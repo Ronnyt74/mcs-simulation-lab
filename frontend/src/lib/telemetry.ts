@@ -746,6 +746,7 @@ export interface TelemetryFrame {
   pacemaker?: PacemakerStatus | null;
   cxr_resulted?: number;
   cxr_pending?: number;
+  ecg_lead?: string;
   ecg_resulted?: number;
   ecg_pending?: number;
 }
@@ -912,6 +913,7 @@ export type Command =
   | { type: "crrt_action"; action: CrrtAction }
   | { type: "order_cxr" }
   | { type: "order_ecg" }
+  | { type: "set_monitor_lead"; lead: string }
   | { type: "administer_diuretic"; drug: "furosemide" | "bumetanide"; dose_mg: number }
   | { type: "connect_pacemaker"; lead_type: "epicardial" | "transvenous"; mode?: PacingMode; rate?: number; atrial_wires?: boolean }
   | ({ type: "set_pacemaker" } & PacemakerChanges)

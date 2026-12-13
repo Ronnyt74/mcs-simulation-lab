@@ -355,7 +355,7 @@ class WaveformChunk(_Frozen):
     """Samples recorded since the previous frame, at ``sample_rate_hz``."""
 
     sample_rate_hz: float
-    ecg: list[float] = Field(description="Lead II ECG, mV (synthesised from the engine's cardiac cycle).")
+    ecg: list[float] = Field(description="Monitor ECG lead (TelemetryFrame.ecg_lead, default II), mV, from the same beat templates as the 12-lead.")
     abp: list[float]
     pap: list[float]
     cvp: list[float]
@@ -707,6 +707,7 @@ class TelemetryFrame(_Frozen):
     pacemaker: PacemakerStatus | None = None
     cxr_resulted: int = 0
     cxr_pending: int = 0
+    ecg_lead: str = "II"
     ecg_resulted: int = 0
     ecg_pending: int = 0
 

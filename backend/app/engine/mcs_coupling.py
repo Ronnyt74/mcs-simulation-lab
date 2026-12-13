@@ -60,6 +60,7 @@ from app.models.commands import (
     InjectFault,
     OrderCXR,
     OrderECG,
+    SetMonitorLead,
     OrderLabPanel,
     SetECMO,
     RemoveDevice,
@@ -227,6 +228,8 @@ class MCSSimulation:
         self.cxr_studies: list[tuple[int, float, float, CXRFindings]] = []  # id, shot at, resulted at, findings
         # 12-lead EKGs: {"id", "ordered", "acquire_at", "result_at", "data" (None until recorded)}
         self.ecg_studies: list[dict] = []
+        self.monitor_ecg: ecg12.MonitorECG | None = None
+        self.monitor_lead = "II"
         self.ecg_substrate = ECGSubstrate()  # scenario sets infarct / BBB / LVH background
         self.ecg_seed = 1
         self.patient_age = 58
@@ -495,7 +498,8 @@ class MCSSimulation:
 
         if self._step_count % self._steps_per_sample == 0:
             w = self._wave
-            w["ecg"].append(round(c.conduction.ecg(c.t, c.params.rhythm), 3))
+            mon = self.monitor_ecg
+            w["ecg"].append(round(ecg12.monitor_value(c.conduction, c.t, mon) if mon is not None else c.conduction.ecg(c.t, c.params.rhythm), 3))
             w["abp"].append(round(p_line, 1))
             w["pap"].append(round(pr.pa, 1))
             w["cvp"].append(round(pr.ra, 2))
@@ -664,6 +668,7 @@ class MCSSimulation:
         self.labs.update(self, T)
         self.cxr_tracker.update(self, T)
         self._record_ecgs()
+        self.monitor_ecg = ecg12.monitor_templates(self)  # monitor lead II follows the same electrical state
         self._renal_beat(h, T)
 
         self._update_drugs_and_fluids(T)
@@ -1237,6 +1242,7 @@ class MCSSimulation:
             pacemaker=self.pacemaker.status() if self.pacemaker is not None else None,
             cxr_resulted=sum(1 for c in self.cxr_studies if c[2] <= self.time),
             cxr_pending=sum(1 for c in self.cxr_studies if c[2] > self.time),
+            ecg_lead=self.monitor_lead,
             ecg_resulted=sum(1 for e in self.ecg_studies if e["data"] is not None and e["result_at"] <= self.time),
             ecg_pending=sum(1 for e in self.ecg_studies if e["data"] is None or e["result_at"] > self.time),
         )
@@ -1598,6 +1604,10 @@ class MCSSimulation:
                 self.order_cxr()
             case OrderECG():
                 self.order_ecg()
+            case SetMonitorLead():
+                self.monitor_lead = cmd.lead
+                if self.monitor_ecg is not None:
+                    self.monitor_ecg.lead = cmd.lead
             case TransfuseBloodProduct():
                 ml = PRODUCT_ML[cmd.product] * cmd.units
                 c.add_volume(ml)
