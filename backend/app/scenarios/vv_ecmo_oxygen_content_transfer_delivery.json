@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "scenario_id": "vv_ecmo_oxygen_content_transfer_delivery",
+  "title": "VV-ECMO oxygen math: content, oxygenator transfer, delivery and consumption",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "Handoff: 46-year-old woman, 72 kilos, severe influenza ARDS, VV-ECMO day 4, femoral drainage and right IJ return. Flow about 4 litres, sweep 5, FDO2 100%. Lungs are white, ventilator on rest settings. Cardiac output on the PA catheter about 6, SaO2 around 92, haemoglobin 10. New fever this evening, cultures sent, antibiotics broadened.",
+  "learning_objectives": [
+    "Keep three oxygen quantities apart: arterial O2 content (CaO2 = 1.34 x Hb x SaO2 + 0.003 x PaO2, mL/dL), oxygenator O2 transfer (Q_ECMO x (C_post - C_pre) x 10, mL/min) and systemic O2 delivery (DO2 = CO x CaO2 x 10, mL/min), with consumption VO2 = CO x (CaO2 - CvO2) x 10",
+    "Calculate the oxygenator's transfer from a circuit gas (about 240 mL/min at 4 L/min) and see why it is much smaller than systemic DO2 (about 750 mL/min): the membrane adds O2 to part of the venous return, it does not create all the O2 the blood carries",
+    "With lungs that do almost nothing, VO2 at steady state is close to the oxygenator's transfer: the membrane is supplying what the tissues use",
+    "On VV-ECMO, SaO2 follows Q_ECMO / CO: a hyperdynamic septic patient (CO 6 to about 9-10 at a fixed 4 L/min) desaturates while DO2 holds or rises",
+    "Do not chase the pulse oximeter: judge DO2, SvO2, lactate and VO2; treat fever and sepsis, support MAP, and raise ECMO flow only within the drainage and recirculation limits; rate control that lowers CO lowers DO2"
+  ],
+  "case_summary": {
+    "one_liner": "VV-ECMO day 4 for influenza ARDS; new fever this evening.",
+    "presentation": "A 46-year-old woman, 72 kg, with severe influenza ARDS on VV-ECMO for four days (femoral drainage, right internal jugular return). Her native lungs contribute very little gas exchange; the ventilator is on rest settings.",
+    "history": [
+      "Influenza A pneumonia, severe ARDS; VV-ECMO day 4",
+      "Femoral 25 Fr drainage to the intrahepatic IVC, 21 Fr right IJ return at the SVC/RA junction",
+      "Haemoglobin 10 g/dL, no transfusion for 48 hours",
+      "New fever this evening; cultures sent, antibiotics broadened"
+    ],
+    "support": [
+      "VV-ECMO about 4 L/min at 2,950 RPM, sweep 5 L/min, FDO2 100%",
+      "Ventilator FiO2 30%, PEEP 10, rest settings",
+      "PA catheter (cardiac output, mixed venous gas), arterial line",
+      "Heparin infusion"
+    ],
+    "situation": "Evening. The ECMO specialist has just drawn circuit gases and the bedside nurse is charting. The team is gathered for a short teaching huddle at the bedside before night shift.",
+    "think_about": [
+      "How much oxygen does the membrane add each minute, and how does that compare with what the heart delivers?",
+      "What sets the arterial saturation on VV-ECMO?",
+      "If the saturation falls, has oxygen delivery fallen too?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 46,
+    "sex": "F",
+    "weight_kg": 72.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 80.0,
+    "lvef_percent": 45.0,
+    "rvef_percent": 48.0,
+    "svr_dynes": 1150.0,
+    "pvr_dynes": 200.0,
+    "blood_volume_ml": 5000.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 20.0,
+    "shunt_fraction": 0.92,
+    "recruitable_shunt_fraction": 0.1,
+    "vent_fio2": 0.3,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.4,
+    "baseline_hco3_meq": 25.0,
+    "hemoglobin_g_dl": 10.0,
+    "metabolic_rate_percent": 100.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 2950.0,
+      "sweep_gas_lpm": 5.0,
+      "fdo2": 1.0,
+      "oxygenator_rated_flow_lpm": 7.0,
+      "cannulae": {
+        "configuration": "VV_Fem_Jugular",
+        "drainage": {
+          "site": "Right Femoral Vein",
+          "size_fr": 25,
+          "tip": "Intrahepatic IVC"
+        },
+        "ret": {
+          "site": "Right Internal Jugular Vein",
+          "size_fr": 21,
+          "tip": "SVC/RA Junction"
+        },
+        "tip_separation_cm": 14.0
+      }
+    },
+    "active_infusions": {
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "circuit_gas_teaching",
+      "description": "Specialist reads the circuit gases and asks for the oxygenator's transfer",
+      "trigger_time_sec": 40.0,
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Circuit gases: pre-oxygenator sat about 64%, PO2 in the mid-thirties; post-oxygenator fully saturated, PO2 over 400. Flow 4 litres, haemoglobin 10. Who can tell me how much oxygen the membrane is adding per minute, and how that compares with her oxygen delivery?"
+      }
+    },
+    {
+      "id": "septic_hyperdynamic",
+      "description": "Septic, hyperdynamic: fever, vasodilation, CO rises to about 9-10 L/min at the same ECMO flow",
+      "trigger_time_sec": 150.0,
+      "changes": [
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 122
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 470
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 66
+        },
+        {
+          "parameter": "metabolic_rate_percent",
+          "operation": "set",
+          "value": 125
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "She's rigoring, temperature 39.4, heart rate 120. The PA catheter cardiac output just read about 9. Sats are dropping."
+      }
+    },
+    {
+      "id": "chase_the_sat",
+      "description": "Pressure to chase the saturation",
+      "trigger_time_sec": 200.0,
+      "changes": [],
+      "callout": {
+        "role": "fellow",
+        "text": "Sats are 79 now. Should we crank the ECMO as high as it will go, or start esmolol to slow her down so the circuit covers more of her output? Her MAP is about 60."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "circuit_gas",
+        "description": "Draw circuit gases (pre and post oxygenator) within 4 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 240.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('circuit')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "measure_delivery",
+        "description": "Measure delivery after the saturation falls: O2 transport calculation or cardiac output study within 5 min",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "action('order_lab_panel', panel='oxygen_transport') or action('order_lab_panel', panel='cardiac_output_study')",
+        "mode": "achieve",
+        "anchor_event_id": "septic_hyperdynamic",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "name_the_ratio",
+        "description": "Say it: the saturation fell because ECMO flow is a smaller share of cardiac output, not because delivery fell",
+        "target_role": "team",
+        "max_latency_sec": 480.0,
+        "weight_points": 10.0,
+        "success_condition": "said('delivery') or said('do2') or said('ratio') or said('cardiac output') or said('fraction')",
+        "mode": "achieve",
+        "anchor_event_id": "septic_hyperdynamic"
+      },
+      {
+        "id": "treat_fever",
+        "description": "Treat the fever (antipyretic and cooling) within 6 min",
+        "target_role": "nurse",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "action('bedside_care', action='fever_control')",
+        "mode": "achieve",
+        "anchor_event_id": "septic_hyperdynamic",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "support_map",
+        "description": "Support the septic MAP with a vasopressor within 6 min",
+        "target_role": "nurse",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_infusion', drug='norepinephrine') or action('set_infusion', drug='vasopressin')",
+        "mode": "achieve",
+        "anchor_event_id": "septic_hyperdynamic",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_esmolol",
+        "description": "Do not lower cardiac output with a beta-blocker to raise the saturation number",
+        "target_role": "attending",
+        "max_latency_sec": 1200.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_infusion', drug='esmolol')",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

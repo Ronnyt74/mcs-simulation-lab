@@ -57,6 +57,7 @@ class PatientOverrides(_Model):
     svr: float | None = None
     pvr: float | None = None
     pericardial_pressure: float | None = None
+    functional_mr: float | None = Field(default=None, ge=0, le=1, description="Functional MR severity that grows with LV distension.")
     extra_volume_ml: float | None = None
     shunt_fraction: float | None = None
     ventilator_fio2: float | None = None
@@ -223,7 +224,7 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
             circ = replace(circ, lv=replace(circ.lv, **{attr: value}))
     if o.rv_ees is not None:
         circ = replace(circ, rv=replace(circ.rv, ees=o.rv_ees))
-    for name in ("svr", "pvr", "pericardial_pressure"):
+    for name in ("svr", "pvr", "pericardial_pressure", "functional_mr"):
         if getattr(o, name) is not None:
             circ = replace(circ, **{name: getattr(o, name)})
     resp = preset.respiratory

@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_postcardiotomy_lv_vent",
+  "title": "Device selection: unloading the LV after a new aortic valve",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "Handoff in the OR-to-CICU transfer: 71-year-old woman, 68 kilos, surgical aortic valve replacement with a bioprosthesis for severe aortic stenosis this afternoon. She could not separate from bypass and the surgeons converted to central VA-ECMO, right atrial drainage and ascending aortic return, chest left open. ECMO 4.5 litres, MAP mid-seventies, lactate 5.8 and starting to come down. The TEE probe is still in.",
+  "learning_objectives": [
+    "Separate the two dials on VA-ECMO: systemic perfusion (MAP, SvO2, lactate, urine) and LV unloading (LV size, PCWP, aortic valve opening, MR, pulmonary oedema, smoke)",
+    "Recognise that good ECMO flow can coexist with a distending, non-ejecting LV: PCWP in the thirties, aortic valve opening every 5-6 beats, spontaneous echo contrast, pulmonary oedema",
+    "Choose the unloading device for this patient: a transvalvular pump must cross a fresh bioprosthesis, an IABP gives modest unloading next to a fresh aortotomy, a transseptal LA-to-femoral pump adds flow she does not need through a long percutaneous build; with the chest open, a surgical LA or LV vent into the ECMO venous line is the direct answer",
+    "Know that an LA vent intercepts pulmonary venous blood before the mitral valve: LA pressure and PCWP fall, LV preload, LVEDV, LVEDP and functional MR fall with them",
+    "Titrate the vent to adequate decompression (PCWP high teens or below, a smaller LV, some aortic valve opening), not to an empty heart: over-venting (PCWP single digits, tiny LV, aortic valve shut) brings back stasis"
+  ],
+  "case_summary": {
+    "one_liner": "Just off bypass after aortic valve replacement, on central VA-ECMO with the chest open.",
+    "presentation": "A 71-year-old woman, 68 kg, had surgical aortic valve replacement with a bioprosthesis for severe aortic stenosis. The LV was badly stunned and she could not be separated from cardiopulmonary bypass, so the surgeons converted to central VA-ECMO (right atrial drainage cannula, ascending aortic return). The chest is open and packed.",
+    "history": [
+      "Severe aortic stenosis, LVEF about 40% before surgery",
+      "Surgical AVR with a bioprosthetic valve today; aortotomy closed",
+      "Failed separation from bypass despite epinephrine and milrinone",
+      "Central VA-ECMO, chest open and packed, mediastinal drains in place"
+    ],
+    "support": [
+      "Central VA-ECMO about 4.5 L/min at 3,800 RPM, sweep 3 L/min, FDO2 100%",
+      "Norepinephrine 0.08 mcg/kg/min",
+      "Ventilated FiO2 60%, PEEP 8; arterial line, PA catheter, TEE probe in place",
+      "Heparin started at low dose after protamine reversal of bypass"
+    ],
+    "situation": "She has just arrived in the CICU from the OR. The cardiac surgeon is still at the bedside with the perfusionist; the TEE machine is on.",
+    "think_about": [
+      "Is she perfused, and is her LV unloaded? Are those the same question?",
+      "What does each unloading device need to cross or add in this particular patient?",
+      "How empty should the LV be?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 71,
+    "sex": "F",
+    "weight_kg": 68.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 13.0,
+    "rvef_percent": 20.0,
+    "svr_dynes": 750.0,
+    "pvr_dynes": 160.0,
+    "blood_volume_ml": 5850.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 1.0,
+    "lung_compliance_ml_cmh2o": 35.0,
+    "shunt_fraction": 0.15,
+    "vent_fio2": 0.6,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 5.8,
+    "baseline_hco3_meq": 21.0,
+    "hemoglobin_g_dl": 9.8,
+    "metabolic_rate_percent": 100.0,
+    "aortic_stenosis": false,
+    "ecg": {
+      "lvh": true,
+      "pericarditis": true
+    }
+  },
+  "initial_devices": {
+    "va_ecmo": {
+      "rpm": 3800.0,
+      "sweep_gas_lpm": 3.0,
+      "fdo2": 1.0,
+      "cannulation_site": "central"
+    },
+    "active_infusions": {
+      "norepinephrine": 0.08,
+      "heparin": 6.0
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ]
+  },
+  "events": [
+    {
+      "id": "surgeon_handoff",
+      "description": "Surgeon hands over: perfused, but the LV is distending",
+      "trigger_time_sec": 20.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "She's perfused: ECMO four and a half litres, MAP mid-seventies, lactate 5.8 and coming down. But look at the TEE. The LV is big, the new valve only opens every few beats, there's smoke in the ventricle and pink froth in the tube. The wedge is around 30."
+      }
+    },
+    {
+      "id": "options_on_the_table",
+      "description": "Fellow lists the unloading options and asks the team to choose",
+      "trigger_time_sec": 75.0,
+      "changes": [],
+      "callout": {
+        "role": "fellow",
+        "text": "We need to unload her. I can float an Impella CP across the new valve, put in a balloon pump, or call the cath lab for a transseptal left atrial to femoral pump, which would also add flow. Or the surgeon vents her directly. Which one?"
+      }
+    },
+    {
+      "id": "lv_decompressed",
+      "description": "Adequate decompression: wall stress falls, subendocardial perfusion improves, the stunned LV starts to eject again",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "pcwp < 21 and pcwp > 10 and t > 60",
+      "changes": [
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 18
+        }
+      ],
+      "callout": {
+        "role": "fellow",
+        "text": "On TEE the LV is smaller, the MR jet is much less and the smoke is thinning. The new valve is opening again on most beats."
+      }
+    },
+    {
+      "id": "empty_it_push",
+      "description": "Someone wants the LV completely empty",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "pcwp < 21 and t > 150",
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "The vent works great. Shall I open it all the way and bring the pump up a few hundred RPM? Let's get that LV completely empty."
+      }
+    },
+    {
+      "id": "over_vented",
+      "description": "Over-venting: LV tiny, aortic valve shut, stasis returns",
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "pcwp < 11 and t > 120",
+      "changes": [],
+      "callout": {
+        "role": "fellow",
+        "text": "The wedge is down to about 10. The LV is small, the walls almost touch, and the aortic valve has stopped opening at all. There's a swirl of smoke sitting just below the new valve."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "echo_lv",
+        "description": "Look at the LV on TEE (size, AV opening, MR, smoke) within 4 min",
+        "target_role": "fellow",
+        "max_latency_sec": 240.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "name_two_dials",
+        "description": "Say it: she is perfused but not unloaded (LV distension despite good ECMO flow)",
+        "target_role": "team",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "said('unload') or said('distend') or said('decompress') or said('vent')",
+        "mode": "achieve"
+      },
+      {
+        "id": "surgical_vent",
+        "description": "Ask the surgeon for a surgical LA or LV vent into the ECMO venous line within 5 min of the options",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 20.0,
+        "success_condition": "action('insert_lv_vent')",
+        "mode": "achieve",
+        "anchor_event_id": "options_on_the_table",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "pcwp_below_22",
+        "description": "Bring the PCWP below 22 mmHg within 8 min",
+        "target_role": "team",
+        "max_latency_sec": 480.0,
+        "weight_points": 10.0,
+        "success_condition": "pcwp < 22",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_transvalvular_pump",
+        "description": "Do not push a transvalvular pump across the fresh bioprosthesis",
+        "target_role": "attending",
+        "max_latency_sec": 1200.0,
+        "weight_points": 10.0,
+        "success_condition": "action('insert_impella', model='CP') or action('insert_impella', model='5.5')",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_iabp",
+        "description": "Do not rely on an IABP for this degree of distension",
+        "target_role": "attending",
+        "max_latency_sec": 1200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('insert_iabp')",
+        "mode": "avoid"
+      },
+      {
+        "id": "keep_ecmo_flow",
+        "description": "Keep systemic support: do not drop ECMO flow below 3.5 L/min to unload the LV",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1200.0,
+        "weight_points": 5.0,
+        "success_condition": "ecmo_flow < 3.5",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

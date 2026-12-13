@@ -65,6 +65,7 @@ from app.scenarios.loader import (
     Scenario,
     ScenarioEvent,
     ScenarioRunner,
+    TemporaryVADConfig,
     SyntheticIdentity,
     build_simulation,
     list_scenarios,
@@ -195,6 +196,7 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         svr=dynes_to_engine(b.svr_dynes),
         pvr=dynes_to_engine(b.pvr_dynes),
         pericardial_pressure=b.pericardial_pressure_mmhg,
+        functional_mr=b.functional_mr or None,
         ecg=b.ecg,
         extra_volume_ml=round(b.blood_volume_ml - _circulation_volume(dilated), 1),
         shunt_fraction=b.shunt_fraction,
@@ -217,6 +219,9 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
                         deflate_offset_ms=d.iabp.deflation_offset_ms) if d.iabp else None,
         heartmate3=HeartMate3Config(speed_rpm=d.heartmate3.rpm) if d.heartmate3 else None,
         pacemaker=PacemakerConfig(**d.temporary_pacemaker.model_dump()) if d.temporary_pacemaker else None,
+        temporary_rvad=TemporaryVADConfig(speed_rpm=d.temporary_rvad.speed_rpm) if d.temporary_rvad else None,
+        temporary_lvad=TemporaryVADConfig(speed_rpm=d.temporary_lvad.speed_rpm, inflow_site=d.temporary_lvad.inflow_site or "la",
+                                          cannula="surgical") if d.temporary_lvad else None,
     )
     sid = scenario_id or defn.scenario_id
     p = defn.synthetic_patient

@@ -87,6 +87,11 @@ class CirculationParams:
     r_pulmonic: float = 0.004
     r_bronchial: float = 30.0
     r_aortic_regurgitation: float | None = None  # None = competent valve
+    # Functional (secondary) mitral regurgitation, 0-1: annular dilation in a distended LV. The leak
+    # opens as LV volume rises past mr_onset_ml above the LV unstressed volume and is full ~120 mL later,
+    # so decompressing the LV (or venting the LA) shrinks it. 0 = competent valve (default).
+    functional_mr: float = 0.0
+    mr_onset_ml: float = 140.0
     pericardial_pressure: float = 0.0  # tamponade, mmHg (applied to atria and ventricles)
     # Change in pleural pressure from mechanical ventilation (relative to the calibration settings),
     # mmHg: applied to the heart chambers and pulmonary vessels. PVR multiplier from lung inflation.
@@ -135,6 +140,8 @@ def atrial_activation(tau: float, period: float) -> float:
     return 0.0
 
 
+MR_CONDUCTANCE = 2.0  # mL/s per mmHg LV-LA gradient at full functional MR (EROA ~0.4 cm2 equivalent)
+MR_SPAN_ML = 120.0
 ATRIAL_MAX_ACTIVE_MMHG = 8.0  # an atrium cannot generate more active pressure than this, however full
 
 
@@ -180,6 +187,7 @@ class NativeFlows:
     bronchial: float
     ra_inflow: float = 0.0  # systemic veins -> RA (valveless, may reverse with atrial contraction)
     la_inflow: float = 0.0  # pulmonary veins -> LA
+    mitral_regurgitation: float = 0.0  # LV -> LA backflow through a functionally regurgitant mitral valve
 
 
 @dataclass
@@ -280,7 +288,18 @@ class LumpedCirculation:
             bronchial=(pr.sa - pr.pv) / p.r_bronchial,
             ra_inflow=(pr.sv - pr.ra) / p.r_ra_inflow,
             la_inflow=(pr.pv - pr.la) / p.r_la_inflow,
+            mitral_regurgitation=self._functional_mr(pr),
         )
+
+    def _functional_mr(self, pr: Pressures) -> float:
+        p = self.params
+        if p.functional_mr <= 0.0 or pr.lv <= pr.la:
+            return 0.0
+        x = (self.v[LV] - p.lv.v0 - p.mr_onset_ml) / MR_SPAN_ML
+        if x <= 0.0:
+            return 0.0
+        x = min(1.0, x)
+        return p.functional_mr * MR_CONDUCTANCE * x * x * (3.0 - 2.0 * x) * (pr.lv - pr.la)
 
     def step(self, dt: float, flows: NativeFlows, ext: ExternalFlows) -> bool:
         """Advance one time step using precomputed flows. Returns True when a new beat starts."""
@@ -290,8 +309,8 @@ class LumpedCirculation:
         v[RV] += dt * (flows.tricuspid - flows.pulmonic + ext.ra_to_rv)
         v[PA] += dt * (flows.pulmonic - flows.pulmonary + ext.ra_to_pa - ext.pa_to_sa)
         v[PV] += dt * (flows.pulmonary + flows.bronchial - flows.la_inflow)
-        v[LA] += dt * (flows.la_inflow - flows.mitral - ext.la_to_sa)
-        v[LV] += dt * (flows.mitral - flows.aortic - ext.lv_to_sa)
+        v[LA] += dt * (flows.la_inflow - flows.mitral + flows.mitral_regurgitation - ext.la_to_sa)
+        v[LV] += dt * (flows.mitral - flows.mitral_regurgitation - flows.aortic - ext.lv_to_sa)
         v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.la_to_sa + ext.pa_to_sa + ext.sv_to_sa + ext.ra_to_sa - flows.systemic - flows.bronchial)
         # VV-ECMO drains and returns to the same compartment: no net volume change.
         self.t += dt

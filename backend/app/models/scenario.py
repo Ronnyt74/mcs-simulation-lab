@@ -61,6 +61,7 @@ class PatientBaseline(_Strict):
     native_rhythm: Rhythm = "sinus"
     ecg: ECGSubstrate | None = Field(default=None, description="Fixed ECG background (infarct, bundle branch block, LVH...) for the 12-lead.")
     pericardial_pressure_mmhg: float = Field(default=0.0, ge=0, le=30, description="> 0 models tamponade physiology.")
+    functional_mr: float = Field(default=0.0, ge=0, le=1, description="Functional mitral regurgitation (0-1) that opens as the LV distends and shrinks when it is decompressed.")
     # Pulmonary & metabolic
     lung_compliance_ml_cmh2o: float = Field(ge=10, le=100)
     recruitable_shunt_fraction: float = Field(default=0.5, ge=0, le=1, description="Share of the shunt that PEEP above 5 can recruit (low = consolidated lung).")
@@ -159,6 +160,13 @@ class HeartMate3State(_Strict):
     outflow_obstruction_severity: float = Field(default=0.0, ge=0, le=1)
 
 
+class TemporaryVADState(_Strict):
+    """Surgical temporary centrifugal VAD running at the start (RVAD: RA -> PA; LVAD: LA or LV apex -> aorta)."""
+
+    speed_rpm: float = Field(ge=1000, le=5500)
+    inflow_site: Literal["la", "lv"] | None = Field(default=None, description="LVAD only: left atrial (default) or LV apical inflow.")
+
+
 class TemporaryPacemakerState(_Strict):
     lead_type: Literal["epicardial", "transvenous"] = Field(default="epicardial", description="Epicardial wires from surgery, or a transvenous RV wire.")
     atrial_wires: bool | None = Field(default=None, description="Epicardial atrial wires present (default yes for epicardial).")
@@ -188,6 +196,8 @@ class InitialDeviceState(_Strict):
     impella: ImpellaState | None = None
     iabp: IABPState | None = None
     heartmate3: HeartMate3State | None = None
+    temporary_rvad: TemporaryVADState | None = Field(default=None, description="Surgical temporary centrifugal RVAD (RA -> PA) running at the start.")
+    temporary_lvad: TemporaryVADState | None = Field(default=None, description="Surgical temporary centrifugal LVAD (LA / LV -> aorta) running at the start.")
     chest_tubes: list[Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]] = Field(
         default_factory=list, description="Chest drains in place at the start (post-cardiotomy drains are tunnelled subxiphoid).")
     temporary_pacemaker: TemporaryPacemakerState | None = Field(default=None, description="Temporary pacemaker connected at the start.")
@@ -197,6 +207,10 @@ class InitialDeviceState(_Strict):
     def _one_circuit(self) -> InitialDeviceState:
         if self.va_ecmo and self.vv_ecmo:
             raise ValueError("Only one ECMO circuit: choose va_ecmo or vv_ecmo")
+        if self.temporary_rvad and self.temporary_rvad.inflow_site:
+            raise ValueError("temporary_rvad drains the right atrium: leave inflow_site empty")
+        if self.temporary_lvad and self.heartmate3:
+            raise ValueError("A temporary LVAD cannot run alongside a HeartMate 3")
         return self
 
 

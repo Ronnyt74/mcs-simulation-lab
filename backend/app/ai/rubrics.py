@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from app.engine.event_logger import fmt_duration, fmt_t, is_suction_correction, is_venting_action
+from app.engine.event_logger import TREND_PERIOD_S, fmt_duration, fmt_t, is_suction_correction, is_venting_action
 
 Result = tuple[str, list[str]]  # (status, evidence)
 INOTROPE_DRUGS = ("dobutamine", "epinephrine")
@@ -1522,6 +1522,179 @@ def _wean_rv_math(log: dict, m: dict) -> Result:
     return ("pass" if back["t_s"] - low["t_s"] <= 420 else "partial"), ev
 
 
+
+# ------------------------------------------------------------------ device selection series
+ELSO_LV_CHOICE = ("ELSO VA-ECMO guideline / post-cardiotomy ECMO practice: unload a distending, non-ejecting LV; choose the device "
+                  "for the patient: after cardiac surgery with the chest open a surgical LA or LV vent into the venous line "
+                  "decompresses the left heart directly; a transvalvular pump must cross the aortic valve (avoid a fresh "
+                  "prosthesis), an IABP gives modest unloading, a transseptal LA-to-arterial pump adds systemic flow. Titrate "
+                  "to adequate decompression (smaller LV, lower PCWP, some aortic valve opening), not to an empty LV.")
+ISHLT_BIVAD = ("2023 ISHLT MCS guideline / SCAI shock statement: isolated RV support needs an LV that can pass the flow on; "
+               "a rising PCWP, low SvO2 and lactate despite good RVAD flow call for left-sided support (temporary LVAD, "
+               "BiVAD), not more RVAD flow. Keep RVAD flow at or a little below LVAD flow; CVP should stay controlled.")
+ELSO_VV_O2 = ("ELSO VV-ECMO guideline: arterial saturation depends on ECMO flow relative to cardiac output; oxygenator O2 "
+              "transfer = flow x (post - pre content); judge oxygenation by DO2, SvO2 and lactate rather than SpO2 alone, "
+              "treat high output (fever, sepsis) and avoid lowering cardiac output just to raise the saturation.")
+
+
+def _first_action(log: dict, pred: Callable[[dict], bool], after: float = 0.0) -> dict | None:
+    return next((a for a in log["actions"] if a["t_s"] >= after and pred(a)), None)
+
+
+def _av_opening(r: dict) -> bool:
+    nat = r.get("native_av_co")
+    return (nat > 0.15) if nat is not None else (r.get("pulse_pressure") or 0) >= 3
+
+
+def _lv_unloader(a: dict) -> str | None:
+    c, t = a["command"], a["command_type"]
+    if t == "insert_lv_vent":
+        return "vent"
+    if t == "insert_impella" and c.get("model") in (None, "CP", "5.5"):
+        return "transvalvular"
+    if t == "insert_iabp":
+        return "iabp"
+    if t == "insert_temporary_vad" and c.get("config") == "LVAD":
+        return "second_pump"
+    return None
+
+
+def _postcardiotomy_vent(log: dict, m: dict) -> Result:
+    rows = _trend_rows(log)
+    if not rows:
+        return "missed", ["No telemetry recorded."]
+    act = _first_action(log, lambda a: _lv_unloader(a) is not None)
+    base = _row_before(log, act["t_s"]) if act else rows[min(len(rows) - 1, 6)]
+    ev = [(f"Dial 1, systemic perfusion, {fmt_t(base['t_s'])}: MAP {base.get('map', 0):.0f}, SvO2 {base.get('svo2', 0):.0f}%, "
+           f"lactate {base.get('lactate', 0):.1f}, ECMO {base.get('ecmo_flow') or 0:.1f} L/min. Dial 2, LV unloading: PCWP "
+           f"{base.get('pcwp', 0):.0f}, pulse pressure {base.get('pulse_pressure', 0):.0f}. Good ECMO flow, poor LV unloading.")]
+    if act is None:
+        return "missed", ev + ["The LV was never unloaded."]
+    kind = _lv_unloader(act)
+    ev.append(_act_line(act) + ".")
+    if kind == "transvalvular":
+        return "missed", ev + ["A transvalvular pump has to cross the bioprosthesis implanted hours ago (valve interaction, positioning, "
+                               "injury) while other unloading options are at hand."]
+    if kind == "iabp":
+        return "missed", ev + ["A balloon pump gives modest afterload reduction; PCWP in the thirties with a closed aortic valve, "
+                               "pulmonary oedema and smoke needs active decompression, and the aortotomy is fresh."]
+    after = [r for r in rows if r["t_s"] >= act["t_s"] + 60.0]
+    if kind == "second_pump":
+        return "partial", ev + ["A transseptal LA-to-arterial pump unloads and adds systemic flow, but her systemic flow was already "
+                                "adequate (MAP, SvO2, lactate falling) and it means transseptal puncture, a second pump and a large "
+                                "arterial cannula; with the chest open the surgeon can vent the LA or LV directly into the circuit."]
+    if not after:
+        return "partial", ev + ["The vent went in too late to judge the decompression."]
+    best = min(after, key=lambda r: r.get("pcwp") or 99.0)
+    end = after[-1]
+    ev.append(f"Best decompression {fmt_t(best['t_s'])}: PCWP {best.get('pcwp', 0):.0f} (from {base.get('pcwp', 0):.0f}). "
+              f"End {fmt_t(end['t_s'])}: PCWP {end.get('pcwp', 0):.0f}, aortic valve {'opening' if _av_opening(end) else 'shut'}, "
+              f"MAP {end.get('map', 0):.0f}, SvO2 {end.get('svo2', 0):.0f}%.")
+    over = [r for r in after if (r.get("pcwp") or 99) < 10.0 or ((r.get("pcwp") or 99) < 14.0 and not _av_opening(r))]
+    over_s = len(over) * TREND_PERIOD_S
+    if (best.get("pcwp") or 99) > 22.0:
+        return "partial", ev + ["The vent never brought the wedge below 22: open the clamp further or use a bigger cannula."]
+    if over_s >= 60.0 and not _av_opening(end):
+        return "partial", ev + [f"Over-vented for about {fmt_duration(over_s)}: the LV ended small with the aortic valve shut. The goal is "
+                                "adequate decompression with some ejection, not an empty LV (stasis, thrombus on the new valve)."]
+    return "pass", ev + ["Surgical vent into the venous line: ECMO keeps systemic flow and O2 delivery, the vent decompresses the "
+                         "left heart. Titrated to a smaller LV with the valve still opening."]
+
+
+def _bivad_balance(log: dict, m: dict) -> Result:
+    rows = _trend_rows(log)
+    if not rows:
+        return "missed", ["No telemetry recorded."]
+    left = _first_action(log, lambda a: (a["command_type"] == "insert_temporary_vad" and a["command"].get("config") == "LVAD")
+                         or a["command_type"] in ("insert_impella", "insert_iabp"))
+    t_left = left["t_s"] if left else float("inf")
+    base = _row_before(log, t_left) if left else rows[min(len(rows) - 1, 6)]
+
+    def line(r: dict) -> str:
+        return (f"{fmt_t(r['t_s'])} CVP {r.get('cvp', 0):.0f}, PCWP {r.get('pcwp', 0):.0f}, MAP {r.get('map', 0):.0f}, systemic flow "
+                f"{r.get('total_flow', 0):.1f} L/min, SvO2 {r.get('svo2', 0):.0f}%, lactate {r.get('lactate', 0):.1f}")
+    ev = ["RVAD only: " + line(base) + ". The RVAD fixed one pump of a two-pump circuit: RA -> RVAD -> PA -> lungs -> LA -> a failing LV, "
+          "so LVEDV, LVEDP and PCWP climb while systemic flow and DO2 stay low."]
+    status = "pass"
+    ups = [a for a in log["actions"] if a["t_s"] < t_left and a["command_type"] == "set_temporary_vad" and a["command"].get("vad") == "rvad"
+           and (a["command"].get("speed_rpm") or 0) > 3200]
+    if ups:
+        peak = max((r for r in rows if ups[0]["t_s"] <= r["t_s"] < t_left), key=lambda r: r.get("pcwp") or 0, default=None)
+        ev.append(_act_line(ups[0]) + (f": PCWP rose to {peak.get('pcwp', 0):.0f}" if peak else "") +
+                  ". More RVAD flow into an LV that cannot pass it floods the lungs.")
+        status = "partial"
+    if left is None:
+        return "missed", ev + ["No left-sided support was added."]
+    ev.append(_act_line(left) + ".")
+    c = left["command"]
+    if left["command_type"] == "insert_iabp":
+        return "missed", ev + ["A balloon pump cannot carry the 4 L/min the RVAD delivers to the left heart."]
+    if left["command_type"] == "insert_impella" and c.get("model") in (None, "CP"):
+        ev.append("A small transvalvular pump helps, but cannot match a 4 L/min RVAD: the left side stays the bottleneck.")
+        status = "partial"
+    after = _row_after(log, t_left + 120.0)
+    if after is None:
+        return "partial", ev + ["Placed too late to see the result."]
+    ev.append("BiVAD: " + line(after) + ". RA -> RVAD -> PA -> lungs -> LA/LV -> LVAD -> aorta.")
+    if (after.get("pcwp") or 99) > (base.get("pcwp") or 0) - 8:
+        status = "partial"
+        ev.append("The wedge did not come down: check LVAD speed, inflow and position.")
+    if (after.get("cvp") or 0) >= 18:
+        status = "partial"
+        ev.append("CVP climbed towards 20 on BiVAD: ask why the right circuit is not taking up the extra venous return "
+                  "(RVAD speed too low for the LVAD, inflow obstruction, tamponade).")
+    else:
+        ev.append(f"CVP {base.get('cvp', 0):.0f} -> {after.get('cvp', 0):.0f}: the extra venous return was taken up by the RVAD inflow "
+                  "rather than pooling in the RA. Keep RVAD flow at or a little below LVAD flow.")
+    return status, ev
+
+
+def _o2_numbers(r: dict) -> dict:
+    hb, sa, sv = r.get("hgb") or 10.0, (r.get("spo2") or 0) / 100.0, (r.get("svo2") or 0) / 100.0
+    q, qe = r.get("total_flow") or 0.0, r.get("ecmo_flow") or 0.0
+    cao2, cvo2 = 1.34 * hb * sa, 1.34 * hb * sv
+    pre, post = r.get("pre_sat"), r.get("post_sat")
+    xfer = qe * 1.34 * hb * (post - pre) / 100.0 * 10.0 if pre is not None and post is not None else None
+    return {"q": q, "qe": qe, "ratio": qe / q if q else 0.0, "sao2": sa * 100, "cao2": cao2, "do2": q * cao2 * 10.0,
+            "vo2": q * (cao2 - cvo2) * 10.0, "xfer": xfer, "lactate": r.get("lactate") or 0.0}
+
+
+def _vv_oxygen_math(log: dict, m: dict) -> Result:
+    rows = _trend_rows(log)
+    if not rows:
+        return "missed", ["No telemetry recorded."]
+    t_sep = _event_time(log, "Septic") or 150.0
+    base, hyper = _row_before(log, t_sep - 5.0), _row_after(log, t_sep + 45.0)
+
+    def line(tag: str, r: dict) -> str:
+        n = _o2_numbers(r)
+        x = f"oxygenator transfer ~{n['xfer']:.0f} mL/min, " if n["xfer"] is not None else ""
+        return (f"{tag} {fmt_t(r['t_s'])}: Q_ECMO {n['qe']:.1f} / CO {n['q']:.1f} = {n['ratio'] * 100:.0f}%, SaO2 {n['sao2']:.0f}%, "
+                f"CaO2 {n['cao2']:.1f} mL/dL, {x}DO2 {n['do2']:.0f} mL/min, VO2 {n['vo2']:.0f} mL/min")
+    ev = [line("Before", base), "Content x flow = delivery: the membrane adds O2 to the blood passing through it, a fraction of what the "
+          "heart delivers. With lungs doing almost nothing, VO2 sits close to the oxygenator's transfer (haemoglobin-bound O2 only here; "
+          "dissolved O2 at a post-oxygenator PO2 of 400 adds about 1.2 mL/dL)."]
+    if hyper is None:
+        return "partial", ev + ["The session ended before the septic phase."]
+    ev.append(line("Septic", hyper) + ". The saturation fell because ECMO flow covers less of the output; delivery did not fall.")
+    status = "pass"
+    esm = _first_action(log, lambda a: a["command_type"] == "set_infusion" and a["command"].get("drug") == "esmolol"
+                        and (a["command"].get("rate") or a["command"].get("rate_mcg_kg_min") or 0) > 0)
+    if esm is not None:
+        later = _row_after(log, esm["t_s"] + 120.0)
+        if later is not None:
+            b, l2 = _o2_numbers(_row_before(log, esm["t_s"])), _o2_numbers(later)
+            ev.append(_act_line(esm) + f": SaO2 {b['sao2']:.0f} -> {l2['sao2']:.0f}%, DO2 {b['do2']:.0f} -> {l2['do2']:.0f} mL/min.")
+            if l2["do2"] < 0.9 * b["do2"]:
+                status = "partial"
+                ev.append("A better saturation number bought with less cardiac output lowered O2 delivery.")
+    recirc = max((r.get("recirculation") or 0.0 for r in rows if r["t_s"] >= t_sep), default=0.0)
+    if recirc > 0.3:
+        status = "partial"
+        ev.append(f"Recirculation reached {recirc * 100:.0f}% while chasing the saturation with RPM: the extra flow was not effective flow.")
+    return status, ev
+
+
 SCENARIO_EXTRAS: dict[str, list[RubricItem]] = {
     "vv_ecmo_oxygenation_limits": [
         RubricItem("vv_second_oxygenator", "Add a second oxygenator in parallel only when flow outruns one membrane's rated flow",
@@ -1560,6 +1733,18 @@ SCENARIO_EXTRAS: dict[str, list[RubricItem]] = {
     "va_ecmo_postcardiotomy_persistent_shock": [
         RubricItem("vaecmo_do2_svr_mpp", "Pressure is not perfusion: restore O2 delivery and unload the LV", ELSO_DO2, "physician",
                    "Hemodynamic Recognition", _vaecmo_do2_math),
+    ],
+    "device_selection_postcardiotomy_lv_vent": [
+        RubricItem("lv_vent_choice_titration", "Choose the unloading device for a fresh aortic valve and titrate it to adequate, not total, decompression",
+                   ELSO_LV_CHOICE, "physician", "Device & Circuit Management", _postcardiotomy_vent),
+    ],
+    "device_selection_rvad_failing_lv_bivad": [
+        RubricItem("bivad_bottleneck", "Fix the left-sided bottleneck with a temporary LVAD (BiVAD), not more RVAD flow, and keep the CVP controlled",
+                   ISHLT_BIVAD, "physician", "Device & Circuit Management", _bivad_balance),
+    ],
+    "vv_ecmo_oxygen_content_transfer_delivery": [
+        RubricItem("vv_o2_three_numbers", "Separate O2 content, oxygenator transfer, delivery and consumption; do not chase SpO2 at the cost of DO2",
+                   ELSO_VV_O2, "physician", "Hemodynamic Recognition", _vv_oxygen_math),
     ],
     "va_ecmo_weaning_rv_failure": [
         RubricItem("wean_rv_indices", "Judge the RV on the trial (CVP, PAPi, CVP/PCWP) and restore support", ELSO_VA_WEAN, "physician",
