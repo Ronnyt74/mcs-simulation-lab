@@ -18,6 +18,7 @@ const TOC = [
   ["diagnostics", "7. Labs, echo and the case summary"],
   ["ending", "8. Pause, restart, stop or end"],
   ["debrief", "9. Debrief"],
+  ["cme", "10. Continuing education"],
   ["facilitators", "Tips for facilitators"],
 ] as const;
 
@@ -261,6 +262,22 @@ export default function GuidePage() {
               </p>
             </Step>
 
+            <Step id="cme" title="10. Continuing education">
+              <p>
+                Every case except the sandbox is also a continuing-education activity. Open <Ui>CME</Ui> in the top bar, create your learner
+                profile once, and pick a case. The activity walks you through the objectives and disclosures, a short pre-test, the case itself
+                (the room opens with a <Ui>CME activity in progress</Ui> button), the debrief, the same questions as a post-test, and an
+                evaluation. Then you claim your hours and print the certificate.
+              </p>
+              <p>
+                Time on task is measured: case time plus the time on each step, so you can only claim what you spent. Team members who enrolled
+                separately can each link the same drill.
+              </p>
+              <Tip tone="amber">
+                Credit (AMA PRA Category 1, ANCC, AAPA, IPCE, MOC) is shown only once an accredited provider has approved the activity and entered
+                its statements on the coordinator page. Until then the certificate is a certificate of participation.
+              </Tip>
+            </Step>
             <Step id="facilitators" title="Tips for facilitators">
               <ul className="list-disc space-y-1.5 pl-5">
                 <li>Read the case summary aloud before you begin and ask one of its “think about” questions to open the discussion.</li>

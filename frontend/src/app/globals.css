@@ -12,8 +12,32 @@ body {
     visibility: hidden;
   }
   .debrief-overlay,
-  .debrief-overlay * {
+  .debrief-overlay *,
+  .cme-certificate,
+  .cme-certificate * {
     visibility: visible;
+  }
+  /* CME certificate: one landscape page on white. */
+  html:has(.cme-certificate),
+  body:has(.cme-certificate) {
+    background: #fff !important;
+  }
+  .cme-certificate,
+  .cme-certificate * {
+    color: #1e293b !important;
+    background: transparent !important;
+    border-color: #94a3b8 !important;
+  }
+  .cme-certificate svg rect {
+    fill: #e0f2fe !important;
+  }
+  .cme-certificate svg path {
+    stroke: #0284c7 !important;
+  }
+  .cme-certificate {
+    position: absolute !important;
+    inset: 0 0 auto 0 !important;
+    margin: 0 auto !important;
   }
   .debrief-overlay {
     position: absolute !important;
