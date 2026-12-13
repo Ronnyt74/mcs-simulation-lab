@@ -45,9 +45,9 @@ ANTI_XA_RANGE = (0.3, 0.7)  # IU/mL
 
 LabPanel = Literal[
     "abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas",
-    "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp",
+    "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp", "cardiac_output_study",
 ]
-POINT_OF_CARE: frozenset[str] = frozenset({"abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas", "oxygen_transport"})
+POINT_OF_CARE: frozenset[str] = frozenset({"abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas", "oxygen_transport", "cardiac_output_study"})
 TURNAROUND_S: dict[str, float] = {"cbc": 60.0, "coags_act": 90.0, "hemolysis_bmp": 120.0}
 PANEL_LABEL: dict[str, str] = {
     "abg_radial": "Right radial ABG",
@@ -59,6 +59,7 @@ PANEL_LABEL: dict[str, str] = {
     "cbc": "CBC",
     "coags_act": "Coagulation panel",
     "hemolysis_bmp": "Haemolysis and chemistry panel",
+    "cardiac_output_study": "PA catheter cardiac output study",
 }
 
 # Blood products, per unit: volume (mL) and what it adds.
@@ -464,6 +465,10 @@ class LabEngine:
             return {**tr.as_dict(), "abg_radial": abg.model_dump(exclude={"sim_time_s"}),
                     "radial_sao2": abg.sao2, "radial_pao2": abg.pao2, "lactate": r1(sim.lactate or 1.0),
                     "map": r1(sim.hemodynamics.mean_arterial_pressure) if sim.hemodynamics else None}
+        if panel == "cardiac_output_study":
+            from app.engine.hemodynamic_profile import cardiac_output_study
+
+            return cardiac_output_study(sim, salt=self._next_id)
         if panel == "cbc":
             hb = self.hemoglobin
             return {"hgb": r1(hb), "hct": round(hb * 3.0), "platelets": round(self.platelets)}

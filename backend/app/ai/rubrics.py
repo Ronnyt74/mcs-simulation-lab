@@ -39,6 +39,9 @@ CRRT_CIRCUIT = "CRRT circuit care: rising pre-filter pressure and TMP mean the f
 PACING_MODE = "ACC/AHA/HRS bradycardia guideline (2018) and post-cardiotomy pacing practice: AV block after cardiac surgery is treated with temporary pacing through the epicardial wires; dual-chamber (DDD) pacing preserves AV synchrony and output better than VVI."
 PACING_CAPTURE = "Temporary pacing safety (AACN / cardiac surgery practice): confirm capture on the ECG and pulse, check thresholds daily, set the output at least 2-3x the capture threshold; rising epicardial thresholds call for backup (transvenous wire)."
 PACING_SENSING = "Temporary pacing troubleshooting: pauses without pacing spikes mean oversensing (noise, T waves): reduce sensitivity (raise the mV number) or pace asynchronously, and check the connections; spikes ignoring native beats mean undersensing."
+SHOCK_PROFILE = ("SCAI / AHA cardiogenic shock and PA-catheter practice: phenotype shock with CO/CI, SVR and filling pressures "
+                 "(cardiac power output, PAPi); thermodilution is invalid on VA-ECMO (and unreliable on VV-ECMO), where total "
+                 "systemic flow is pump flow plus native output and SVR must use that total.")
 CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
 
 REFERENCES = [
@@ -671,6 +674,52 @@ def oxygen_rubric(session: dict) -> list[RubricItem]:
     if "anemia" in keys:
         out.append(OXYGEN_ITEMS["anemia"])
     return out
+
+
+# ------------------------------------------------------------------ shock profile (CO / CI / SVR)
+def _profile_line(r: dict) -> str:
+    from app.engine.hemodynamic_profile import shock_phenotype
+
+    on = (r.get("device_flow") or 0) > 0.2
+    ci, svr, pcwp, cvp = r.get("ci") or 0.0, r.get("svr") or 0.0, r.get("pcwp") or 0.0, r.get("cvp") or 0.0
+    flow = (f"total flow {r.get('total_flow', 0):.1f} L/min (native {r.get('native_av_co', 0):.1f} + device {r.get('device_flow', 0):.1f})"
+            if on else f"CO {r.get('total_flow', 0):.1f} L/min")
+    return (f"{fmt_t(r['t_s'])} MAP {r.get('map', 0):.0f}, CVP {cvp:.0f}, PCWP {pcwp:.0f}, {flow}, CI {ci:.1f}, SVR {svr:.0f}, "
+            f"CPO {r.get('cpo', 0):.2f} W, PAPi {r.get('papi', 0):.1f}: {shock_phenotype(ci, svr, pcwp, cvp, on)}.")
+
+
+def _shock_profiled(log: dict, m: dict) -> Result:
+    """Hypotension or critical O2 delivery: did the team measure the flow / resistance profile?"""
+    b = _breach(log, "map_low", "do2_critical")
+    if b is None:
+        return "pass", ["No shock episode."]
+    rows = log.get("trends", [])
+    row = next((r for r in rows if r["t_s"] >= b["onset_s"] and r.get("ci") is not None), None)
+    ev = [f"{b['onset']} {b['label']}."]
+    if row is not None:
+        ev.append("Profile then: " + _profile_line(row))
+    d = next((x for x in log["diagnostics"] if x["t_s"] >= b["onset_s"] - 0.01
+              and (x["type"] == "hemodynamics" or x.get("panel") == "oxygen_transport")), None)
+    if d is None:
+        return "missed", ev + ["No cardiac output study or DO2 calculation: the shock was treated on the blood pressure alone."]
+    dt = d["t_s"] - b["onset_s"]
+    what = "cardiac output study" if d["type"] == "hemodynamics" else "DO2 / flow calculation"
+    ev.append(f"{d['t']} {what} by {d['actor'].get('name', '?')} ({fmt_duration(dt)} after onset).")
+    at = next((r for r in rows if r["t_s"] >= d["t_s"]), None)
+    if d["type"] == "hemodynamics" and at is not None and at.get("td_validity") == "unreliable":
+        ev.append("Thermodilution was shot on ECMO, where it is not valid: on VA-ECMO it measures only right-heart flow; "
+                  "total systemic flow is pump flow plus native output, and SVR must use that total.")
+    return ("pass" if dt <= 300 else "partial"), ev
+
+
+HEMO_ITEM = RubricItem("shock_profiled", "Phenotype the shock: measure CO / CI and SVR (cardiac output study or flow calculation) within 5 min",
+                       SHOCK_PROFILE, "physician", "Hemodynamic Recognition", _shock_profiled)
+
+
+def hemodynamic_rubric(session: dict) -> list[RubricItem]:
+    """Shock-profile item, added to any scenario's rubric when hypotension or critical DO2 occurred."""
+    keys = {b["key"] for b in session.get("breaches", [])}
+    return [HEMO_ITEM] if keys & {"map_low", "do2_critical"} else []
 
 
 # ------------------------------------------------------------------ kidneys & CRRT

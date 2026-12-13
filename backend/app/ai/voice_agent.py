@@ -458,14 +458,15 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
 
             Args:
                 panel: abg_radial, abg_left_radial, abg_femoral, vbg (PA / mixed venous gas), ecmo_circuit_gas
-                    (pre/post-oxygenator), oxygen_transport (DO2I, VO2I, O2 extraction), cbc, coags_act
+                    (pre/post-oxygenator), oxygen_transport (DO2I, VO2I, O2 extraction), cardiac_output_study
+                    (PA catheter thermodilution + Fick: CO, CI, SVR, PVR, cardiac power), cbc, coags_act
                     (ACT, aPTT, anti-Xa, INR, fibrinogen) or hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K)
                 stat: true for a stat / point-of-care run
             """
             allowed = ("abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas", "oxygen_transport",
-                       "cbc", "coags_act", "hemolysis_bmp")
+                       "cardiac_output_study", "cbc", "coags_act", "hemolysis_bmp")
             if panel not in allowed:
-                return "NOT executed. Ask which labs: gas, PA gas, circuit gases, DO2 calculation, CBC, coags or hemolysis panel."
+                return "NOT executed. Ask which labs: gas, PA gas, circuit gases, DO2 calculation, cardiac output study, CBC, coags or hemolysis panel."
             return (await bridge.order_lab_panel(panel, stat)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()

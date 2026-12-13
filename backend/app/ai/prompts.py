@@ -56,6 +56,21 @@ def _f(x: float | None, d: int = 0) -> str:
     return "n/a" if x is None else f"{x:.{d}f}"
 
 
+def profile_summary(frame: TelemetryFrame) -> str:
+    """Derived CO / CI / SVR line. On support the flow is the TOTAL systemic flow (native + devices);
+    the team only has thermodilution numbers once a cardiac output study is sent."""
+    p = frame.profile
+    if p is None:
+        return "Hemodynamic profile: not available yet."
+    basis = (f"total systemic flow {p.total_flow_lpm:.1f} L/min (native aortic-valve output {p.native_co_lpm:.1f} + device {p.device_flow_lpm:.1f})"
+             if p.flow_basis == "native_plus_devices" else f"cardiac output {p.total_flow_lpm:.1f} L/min")
+    text = (f"Calculated profile: {basis}, CI {p.cardiac_index:.1f} L/min/m2, SVR {p.svr} dyn·s·cm-5, PVR {p.pvr}, "
+            f"cardiac power {p.cpo_w:.2f} W, PAPi {p.papi:.1f}.")
+    if p.thermodilution != "reliable":
+        text += f" Thermodilution {p.thermodilution} here: {p.thermodilution_note}"
+    return text
+
+
 def telemetry_summary(frame: TelemetryFrame | None) -> str:
     """Short bedside status the voice model can rely on (refreshed every few seconds)."""
     if frame is None or frame.vitals is None or frame.hemodynamics is None:
@@ -65,6 +80,7 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         f"HR {v.heart_rate}, BP {v.systolic_bp}/{v.diastolic_bp} (MAP {v.mean_arterial_pressure}), CVP {v.cvp}, "
         f"PA {v.pa_systolic}/{v.pa_diastolic}, PCWP {v.pcwp}, SpO2 right radial {v.spo2}% / lower body {v.spo2_lower_body}%, "
         f"total flow {v.cardiac_output_lpm} L/min, pulse pressure {_f(h.pulse_pressure)}.",
+        profile_summary(frame),
         "Aortic valve: " + ("NOT opening (stasis)" if h.lv_stasis else "closed this beat" if h.aortic_valve_closed else f"opening {h.aortic_valve_open_ms:.0f} ms") + ".",
     ]
     if frame.ecmo:

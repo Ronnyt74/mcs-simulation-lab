@@ -330,7 +330,8 @@ class SessionEventLogger:
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "abg", "actor": actor, "site": command.get("site")})
         if command["type"] == "order_lab_panel":
             panel = command.get("panel", "")
-            kind = "abg" if panel.startswith("abg") or panel == "vbg" else ("circuit" if panel == "ecmo_circuit_gas" else "labs")
+            kind = ("abg" if panel.startswith("abg") or panel == "vbg" else "circuit" if panel == "ecmo_circuit_gas"
+                    else "hemodynamics" if panel == "cardiac_output_study" else "labs")
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": kind, "actor": actor, "panel": panel})
         if command["type"] == "order_cxr":
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "cxr", "actor": actor})
@@ -374,6 +375,10 @@ class SessionEventLogger:
                     "pa_sys": frame.vitals.pa_systolic, "pa_dia": frame.vitals.pa_diastolic, "pa_mean": frame.vitals.pa_mean,
                     "papi": round((frame.vitals.pa_systolic - frame.vitals.pa_diastolic) / max(frame.vitals.cvp, 1), 2),
                     "svo2": round(100 * o.svo2, 1),
+                    **({"ci": frame.profile.cardiac_index, "svr": frame.profile.svr, "pvr": frame.profile.pvr,
+                        "cpo": frame.profile.cpo_w, "native_av_co": frame.profile.native_co_lpm,
+                        "device_flow": frame.profile.device_flow_lpm, "td_validity": frame.profile.thermodilution}
+                       if frame.profile is not None else {}),
                     **({"vent_fio2": frame.ventilator.fio2} if frame.ventilator is not None and frame.ventilator.intubated else {}),
                     **({"do2i": frame.labs.do2i, "o2er": frame.labs.o2er, "lactate": frame.labs.lactate, "hgb": frame.labs.hgb,
                         "pfhb": frame.labs.pfhb, "k": frame.labs.potassium} if frame.labs else {}),

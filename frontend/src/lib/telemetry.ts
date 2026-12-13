@@ -22,7 +22,14 @@ export interface Vitals {
   spo2: number;
   spo2_lower_body: number;
   svo2: number;
+  /** Total systemic flow (native + devices), L/min. */
   cardiac_output_lpm: number;
+  /** Total systemic flow / BSA, L/min/m². */
+  cardiac_index?: number;
+  /** 80·(MAP − CVP) / total systemic flow, dyn·s·cm⁻⁵. */
+  svr?: number;
+  /** Aortic-valve (native) output only, L/min. */
+  native_cardiac_output_lpm?: number;
   lvef_percent: number;
   rhythm?: "sinus" | "afib_rvr" | "vtach" | "complete_heart_block" | "junctional";
   /** The last ventricular beat was paced. */
@@ -435,7 +442,36 @@ export type LabPanel =
   | "oxygen_transport"
   | "cbc"
   | "coags_act"
-  | "hemolysis_bmp";
+  | "hemolysis_bmp"
+  | "cardiac_output_study";
+
+/** Derived CO / CI / SVR profile, recomputed every beat. On MCS, CI and SVR use TOTAL systemic flow. */
+export interface HemodynamicProfile {
+  bsa_m2: number;
+  total_flow_lpm: number;
+  cardiac_index: number;
+  native_co_lpm: number;
+  native_ci: number;
+  device_flow_lpm: number;
+  flow_sources: { native: number; impella: number; lvad: number; va_ecmo: number };
+  pulmonary_flow_lpm: number;
+  rv_device_flow_lpm: number;
+  stroke_volume_ml: number;
+  stroke_volume_index: number;
+  native_stroke_volume_ml: number;
+  svr: number;
+  svri: number;
+  pvr: number;
+  pvr_wood: number;
+  pvri: number;
+  tpg: number;
+  cpo_w: number;
+  papi: number;
+  rap_pcwp: number;
+  flow_basis: "native" | "native_plus_devices";
+  thermodilution: "reliable" | "caution" | "unreliable";
+  thermodilution_note: string | null;
+}
 
 export type BloodProduct = "prbc" | "platelets" | "ffp" | "cryo";
 
@@ -627,6 +663,7 @@ export interface TelemetryFrame {
   alarms: Alarm[];
   waveforms: WaveformChunk;
   labs?: LabsLive | null;
+  profile?: HemodynamicProfile | null;
   crrt?: CRRTStatus | null;
   renal?: RenalStatus | null;
   pacemaker?: PacemakerStatus | null;

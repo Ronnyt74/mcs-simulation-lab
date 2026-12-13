@@ -6,6 +6,7 @@ import { useSimStore } from "@/store/useSimStore";
 import type { Alarm } from "@/lib/telemetry";
 
 const dash = "--";
+const CO_COLOR = "#f5f5f5";
 
 function Box({
   label,
@@ -14,6 +15,8 @@ function Box({
   sub,
   unit,
   tag,
+  onClick,
+  title,
 }: {
   label: string;
   color: string;
@@ -21,9 +24,17 @@ function Box({
   sub?: string;
   unit?: string;
   tag?: string;
+  onClick?: () => void;
+  title?: string;
 }) {
+  const Tag = onClick ? "button" : "div";
   return (
-    <div className="flex h-full flex-col justify-center border-b border-white/10 px-3" style={{ color }}>
+    <Tag
+      onClick={onClick}
+      title={title}
+      className={`flex h-full w-full flex-col justify-center border-b border-white/10 px-3 text-left ${onClick ? "cursor-pointer hover:bg-white/[0.06]" : ""}`}
+      style={{ color }}
+    >
       <div className="flex items-baseline justify-between text-xs font-semibold tracking-wide">
         <span>
           {label}
@@ -33,15 +44,18 @@ function Box({
       </div>
       <div className="font-mono text-4xl leading-tight tabular-nums">{main}</div>
       {sub && <div className="font-mono text-lg tabular-nums opacity-90">{sub}</div>}
-    </div>
+    </Tag>
   );
 }
 
 /** Numerics refresh from the throttled store (4 Hz); the canvas never depends on them. */
 function Numerics() {
   const v = useSimStore((s) => s.readouts?.vitals);
+  const p = useSimStore((s) => s.readouts?.profile);
+  const openProfile = useSimStore((s) => s.setProfileOpen);
+  const onMcs = p?.flow_basis === "native_plus_devices";
   return (
-    <div className="grid h-full grid-rows-4">
+    <div className="grid h-full grid-rows-5">
       <Box label="HR" unit="bpm" color={TRACE_COLORS.ecg} main={v ? String(v.heart_rate) : dash} tag={v?.paced ? "PACED" : undefined} />
       <Box
         label="ABP"
@@ -58,6 +72,16 @@ function Numerics() {
         sub={v ? `(${v.pa_mean})  PCWP ${v.pcwp}` : undefined}
       />
       <Box label="CVP" unit="mmHg" color={TRACE_COLORS.cvp} main={v ? String(v.cvp) : dash} />
+      <Box
+        label="CO / CI"
+        unit="L/min · /m²"
+        color={CO_COLOR}
+        tag={onMcs ? "TOTAL" : undefined}
+        main={p ? `${p.total_flow_lpm.toFixed(1)}/${p.cardiac_index.toFixed(1)}` : dash}
+        sub={p ? `SVR ${p.svr}` : undefined}
+        onClick={() => openProfile(true)}
+        title={onMcs ? "Total systemic flow (native + pump). Click for the full CO / CI / SVR profile." : "Click for the full CO / CI / SVR profile."}
+      />
     </div>
   );
 }
@@ -137,8 +161,8 @@ function OxygenationBar() {
         )}
         {v && (
           <div className="font-mono text-sm leading-5">
-            <div className="text-xs font-semibold text-white/60">Flow / LVEF</div>
-            {v.cardiac_output_lpm.toFixed(1)} L/min
+            <div className="text-xs font-semibold text-white/60">Native / LVEF</div>
+            AV {(v.native_cardiac_output_lpm ?? v.cardiac_output_lpm).toFixed(1)} L/min
             <div>LVEF {v.lvef_percent}%</div>
           </div>
         )}

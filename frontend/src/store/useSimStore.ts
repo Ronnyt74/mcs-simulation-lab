@@ -73,6 +73,8 @@ interface SimState {
   replies: Record<string, CommandReply>;
   lastReply: CommandReply | null;
   muted: boolean;
+  /** Hemodynamic profile (CO / CI / SVR) drawer open. */
+  profileOpen: boolean;
   /** Blood gases drawn in this room, newest first. */
   bloodGases: BloodGas[];
   labs: LabReport[];
@@ -134,6 +136,7 @@ interface SimState {
   ecmoCircuitAction: (action: EcmoCircuitActionName) => string | null;
   bedsideCare: (action: BedsideCareAction, method?: DecompressionMethod) => string | null;
   toggleMute: () => void;
+  setProfileOpen: (open: boolean) => void;
 
   // used by the socket hook
   _setStatus: (s: ConnectionStatus) => void;
@@ -164,6 +167,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   replies: {},
   lastReply: null,
   muted: false,
+  profileOpen: false,
   bloodGases: [],
   labs: [],
   cxr: [],
@@ -221,6 +225,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   ecmoCircuitAction: (action) => get().send({ type: "ecmo_circuit_action", action }),
   bedsideCare: (action, method) => get().send(method ? { type: "bedside_care", action, method } : { type: "bedside_care", action }),
   toggleMute: () => set((s) => ({ muted: !s.muted })),
+  setProfileOpen: (profileOpen) => set({ profileOpen }),
 
   _setStatus: (status) => set({ status }),
   _setWelcome: (roomId, scenarioTitle) => set({ roomId, scenarioTitle }),

@@ -16,6 +16,7 @@ import DynamicTeeViewport from "@/components/imaging/DynamicTeeViewport";
 import DynamicTteViewport from "@/components/imaging/DynamicTteViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
 import LabsAndOxygenationDrawer from "@/components/diagnostics/LabsAndOxygenationDrawer";
+import HemodynamicProfileDrawer from "@/components/diagnostics/HemodynamicProfileDrawer";
 import VoiceCommsBar from "@/components/comms/VoiceCommsBar";
 import EndDrillButton from "@/components/debrief/EndDrillButton";
 import { CaseBriefingBody, CaseBriefingModal } from "@/components/CaseBriefing";
@@ -222,6 +223,8 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
   const showImpella = has.impella || has.ecmo || has.iabp || hadIabp;
   const [labsOpen, setLabsOpen] = useState(false);
   const labsPending = useSimStore((s) => s.labs.filter((l) => l.status === "pending").length);
+  const profileOpen = useSimStore((s) => s.profileOpen);
+  const setProfileOpen = useSimStore((s) => s.setProfileOpen);
   // TEE is on demand: hidden until requested here or by a spoken echo request (an "Echo:" result).
   const [teeOpen, setTeeOpen] = useState(false);
   const [tteOpen, setTteOpen] = useState(false);
@@ -281,7 +284,20 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
           </button>
         )}
         <button
-          onClick={() => setLabsOpen((o) => !o)}
+          onClick={() => {
+            setLabsOpen(false);
+            setProfileOpen(!profileOpen);
+          }}
+          aria-expanded={profileOpen}
+          className="rounded-lg border border-rose-300/60 bg-rose-950/50 px-4 py-2 font-semibold text-rose-100 hover:bg-rose-900/60"
+        >
+          CO / CI / SVR
+        </button>
+        <button
+          onClick={() => {
+            setProfileOpen(false);
+            setLabsOpen((o) => !o);
+          }}
           aria-expanded={labsOpen}
           className="rounded-lg border border-sky-400/60 bg-sky-950/60 px-4 py-2 font-semibold text-sky-100 hover:bg-sky-900/70"
         >
@@ -313,6 +329,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
       </div>
       <PausedBanner />
       <LabsAndOxygenationDrawer open={labsOpen} onClose={() => setLabsOpen(false)} />
+      <HemodynamicProfileDrawer open={profileOpen} onClose={() => setProfileOpen(false)} />
       <ChestXrayViewer open={cxrOpen} onClose={() => setCxrOpen(false)} />
       {caseOpen && info?.case_summary && <CaseBriefingModal scenario={info} summary={info.case_summary} onClose={() => setCaseOpen(false)} />}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">

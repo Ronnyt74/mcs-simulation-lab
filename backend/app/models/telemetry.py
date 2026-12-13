@@ -400,9 +400,42 @@ class Vitals(_Frozen):
     spo2_lower_body: int = Field(description="Lower-body SpO2, %.")
     svo2: int = Field(description="Mixed venous saturation, %.")
     cardiac_output_lpm: float = Field(description="Total systemic flow (native + devices), L/min.")
+    cardiac_index: float = Field(default=0.0, description="Total systemic flow / BSA, L/min/m2.")
+    svr: int = Field(default=0, description="80*(MAP-CVP)/total systemic flow, dyn*s*cm-5.")
+    native_cardiac_output_lpm: float = Field(default=0.0, description="Aortic-valve output only, L/min.")
     lvef_percent: int
     rhythm: Literal["sinus", "afib_rvr", "vtach", "complete_heart_block", "junctional"] = "sinus"
     paced: bool = Field(default=False, description="The last ventricular beat was paced.")
+
+
+class HemodynamicProfile(_Frozen):
+    """Derived cardiac output / resistance profile, recomputed every beat (app.engine.hemodynamic_profile).
+    On mechanical support CI and SVR use the TOTAL systemic flow (native + devices)."""
+
+    bsa_m2: float
+    total_flow_lpm: float = Field(description="Total systemic flow: native aortic-valve output + all device flow, L/min.")
+    cardiac_index: float = Field(description="Total systemic flow / BSA, L/min/m2.")
+    native_co_lpm: float = Field(description="Aortic-valve (native) output, L/min.")
+    native_ci: float
+    device_flow_lpm: float = Field(description="Impella + LVAD + VA-ECMO arterial return, L/min.")
+    flow_sources: dict[str, float] = Field(description="native, impella, lvad, va_ecmo (L/min).")
+    pulmonary_flow_lpm: float = Field(description="RV output + right-sided pump flow into the PA (what thermodilution measures).")
+    rv_device_flow_lpm: float
+    stroke_volume_ml: float = Field(description="Total systemic flow per beat (mL).")
+    stroke_volume_index: float
+    native_stroke_volume_ml: float
+    svr: int = Field(description="80*(MAP-CVP)/total systemic flow, dyn*s*cm-5.")
+    svri: int
+    pvr: int = Field(description="80*(mPAP-PCWP)/pulmonary flow, dyn*s*cm-5.")
+    pvr_wood: float
+    pvri: int
+    tpg: float = Field(description="Transpulmonary gradient mPAP - PCWP, mmHg.")
+    cpo_w: float = Field(description="Cardiac power output MAP*CO/451, W.")
+    papi: float = Field(description="PA pulsatility index (PAs-PAd)/CVP.")
+    rap_pcwp: float = Field(description="CVP/PCWP ratio (> 0.63-0.86 suggests RV failure).")
+    flow_basis: Literal["native", "native_plus_devices"]
+    thermodilution: Literal["reliable", "caution", "unreliable"] = Field(description="Validity of a PA-catheter thermodilution CO now.")
+    thermodilution_note: str | None = None
 
 
 class PacemakerStatus(_Frozen):
@@ -587,6 +620,7 @@ class TelemetryFrame(_Frozen):
     alarms: list[Alarm]
     waveforms: WaveformChunk
     labs: LabsLive | None = None
+    profile: HemodynamicProfile | None = Field(default=None, description="Derived CO / CI / SVR / PVR / CPO profile.")
     crrt: CRRTStatus | None = None
     renal: RenalStatus | None = None
     pacemaker: PacemakerStatus | None = None
