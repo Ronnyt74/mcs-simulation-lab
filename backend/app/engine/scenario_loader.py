@@ -349,7 +349,7 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
                impella_p=sim.impella.p_level if sim.impella is not None else None, ar_flow=sim.ar_lpm,
                lv_vent_open=sim.lv_vent.open_pct if sim.lv_vent is not None else None)
     if h is not None:
-        env["lvot_gradient"] = max(0.0, h.lv_peak_systolic_pressure - h.systolic_bp)
+        env["lvot_gradient"] = h.lvot_gradient
     if sim.ecmo:
         e = sim.ecmo
         env.update(ecmo_flow=e.flow_lpm, ecmo_rpm=e.rpm, ecmo_delta_p=e.transmembrane_pressure, recirculation=e.recirculation,

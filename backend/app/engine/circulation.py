@@ -160,7 +160,7 @@ STRUCTURAL_MR_CONDUCTANCE = 6.0  # flail leaflet (papillary muscle rupture) at s
 LVOT_R_MAX = 3.0  # mmHg*s/mL added outflow resistance per unit SAM contact (contact can reach 4x)
 LVOT_ONSET_ML = 80.0  # LV volume above unstressed volume at which septal-leaflet contact starts
 LVOT_SPAN_ML = 50.0  # contact = ((onset - volume) / span)^2
-SAM_MR_CONDUCTANCE = 3.0  # mL/s/mmHg mitral leak with full SAM at severity 1
+SAM_MR_CONDUCTANCE = 1.0  # mL/s/mmHg mitral leak with full SAM at severity 1
 ATRIAL_MAX_ACTIVE_MMHG = 8.0  # an atrium cannot generate more active pressure than this, however full
 
 

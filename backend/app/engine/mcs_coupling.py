@@ -176,7 +176,7 @@ class _BeatAccumulator:
         "t", "sa_sum", "sa_max", "sa_min", "sv_sum", "pa_sum", "pa_max", "pa_min", "pv_sum",
         "lv_pmax", "lv_vmin", "av_volume", "av_open_t", "notch_t", "pulmonic_volume",
         "systemic_volume", "lv_out_volume", "edp", "edv", "pa_device_volume", "aortic_peak",
-        "disp_max", "disp_min", "vsd_lr", "vsd_rl", "ar_volume",
+        "disp_max", "disp_min", "vsd_lr", "vsd_rl", "ar_volume", "ejection_art_max",
     )
 
     def __init__(self) -> None:
@@ -204,6 +204,7 @@ class _BeatAccumulator:
         self.vsd_lr = 0.0  # mL through a VSD this beat, left-to-right
         self.vsd_rl = 0.0  # and right-to-left
         self.ar_volume = 0.0  # mL regurgitated aorta -> LV this beat
+        self.ejection_art_max = float("-inf")  # peak arterial pressure while the aortic valve is open (native systole)
         self.edp: float | None = None
         self.edv: float | None = None
 
@@ -514,6 +515,7 @@ class MCSSimulation:
             a.av_open_t += dt
             a.notch_t = c.t_in_beat + dt
             a.aortic_peak = max(a.aortic_peak, f.aortic)
+            a.ejection_art_max = max(a.ejection_art_max, p_art)
         elif self._av_was_open:
             amp = min(NOTCH_MAX_MMHG, NOTCH_MMHG_PER_ML_S * a.aortic_peak)
             if self.iabp is not None and self.iabp.nominal_volume > 0:
@@ -635,6 +637,7 @@ class MCSSimulation:
             pcwp=a.pv_sum / T,
             lvedp=a.edp if a.edp is not None else 0.0,
             lv_peak_systolic_pressure=a.lv_pmax,
+            lvot_gradient=max(0.0, a.lv_pmax - (a.ejection_art_max if a.ejection_art_max > float("-inf") else a.sa_max)),
             lvedv=edv,
             lvesv=a.lv_vmin,
             lv_ejection_fraction=max(0.0, (edv - a.lv_vmin) / edv) if edv > 0 else 0.0,

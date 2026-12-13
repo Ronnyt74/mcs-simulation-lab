@@ -15,7 +15,7 @@ from app.ai.rubrics import rubric_for
 from app.engine.labs_and_oxygenation import oximetry_run
 from app.engine.mcs_coupling import MCSSimulation
 from app.engine.scenario_loader import load_definition, validate_scenario_physics
-from app.models.commands import InitiateECMO, InsertLVVent, SetInfusion, SetPatient
+from app.models.commands import InitiateECMO, InsertLVVent, SetECMO, SetInfusion, SetPatient
 from app.models.scenario import ParameterChange
 from app.scenarios.loader import build_simulation, load_scenario
 
@@ -90,8 +90,7 @@ def test_va_ecmo_raises_the_wedge_in_severe_ai() -> None:
 
 
 def _gradient(s: MCSSimulation) -> float:
-    h = s.hemodynamics
-    return max(0.0, h.lv_peak_systolic_pressure - h.systolic_bp)
+    return s.hemodynamics.lvot_gradient
 
 
 def test_vsd_reversal_overnight_desaturates_the_right_radial() -> None:
@@ -119,6 +118,26 @@ def test_lvot_obstruction_inotrope_off_lowers_the_gradient_and_raises_map() -> N
     r.run(60)
     g1, map1 = _mean(r, 20, _gradient), _mean(r, 20, lambda s: s.hemodynamics.mean_arterial_pressure)
     assert g1 < g0 - 10 and map1 > map0
+
+
+def test_lvot_balloon_pump_raises_the_gradient_and_wedge_and_drops_map() -> None:
+    r = _run(CASES[6], 240)
+    g0, map0, w0 = _mean(r, 20, _gradient), _mean(r, 20, lambda s: s.hemodynamics.mean_arterial_pressure), r.sim.hemodynamics.pcwp
+    r.run(100)  # Stage 2 at T+04:40 places a balloon pump
+    assert r.sim.iabp is not None
+    g1, map1 = _mean(r, 20, _gradient), _mean(r, 20, lambda s: s.hemodynamics.mean_arterial_pressure)
+    assert g1 > g0 + 15 and map1 < map0 - 5 and r.sim.hemodynamics.pcwp > w0 + 2
+
+
+def test_lvot_ecmo_over_drainage_brings_the_gradient_back_and_easing_relieves_it() -> None:
+    r = _run(CASES[6], 670)  # Stage 3 (T+08:40) on ECMO ~3.5-4 L/min
+    g3 = _mean(r, 20, _gradient)
+    r.run(50)  # Stage 4 (T+11:40) pushes ECMO to ~5 L/min
+    g4 = _mean(r, 20, _gradient)
+    assert 30 < g3 < 55 and g4 > g3 + 25
+    r.sim.apply_command(SetECMO(rpm=3500))
+    r.run(40)
+    assert _mean(r, 20, _gradient) < g4 - 25
 
 
 def test_initiate_ecmo_command_starts_va_and_refuses_a_second_circuit() -> None:
