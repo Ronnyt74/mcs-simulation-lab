@@ -292,7 +292,7 @@ def parameter_delta(cmd: dict, before: TelemetryFrame | None) -> dict[str, dict[
 
 
 # ------------------------------------------------------------------ recorder
-DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"))  # CXR is logged from the order_cxr command
+DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"), ("Bladder pressure", "iap"), ("Gas supply", "circuit"), ("Gas path", "circuit"))  # CXR is logged from the order_cxr command
 
 
 class SessionEventLogger:
@@ -371,14 +371,19 @@ class SessionEventLogger:
                     "hr": frame.vitals.heart_rate,
                     "cvp": frame.vitals.cvp,
                     "pulse_pressure": frame.vitals.systolic_bp - frame.vitals.diastolic_bp,
+                    "pa_sys": frame.vitals.pa_systolic, "pa_dia": frame.vitals.pa_diastolic, "pa_mean": frame.vitals.pa_mean,
+                    "papi": round((frame.vitals.pa_systolic - frame.vitals.pa_diastolic) / max(frame.vitals.cvp, 1), 2),
+                    "svo2": round(100 * o.svo2, 1),
                     **({"do2i": frame.labs.do2i, "o2er": frame.labs.o2er, "lactate": frame.labs.lactate, "hgb": frame.labs.hgb,
                         "pfhb": frame.labs.pfhb, "k": frame.labs.potassium} if frame.labs else {}),
-                    **({"urine_ml_h": frame.renal.urine_ml_h, "net_balance_ml": frame.renal.net_balance_ml} if frame.renal else {}),
+                    **({"urine_ml_h": frame.renal.urine_ml_h, "net_balance_ml": frame.renal.net_balance_ml,
+                        "iap": frame.renal.intra_abdominal_pressure} if frame.renal else {}),
                     **({"crrt_net_uf": frame.crrt.net_uf_ml_h if frame.crrt.state == "running" else 0, "crrt_dose": frame.crrt.dose_ml_kg_h}
                        if frame.crrt else {}),
                     **({"paco2": o.paco2, "ecmo_flow": frame.ecmo.flow_lpm, "ecmo_rpm": frame.ecmo.rpm, "ecmo_sweep": frame.ecmo.sweep_lpm,
                         "oxygenators": frame.ecmo.oxygenator_count, "flow_per_oxygenator": frame.ecmo.flow_per_oxygenator_lpm,
-                        "rated_flow": frame.ecmo.rated_flow_lpm, "delta_p": frame.ecmo.transmembrane_pressure,
+                        "rated_flow": frame.ecmo.rated_flow_lpm, "delta_p": frame.ecmo.transmembrane_pressure, "p_ven": frame.ecmo.p_ven,
+                        "recirculation": frame.ecmo.recirculation_fraction,
                         "native_co": frame.vitals.cardiac_output_lpm,
                         "pre_sat": None if o.pre_oxygenator_saturation is None else round(100 * o.pre_oxygenator_saturation, 1),
                         "post_sat": None if o.post_oxygenator_saturation is None else round(100 * o.post_oxygenator_saturation, 1),

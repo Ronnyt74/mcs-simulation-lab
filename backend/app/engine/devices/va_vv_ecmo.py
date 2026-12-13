@@ -55,8 +55,16 @@ CAVITATION_PVEN = -150.0  # mmHg: cavitation risk at the pump inlet
 # VV tip-to-tip separation (cm): >= SEP_OK gives the baseline positional recirculation, SEP_MIN the worst.
 SEP_OK_CM = 10.0
 SEP_MIN_CM = 2.0
+RECIRC_FLOW_GAIN = 0.16  # extra recirculation per L/min above the knee, at fully close tips
+RECIRC_FLOW_KNEE_LPM = 3.5
 VA_DRAIN_SHALLOW_CM = -4.0  # drainage tip pulled back this far into the infrahepatic IVC: wall suction
 EXCHANGE_DURATION_S = 45.0
+SUCTION_ENTRAPMENT_GAIN = 0.4  # per 100 mmHg of inlet pressure beyond the onset
+SUCTION_ENTRAPMENT_ONSET = 140.0  # mmHg below zero
+VEIN_TAU_S = 1.5  # time constant of drainage-vein collapse / reopening
+THROMBUS_R_GAIN = 10.0  # blood-path thrombus: resistance x (1 + 10 * burden)
+THROMBUS_GAS_LOSS = 0.50  # share of diffusing capacity lost at full thrombus burden (fibres beyond the clot still work)
+CO2_FAILURE_O2_LOSS = 0.12  # O2 diffusing capacity lost at full gas-side CO2 failure
 PARALLEL_SPLICE_S = 30.0  # off pump while a second oxygenator is spliced in parallel (clamp, cut, connect, de-air)
 DEFAULT_RATED_FLOW_LPM = 7.0
 # Rated flow (ISO 7199-style reference blood flow): the flow at which a clean oxygenator, FDO2 1.0, raises
@@ -122,10 +130,24 @@ class CannulaSet:
 
 @dataclass
 class Membrane:
-    """One membrane lung. ``clot`` 0 = clean, 1 = heavily clotted (raises resistance, blocks fibres)."""
+    """One membrane lung. Three independent kinds of dysfunction:
+
+    ``clot`` 0-1: fibrin across the fibre bundle. Raises resistance *and* blocks fibres, so gas exchange falls with
+    the gradient (the classic failing membrane: high delta-P, low post-oxygenator PO2).
+    ``thrombus`` 0-1: thrombus in the blood path (inlet manifold, blood channels). Mostly hydraulic: resistance and
+    delta-P climb, shear haemolyses red cells and consumes platelets, but the fibres that still carry blood keep
+    working, so post-oxygenator PO2 falls only slowly (gas-exchange reserve).
+    ``co2_failure`` 0-1: gas-side dysfunction (plasma leakage / wetted fibres, condensate in the gas path) that blocks
+    CO2 removal while O2 transfer, limited on the blood side, is barely touched. Delta-P stays normal.
+    """
 
     rated_flow_lpm: float = DEFAULT_RATED_FLOW_LPM
     clot: float = 0.0
+    thrombus: float = 0.0
+    co2_failure: float = 0.0
+
+    def clean(self) -> None:
+        self.clot = self.thrombus = self.co2_failure = 0.0
 
 
 def _sat_and_slope(po2: float) -> tuple[float, float]:
@@ -245,6 +267,9 @@ class ECMOCircuit:
         self.air_in_circuit = False
         self.exchange_remaining_s = 0.0
         self._exchange_kind = "exchange"  # or "splice" (second oxygenator being added)
+        self.sweep_delivery_loss = 0.0  # 0-1: share of set sweep lost before the fibres (kinked line, condensate)
+        self._vein_open = 1.0  # low-pass drainage fraction (vein wall dynamics)
+        self.extrinsic_compression = 0.0  # mmHg added to the drainage vein's collapse pressure (raised abdominal pressure)
         self.capped = False  # flow held at the drainage cannula ceiling this step
         self.mean_capped = 0.0
         self.limb_nirs: float | None = None
@@ -321,7 +346,7 @@ class ECMOCircuit:
         """A drainage tip pulled back into the infrahepatic IVC sucks onto the wall earlier."""
         c = self.cannulae
         shallow = max(0.0, -c.drainage.depth_offset_cm + VA_DRAIN_SHALLOW_CM) if self.mode is ECMOMode.VA else 0.0
-        return self.params.collapse_pressure + 2.0 * shallow
+        return self.params.collapse_pressure + 2.0 * shallow + self.extrinsic_compression
 
     def max_drainage_flow_lpm(self) -> float:
         """Flow at which the drop across the drainage cannula reaches CANNULA_DP_MAX (the chatter ceiling)."""
@@ -383,7 +408,7 @@ class ECMOCircuit:
         if len(self.membranes) < 2:
             raise ValueError("Only one oxygenator in the circuit")
         # Keep the cleaner membrane.
-        self.membranes = [min(self.membranes, key=lambda m: m.clot)]
+        self.membranes = [min(self.membranes, key=lambda m: m.clot + m.thrombus + m.co2_failure)]
 
     def exchange_oxygenator(self) -> None:
         self.exchange_remaining_s = EXCHANGE_DURATION_S
@@ -393,10 +418,55 @@ class ECMOCircuit:
         """Called when the off-pump period ends: an exchange replaces every membrane with a clean one."""
         if self._exchange_kind == "exchange":
             for m in self.membranes:
-                m.clot = 0.0
+                m.clean()
 
     def _membrane_r(self, m: Membrane) -> float:
-        return self.params.r_membrane * (1.0 + 8.0 * m.clot)
+        return self.params.r_membrane * (1.0 + 8.0 * m.clot + THROMBUS_R_GAIN * m.thrombus)
+
+    @property
+    def oxygenator_thrombus(self) -> float:
+        """Blood-path thrombus burden of the original (first) oxygenator."""
+        return self.membranes[0].thrombus
+
+    @oxygenator_thrombus.setter
+    def oxygenator_thrombus(self, value: float) -> None:
+        self.membranes[0].thrombus = value
+
+    @property
+    def co2_failure(self) -> float:
+        return self.membranes[0].co2_failure
+
+    @co2_failure.setter
+    def co2_failure(self, value: float) -> None:
+        self.membranes[0].co2_failure = value
+
+    @property
+    def thrombus_burden(self) -> float:
+        """Flow-weighted blood-path thrombus (drives haemolysis and platelet consumption)."""
+        return sum(sh * m.thrombus for sh, m in zip(self.membrane_flow_shares(), self.membranes))
+
+    @property
+    def delivered_sweep_lpm(self) -> float:
+        """Sweep gas actually reaching the fibres (set sweep minus a kinked / disconnected / water-logged gas line)."""
+        return self.sweep_lpm * (1.0 - self.sweep_delivery_loss)
+
+    def check_gas_supply(self) -> str:
+        """Perfusionist traces the gas path: wall outlet, blender, flowmeter, gas line, oxygenator inlet and exhaust.
+
+        Fixes a correctable gas-side problem (reconnects / unkinks the line, blows condensate out of the fibres with a
+        brief high-flow flush) and reports what was found. A membrane that is itself failing is not fixed by this.
+        """
+        found = self.sweep_delivery_loss
+        self.sweep_delivery_loss = 0.0
+        if found > 0.05:
+            return (f"Gas path problem found and fixed: only about {100 * (1 - found):.0f}% of the set sweep was reaching the "
+                    "oxygenator (kinked line and water in the exhaust port). Line straightened, condensate flushed; full sweep now delivered.")
+        if self.co2_failure > 0.2:
+            return (f"Gas supply checked end to end: wall O2 and air connected, blender at FDO2 {self.fio2:.2f}, flowmeter reads "
+                    f"{self.sweep_lpm:g} L/min, line not kinked, gas reaches the oxygenator inlet, exhaust port open, condensate flush "
+                    "done with no change. No correctable gas-side problem: the membrane itself is not clearing CO2.")
+        return (f"Gas supply checked: wall gas connected, blender FDO2 {self.fio2:.2f}, flowmeter {self.sweep_lpm:g} L/min, line intact, "
+                "exhaust port open. Nothing to correct.")
 
     def membrane_flow_shares(self) -> list[float]:
         """Share of pump flow through each membrane (parallel limbs split by resistance)."""
@@ -414,7 +484,7 @@ class ECMOCircuit:
     def membrane_resistance(self) -> float:
         return 1.0 / sum(1.0 / self._membrane_r(m) for m in self.membranes)
 
-    def compute_flow(self, p_drain_site: float, p_return_site: float) -> float:
+    def compute_flow(self, p_drain_site: float, p_return_site: float, dt: float | None = None) -> float:
         """Instantaneous pump flow (mL/s) for the given drainage and return site pressures."""
         p = self.params
         r_drain, k_drain, r_ret, k_ret = self.r_drain, self.k_drain, self.r_return, self.k_return
@@ -431,6 +501,16 @@ class ECMOCircuit:
         # Venous collapse limits drainage as the drainage site empties.
         x = (p_drain_site - self.collapse_pressure) / p.collapse_width
         fraction = 1.0 if x >= 1.0 else (0.0 if x <= 0.0 else x * x * (3.0 - 2.0 * x))
+        if dt is not None:
+            # The vein wall does not snap shut and open within a heartbeat: it collapses and refills over about a second,
+            # which keeps a suction-limited circuit at a chattering, partly collapsed operating point instead of
+            # flipping between fully open and shut.
+            # Entrapment: the harder the pump pulls on an already collapsing vein (inlet pressure far beyond the chatter
+            # threshold), the more the wall is sucked onto the cannula holes, so extra RPM buys little or no flow.
+            if fraction < 1.0 or self.capped:
+                fraction /= 1.0 + SUCTION_ENTRAPMENT_GAIN * max(0.0, -self.inlet_pressure - SUCTION_ENTRAPMENT_ONSET) / 100.0
+            self._vein_open += (fraction - self._vein_open) * min(1.0, dt / VEIN_TAU_S)
+            fraction = self._vein_open
         if q > 0.0:
             q *= fraction
         # Drainage cannula ceiling: demanding more than the cannula can carry sucks the vessel onto it.
@@ -440,11 +520,18 @@ class ECMOCircuit:
             self.capped = True
         self.drainage_fraction = fraction
         self.flow = q
-        self.inlet_pressure = p_drain_site - r_drain * q - k_drain * q * abs(q) - 120.0 * (1.0 - fraction)
-        if self.capped:
-            self.inlet_pressure -= 25.0  # chatter: the vessel wall intermittently occludes the cannula
         self.post_membrane = p_return_site + r_ret * q + k_ret * q * abs(q)
         self.pre_membrane = self.post_membrane + self.membrane_resistance * q
+        self.inlet_pressure = p_drain_site - r_drain * q - k_drain * q * abs(q)
+        if q > 0.0 and (fraction < 1.0 or self.capped):
+            # Drainage-limited: the vein (or the cannula's ceiling) caps the flow, so the pump's pressure rise is no longer
+            # spent on moving blood and the inlet is pulled down to (pre-membrane pressure - pump head at this flow). More
+            # RPM then makes the drainage pressure more negative without adding flow (suction, chatter).
+            # A vein that is only starting to collapse still passes part of the pump's pull on to the blood, so the shift
+            # toward the pump-limited inlet pressure grows with the degree of collapse (full by half collapsed).
+            pump_inlet = self.pre_membrane - (p.head_coeff * self.rpm**2 - p.pump_slope * q)
+            w = 1.0 if self.capped else min(1.0, (1.0 - fraction) / 0.5)
+            self.inlet_pressure += w * min(0.0, pump_inlet - self.inlet_pressure)
         return q
 
     def add_side_inflow(self, p_side: float, conductance: float, p_return_site: float) -> tuple[float, float]:
@@ -511,22 +598,31 @@ class ECMOCircuit:
     def transmembrane_pressure(self) -> float:
         return self.mean_pre - self.mean_post
 
+    def _fibre_tmp(self) -> float:
+        """Part of the gradient that comes from fibrin across the fibres (blood-path thrombus raises delta-P too, but
+        the fibres downstream of it keep exchanging gas)."""
+        tmp = self.transmembrane_pressure
+        r_tot = sum(1.0 + 8.0 * m.clot + THROMBUS_R_GAIN * m.thrombus for m in self.membranes)
+        r_fibre = sum(1.0 + 8.0 * m.clot for m in self.membranes)
+        return tmp * r_fibre / r_tot
+
     def _tmp_factor(self) -> float:
-        """O2 transfer falls once the membrane gradient exceeds 50 mmHg (fibres blocked by clot)."""
-        excess = max(0.0, self.transmembrane_pressure - 50.0)
+        """O2 transfer falls once the fibre gradient exceeds 50 mmHg (fibres blocked by clot)."""
+        excess = max(0.0, self._fibre_tmp() - 50.0)
         return max(0.25, 1.0 - excess / 110.0)
 
     def _co2_tmp_factor(self) -> float:
-        """CO2 removal falls more steeply with a high gradient (blocked fibres and wetted gas paths)."""
-        excess = max(0.0, self.transmembrane_pressure - 50.0)
+        """CO2 removal falls more steeply with a high fibre gradient (blocked fibres and wetted gas paths)."""
+        excess = max(0.0, self._fibre_tmp() - 50.0)
         return max(0.2, 1.0 - excess / 90.0)
 
     def _sweep_factor(self) -> float:
-        return 1.0 - math.exp(-self.sweep_lpm / 0.4)
+        return 1.0 - math.exp(-self.delivered_sweep_lpm / 0.4)
 
     def _membrane_factor(self, m: Membrane) -> float:
-        """Share of a clean membrane's diffusing capacity still working (sweep, gradient, fibrin)."""
-        return self._sweep_factor() * self._tmp_factor() * (1.0 - 0.35 * min(1.0, m.clot))
+        """Share of a clean membrane's diffusing capacity still working (sweep, gradient, fibrin, thrombus, wet fibres)."""
+        return (self._sweep_factor() * self._tmp_factor() * (1.0 - 0.35 * min(1.0, m.clot))
+                * (1.0 - THROMBUS_GAS_LOSS * min(1.0, m.thrombus)) * (1.0 - CO2_FAILURE_O2_LOSS * min(1.0, m.co2_failure)))
 
     @property
     def oxygenator_efficiency(self) -> float:
@@ -546,8 +642,8 @@ class ECMOCircuit:
         gas = self.fio2 * GAS_PO2_PER_FDO2
         if q <= 1e-3:
             return po2_in
-        key = (round(po2_in, 2), round(hb, 2), round(q, 3), round(gas, 1), round(self.sweep_lpm, 2), round(self.transmembrane_pressure, 1),
-               tuple((round(m.clot, 4), m.rated_flow_lpm) for m in self.membranes))
+        key = (round(po2_in, 2), round(hb, 2), round(q, 3), round(gas, 1), round(self.delivered_sweep_lpm, 2), round(self.transmembrane_pressure, 1),
+               tuple((round(m.clot, 4), round(m.thrombus, 4), round(m.co2_failure, 4), m.rated_flow_lpm) for m in self.membranes))
         cache = self.__dict__.setdefault("_oxy_cache", {})
         hit = cache.get(key)
         if hit is not None:
@@ -575,7 +671,8 @@ class ECMOCircuit:
         total = 0.0
         for share, m in zip(self.membrane_flow_shares(), self.membranes):
             qi = q * share
-            total += (self.sweep_lpm / n) * qi / (qi + 0.5 / n) * self._co2_tmp_factor() * (1.0 - 0.3 * min(1.0, m.clot))
+            total += ((self.delivered_sweep_lpm / n) * qi / (qi + 0.5 / n) * self._co2_tmp_factor() * (1.0 - 0.3 * min(1.0, m.clot))
+                      * (1.0 - 0.25 * min(1.0, m.thrombus)) * (1.0 - min(1.0, m.co2_failure)))
         return total
 
     def recirculation_fraction(self, native_cardiac_output_lpm: float) -> float:
@@ -584,7 +681,16 @@ class ECMOCircuit:
             return 0.0
         base = self.base_recirculation
         ratio = self.flow_lpm / max(native_cardiac_output_lpm, 0.5)
-        return min(0.9, base + 1.2 * max(0.0, ratio - 0.8))
+        # Tips too close: the faster the pump pulls, the more of its own return jet it captures.
+        flow_capture = RECIRC_FLOW_GAIN * self.tip_closeness * max(0.0, self.flow_lpm - RECIRC_FLOW_KNEE_LPM)
+        return min(0.9, base + flow_capture + 1.2 * max(0.0, ratio - 0.8))
+
+    @property
+    def tip_closeness(self) -> float:
+        """0 = tips at least SEP_OK_CM apart, 1 = SEP_MIN_CM or closer (femoral-jugular VV)."""
+        if self.mode is not ECMOMode.VV or self.cannulae.configuration == "VV_Dual_Lumen":
+            return 0.0
+        return min(1.0, max(0.0, (SEP_OK_CM - self.cannulae.tip_separation_cm) / (SEP_OK_CM - SEP_MIN_CM)))
 
     # ------------------------------------------------------------ reporting
     def alarms(self) -> list[Alarm]:

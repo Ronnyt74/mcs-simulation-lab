@@ -30,6 +30,9 @@ HIGH_DOSE = {  # above this the AI asks for confirmation ("that's a big dose")
     "vasopressin": 0.04,
     "heparin": 25.0,
     "bivalirudin": 0.25,
+    "milrinone": 0.5,
+    "esmolol": 200.0,
+    "inhaled_nitric_oxide": 20.0,
 }
 MAX_STEP = {  # single titration step that warrants a double-check
     "norepinephrine": 0.2,
@@ -38,6 +41,9 @@ MAX_STEP = {  # single titration step that warrants a double-check
     "vasopressin": 0.04,
     "heparin": 40.0,
     "bivalirudin": 0.5,
+    "milrinone": 0.25,
+    "esmolol": 100.0,
+    "inhaled_nitric_oxide": 20.0,
 }
 
 

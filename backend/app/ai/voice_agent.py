@@ -427,12 +427,12 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             vasopressin in units/min; heparin in units/kg/hr; bivalirudin in mg/kg/hr.
 
             Args:
-                drug_name: norepinephrine, dobutamine, epinephrine, vasopressin, heparin or bivalirudin
+                drug_name: norepinephrine, dobutamine, epinephrine, vasopressin, milrinone, esmolol, inhaled_nitric_oxide, heparin or bivalirudin
                 rate: the new rate in the drug's unit
                 confirmed: true only after the clinician confirmed a flagged order
             """
             drug = drug_name.strip().lower()
-            if drug not in ("norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin"):
+            if drug not in ("norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin"):
                 return f"NOT executed. {drug_name} is not available; ask which drug."
             return (await bridge.titrate_infusion(drug, rate, confirmed)).for_llm()  # type: ignore[arg-type]
 

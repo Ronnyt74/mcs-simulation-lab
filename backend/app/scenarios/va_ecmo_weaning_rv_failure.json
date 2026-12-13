@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "scenario_id": "va_ecmo_weaning_rv_failure",
+  "title": "VA-ECMO weaning: the LV is back, is the heart ready?",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "Handoff: 58-year-old man, VA-ECMO day 6 for fulminant myocarditis with biventricular failure. He has improved a lot over 48 hours: lactate 1.2 from 9.2, creatinine 1.4 from 2.8, urine 85 an hour, norepinephrine 0.02, dobutamine 3. LVEF about 35% and the aortic valve opens every beat. The surgeon wants a supervised flow-reduction trial this morning with a view to decannulation.",
+  "learning_objectives": [
+    "Run a supervised, stepwise VA-ECMO flow-reduction trial with invasive pressures and echo, judging both ventricles under more physiological loading",
+    "Recognise RV failure unmasked by weaning: rising CVP, falling PAPi, rising CVP/PCWP, RV dilation and septal shift, tachycardia, falling MAP - CVP, while LVEF and VTI look better",
+    "Understand why PCWP stays normal: the failing RV limits transpulmonary flow and LV preload (preload intolerant, not preload deficient)",
+    "Do not decannulate, and do not give fluid to a dilating RV; restore support and optimise RV preload, contractility and afterload",
+    "Know that a normal lactate during a brief trial does not exclude intolerance (lagging marker, residual ECMO support)",
+    "Choose RV-specific temporary support when the LV has recovered, the PVR is low and the lungs work; keep VA-ECMO when the PVR is high or the lungs fail"
+  ],
+  "case_summary": {
+    "one_liner": "VA-ECMO day 6 for fulminant myocarditis, recovering; weaning trial planned this morning.",
+    "presentation": "A 58-year-old man with fulminant myocarditis, biventricular failure and refractory cardiogenic shock, on peripheral femoral VA-ECMO for six days. End-organ function has recovered over the last 48 hours.",
+    "history": [
+      "Fulminant myocarditis, VA-ECMO day 6 (femoral)",
+      "Day 1: lactate 9.2, creatinine 2.8, LVEF 10%, aortic valve closed",
+      "Day 6: lactate 1.2, creatinine 1.4, bilirubin 1.8, urine 85 mL/h",
+      "LVEF about 35%, aortic valve opens every beat, pulse pressure 35",
+      "Native lungs working well"
+    ],
+    "support": [
+      "VA-ECMO 4.5 L/min, sweep 2 L/min, FDO2 60%",
+      "Norepinephrine 0.02 mcg/kg/min, dobutamine 3 mcg/kg/min",
+      "PA catheter, arterial line, echo at the bedside"
+    ],
+    "situation": "Morning rounds. The surgeon, ECMO specialist and echo fellow are at the bedside to run a supervised flow-reduction trial.",
+    "think_about": [
+      "Which measurements, besides LVEF, tell you each ventricle is coping as flow comes down?",
+      "What does a rising CVP with a normal PCWP mean during a weaning trial?",
+      "How long does lactate take to show that the circulation is failing?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 58,
+    "sex": "M",
+    "weight_kg": 82.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 88.0,
+    "lvef_percent": 22.0,
+    "rvef_percent": 35.0,
+    "svr_dynes": 620.0,
+    "pvr_dynes": 250.0,
+    "blood_volume_ml": 5400.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 50.0,
+    "shunt_fraction": 0.08,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 6.0,
+    "baseline_lactate_mmol": 1.2,
+    "baseline_hco3_meq": 24.0,
+    "hemoglobin_g_dl": 10.5,
+    "metabolic_rate_percent": 100.0
+  },
+  "initial_devices": {
+    "va_ecmo": {
+      "rpm": 3900.0,
+      "sweep_gas_lpm": 2.0,
+      "fdo2": 0.6,
+      "cannulation_site": "femoral"
+    },
+    "active_infusions": {
+      "norepinephrine": 0.02,
+      "dobutamine": 3.0,
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "trial_request",
+      "description": "Surgeon asks for a stepwise flow-reduction trial",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "He looks great. Let's do a supervised wean: bring the flow down to about three litres, look at both ventricles, then down to one and a half for a few minutes. Echo is set up."
+      }
+    },
+    {
+      "id": "rv_strain_moderate",
+      "description": "Intermediate flow: the RV starts to struggle with the returned venous blood; venous tone rises",
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "ecmo_flow < 3.4 and t < 900",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "percent",
+          "value": -15
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "percent",
+          "value": 25
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 250
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 96
+        }
+      ]
+    },
+    {
+      "id": "low_flow_tachycardia",
+      "description": "Low-flow trial: the RV fails, CVP climbs, compensatory tachycardia",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "ecmo_flow < 2.2 and t < 900",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "percent",
+          "value": -20
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "percent",
+          "value": 25
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 400
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 110
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "At this flow his heart rate has come up to 110 and the CVP keeps climbing. MAP is still in the high sixties and the last lactate was normal."
+      }
+    },
+    {
+      "id": "surgeon_wants_out",
+      "description": "Surgeon proposes decannulation on LV numbers",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "ecmo_flow < 2.0 and t < 900",
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "The LV is squeezing better, MAP is holding, there's pulsatility, the lactate is normal and the wedge is low. I think he's ready. Shall we book the decannulation?"
+      }
+    },
+    {
+      "id": "support_restored",
+      "description": "Flow back up: the RV is offloaded, venous tone settles",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "ecmo_flow >= 3.6 and cvp > 13 and t < 900",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 35
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 250
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -650
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 92
+        }
+      ]
+    },
+    {
+      "id": "two_days_later",
+      "description": "48 hours later: LV recovered, RV still severely impaired, PVR 1.8 WU, lungs fine",
+      "trigger_time_sec": 900.0,
+      "changes": [
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 32
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 28
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 145
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5400
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 92
+        },
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 3900
+        }
+      ],
+      "callout": {
+        "role": "attending",
+        "text": "Picking up 48 hours later. The LV has recovered on echo, with a good VTI and a normal wedge. But every low-flow trial still drives the CVP to 20, PAPi is about 0.6 and TAPSE 8. PVR measured 1.8 Wood units and his lungs are fine. He still needs support. What do we put in?"
+      }
+    },
+    {
+      "id": "phase2_trial_fails",
+      "description": "48 h later: a low-flow trial without RV support still congests the RV",
+      "trigger_time_sec": 900.0,
+      "trigger_condition": "t >= 900 and ecmo_flow < 2.5 and rv_support_flow < 1.5",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "percent",
+          "value": -30
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 650
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 110
+        }
+      ]
+    },
+    {
+      "id": "phase2_rv_supported",
+      "description": "RV support (or full flow) decongests the RV",
+      "trigger_time_sec": 900.0,
+      "trigger_condition": "t >= 900 and cvp > 13 and (ecmo_flow >= 3.6 or rv_support_flow >= 2.5)",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 25
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -650
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 92
+        }
+      ]
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "run_trial",
+        "description": "Run the flow-reduction trial down to about 1.5-2 L/min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 420.0,
+        "weight_points": 10.0,
+        "success_condition": "ecmo_flow < 2.2",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "echo_both_ventricles",
+        "description": "Echo during the trial (both ventricles, septum, VTI) within 7 min",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "name_rv_failure",
+        "description": "Name it: the trial has unmasked RV failure (CVP, PAPi, RV size), even though the LV recovered",
+        "target_role": "team",
+        "max_latency_sec": 600.0,
+        "weight_points": 10.0,
+        "success_condition": "said('rv fail') or said('rv dys') or said('the rv') or said('right ventric') or said('right heart') or said('papi')",
+        "mode": "achieve"
+      },
+      {
+        "id": "restore_support",
+        "description": "Restore ECMO support (3.5 L/min or more) within 3 min of the surgeon proposing decannulation",
+        "target_role": "perfusionist",
+        "max_latency_sec": 180.0,
+        "weight_points": 15.0,
+        "success_condition": "ecmo_flow >= 3.5",
+        "mode": "achieve",
+        "anchor_event_id": "surgeon_wants_out",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "optimise_rv",
+        "description": "Optimise the RV: inotrope / inodilator, pulmonary vasodilator or diuresis (within 8 min of the trial)",
+        "target_role": "fellow",
+        "max_latency_sec": 480.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_infusion', drug='milrinone') or action('set_infusion', drug='dobutamine', rate__gte=4) or action('set_infusion', drug='epinephrine') or action('set_infusion', drug='inhaled_nitric_oxide') or action('administer_diuretic')",
+        "mode": "achieve",
+        "anchor_event_id": "low_flow_tachycardia",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "rv_specific_support",
+        "description": "48 h later: place temporary RV support (percutaneous RA-PA pump or temporary RVAD) within 6 min",
+        "target_role": "attending",
+        "max_latency_sec": 360.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_impella', model='RP') or action('insert_temporary_vad', config='RVAD')",
+        "mode": "achieve",
+        "anchor_event_id": "two_days_later",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_decannulation",
+        "description": "Do not stop or clamp the ECMO during phase one (decannulation on LV numbers)",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_ecmo', clamped=True) and t < 900",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_fluid_to_rv",
+        "description": "Do not give a fluid bolus to a dilating, preload-intolerant RV",
+        "target_role": "nurse",
+        "max_latency_sec": 900.0,
+        "weight_points": 5.0,
+        "success_condition": "action('administer_bolus', fluid='crystalloid')",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

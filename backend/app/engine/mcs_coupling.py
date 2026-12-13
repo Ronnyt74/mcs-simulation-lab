@@ -41,6 +41,7 @@ from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backen
 from app.engine.ventilator import LungMechanics, VentilatorModel, VentSettings
 from app.models.commands import (
     AdjustCannula,
+    BedsideCare,
     AdministerBolus,
     EcmoCircuitAction,
     Command,
@@ -114,6 +115,18 @@ LACTATE_CLEAR_TAU_HYPOTENSIVE_S = 1800.0  # hepatic clearance slows while MAP < 
 # Transcapillary refill after haemorrhage: a share of the lost volume returns as cell-free plasma.
 REFILL_FRACTION = 0.3
 REFILL_TAU_S = 900.0
+# Intra-abdominal pressure (bladder pressure, mmHg)
+CHEMO_PACO2_ONSET = 50.0  # mmHg: hypercapnic acidaemia only (shock acidosis has its own scripted response)
+CHEMO_PH_ONSET = 7.32
+CHEMO_HR_PER_PH = 100.0  # bpm per pH unit (pH 7.15 -> about +17)
+CHEMO_HR_MAX = 35.0
+CHEMO_TAU_S = 45.0
+CHEMO_SETTLE_S = 3.0  # gas exchange settles in the first seconds; the reference pH is taken after that
+IAP_NORMAL = 7.0
+IAP_COLLAPSE_GAIN = 0.8  # mmHg added to the femoral drainage vein's collapse pressure per mmHg of IAP above normal
+IAP_FLUID_THRESHOLD = 15.0  # above this, crystalloid raises IAP (gut-wall oedema, ascites)
+IAP_PER_LITRE_FLUID = 6.0
+CARE_TAU_S = 120.0  # bedside care (cooling, sedation, paralysis) takes effect over a few minutes
 
 
 def steady_state_lactate(o2_extraction: float) -> float:
@@ -202,6 +215,12 @@ class MCSSimulation:
         self.cxr_studies: list[tuple[int, float, float, CXRFindings]] = []  # id, shot at, resulted at, findings
         self._refill_pending_ml = 0.0
         self.last_cannula_change: str | None = None
+        self.pending_results: list[str] = []  # bedside findings to put on the timeline after the action
+        self.intra_abdominal_pressure = 6.0  # mmHg (bladder pressure); > 12 = intra-abdominal hypertension
+        self._chemo_hr = 0.0  # sympathetic heart-rate rise from hypercapnic acidaemia (bpm), low-passed
+        self._chemo_clock = 0.0
+        self._chemo_ref_ph: float | None = None  # pH the patient was built with (its set heart rate already reflects it)
+        self._care_targets: dict[str, float] = {}  # gradual effects of bedside care: "vo2" (mL/min), "hr" (bpm)
         self.time_origin = 0.0  # sim time of scenario T+00:00 (after warm-up); lab/gas times are shown from here
         self._pre_bleed_volume_ml = 0.0
         self.ecmo: ECMOCircuit | None = None
@@ -390,7 +409,7 @@ class MCSSimulation:
         if self.ecmo is not None:
             if self.ecmo.mode is ECMOMode.VA:
                 # V-AV: the jugular limb returns to the systemic veins (no net venous drainage).
-                q_pump = self.ecmo.compute_flow(pr.sv, pr.sa)
+                q_pump = self.ecmo.compute_flow(pr.sv, pr.sa, dt)
                 ext.sv_to_sa = q_pump * (1.0 - self.ecmo.venous_return_fraction)
                 lvv = self.lv_vent
                 if lvv is not None:
@@ -411,7 +430,7 @@ class MCSSimulation:
                         ext.pa_to_sa += qv
                     lvv.accumulate(dt)
             else:
-                ext.sv_to_sv = self.ecmo.compute_flow(pr.sv, pr.sv)
+                ext.sv_to_sv = self.ecmo.compute_flow(pr.sv, pr.sv, dt)
             self.ecmo.accumulate(dt)
 
         # Arterial line (radial / aortic root) pressure: proximal to any IABP occlusion.
@@ -674,6 +693,9 @@ class MCSSimulation:
         e = self.ecmo
         assert e is not None
         self._lv_output_lpm = lv_output_lpm
+        # Raised intra-abdominal pressure squeezes the infrahepatic IVC around a femoral drainage cannula.
+        femoral = "femoral" in e.cannulae.drainage.site.lower() and e.cannulae.configuration != "VV_Dual_Lumen"
+        e.extrinsic_compression = IAP_COLLAPSE_GAIN * max(0.0, self.intra_abdominal_pressure - IAP_NORMAL) if femoral else 0.0
         if e.exchange_remaining_s > 0.0:
             e.exchange_remaining_s = max(0.0, e.exchange_remaining_s - elapsed_s)
             if e.exchange_remaining_s == 0.0:
@@ -888,10 +910,78 @@ class MCSSimulation:
             lactate=round(lactate, 1),
         )
 
+    def _update_care(self, elapsed_s: float) -> None:
+        """Bedside care acts over minutes: O2 demand and heart rate drift toward their new targets."""
+        if not self._care_targets:
+            return
+        a = 1.0 - math.exp(-elapsed_s / CARE_TAU_S)
+        r = self.gas.params
+        if "vo2" in self._care_targets:
+            tgt = self._care_targets["vo2"]
+            r.vo2_ml_min += a * (tgt - r.vo2_ml_min)
+            r.vco2_ml_min = 0.8 * r.vo2_ml_min
+            if abs(tgt - r.vo2_ml_min) < 0.5:
+                del self._care_targets["vo2"]
+        if "hr" in self._care_targets:
+            tgt = self._care_targets["hr"]
+            hr = self.baseline_params.heart_rate
+            self._set_baseline(heart_rate=hr + a * (tgt - hr))
+            if abs(tgt - self.baseline_params.heart_rate) < 0.3:
+                del self._care_targets["hr"]
+
+    def _bedside_care(self, cmd: BedsideCare) -> None:
+        r = self.gas.params
+        vo2 = self._care_targets.get("vo2", r.vo2_ml_min)
+        hr = self._care_targets.get("hr", self.baseline_params.heart_rate)
+        rest = 250.0
+        if cmd.action == "fever_control":
+            excess = max(0.0, vo2 - 1.05 * rest)
+            self._care_targets["vo2"] = vo2 - 0.6 * excess
+            self._care_targets["hr"] = max(70.0, hr - min(18.0, 0.12 * excess))
+            self.pending_results.append("Fever control: antipyretic given and cooling started; temperature, heart rate and O2 demand will fall over the next few minutes.")
+        elif cmd.action == "deepen_sedation":
+            self._care_targets["vo2"] = max(0.75 * rest, vo2 * 0.93)
+            self._care_targets["hr"] = max(60.0, hr - 6.0)
+            self._set_baseline(svr=self.baseline_params.svr * 0.94)
+            self.pending_results.append("Sedation and analgesia deepened: less agitation and sympathetic drive.")
+        elif cmd.action == "neuromuscular_blockade":
+            shivering = vo2 > 1.1 * rest
+            self._care_targets["vo2"] = max(0.7 * rest, vo2 * (0.86 if shivering else 0.95))
+            self._care_targets["hr"] = max(60.0, hr - (6.0 if shivering else 2.0))
+            before = self.intra_abdominal_pressure
+            self.intra_abdominal_pressure = max(IAP_NORMAL - 4.0, before - (4.0 if before > IAP_NORMAL else 1.0))
+            self.pending_results.append("Neuromuscular blockade given" + (": shivering stopped" if shivering else "")
+                                        + (f"; abdominal wall relaxed (bladder pressure {before:.0f} -> {self.intra_abdominal_pressure:.0f} mmHg)"
+                                           if before > IAP_NORMAL else "") + ".")
+        elif cmd.action == "measure_bladder_pressure":
+            iap = self.intra_abdominal_pressure
+            exam = ("soft abdomen" if iap <= 12 else "distended, firm abdomen" if iap <= 20 else "tense, distended abdomen")
+            grade = ("normal" if iap <= 12 else "grade I intra-abdominal hypertension" if iap <= 15 else
+                     "grade II intra-abdominal hypertension" if iap <= 20 else "grade III intra-abdominal hypertension" if iap <= 25
+                     else "grade IV intra-abdominal hypertension")
+            h = self.hemodynamics
+            app = f"; abdominal perfusion pressure {h.mean_arterial_pressure - iap:.0f} mmHg" if h is not None else ""
+            self.pending_results.append(f"Bladder pressure {iap:.0f} mmHg ({grade}){app}; {exam}.")
+        elif cmd.action == "abdominal_decompression":
+            method = cmd.method or "ng_rectal"
+            before = self.intra_abdominal_pressure
+            drop = {"ng_rectal": 3.0, "paracentesis": 0.55 * max(0.0, before - IAP_NORMAL), "surgical": before - IAP_NORMAL}[method]
+            self.intra_abdominal_pressure = max(IAP_NORMAL, before - drop)
+            label = {"ng_rectal": "Nasogastric and rectal tubes to drainage", "paracentesis": "Bedside paracentesis (ascites drained)",
+                     "surgical": "Surgical decompressive laparotomy"}[method]
+            self.pending_results.append(f"{label}: bladder pressure {before:.0f} -> {self.intra_abdominal_pressure:.0f} mmHg.")
+
+    def _fluid_into_tight_abdomen(self, ml: float) -> None:
+        """With intra-abdominal hypertension, crystalloid leaks into gut wall and peritoneum and raises pressure further."""
+        if ml > 0 and self.intra_abdominal_pressure > IAP_FLUID_THRESHOLD:
+            self.intra_abdominal_pressure = min(40.0, self.intra_abdominal_pressure + IAP_PER_LITRE_FLUID * ml / 1000.0)
+
     def _update_drugs_and_fluids(self, elapsed_s: float) -> None:
+        self._update_care(elapsed_s)
         if self.drugs.active:
             self.drugs.advance(elapsed_s)
-            self.circ.params = self.drugs.apply(self.baseline_params)
+        self._update_chemoreflex(elapsed_s)
+        self.circ.params = self._effective_params()
         if self._crystalloid_excess_ml > 0.5:
             leave = self._crystalloid_excess_ml * (1.0 - math.exp(-elapsed_s / CRYSTALLOID_REDISTRIBUTION_TAU_S))
             self._crystalloid_excess_ml -= leave
@@ -906,7 +996,28 @@ class MCSSimulation:
 
     def _set_baseline(self, **changes: object) -> None:
         self.baseline_params = replace(self.baseline_params, **changes)  # type: ignore[arg-type]
-        self.circ.params = self.drugs.apply(self.baseline_params) if self.drugs.active else self.baseline_params
+        self.circ.params = self._effective_params()
+
+    def _effective_params(self) -> CirculationParams:
+        params = self.drugs.apply(self.baseline_params) if self.drugs.active else self.baseline_params
+        if self._chemo_hr > 0.05 and params.heart_rate > 0.0:
+            params = replace(params, heart_rate=min(180.0, params.heart_rate + self._chemo_hr))
+        return params
+
+    def _update_chemoreflex(self, elapsed_s: float) -> None:
+        """Worsening hypercapnic acidaemia drives the sympathetic system: heart rate climbs as pH falls with a high PaCO2
+        (about +10 bpm per 0.1 pH unit below 7.32, or below the patient's starting pH if that was already low, since the
+        heart rate a patient is built with already reflects their starting gases). Blunted by beta-blockade; not when paced."""
+        self._chemo_clock += elapsed_s
+        target = 0.0
+        if self._chemo_clock >= CHEMO_SETTLE_S:
+            ph, _ = self.acid_base()
+            if self._chemo_ref_ph is None:
+                self._chemo_ref_ph = min(CHEMO_PH_ONSET, ph)
+            if self.hemodynamics is not None and self.gas.paco2 > CHEMO_PACO2_ONSET and self.pacemaker is None:
+                target = min(CHEMO_HR_MAX, CHEMO_HR_PER_PH * max(0.0, self._chemo_ref_ph - ph))
+                target *= self.drugs.beta_block_factor()
+        self._chemo_hr += (target - self._chemo_hr) * (1.0 - math.exp(-elapsed_s / CHEMO_TAU_S))
 
     def run(self, seconds: float) -> None:
         for _ in range(int(round(seconds / self.dt))):
@@ -1083,7 +1194,7 @@ class MCSSimulation:
             waveforms=chunk,
             labs=self.labs_live(),
             crrt=self.crrt.status(self.labs.hemoglobin * 3.0 / 100.0) if self.crrt is not None and self.crrt.state != "stopped" else None,
-            renal=self.renal.status() if self.hemodynamics is not None else None,
+            renal=self.renal.status(iap=self.intra_abdominal_pressure) if self.hemodynamics is not None else None,
             pacemaker=self.pacemaker.status() if self.pacemaker is not None else None,
             cxr_resulted=sum(1 for c in self.cxr_studies if c[2] <= self.time),
             cxr_pending=sum(1 for c in self.cxr_studies if c[2] > self.time),
@@ -1153,6 +1264,8 @@ class MCSSimulation:
                     self.ecmo.add_parallel_oxygenator()
                 elif cmd.action == "remove_parallel_oxygenator":
                     self.ecmo.remove_parallel_oxygenator()
+                elif cmd.action == "check_gas_supply":
+                    self.pending_results.append(self.ecmo.check_gas_supply())
                 else:
                     self.ecmo.air_in_circuit = False
             case SetImpella():
@@ -1336,6 +1449,8 @@ class MCSSimulation:
                 self.labs.on_volume_change(cmd.ml, "blood" if cmd.ml < 0 else "free", c.total_volume)
                 self.renal.chart(cmd.ml)
             case AdministerBolus():
+                if cmd.fluid == "crystalloid":
+                    self._fluid_into_tight_abdomen(cmd.ml)
                 c.add_volume(cmd.ml)
                 self.labs.on_volume_change(cmd.ml, "prbc" if cmd.fluid == "prbc" else "free", c.total_volume)
                 self.renal.chart(cmd.ml)
@@ -1348,6 +1463,7 @@ class MCSSimulation:
                 changes: dict[str, object] = {}
                 if cmd.heart_rate is not None:
                     changes["heart_rate"] = cmd.heart_rate
+                    self._care_targets.pop("hr", None)
                 if cmd.lv_contractility is not None:
                     changes["lv"] = replace(p.lv, ees=cmd.lv_contractility)
                 if cmd.rv_contractility is not None:
@@ -1378,9 +1494,12 @@ class MCSSimulation:
                 if cmd.metabolic_rate is not None:
                     r.vo2_ml_min = 250.0 * cmd.metabolic_rate
                     r.vco2_ml_min = 200.0 * cmd.metabolic_rate
+                    self._care_targets.pop("vo2", None)
                 if cmd.hemoglobin_g_dl is not None:
                     self.labs.set_hemoglobin(cmd.hemoglobin_g_dl)
                     r.hemoglobin = self.labs.hemoglobin
+            case BedsideCare():
+                self._bedside_care(cmd)
             case SetVentilator():
                 r = self.gas.params
                 if cmd.fio2 is not None:
@@ -1441,6 +1560,12 @@ class MCSSimulation:
         s = cmd.severity
         if cmd.fault == "ecmo_membrane_clot" and self.ecmo:
             self.ecmo.membrane_clot = s
+        elif cmd.fault == "oxygenator_thrombosis" and self.ecmo:
+            self.ecmo.oxygenator_thrombus = s
+        elif cmd.fault == "oxygenator_co2_failure" and self.ecmo:
+            self.ecmo.co2_failure = s
+        elif cmd.fault == "sweep_delivery_failure" and self.ecmo:
+            self.ecmo.sweep_delivery_loss = min(0.95, s)
         elif cmd.fault == "vv_cannula_malposition" and self.ecmo:
             # Graded: severity 1 = tips ~close together (35% positional recirculation), 0 = well placed.
             self.ecmo.cannula_malposition = s > 0

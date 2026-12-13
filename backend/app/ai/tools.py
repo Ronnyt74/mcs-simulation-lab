@@ -59,7 +59,7 @@ from .describe import DRUG_LABEL, FLUID_LABEL, fdo2_pct, fmt_rate
 from .guardrails import has_alarm, review
 
 ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai"]
-DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin"]
+DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin"]
 LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport"]
 BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
 FluidType = Literal["crystalloid", "albumin", "prbc"]

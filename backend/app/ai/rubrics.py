@@ -1141,6 +1141,214 @@ def _membrane_not_flow(log: dict, m: dict) -> Result:
     return "pass", ev + ["Blood flow was not used to chase a failing membrane."]
 
 
+# ------------------------------------------------------------------ ECMO teaching case series (Cases 1-6)
+ELSO_DRAINAGE = ("ELSO circuit guidance: drainage-limited flow (chatter, venous pressure beyond about -100 mmHg) is treated by lowering "
+                 "pump speed and fixing the cause (volume, cannula position, intra-abdominal or intrathoracic pressure), not more RPM; "
+                 "very negative inlet pressure causes haemolysis and cavitation.")
+WSACS_IAH = ("WSACS / Abdominal Compartment Society guideline (2013): measure bladder pressure when risk factors exist; IAP > 12 is "
+             "intra-abdominal hypertension, > 20 with new organ dysfunction is abdominal compartment syndrome; avoid positive fluid "
+             "balance, decompress (NG/rectal tubes, paracentesis, neuromuscular blockade) and consider surgical decompression.")
+ELSO_OXY_THROMBUS = ("ELSO circuit guidance: membrane resistance (delta-P / flow) rising, haemolysis and platelet consumption mean "
+                     "oxygenator thrombosis even while gas transfer still looks adequate; plan an elective change and review "
+                     "anticoagulation before the membrane fails.")
+ELSO_RECIRC = ("ELSO VV-ECMO guideline: recirculation (R = (Spre - SvO2)/(Spost - SvO2)) wastes flow, effective flow = flow x (1 - R); "
+               "it rises with RPM and short tip separation; reposition cannulae and treat high cardiac output (fever, agitation) "
+               "rather than adding RPM.")
+ELSO_VA_WEAN = ("ELSO VA-ECMO weaning guidance: a weaning trial judges both ventricles; rising CVP, CVP/PCWP > 0.63, PAPi < 0.9, "
+                "falling MAP - CVP and tachycardia mean RV intolerance; restore support. Isolated RV failure with a recovered LV, "
+                "low PVR and working lungs is bridged with RV support; high PVR or failing lungs keep VA-ECMO.")
+
+
+def _trend_rows(log: dict) -> list[dict]:
+    return log.get("trends", [])
+
+
+def _event_time(log: dict, prefix: str) -> float | None:
+    ev = next((e for e in log.get("scenario_events", []) if e["note"].startswith(prefix)), None)
+    return ev["t_s"] if ev else None
+
+
+def _resistance(row: dict) -> float | None:
+    q, dp = row.get("ecmo_flow"), row.get("delta_p")
+    return dp / q if q and dp is not None and q > 0.3 else None
+
+
+def _thrombosis_resistance(log: dict, m: dict) -> Result:
+    rows = [r for r in _trend_rows(log) if _resistance(r) is not None]
+    if not rows:
+        return "missed", ["No circuit telemetry recorded."]
+    first = _row_after(log, 20.0) or rows[0]
+    r0 = _resistance(first) or 0.0
+    ev = [(f"{fmt_t(first['t_s'])} delta-P {first['delta_p']:.0f} mmHg at {first['ecmo_flow']:.1f} L/min = membrane resistance "
+           f"{r0:.1f} mmHg per L/min (a clean membrane runs about 5-7), while the post-oxygenator saturation is still "
+           f"{first.get('post_sat', 0):.0f}%. Gas transfer is the last thing to fail; resistance, pfHb, LDH and platelets move first.")]
+    exch = _ecmo_actions(log, "exchange_oxygenator")
+    if not exch:
+        worst = max(rows, key=lambda r: _resistance(r) or 0.0)
+        return "missed", ev + [f"No exchange: by {fmt_t(worst['t_s'])} resistance reached {_resistance(worst):.1f} mmHg per L/min "
+                               f"and the post-oxygenator saturation {worst.get('post_sat', 0):.0f}%."]
+    a = exch[0]
+    before = _row_before(log, a["t_s"])
+    ev.append(f"{_act_line(a)} with resistance {(_resistance(before) or 0):.1f} mmHg per L/min.")
+    after = _row_after(log, a["t_s"] + 90.0)
+    if after is not None and _resistance(after) is not None:
+        ev.append(f"{fmt_t(after['t_s'])} after: delta-P {after['delta_p']:.0f} mmHg, flow {after['ecmo_flow']:.1f} L/min "
+                  f"(resistance {_resistance(after):.1f}), post-oxygenator {after.get('post_sat', 0):.0f}%.")
+    return ("pass" if a["t_s"] <= 300 else "partial" if a["t_s"] <= 480 else "missed"), ev
+
+
+def _co2_sweep_after_new_membrane(log: dict, m: dict) -> Result:
+    fix = sorted(_ecmo_actions(log, "exchange_oxygenator") + _ecmo_actions(log, "add_parallel_oxygenator"), key=lambda a: a["t_s"])
+    if not fix:
+        return "missed", ["The CO2-failed membrane was never replaced or supplemented."]
+    a = fix[0]
+    row = _row_before(log, a["t_s"])
+    ev = [(f"{_act_line(a)}: PaCO2 {row.get('paco2', 0):.0f} mmHg on sweep {row.get('ecmo_sweep', 0):g} L/min. The post-oxygenator PCO2 "
+           "had been high while the post PO2 stayed high: the membrane still oxygenated, but no longer cleared CO2 (PO2 tells you "
+           "about O2 transfer, not CO2).")]
+    lower = next((x for x in log["actions"] if x["t_s"] >= a["t_s"] and x["command_type"] == "set_ecmo"
+                  and x["command"].get("sweep_lpm") is not None and x["command"]["sweep_lpm"] <= (row.get("ecmo_sweep") or 10) - 2), None)
+    after = _row_after(log, a["t_s"] + 120.0)
+    if after is not None:
+        ev.append(f"{fmt_t(after['t_s'])}: PaCO2 {after.get('paco2', 0):.0f} mmHg on sweep {after.get('ecmo_sweep', 0):g} L/min.")
+    if lower is None:
+        return "partial", ev + ["Sweep was left at the old high setting on a fresh membrane: PaCO2 falls fast, and a rapid fall after "
+                                "prolonged hypercapnia risks cerebral vasoconstriction. Turn sweep down and lower PaCO2 gradually."]
+    ev.append(_act_line(lower) + ".")
+    return ("pass" if lower["t_s"] - (a["t_s"] + (45.0 if a["command"].get("action") == "exchange_oxygenator" else 30.0)) <= 180 else "partial"), ev
+
+
+def _chatter_no_more_rpm(log: dict, m: dict) -> Result:
+    rows = _trend_rows(log)
+    chatter = [r for r in rows if (r.get("p_ven") or 0) < -150]
+    if not chatter:
+        return "pass", ["Drainage pressure never went beyond -150 mmHg."]
+    r = chatter[0]
+    ev = [(f"{fmt_t(r['t_s'])} drainage pressure {r['p_ven']:.0f} mmHg at {r.get('ecmo_rpm', 0):.0f} RPM, flow {r.get('ecmo_flow', 0):.1f} "
+           "L/min: the vein collapses around the cannula, so more RPM only pulls harder (more negative pressure, haemolysis) "
+           "without more flow.")]
+    up = next((a for a in log["actions"] if a["command_type"] == "set_ecmo" and (a["command"].get("rpm") or 0) > (r.get("ecmo_rpm") or 0) + 100
+               and a["t_s"] >= r["t_s"]), None)
+    down = next((a for a in log["actions"] if a["command_type"] == "set_ecmo" and a["command"].get("rpm") is not None
+                 and a["command"]["rpm"] < (r.get("ecmo_rpm") or 0) - 100 and a["t_s"] >= r["t_s"] - 30), None)
+    if down is not None:
+        after = _row_after(log, down["t_s"] + 30.0)
+        ev.append(_act_line(down) + (f"; {fmt_t(after['t_s'])} drainage {after.get('p_ven', 0):.0f} mmHg, flow {after.get('ecmo_flow', 0):.1f} L/min."
+                                     if after else "."))
+    if up is not None and (down is None or up["t_s"] < down["t_s"]):
+        return "partial", ev + [_act_line(up) + " during chatter."]
+    return ("pass" if down is not None else "partial"), ev
+
+
+def _no_fluid_tight_abdomen(log: dict, m: dict) -> Result:
+    t2 = _event_time(log, "Phase 2")
+    rows = [r for r in _trend_rows(log) if t2 is not None and r["t_s"] >= t2]
+    if t2 is None or not rows:
+        return "pass", ["The second phase was not reached."]
+    peak = max(rows, key=lambda r: r.get("iap") or 0.0)
+    ev = [f"Phase 2: bladder pressure up to {peak.get('iap', 0):.0f} mmHg (abdominal perfusion pressure {peak.get('map', 0) - (peak.get('iap') or 0):.0f})."]
+    boluses = [a for a in log["actions"] if a["t_s"] >= t2 and a["command_type"] in ("administer_bolus", "give_volume") and (a["command"].get("ml") or a["command"].get("volume_ml") or 0) > 0]
+    tight = [a for a in boluses if (_row_before(log, a["t_s"]).get("iap") or 0) > 15]
+    if not tight:
+        return "pass", ev + ["No fluid into a tight abdomen: in intra-abdominal hypertension the cannula is squeezed, not under-filled."]
+    a = tight[0]
+    b, after = _row_before(log, a["t_s"]), _row_after(log, a["t_s"] + 120.0) or {}
+    ev.append(f"{_act_line(a)} with IAP {b.get('iap', 0):.0f}: flow {b.get('ecmo_flow', 0):.1f} -> {after.get('ecmo_flow', 0):.1f} L/min, "
+              f"IAP {b.get('iap', 0):.0f} -> {after.get('iap', 0):.0f} mmHg, urine {b.get('urine_ml_h') or 0:.0f} -> {after.get('urine_ml_h') or 0:.0f} mL/h.")
+    return "missed", ev + ["Fluid may briefly restore console flow, but it raises IAP further and the kidneys pay for it."]
+
+
+def _recirc_math(log: dict, m: dict) -> Result:
+    t_cur = _event_time(log, "2 AM") or 0.0
+    rows = [r for r in _trend_rows(log) if r["t_s"] >= t_cur + 60 and None not in (r.get("recirculation"), r.get("ecmo_flow"), r.get("total_flow"))]
+    if not rows:
+        return "missed", ["No circuit telemetry after the change."]
+    base = _row_before(log, max(t_cur - 1.0, 0.0))
+    cur = rows[0]
+
+    def line(r: dict) -> str:
+        q, rec, co = r["ecmo_flow"], r["recirculation"], max(r.get("total_flow") or 0.1, 0.1)
+        qeff = q * (1 - rec)
+        tx = ""
+        if None not in (r.get("pre_sat"), r.get("post_sat"), r.get("hgb")):
+            tx = f", membrane O2 transfer {q * 1.34 * r['hgb'] * (r['post_sat'] - r['pre_sat']) / 100 * 10:.0f} mL/min"
+        return (f"{fmt_t(r['t_s'])} flow {q:.1f} L/min, R {100 * rec:.0f}%, effective flow {qeff:.2f} L/min, effective flow / CO "
+                f"{100 * qeff / co:.0f}% (CO {co:.1f}), pre-oxygenator {r.get('pre_sat', 0):.0f}%, SpO2 {r.get('spo2', 0):.0f}%{tx}")
+    ev = ([line(base)] if base.get("recirculation") is not None and base.get("total_flow") else []) + [line(cur)]
+    ev.append("More RPM added recirculated (already oxygenated) blood, not effective flow; the higher cardiac output from fever "
+              "dilutes what the circuit delivers. A higher pre-oxygenator saturation with a lower SaO2 is the signature.")
+    fixed = [r for r in rows if r["recirculation"] < 0.25]
+    if fixed:
+        ev.append(line(fixed[0]) + ".")
+        return "pass", ev
+    return "partial", ev + ["Recirculation was never brought below 25%."]
+
+
+def _esmolol_cost(log: dict, m: dict) -> Result:
+    esm = next((a for a in log["actions"] if a["command_type"] == "set_infusion" and a["command"].get("drug") == "esmolol"
+                and (a["command"].get("rate") or a["command"].get("rate_mcg_kg_min") or 0) > 0), None)
+    if esm is None:
+        return "pass", ["Esmolol was not used; heart rate was not traded for O2 delivery."]
+    b, after = _row_before(log, esm["t_s"]), _row_after(log, esm["t_s"] + 180.0) or {}
+    ev = [_act_line(esm) + ".", (f"SpO2 {b.get('spo2', 0):.0f} -> {after.get('spo2', 0):.0f}%, CO {b.get('total_flow', 0):.1f} -> "
+                                 f"{after.get('total_flow', 0):.1f} L/min, DO2I {b.get('do2i', 0):.0f} -> {after.get('do2i', 0):.0f}, "
+                                 f"O2 extraction {b.get('o2er', 0):.0f} -> {after.get('o2er', 0):.0f}%.")]
+    if after.get("do2i") and b.get("do2i") and after["do2i"] < 0.85 * b["do2i"]:
+        return "partial", ev + ["A better saturation number bought with less cardiac output lowers O2 delivery; treat the fever and "
+                                "recirculation first, and use rate control only with DO2 and extraction in view."]
+    return "pass", ev
+
+
+def _vaecmo_do2_math(log: dict, m: dict) -> Result:
+    t0 = _event_time(log, "Over") or 120.0
+    cur = _row_after(log, t0 + 40.0)
+    if cur is None:
+        return "missed", ["No telemetry after the deterioration."]
+    map_, cvp, q = cur.get("map") or 0.0, cur.get("cvp") or 0.0, max(cur.get("total_flow") or 0.1, 0.1)
+    ev = [(f"{fmt_t(cur['t_s'])} MAP {map_:.0f}, CVP {cvp:.0f}, PCWP {cur.get('pcwp', 0):.0f}, pulse pressure {cur.get('pulse_pressure', 0):.0f}, "
+           f"total flow {q:.1f} L/min, Hb {cur.get('hgb', 0):.1f}: DO2I {cur.get('do2i', 0):.0f} mL/min/m2, SVR {(map_ - cvp) / q * 80:.0f} "
+           f"dyn·s·cm-5, mean perfusion pressure (MAP - CVP) {map_ - cvp:.0f} mmHg. A MAP on target with a low DO2 and a distending LV "
+           "is not adequate support.")]
+    end = _trend_rows(log)[-1]
+    ev.append(f"{fmt_t(end['t_s'])} end: DO2I {end.get('do2i', 0):.0f}, PCWP {end.get('pcwp', 0):.0f}, MAP - CVP "
+              f"{(end.get('map') or 0) - (end.get('cvp') or 0):.0f}, lactate {end.get('lactate', 0):.1f}.")
+    ok_do2 = (end.get("do2i") or 0) >= 1.1 * (cur.get("do2i") or 0)
+    ok_lv = (end.get("pcwp") or 99) <= (cur.get("pcwp") or 0) - 5
+    status = "pass" if ok_do2 and ok_lv else "partial" if ok_do2 or ok_lv else "missed"
+    if not ok_lv:
+        ev.append("The LV stayed distended: more ECMO flow raises afterload; unload the LV (ECPELLA or vent).")
+    if not ok_do2:
+        ev.append("O2 delivery did not improve: haemoglobin (and the bleeding behind it) was the missing term.")
+    return status, ev
+
+
+def _wean_rv_math(log: dict, m: dict) -> Result:
+    rows = [r for r in _trend_rows(log) if r["t_s"] < 900 and r.get("ecmo_flow") is not None and r.get("cvp") is not None]
+    if not rows:
+        return "missed", ["No telemetry recorded."]
+    full = rows[min(20, len(rows) - 1)]
+    low = min(rows, key=lambda r: r["ecmo_flow"])
+
+    def line(r: dict, tag: str) -> str:
+        cvp, pcwp = r.get("cvp") or 0.0, r.get("pcwp") or 0.1
+        return (f"{tag} {fmt_t(r['t_s'])} flow {r['ecmo_flow']:.1f} L/min: MAP {r.get('map', 0):.0f}, HR {r.get('hr', 0):.0f}, CVP {cvp:.0f}, "
+                f"PCWP {pcwp:.0f}, CVP/PCWP {cvp / max(pcwp, 1):.2f}, PA {r.get('pa_sys', 0):.0f}/{r.get('pa_dia', 0):.0f}, "
+                f"PAPi {r.get('papi') or 0:.2f}, MAP - CVP {(r.get('map') or 0) - cvp:.0f}")
+    ev = [line(full, "Full support:")]
+    if low["ecmo_flow"] > 2.5:
+        return "partial", ev + ["The flow was not brought low enough to test the RV (trial to about 1.5 L/min under echo)."]
+    ev.append(line(low, "Low flow:"))
+    ev.append("The LV looked better, but the RV could not take the returned venous blood: CVP climbed, PAPi fell below 0.9 and "
+              "CVP/PCWP rose above 0.63 while the wedge stayed low (preload intolerant, not preload deficient). A normal lactate in a "
+              "short trial does not clear him. Had the PVR been high (about 6.5 WU) or the lungs failing, continuing VA-ECMO rather "
+              "than isolated RV support would be the answer.")
+    back = next((r for r in rows if r["t_s"] > low["t_s"] and r["ecmo_flow"] >= 3.5), None)
+    if back is None:
+        return "missed", ev + ["Support was not restored after the RV failed."]
+    ev.append(f"Support restored at {fmt_t(back['t_s'])} ({fmt_duration(back['t_s'] - low['t_s'])} after the lowest flow).")
+    return ("pass" if back["t_s"] - low["t_s"] <= 420 else "partial"), ev
+
+
 SCENARIO_EXTRAS: dict[str, list[RubricItem]] = {
     "vv_ecmo_oxygenation_limits": [
         RubricItem("vv_second_oxygenator", "Add a second oxygenator in parallel only when flow outruns one membrane's rated flow",
@@ -1155,5 +1363,33 @@ SCENARIO_EXTRAS: dict[str, list[RubricItem]] = {
     "preset_vv_hypercapnia_sweep": [
         RubricItem("vv_co2_sweep_first", "Treat the high PaCO2 with sweep gas, not blood flow", ELSO_CO2, "perfusionist",
                    "Device & Circuit Management", _co2_with_sweep_not_flow),
+    ],
+    "preset_vv_oxygenator_thrombosis": [
+        RubricItem("oxy_thrombus_resistance", "Read membrane resistance (delta-P / flow) and change the oxygenator before gas transfer fails",
+                   ELSO_OXY_THROMBUS, "perfusionist", "Device & Circuit Management", _thrombosis_resistance),
+    ],
+    "preset_vv_co2_clearance_failure": [
+        RubricItem("co2_sweep_after_membrane", "After a new membrane, turn the sweep down and lower PaCO2 gradually",
+                   ELSO_CO2, "perfusionist", "Device & Circuit Management", _co2_sweep_after_new_membrane),
+    ],
+    "vv_drainage_chatter_volume_vs_abdomen": [
+        RubricItem("chatter_no_more_rpm", "Treat drainage chatter by lowering RPM, not raising it", ELSO_DRAINAGE, "perfusionist",
+                   "Device & Circuit Management", _chatter_no_more_rpm),
+        RubricItem("no_fluid_tight_abdomen", "No fluid into a tight abdomen; decompress instead", WSACS_IAH, "physician",
+                   "Hemodynamic Recognition", _no_fluid_tight_abdomen),
+    ],
+    "vv_recirculation_or_high_output": [
+        RubricItem("recirc_effective_flow", "Work out recirculation and effective flow, and bring R down", ELSO_RECIRC, "perfusionist",
+                   "Hemodynamic Recognition", _recirc_math),
+        RubricItem("esmolol_do2_cost", "Weigh rate control against O2 delivery", ELSO_DO2, "physician",
+                   "Hemodynamic Recognition", _esmolol_cost),
+    ],
+    "va_ecmo_postcardiotomy_persistent_shock": [
+        RubricItem("vaecmo_do2_svr_mpp", "Pressure is not perfusion: restore O2 delivery and unload the LV", ELSO_DO2, "physician",
+                   "Hemodynamic Recognition", _vaecmo_do2_math),
+    ],
+    "va_ecmo_weaning_rv_failure": [
+        RubricItem("wean_rv_indices", "Judge the RV on the trial (CVP, PAPi, CVP/PCWP) and restore support", ELSO_VA_WEAN, "physician",
+                   "Hemodynamic Recognition", _wean_rv_math),
     ],
 }

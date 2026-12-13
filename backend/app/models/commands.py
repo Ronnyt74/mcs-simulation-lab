@@ -42,10 +42,11 @@ class AdjustCannula(_Cmd):
 
 class EcmoCircuitAction(_Cmd):
     """Circuit procedures: emergency oxygenator exchange (~45 s off pump), de-air after an air lock, splice a second
-    oxygenator in parallel (~30 s off pump; each then carries half the flow) or take the parallel one out."""
+    oxygenator in parallel (~30 s off pump; each then carries half the flow) or take the parallel one out, or trace the
+    sweep gas path (wall gas, blender, flowmeter, line, oxygenator inlet and exhaust) and fix what is correctable."""
 
     type: Literal["ecmo_circuit_action"] = "ecmo_circuit_action"
-    action: Literal["exchange_oxygenator", "deair_circuit", "add_parallel_oxygenator", "remove_parallel_oxygenator"]
+    action: Literal["exchange_oxygenator", "deair_circuit", "add_parallel_oxygenator", "remove_parallel_oxygenator", "check_gas_supply"]
 
 
 class SetImpella(_Cmd):
@@ -288,14 +289,15 @@ class SetInfusion(_Cmd):
     """Start, titrate or stop (rate 0) an infusion.
 
     ``rate`` is in the drug's own unit: mcg/kg/min (norepinephrine 0-1, dobutamine 0-20,
-    epinephrine 0-0.5), units/min (vasopressin 0-0.1), units/kg/hr (heparin 0-40) or mg/kg/hr
-    (bivalirudin 0-0.5).
+    epinephrine 0-0.5, milrinone 0-0.75, esmolol 0-300), units/min (vasopressin 0-0.1), units/kg/hr (heparin 0-40),
+    mg/kg/hr (bivalirudin 0-0.5) or ppm (inhaled nitric oxide 0-40).
     ``rate_mcg_kg_min`` is the older name, still accepted.
     """
 
     type: Literal["set_infusion"] = "set_infusion"
-    drug: Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin"]
-    rate: float | None = Field(default=None, ge=0, le=40)
+    drug: Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin",
+                  "milrinone", "esmolol", "inhaled_nitric_oxide"]
+    rate: float | None = Field(default=None, ge=0, le=300)
     rate_mcg_kg_min: float | None = Field(default=None, ge=0, le=20)
 
     @model_validator(mode="after")
@@ -328,6 +330,22 @@ class SetPatient(_Cmd):
     variability: float | None = Field(default=None, ge=0, le=2, description="Physiological HR/BP variability (0 = metronome, 1 = default).")
     metabolic_rate: float | None = Field(default=None, ge=0.5, le=2.5, description="O2 consumption / CO2 production vs rest (1 = 250 / 200 mL/min).")
     hemoglobin_g_dl: float | None = Field(default=None, ge=4, le=18, description="Set haemoglobin at constant blood volume (instructor / scripted).")
+
+
+class BedsideCare(_Cmd):
+    """Bedside nursing / physician measures that change O2 demand or abdominal pressure.
+
+    fever_control: antipyretic + active cooling (fever-driven O2 demand and heart rate fall over a few minutes).
+    deepen_sedation: more sedation / analgesia (less sympathetic drive and O2 demand, slight vasodilation).
+    neuromuscular_blockade: paralysis (stops shivering, lowers O2 demand and abdominal pressure).
+    measure_bladder_pressure: transduce bladder pressure (intra-abdominal pressure) with an abdominal exam.
+    abdominal_decompression: nasogastric / rectal decompression, paracentesis or surgical decompression.
+    """
+
+    type: Literal["bedside_care"] = "bedside_care"
+    action: Literal["fever_control", "deepen_sedation", "neuromuscular_blockade", "measure_bladder_pressure", "abdominal_decompression"]
+    method: Literal["ng_rectal", "paracentesis", "surgical"] | None = Field(
+        default=None, description="abdominal_decompression only (default ng_rectal).")
 
 
 class SetVentilator(_Cmd):
@@ -387,6 +405,9 @@ class InjectFault(_Cmd):
     type: Literal["inject_fault"] = "inject_fault"
     fault: Literal[
         "ecmo_membrane_clot",
+        "oxygenator_thrombosis",
+        "oxygenator_co2_failure",
+        "sweep_delivery_failure",
         "vv_cannula_malposition",
         "iabp_helium_leak",
         "iabp_trigger_loss",
@@ -452,6 +473,7 @@ Command = Annotated[
     | SetInfusion
     | SetPatient
     | SetVentilator
+    | BedsideCare
     | DrawABG
     | OrderLabPanel
     | OrderCXR

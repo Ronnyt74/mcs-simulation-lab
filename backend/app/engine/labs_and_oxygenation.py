@@ -75,6 +75,7 @@ PRODUCT_ML = {"prbc": PRBC_UNIT_ML, "platelets": PLATELET_UNIT_ML, "ffp": FFP_UN
 # Kinetics (s)
 ANTICOAG_TAU_S = 600.0
 PFHB_CLEAR_TAU_S = 1800.0
+OXY_THROMBUS_PFHB_GEN = 3.7  # mg/dL per minute at full oxygenator thrombus burden
 LDH_TAU_S = 600.0
 BILI_TAU_S = 2400.0
 K_TAU_S = 90.0
@@ -176,6 +177,13 @@ class LabEngine:
         self._suction_s = 0.0
 
     # ------------------------------------------------------------ setup
+    def seed_hemolysis(self, pfhb: float | None = None, ldh: float | None = None) -> None:
+        """Start a case with haemolysis already under way (markers then follow the live sources)."""
+        if pfhb is not None:
+            self.pfhb = pfhb
+        if ldh is not None:
+            self.ldh = ldh
+
     def configure(self, weight_kg: float, sex: str, hemoglobin: float | None = None, platelets: float | None = None) -> None:
         self.weight_kg = weight_kg
         self.sex = sex
@@ -318,6 +326,8 @@ class LabEngine:
             gen += 0.15 * (-80.0 - sim.ecmo.mean_inlet)
         if sim.hm3 is not None:
             gen += 6.0 * sim.hm3.thrombus_burden
+        if sim.ecmo is not None and sim.ecmo.flow_lpm > 0.2:
+            gen += OXY_THROMBUS_PFHB_GEN * sim.ecmo.thrombus_burden  # shear across a thrombosed oxygenator
         if sim.impella_rp is not None and sim.impella_rp.suction:
             gen += 8.0
         for vad in (sim.rvad, sim.temp_lvad):
@@ -359,6 +369,8 @@ class LabEngine:
         # Platelets: slow circuit consumption, faster with haemolysis / pump thrombus; HIT drops them fast.
         consumption_per_h = (0.03 if sim.ecmo is not None else 0.0) + (0.02 if sim.impella is not None else 0.0)
         consumption_per_h += 0.002 * free_hb_excess
+        if sim.ecmo is not None:
+            consumption_per_h += 0.4 * sim.ecmo.thrombus_burden  # platelets consumed on oxygenator thrombus
         self.plt_amount *= math.exp(-consumption_per_h * dt / 3600.0)
         if self.hit:
             floor = self._plt_hit_floor if self._plt_hit_floor is not None else 0.4 * self.plt_amount
@@ -436,11 +448,14 @@ class LabEngine:
             c_post = oxygen_content(hb, saturation(post), post)
             pvco2 = max(g.paco2, 5.0) + 6.0
             flow = max(e.flow_lpm, 0.0)
-            post_pco2 = pvco2 * flow / (flow + 0.9 * e.sweep_lpm) if flow > 0.05 else pvco2
+            # Post-membrane PCO2 follows what the membrane actually clears (equivalent ventilation), not the sweep setting.
+            post_pco2 = pvco2 * flow / (flow + e.co2_clearance_lpm()) if flow > 0.05 else pvco2
             return {"pre_po2": round(pre), "pre_so2": round(saturation(pre), 3), "pre_pco2": round(pvco2),
                     "post_po2": round(post), "post_so2": round(saturation(post), 3), "post_pco2": round(max(post_pco2, 12.0)),
                     "o2_transfer_ml_min": round(flow * (c_post - c_pre) * 10.0), "flow_lpm": round(flow, 2),
-                    "sweep_lpm": e.sweep_lpm, "fdo2": e.fio2, "delta_p": round(e.transmembrane_pressure)}
+                    "sweep_lpm": e.sweep_lpm, "fdo2": e.fio2, "delta_p": round(e.transmembrane_pressure),
+                    "pre_membrane_pressure": round(e.mean_pre), "post_membrane_pressure": round(e.mean_post),
+                    "resistance_mmhg_per_lpm": round(e.transmembrane_pressure / flow, 1) if flow > 0.3 else None}
         if panel == "oxygen_transport":
             tr = self.transport
             if tr is None:

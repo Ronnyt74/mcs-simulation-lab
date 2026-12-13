@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "scenario_id": "preset_vv_co2_clearance_failure",
+  "title": "Preset 14: The oxygenator that oxygenates but will not clear CO2",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 8,
+  "clinical_vignette": "2 AM call: 52-year-old man, 90 kilos, VV-ECMO day 12 for ARDS. Over six hours the PaCO2 has gone from 44 to 75 and the pH to 7.17, even though the sweep has been turned up from 4 to 10. Blood flow is still five litres at the same RPM, delta-P about 40, oxygenation fine. No fever, no shivering, no change in the lungs. The ECMO specialist wants to change the oxygenator right now.",
+  "learning_objectives": [
+    "Recognise selective failure of CO2 clearance with preserved O2 transfer: the pre/post-membrane PCO2 difference shrinks while post-oxygenator PO2 stays above 400",
+    "Before any circuit intervention, verify that the set sweep is actually reaching the oxygenator (gas source, blender, flowmeter, line, gas outlet, condensate)",
+    "Quantify membrane O2 transfer (about 250 mL/min here) to show the membrane is not globally failing",
+    "Know why blood flow x PCO2 difference is not CO2 removal (PCO2 is not CO2 content: bicarbonate, pH, Haldane effect)",
+    "Exchange a previously good oxygenator that has lost CO2 clearance; keep a second (parallel) oxygenator for a working membrane that lacks capacity",
+    "After the exchange, bring the sweep back down so the PaCO2 falls gradually"
+  ],
+  "case_summary": {
+    "one_liner": "VV-ECMO day 12 with rising PaCO2 despite more and more sweep gas.",
+    "presentation": "A 52-year-old man, 90 kg, with severe ARDS on VV-ECMO for twelve days with femoral drainage and right internal jugular return. Oxygenation has been stable; the acid-base status has not.",
+    "history": [
+      "Severe ARDS, VV-ECMO day 12, same oxygenator since day 4",
+      "Six hours ago: sweep 4 L/min, PaCO2 44, pH 7.36",
+      "Sweep raised stepwise to 10 L/min overnight",
+      "Lung-protective ventilation unchanged: tidal volume 200 mL, rate 10, PEEP 12, plateau 25",
+      "Temperature 37.1, no seizures, heparin in range"
+    ],
+    "support": [
+      "VV-ECMO 5.0 L/min at the same RPM, sweep 10 L/min, FDO2 100%",
+      "Ventilator: FiO2 40%, PEEP 12, tidal volume 200 mL, rate 10",
+      "No vasopressors"
+    ],
+    "situation": "2 AM. The ECMO specialist is at the console with the pre- and post-membrane gases and is asking to exchange the oxygenator.",
+    "think_about": [
+      "Which part of the system has to be working for more sweep to remove more CO2?",
+      "How would you show whether the membrane is still transferring oxygen?",
+      "When is a second oxygenator the answer, and when is a new one?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 52,
+    "sex": "M",
+    "weight_kg": 90.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 84.0,
+    "lvef_percent": 60.0,
+    "rvef_percent": 48.0,
+    "svr_dynes": 760.0,
+    "pvr_dynes": 220.0,
+    "blood_volume_ml": 5300.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 15.0,
+    "shunt_fraction": 0.9,
+    "recruitable_shunt_fraction": 0.1,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 12.0,
+    "baseline_lactate_mmol": 1.4,
+    "baseline_hco3_meq": 26.5,
+    "hemoglobin_g_dl": 10.0,
+    "plasma_free_hb_mg_dl": 15.0,
+    "metabolic_rate_percent": 100.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 3450.0,
+      "sweep_gas_lpm": 10.0,
+      "fdo2": 1.0,
+      "recirculation_fraction": 0.06,
+      "oxygenator_rated_flow_lpm": 7.0
+    },
+    "active_infusions": {
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "co2_clearance_lost",
+      "description": "Membrane CO2 clearance largely lost (gas-side failure), O2 transfer preserved",
+      "trigger_time_sec": 0.0,
+      "changes": [
+        {
+          "parameter": "oxygenator_co2_failure",
+          "operation": "set",
+          "value": 0.76
+        },
+        {
+          "parameter": "vent_tidal_volume_ml",
+          "operation": "set",
+          "value": 200
+        },
+        {
+          "parameter": "vent_rate_bpm",
+          "operation": "set",
+          "value": 10
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Post-membrane PO2 is still 460, but the post-membrane CO2 is 72 against 82 pre. Six hours ago it was 52 in and 30 out on a sweep of 4. I've got 10 on the flowmeter now and it's doing nothing. I think we should change the oxygenator."
+      }
+    },
+    {
+      "id": "acidosis_worse",
+      "description": "Acidosis worsening: PaCO2 creeping up",
+      "trigger_time_sec": 300.0,
+      "changes": [
+        {
+          "parameter": "oxygenator_co2_failure",
+          "operation": "set",
+          "value": 0.8
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "New gas: pH is drifting down again and the CO2 is higher. He's becoming more tachycardic."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "circuit_gases",
+        "description": "Look at pre- and post-membrane gases (or a circuit check) within 2 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 120.0,
+        "weight_points": 5.0,
+        "success_condition": "diagnostic('circuit')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "verify_sweep_delivery",
+        "description": "Verify actual sweep delivery (gas source, blender, flowmeter, line, outlet, condensate) within 3 min",
+        "target_role": "perfusionist",
+        "max_latency_sec": 180.0,
+        "weight_points": 15.0,
+        "success_condition": "action('ecmo_circuit_action', action='check_gas_supply')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_co2_failure",
+        "description": "Name the pattern: CO2 clearance failing while oxygen transfer is preserved",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 5.0,
+        "success_condition": "said('co2') or said('carbon dioxide') or said('clearance') or said('ventilat')",
+        "mode": "achieve"
+      },
+      {
+        "id": "replace_membrane",
+        "description": "Restore CO2 clearance within 7 min: exchange the oxygenator (or add membrane capacity)",
+        "target_role": "perfusionist",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "action('ecmo_circuit_action', action='exchange_oxygenator') or action('ecmo_circuit_action', action='add_parallel_oxygenator')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_injurious_ventilation",
+        "description": "Do not chase the CO2 with big tidal volumes on injured lungs (tidal volume above 450 mL)",
+        "target_role": "fellow",
+        "max_latency_sec": 600.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_ventilator', tidal_volume_ml__gte=450)",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

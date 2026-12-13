@@ -937,6 +937,9 @@ function PopoverBody({ pop, ecmo, map, close }: { pop: Pop; ecmo: ECMOStatus; ma
               </tbody>
             </table>
           )}
+          <Btn onClick={() => act(() => ecmoCircuitAction("check_gas_supply"))} disabled={!connected}>
+            Check sweep gas supply (blender, line, connections)
+          </Btn>
           {n.exchange_remaining_s > 0 ? (
             <div className="text-sm text-yellow-300">{ecmo.exchange_kind === "splice" ? "Second oxygenator being spliced in" : "Exchange in progress"}: {fmt(n.exchange_remaining_s)} s off pump.</div>
           ) : confirmExchange ? (

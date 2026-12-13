@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DRUG_LIMITS, DRUGS, type Drug } from "@/lib/telemetry";
+import { DRUG_LIMITS, DRUGS, type BedsideCareAction, type DecompressionMethod, type Drug } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 
 function InfusionRow({ drug }: { drug: Drug }) {
@@ -56,6 +56,54 @@ function InfusionRow({ drug }: { drug: Drug }) {
   );
 }
 
+const CARE: { action: BedsideCareAction; label: string; hint: string }[] = [
+  { action: "fever_control", label: "Fever control", hint: "Antipyretic + active cooling" },
+  { action: "deepen_sedation", label: "Deepen sedation", hint: "Less drive and O2 demand" },
+  { action: "neuromuscular_blockade", label: "Neuromuscular blockade", hint: "Stops shivering, eases a tight abdomen" },
+  { action: "measure_bladder_pressure", label: "Measure bladder pressure", hint: "Intra-abdominal pressure + exam" },
+];
+
+const DECOMPRESS: { method: DecompressionMethod; label: string }[] = [
+  { method: "ng_rectal", label: "NG / rectal tube" },
+  { method: "paracentesis", label: "Paracentesis" },
+  { method: "surgical", label: "Surgical decompression" },
+];
+
+function BedsideCareRow({ connected }: { connected: boolean }) {
+  const bedsideCare = useSimStore((s) => s.bedsideCare);
+  return (
+    <div className="space-y-2 border-t border-white/10 pt-3">
+      <span className="text-sm font-semibold">Bedside care</span>
+      <div className="flex flex-wrap gap-2">
+        {CARE.map((c) => (
+          <button
+            key={c.action}
+            disabled={!connected}
+            title={c.hint}
+            onClick={() => bedsideCare(c.action)}
+            className="rounded bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white enabled:hover:bg-sky-600 disabled:opacity-40"
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-white/60">Abdominal decompression:</span>
+        {DECOMPRESS.map((d) => (
+          <button
+            key={d.method}
+            disabled={!connected}
+            onClick={() => bedsideCare("abdominal_decompression", d.method)}
+            className="rounded border border-white/30 px-3 py-1 text-sm text-white enabled:hover:bg-white/10 disabled:opacity-40"
+          >
+            {d.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function BedsideInfusionsPanel() {
   const [open, setOpen] = useState(true);
   const giveBolus = useSimStore((s) => s.giveBolus);
@@ -87,6 +135,7 @@ export default function BedsideInfusionsPanel() {
           {DRUGS.map((d) => (
             <InfusionRow key={d} drug={d} />
           ))}
+          <BedsideCareRow connected={connected} />
           {lastReply && (
             <p className={`text-sm ${lastReply.ok ? "text-emerald-400" : "text-red-400"}`}>
               {lastReply.ok ? "✓ " : "✗ "}
