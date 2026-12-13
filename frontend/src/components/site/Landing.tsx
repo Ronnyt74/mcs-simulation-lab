@@ -21,7 +21,7 @@ const ROLES = [
 ];
 
 const STEPS = [
-  { n: "1", title: "Pick a case", text: "Browse the case library and read the one-line summary." },
+  { n: "1", title: "Pick a case", text: "Choose a level (Foundations to Masterclass), filter by device, and read the one-line summary." },
   { n: "2", title: "Brief the team", text: "Read the case briefing together. The patient's clock starts only when you press Begin case." },
   { n: "3", title: "Run the crisis", text: "Read the monitor, work the consoles, talk to the AI team. The physiology responds to every change." },
   { n: "4", title: "Debrief", text: "End the drill to get a timeline, a critical-action checklist and coaching tied to published guidance." },
@@ -68,7 +68,7 @@ export default function Landing({ scenarioCount }: { scenarioCount: number }) {
           <ProductShowcase />
         </div>
         <dl className="mx-auto mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-white/10 pt-6 text-center">
-          <Stat k={scenarioCount ? String(scenarioCount) : "18"} v="ready-made cases" />
+          <Stat k={scenarioCount ? String(scenarioCount) : "40+"} v="cases in four levels" />
           <Stat k="8" v="people per room" />
           <Stat k="30 Hz" v="live telemetry" />
         </dl>

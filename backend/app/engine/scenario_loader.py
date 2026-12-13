@@ -33,6 +33,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.engine.case_catalog import library_tags
 from app.engine.circulation import CirculationParams, LumpedCirculation
 from app.engine.devices.impella import PURGE_VISCOSITY
 from app.engine.expressions import TELEMETRY_VARIABLES, Expression, compile_expression
@@ -679,6 +680,7 @@ def scenario_catalog(directory: Path = SCENARIO_DIR) -> list[dict[str, Any]]:
             "learning_objectives": sc.learning_objectives,
             "patient": {"age_years": sc.identity.age_years, "sex": sc.identity.sex, "weight_kg": sc.identity.weight_kg},
             "case_summary": sc.case_summary.model_dump() if sc.case_summary else None,
+            **library_tags(sid, devices, defn.difficulty if defn else None),
         })
     return out
 
