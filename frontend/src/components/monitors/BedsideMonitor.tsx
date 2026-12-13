@@ -51,11 +51,8 @@ function Box({
 /** Numerics refresh from the throttled store (4 Hz); the canvas never depends on them. */
 function Numerics() {
   const v = useSimStore((s) => s.readouts?.vitals);
-  const p = useSimStore((s) => s.readouts?.profile);
-  const openProfile = useSimStore((s) => s.setProfileOpen);
-  const onMcs = p?.flow_basis === "native_plus_devices";
   return (
-    <div className="grid h-full grid-rows-5">
+    <div className="grid h-full grid-rows-4">
       <Box label="HR" unit="bpm" color={TRACE_COLORS.ecg} main={v ? String(v.heart_rate) : dash} tag={v?.paced ? "PACED" : undefined} />
       <Box
         label="ABP"
@@ -72,16 +69,6 @@ function Numerics() {
         sub={v ? `(${v.pa_mean})  PCWP ${v.pcwp}` : undefined}
       />
       <Box label="CVP" unit="mmHg" color={TRACE_COLORS.cvp} main={v ? String(v.cvp) : dash} />
-      <Box
-        label="CO / CI"
-        unit="L/min · /m²"
-        color={CO_COLOR}
-        tag={onMcs ? "TOTAL" : undefined}
-        main={p ? `${p.total_flow_lpm.toFixed(1)}/${p.cardiac_index.toFixed(1)}` : dash}
-        sub={p ? `SVR ${p.svr}` : undefined}
-        onClick={() => openProfile(true)}
-        title={onMcs ? "Total systemic flow (native + pump). Click for the full CO / CI / SVR profile." : "Click for the full CO / CI / SVR profile."}
-      />
     </div>
   );
 }
@@ -94,6 +81,9 @@ function OxygenationBar() {
   const hm3 = useSimStore((s) => s.readouts?.heartmate3);
   const renal = useSimStore((s) => s.readouts?.renal);
   const pacer = useSimStore((s) => s.readouts?.pacemaker);
+  const p = useSimStore((s) => s.readouts?.profile);
+  const openProfile = useSimStore((s) => s.setProfileOpen);
+  const onMcs = p?.flow_basis === "native_plus_devices";
   const c = TRACE_COLORS.spo2;
   return (
     <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-t border-white/15 px-4 py-2" style={{ color: c }}>
@@ -109,6 +99,19 @@ function OxygenationBar() {
         <div className="text-xs font-semibold">SpO₂ lower body</div>
         <div className="font-mono text-2xl tabular-nums">{v ? `${v.spo2_lower_body}%` : dash}</div>
       </div>
+      <button
+        onClick={() => openProfile(true)}
+        title={onMcs ? "Total systemic flow (native + pump). Click for the full CO / CI / SVR profile." : "Click for the full CO / CI / SVR profile."}
+        className="rounded border border-white/15 px-3 py-1 text-left hover:bg-white/[0.08]"
+        style={{ color: CO_COLOR }}
+      >
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          CO / CI <span className="font-normal opacity-60">L/min · /m²</span>
+          {onMcs && <span className="rounded bg-white/15 px-1 text-[10px]">TOTAL</span>}
+        </div>
+        <div className="font-mono text-3xl tabular-nums">{p ? `${p.total_flow_lpm.toFixed(1)}/${p.cardiac_index.toFixed(1)}` : dash}</div>
+        <div className="font-mono text-sm tabular-nums opacity-85">SVR {p ? p.svr : dash}</div>
+      </button>
       <div className="ml-auto flex gap-6 text-white/80">
         {ecmo && (
           <div className="font-mono text-sm leading-5">
