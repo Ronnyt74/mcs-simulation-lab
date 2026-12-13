@@ -237,7 +237,8 @@ def test_admin_token_and_readiness(client: TestClient, monkeypatch: pytest.Monke
     ready = {r["key"]: r for r in client.get("/api/cme/admin/readiness").json()}
     assert ready["objectives"]["done"] and not ready["accredited"]["done"] and ready["accredited"]["owner"] == "provider"
     audit = client.get("/api/cme/admin/audit").json()
-    assert any(t["name"] == "Impella" for row in audit for t in row["trade_names"])
+    # Generic device names only in learner-facing text (Ronny's CME decision).
+    assert audit and all(row["trade_names"] == [] for row in audit), [r for r in audit if r["trade_names"]]
     monkeypatch.setenv("CME_ADMIN_TOKEN", "s3cret")
     assert client.get("/api/cme/admin/readiness").status_code == 401
     assert client.get("/api/cme/admin/readiness", headers={"X-CME-Admin": "s3cret"}).status_code == 200

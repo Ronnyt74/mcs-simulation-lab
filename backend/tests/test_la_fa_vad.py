@@ -1,4 +1,4 @@
-"""Percutaneous transseptal left atrial-to-femoral artery centrifugal VAD (TandemHeart-type, generic LA_FA_Transseptal):
+"""Percutaneous transseptal left atrial-to-femoral artery centrifugal VAD (LA-FA, generic LA_FA_Transseptal):
 LA unloading, afterload, RV / preload dependence, transseptal cannula migration (right-to-left shunt), limb ischaemia,
 infusate, circuit oxygenator, commands, voice orders, imaging text and the Preset 15 debrief."""
 

@@ -3,7 +3,7 @@
 Every value here is computed from the running physiology; nothing is scripted.
 
 Oxygen transport (each beat, from the gas-exchange and flow state)
-    Q_total = native aortic-valve output + VA-ECMO arterial return + Impella + LVAD flow   (L/min)
+    Q_total = native aortic-valve output + VA-ECMO arterial return + microaxial pump + LVAD flow   (L/min)
     CaO2  = 1.34 * Hb * SaO2 + 0.0031 * PaO2        (mL O2/dL; flow-weighted upper/lower body on femoral VA)
     CvO2  = 1.34 * Hb * SvO2 + 0.0031 * PvO2
     DO2I  = Q_total * CaO2 * 10 / BSA               (critical < 280 mL/min/m2)

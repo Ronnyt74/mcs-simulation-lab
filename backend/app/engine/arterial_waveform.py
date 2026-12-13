@@ -16,7 +16,7 @@ lines differ case to case. This module adds, on top of the modelled aortic-root 
 
 Device effects come through unchanged because every term is proportional to the pulsatile part of
 the modelled pressure, and the reflected wave is shaped by native ejection: a closed aortic valve on
-full VA-ECMO / HM3 support has no reflected wave. Reflection is reduced while an IABP pumps, so the
+full VA-ECMO / durable LVAD support has no reflected wave. Reflection is reduced while an IABP pumps, so the
 textbook timing waveforms stay readable.
 
 The profile is chosen deterministically from the case id (seeded) and the virtual patient (age, sex,

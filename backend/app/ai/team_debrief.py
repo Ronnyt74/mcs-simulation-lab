@@ -116,7 +116,7 @@ def team_comms_report(session: dict) -> TeamCommsReport | None:
         if unable:
             strengths.append(f"{unable} order(s) were declined with \"Can't do\" instead of left hanging: speaking up is good CRM.")
     else:
-        improvements.append("No directed orders between teammates: name the person for each task (\"Fellow, take the Impella\").")
+        improvements.append("No directed orders between teammates: name the person for each task (\"Fellow, take the microaxial pump\").")
     if callouts:
         if responses:
             strengths.append(f"{len(responses)}/{len(callouts)} callouts got an \"On it\" (median {_s(_median(responses))}).")

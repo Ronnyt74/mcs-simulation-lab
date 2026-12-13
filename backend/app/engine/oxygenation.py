@@ -8,7 +8,7 @@ realistic when well-oxygenated ECMO return mixes with native blood.
 
 * Lungs: shunt-fraction model. End-capillary PO2 = alveolar PO2 from the alveolar
   gas equation; a fraction ``shunt`` of pulmonary flow bypasses ventilated alveoli.
-* VA-ECMO (femoral return): blood ejected by the LV (aortic valve + Impella/LVAD)
+* VA-ECMO (femoral return): blood ejected by the LV (aortic valve + microaxial pump/LVAD)
   reaches the aortic root first and preferentially perfuses the upper body
   (coronaries, right arm, brain). Retrograde ECMO flow supplies the rest. When a
   recovering LV ejects poorly oxygenated blood from injured lungs, the right

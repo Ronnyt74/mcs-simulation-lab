@@ -201,9 +201,9 @@ TEAM_GAP = Gap(
 DEVICE_REFS: dict[str, tuple[str, ...]] = {
     "VA-ECMO": ("elso_va",),
     "VV-ECMO": ("elso_vv",),
-    "Impella": ("ishlt_2023", "danger_shock"),
+    "Microaxial pump": ("ishlt_2023", "danger_shock"),
     "IABP": ("trost_iabp",),
-    "HeartMate 3": ("momentum3", "ishlt_2023"),
+    "Durable LVAD": ("momentum3", "ishlt_2023"),
     "Temporary VAD / BiVAD": ("ishlt_2023",),
     "LA-FA VAD": ("ishlt_2023",),
 }
@@ -234,7 +234,7 @@ ITEM_BANK: dict[str, tuple[Item, ...]] = {
            "and a high wedge is LV distension: unload the LV and avoid extra flow and afterload.",
            ("elso_va", "schrage_unloading")),
         _I("lvd2", "With VA-ECMO flow held constant, what does increasing the level of a transvalvular microaxial pump "
-           "(ECPELLA) usually do?",
+           "(VA-ECMO + microaxial pump) usually do?",
            ("Raises LV end-diastolic pressure", "Lowers LV end-diastolic pressure and reduces arterial pulsatility",
             "Increases pulmonary oedema", "Has no effect while ECMO is running"),
            1, "The pump empties the LV into the aorta: LVEDP and wedge fall, and as the LV is unloaded native ejection "
@@ -439,7 +439,7 @@ ITEM_BANK: dict[str, tuple[Item, ...]] = {
            ("brady_2018",)),
     ),
     # Device families (added so every case gets device-specific items).
-    "Impella": (
+    "Microaxial pump": (
         _I("imp1", "A microaxial pump's purge pressure climbs above 1,100 mmHg. What does that indicate?",
            ("Normal operation", "A purge system problem (kinked line or occlusion) that needs immediate attention",
             "Suction", "Hypovolaemia"),
@@ -485,7 +485,7 @@ ITEM_BANK: dict[str, tuple[Item, ...]] = {
            1, "Early deflation lets the aortic pressure rise back before systole, so the next beat gains no afterload "
            "reduction.", ("trost_iabp",)),
     ),
-    "HeartMate 3": (
+    "Durable LVAD": (
         _I("hm1", "Which set of parameters is typical for a stable fully magnetically levitated durable LVAD?",
            ("Speed 2,000 rpm, flow 9 L/min", "Speed about 5,000-6,000 rpm, flow 4-6 L/min, PI 2-5, power 3.5-6.5 W",
             "Speed 10,000 rpm, PI 10", "Power 15 W"),

@@ -19,11 +19,11 @@ type Values = Record<string, number | string | null | Record<string, number | st
 
 const DO2I_CRIT = 280;
 const O2ER_CRIT = 50;
-// Categorical slots (dark steps of the reference palette): native, VA-ECMO, Impella, LVAD.
+// Categorical slots (dark steps of the reference palette): native, VA-ECMO, microaxial pump, LVAD.
 const FLOW_SERIES = [
   { key: "q_native", label: "Native", color: "#338ced" },
   { key: "q_va_ecmo", label: "VA-ECMO", color: "#e76624" },
-  { key: "q_impella", label: "Impella", color: "#00a888" },
+  { key: "q_impella", label: "Microaxial pump", color: "#00a888" },
   { key: "q_lvad", label: "LVAD", color: "#d28e05" },
 ] as const;
 

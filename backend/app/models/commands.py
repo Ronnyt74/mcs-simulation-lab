@@ -64,10 +64,10 @@ class EcmoCircuitAction(_Cmd):
 
 class SetImpella(_Cmd):
     type: Literal["set_impella"] = "set_impella"
-    device: Literal["impella", "impella_rp"] = Field(default="impella", description="Left-sided Impella (CP/5.5) or the right-sided Impella RP.")
+    device: Literal["impella", "impella_rp"] = Field(default="impella", description="Left-sided microaxial pump (CP/5.5) or the right-sided microaxial pump.")
     p_level: int | None = Field(default=None, ge=0, le=9)
     position: Literal["correct", "inlet_against_wall", "too_deep", "in_aorta", "outlet_in_rv"] | None = Field(
-        default=None, description="outlet_in_rv applies to the Impella RP only (outlet fallen back into the RV)."
+        default=None, description="outlet_in_rv applies to the right-sided microaxial pump only (outlet fallen back into the RV)."
     )
 
 
@@ -85,7 +85,7 @@ class SetImpellaPurge(_Cmd):
 
 
 class InsertImpella(_Cmd):
-    """Escalation: place an Impella (e.g. as an LV vent on VA-ECMO)."""
+    """Escalation: place a microaxial pump (e.g. as an LV vent on VA-ECMO)."""
 
     type: Literal["insert_impella"] = "insert_impella"
     model: Literal["CP", "5.5", "RP"] = Field(default="CP", description="RP = right-sided pump (RA -> PA) for RV failure.")
@@ -276,7 +276,7 @@ class PacemakerAction(_Cmd):
 
 
 class RemoveDevice(_Cmd):
-    """Remove a percutaneous device (e.g. a leaking IABP or an Impella being weaned off)."""
+    """Remove a percutaneous device (e.g. a leaking IABP or a microaxial pump being weaned off)."""
 
     type: Literal["remove_device"] = "remove_device"
     device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad", "pacemaker", "lv_vent", "ecmo"]

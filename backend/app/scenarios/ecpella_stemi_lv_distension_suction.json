@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "scenario_id": "ecpella_stemi_lv_distension_suction",
-  "title": "Post-STEMI VA-ECMO: LV distension, ECPELLA vent and suction",
+  "title": "Post-STEMI VA-ECMO: LV distension, microaxial pump vent and suction",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 20,
   "clinical_vignette": "Handoff: 58-year-old man with cardiogenic shock after an anterior STEMI, on femoral VA-ECMO at 4,000 rpm with about 4.4 litres of flow and norepinephrine 0.12 mcg/kg/min. The LV is akinetic on echo, EF about 10%. Intubated, FiO2 40%, PEEP 8. No LV vent yet. The arterial line has been flattening over the last few minutes.",
   "learning_objectives": [
     "Recognise LV distension on VA-ECMO: closed aortic valve, flat pulse pressure, rising PCWP and pulmonary edema",
-    "Vent the LV with an Impella CP (ECPELLA) and confirm unloading",
-    "Recognise and treat Impella suction from hypovolemia: reduce the P-level, give volume, check position on echo"
+    "Vent the LV with a percutaneous microaxial pump (VA-ECMO + microaxial pump) and confirm unloading",
+    "Recognise and treat microaxial pump suction from hypovolemia: reduce the P-level, give volume, check position on echo"
   ],
   "case_summary": {
     "one_liner": "Post-STEMI shock on VA-ECMO with an akinetic LV and a flattening arterial line.",
@@ -104,7 +104,7 @@
     },
     {
       "id": "access_site_bleed",
-      "description": "Acute hypovolemia: bleeding from the Impella access site",
+      "description": "Acute hypovolemia: bleeding from the microaxial pump access site",
       "trigger_time_sec": 240.0,
       "trigger_condition": "impella_flow > 0",
       "changes": [
@@ -116,7 +116,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The groin dressing at the new Impella site is soaked through, and there is blood pooling under him."
+        "text": "The groin dressing at the new microaxial pump site is soaked through, and there is blood pooling under him."
       }
     },
     {
@@ -134,13 +134,13 @@
     },
     {
       "id": "suction_alarm",
-      "description": "Impella suction alarm",
+      "description": "Microaxial pump suction alarm",
       "trigger_time_sec": 240.0,
       "trigger_condition": "impella_suction",
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The Impella console is alarming suction, its flow has dropped, and the ECMO lines are chattering."
+        "text": "The microaxial pump console is alarming suction, its flow has dropped, and the ECMO lines are chattering."
       }
     }
   ],
@@ -158,7 +158,7 @@
       },
       {
         "id": "vent_lv",
-        "description": "Vent the LV: place an Impella CP (ECPELLA)",
+        "description": "Vent the LV: place a percutaneous microaxial pump (VA-ECMO + microaxial pump)",
         "target_role": "attending",
         "max_latency_sec": 240.0,
         "weight_points": 15.0,
@@ -178,7 +178,7 @@
       },
       {
         "id": "reduce_p_level",
-        "description": "Reduce the Impella P-level for suction",
+        "description": "Reduce the microaxial pump P-level for suction",
         "target_role": "nurse",
         "max_latency_sec": 90.0,
         "weight_points": 10.0,
@@ -199,7 +199,7 @@
       },
       {
         "id": "check_position",
-        "description": "Check Impella position on echo",
+        "description": "Check microaxial pump position on echo",
         "target_role": "fellow",
         "max_latency_sec": 180.0,
         "weight_points": 5.0,

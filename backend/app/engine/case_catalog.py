@@ -22,7 +22,7 @@ LEVELS: tuple[Level, ...] = ("start", "foundations", "advanced", "team_crisis", 
 
 #: Device families used by the library filter. Headline MCS devices only.
 DEVICE_FAMILIES: tuple[str, ...] = (
-    "VA-ECMO", "VV-ECMO", "Impella", "IABP", "HeartMate 3", "Temporary VAD / BiVAD", "LA-FA VAD",
+    "VA-ECMO", "VV-ECMO", "Microaxial pump", "IABP", "Durable LVAD", "Temporary VAD / BiVAD", "LA-FA VAD",
 )
 
 #: Topics used by the library filter.
@@ -62,7 +62,7 @@ CASE_TAGS: dict[str, CaseTags] = {
     "healthy_baseline": _T("start", ("Orientation",)),
     # ---------------------------------------------------------------- foundations
     # One device, one problem with a textbook presentation: recognise it and fix it.
-    "preset_va_ecmo_lv_distension": _T("foundations", ("LV distension & venting",), ("Impella",)),
+    "preset_va_ecmo_lv_distension": _T("foundations", ("LV distension & venting",), ("Microaxial pump",)),
     "preset_impella_suction": _T("foundations", ("Suction & preload",)),
     "preset_harlequin": _T("foundations", ("Differential hypoxaemia",)),
     "preset_iabp_timing_helium": _T("foundations", ("Balloon pump timing", "Post-cardiotomy")),
@@ -92,18 +92,18 @@ CASE_TAGS: dict[str, CaseTags] = {
     "vv_ecmo_oxygen_content_transfer_delivery": _T("advanced", ("Oxygenation & CO2",)),
     # ---------------------------------------------------------------- team crisis
     # Evolving cases built for the whole team: recognise, escalate, coordinate, debrief.
-    "ecpella_shock": _T("team_crisis", ("LV distension & venting",), ("Impella",)),
-    "cs_va_ecmo_lv_distension": _T("team_crisis", ("LV distension & venting",), ("Impella",)),
-    "ecpella_stemi_lv_distension_suction": _T("team_crisis", ("LV distension & venting", "Suction & preload"), ("Impella",)),
+    "ecpella_shock": _T("team_crisis", ("LV distension & venting",), ("Microaxial pump",)),
+    "cs_va_ecmo_lv_distension": _T("team_crisis", ("LV distension & venting",), ("Microaxial pump",)),
+    "ecpella_stemi_lv_distension_suction": _T("team_crisis", ("LV distension & venting", "Suction & preload"), ("Microaxial pump",)),
     "va_ecmo_postcardiotomy_persistent_shock": _T("team_crisis", ("Post-cardiotomy", "Bleeding & tamponade")),
     "va_ecmo_weaning_rv_failure": _T("team_crisis", ("Weaning & recovery", "RV failure"), ("Temporary VAD / BiVAD",)),
     # ---------------------------------------------------------------- masterclass
     # Device strategy: the right device is often not in yet, and the choice is the test.
-    "device_selection_postcardiotomy_lv_vent": _T("masterclass", ("Device selection", "LV distension & venting", "Post-cardiotomy"), ("Impella", "IABP", "LA-FA VAD")),
+    "device_selection_postcardiotomy_lv_vent": _T("masterclass", ("Device selection", "LV distension & venting", "Post-cardiotomy"), ("Microaxial pump", "IABP", "LA-FA VAD")),
     "device_selection_rvad_failing_lv_bivad": _T("masterclass", ("Device selection", "RV failure"), ()),
-    "device_selection_post_mi_vsd_ecpella": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "Impella")),
+    "device_selection_post_mi_vsd_ecpella": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "Microaxial pump")),
     "device_selection_papillary_rupture_mr": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "IABP")),
-    "device_selection_myocarditis_wean": _T("masterclass", ("Device selection", "Weaning & recovery"), ("VA-ECMO", "Impella")),
+    "device_selection_myocarditis_wean": _T("masterclass", ("Device selection", "Weaning & recovery"), ("VA-ECMO", "Microaxial pump")),
     "device_selection_massive_pe": _T("masterclass", ("Device selection", "RV failure"), ("VA-ECMO", "Temporary VAD / BiVAD")),
     "device_selection_aortic_root_failure": _T("masterclass", ("Device selection", "Post-cardiotomy", "LV distension & venting"), ("VA-ECMO",)),
     "device_selection_severe_ai": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "IABP")),
@@ -129,9 +129,9 @@ def case_format(scenario_id: str) -> CaseFormat:
 
 
 def device_family(device: str) -> str | None:
-    """Catalogue device label ("Impella CP", "Temporary RVAD", ...) -> library filter family."""
-    if device.startswith("Impella"):
-        return "Impella"
+    """Catalogue device label ("Percutaneous microaxial pump", "Temporary RVAD", ...) -> library filter family."""
+    if "microaxial pump" in device.lower():
+        return "Microaxial pump"
     if device.startswith("Temporary RVAD") or device.startswith("Temporary LVAD"):
         return "Temporary VAD / BiVAD"
     if device == "Percutaneous LA-FA VAD":

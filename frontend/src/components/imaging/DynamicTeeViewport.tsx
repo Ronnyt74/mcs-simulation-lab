@@ -41,7 +41,7 @@ import { tissue, UltrasoundImager } from "./ultrasoundImager";
  *   from the instantaneous RV-LV pressure gradient and from LV device suction.
  * - Valves open with their own flows: mitral (mvf), aortic (aof), tricuspid (tvf), pulmonic (pvf).
  *   A closed aortic valve with LV stasis and no LV device flow shows spontaneous echo contrast.
- * - Devices: Impella across the aortic valve, durable LVAD inflow at the apex, Impella RP
+ * - Devices: Microaxial pump across the aortic valve, durable LVAD inflow at the apex, right-sided microaxial pump
  *   (RA -> tricuspid -> RV -> PA), RVAD / venous ECMO cannula tips, PA catheter.
  *
  * Rendering goes through the same simulated scanner as the transthoracic echo (ultrasoundImager.ts):
@@ -383,7 +383,7 @@ export default function DynamicTeeViewport() {
           const raC = add(tvMid, up, raDepth * 0.6);
           const pts = [add(raC, { x: -0.04, y: -0.08 }), raC, tvMid, lerp(rv.sept[Math.round(rv.sept.length * 0.4)], rv.free[Math.round(rv.free.length * 0.4)], 0.45)];
           catheter(spline(pts, 6), 0.006);
-          notes.push(["Impella RP: RA → RV (to PA out of plane)", add(lv.apex, { x: -0.36, y: -0.04 })]);
+          notes.push(["Right-sided microaxial pump: RA → RV (to PA out of plane)", add(lv.apex, { x: -0.36, y: -0.04 })]);
         }
       };
       return {
@@ -720,7 +720,7 @@ export default function DynamicTeeViewport() {
         if (rp) {
           catheter([{ x: 0.02, y: 0.57 }, { x: 0.22, y: 0.52 }, { x: 0.42, y: 0.48 }, tvOut], 0.006);
           dot2({ x: 0.26, y: 0.51 });
-          notes.push(["Impella RP → TV (leaves plane)", { x: 0.38, y: 0.6 }]);
+          notes.push(["Right-sided microaxial pump → TV (leaves plane)", { x: 0.38, y: 0.6 }]);
         }
         if (rvad) {
           catheter([{ x: 0.98, y: 0.28 }, { x: 0.66, y: 0.4 }, { x: 0.52, y: 0.46 }, tvOut], 0.012);

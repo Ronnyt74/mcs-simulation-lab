@@ -56,7 +56,7 @@ POSITION_LABEL = {
     "in_aorta": "pulled back into the aorta",
     "outlet_in_rv": "outlet fallen back into the RV",
 }
-REMOVED_LABEL = {"iabp": "IABP", "impella": "Impella", "impella_rp": "Impella RP", "rvad": "Temporary RVAD", "temp_lvad": "Temporary LVAD", "lv_vent": "Surgical LV vent", "ecmo": "ECMO (decannulated)", "pacemaker": "Temporary pacemaker"}
+REMOVED_LABEL = {"iabp": "IABP", "impella": "Microaxial pump", "impella_rp": "Right-sided microaxial pump", "rvad": "Temporary RVAD", "temp_lvad": "Temporary LVAD", "lv_vent": "Surgical LV vent", "ecmo": "ECMO (decannulated)", "pacemaker": "Temporary pacemaker"}
 
 
 def fmt_rate(drug: str, rate: float) -> str:
@@ -97,9 +97,9 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append(f"P{cmd.p_level}")
             if cmd.position is not None:
                 parts.append("repositioned" if cmd.position == "correct" else POSITION_LABEL[cmd.position])
-            return ("Impella RP: " if cmd.device == "impella_rp" else "Impella: ") + ", ".join(parts)
+            return ("Right-sided microaxial pump: " if cmd.device == "impella_rp" else "Microaxial pump: ") + ", ".join(parts)
         case SetImpellaPurge():
-            name = "Impella RP" if cmd.device == "impella_rp" else "Impella"
+            name = "Right-sided microaxial pump" if cmd.device == "impella_rp" else "Microaxial pump"
             if cmd.action == "flush":
                 return f"{name} purge flushed"
             if cmd.action == "replace_cassette":
@@ -108,7 +108,7 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 return f"{name} purge solution D{cmd.dextrose_percent}"
             return f"{name} purge fault (instructor)"
         case InsertImpella():
-            return f"Impella {cmd.model} inserted at P{cmd.p_level}"
+            return f"{'Surgical' if cmd.model == '5.5' else 'Percutaneous'} microaxial pump inserted at P{cmd.p_level}"
         case InitiateECMO():
             site = {"femoral": "femoral", "axillary": "axillary", "central": "central"}[cmd.return_site]
             where = f" ({site} return)" if cmd.mode == "VA" else ""

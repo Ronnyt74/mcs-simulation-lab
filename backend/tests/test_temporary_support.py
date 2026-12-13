@@ -1,4 +1,4 @@
-"""Impella RP (RA -> PA axial pump) and temporary centrifugal VADs (RVAD dual-lumen RA -> PA, LVAD LA/LV -> aorta):
+"""Right-sided microaxial pump (RA -> PA axial pump) and temporary centrifugal VADs (RVAD dual-lumen RA -> PA, LVAD LA/LV -> aorta):
 haemodynamic coupling, conservation, alarms and faults, presets 6 and 7, voice tools and debrief items."""
 
 from __future__ import annotations

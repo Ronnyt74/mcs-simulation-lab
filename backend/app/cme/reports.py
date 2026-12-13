@@ -136,7 +136,10 @@ def outcomes(enrollments: list[Enrollment], acts: list[Activity]) -> dict:
 
 
 def learner_facing_text(entry_title: str, act: Activity) -> str:
-    return " ".join([entry_title, *act.objectives, *act.devices])
+    parts = [entry_title, *act.objectives, *act.devices]
+    parts += [f"{g.gap} {g.need}" for g in act.gaps]
+    parts += [" ".join([i.stem, *i.options]) for i in act.items]
+    return " ".join(parts)
 
 
 def content_audit(program: Program) -> list[dict]:

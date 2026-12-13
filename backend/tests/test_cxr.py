@@ -61,7 +61,7 @@ def test_device_malposition_and_new_devices_appear() -> None:
     imp = next(d for d in f.devices if d.kind == "impella_cp")
     assert not imp.ok and "pulled back" in imp.tip
     assert any(d.kind == "dialysis_catheter" for d in f.devices)
-    assert any("Impella" in line for line in f.impression)
+    assert any("microaxial pump" in line.lower() for line in f.impression)
 
 
 def test_cxr_voice_order() -> None:

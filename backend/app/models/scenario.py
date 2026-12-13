@@ -215,7 +215,7 @@ class InitialDeviceState(_Strict):
         if self.temporary_rvad and self.temporary_rvad.inflow_site:
             raise ValueError("temporary_rvad drains the right atrium: leave inflow_site empty")
         if self.temporary_lvad and self.heartmate3:
-            raise ValueError("A temporary LVAD cannot run alongside a HeartMate 3")
+            raise ValueError("A temporary LVAD cannot run alongside a durable LVAD")
         return self
 
 
@@ -270,7 +270,7 @@ class ParameterChange(_Strict):
     vasopressin_units_min, dobutamine_mcg_kg_min, epinephrine_mcg_kg_min and milrinone_mcg_kg_min are drip changes made
     off screen. structural_mr (0-1, flail leaflet; 0 = valve replaced) and vsd_severity (0-1 septal rupture; 0 = closed)
     are structural lesions, as are aortic_regurgitation (0 = valve replaced) and lvot_obstruction (dynamic SAM substrate). Staged cases: start_va_ecmo_rpm (femoral VA-ECMO at that speed), start_impella_p_level
-    (Impella CP; start_impella55_p_level = Impella 5.5, replacing a CP), start_rvad_rpm (temporary RVAD), start_lv_vent_open_pct (RSPV surgical vent; needs ECMO) and start_iabp (flag, 1:1 balloon pump) start a
+    (percutaneous microaxial pump; start_impella55_p_level = surgical microaxial pump, replacing a CP), start_rvad_rpm (temporary RVAD), start_lv_vent_open_pct (RSPV surgical vent; needs ECMO) and start_iabp (flag, 1:1 balloon pump) start a
     device the team placed during a time jump, or only re-set it if it is already in; impella_p_level, rvad_rpm and
     lv_vent_open_pct change a device placed earlier; remove_device takes a device name (ecmo, impella, lv_vent, rvad,
     temp_lvad, iabp, impella_rp) with operation set.

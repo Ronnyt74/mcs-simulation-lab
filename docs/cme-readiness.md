@@ -15,7 +15,7 @@ The lab now contains everything such a provider needs to approve and run all **4
 | Learning objectives, practice gap and need, competencies | ACCME Criteria 2-4; ABMS/ACGME competencies; IPEC for team cases | Every activity page (`/cme/<activity>`) |
 | Disclosure **before** the learner starts: names, ineligible companies, nature of each relationship, "all mitigated", or "nothing to disclose" | Standards for Integrity and Independence, Standard 3 | Activity page, CME hub; learner must tick "I have read" |
 | Owners/employees of ineligible companies cannot control content; unmitigated or stale (>12 months) disclosures block credit | Standard 3 | Coordinator → Planners & disclosures; credit stays off |
-| No commercial support, no advertising, trade-name audit with generic descriptions | Standards 1, 4, 5 | Statement on every activity; Coordinator → Content review lists trade names per case |
+| No commercial support, no advertising, generic device names, trade-name audit | Standards 1, 4, 5 | Statement on every activity; Coordinator → Content review lists trade names per case |
 | Content validity review with reviewer and date; re-review due every 3 years; references per case | Standard 1; enduring-material practice | Coordinator → Content review (Approve per case); 16 guideline/trial references |
 | Measure change in learners | ACCME Criterion 11 | 48-item test bank; same 3-5 items before and after the case; simulated-case score from the debrief |
 | Feedback to learners and a participation threshold | ACCME CME for MOC Program Guide | Answer key with explanations after the post-test; retake until the MOC threshold (default 70%) |
@@ -35,7 +35,7 @@ The lab now contains everything such a provider needs to approve and run all **4
 4. **Validate the content.** A clinician without relevant conflicts should review each case, its test items and references, and press Approve in Content review. I wrote the 48 test items and gap statements from the cited guidelines and trials; they need this clinical check before credit.
 5. **The provider enters** the accreditation and credit statements (write `{credits}` where the per-activity maximum goes), release and expiration dates, MOC boards and the PARS activity ID, and then ticks "approved for credit".
 6. **Host it properly before real learners use it.** Run it on a server with HTTPS (not only your PC), set `CME_ADMIN_TOKEN` so only coordinators can open the coordinator page, and back up the `sessions` volume (records must be kept at least 6 years). Learners are currently identified by a key stored in their browser; a provider may ask for proper sign-in or LMS integration.
-7. **Decide on brand names.** Case titles and objectives use "Impella" and "HeartMate 3". Where one product is the whole device class this is usually acceptable with a generic description, which the lab shows. Some providers prefer generic names in titles; the content audit lists every case where this applies.
+7. **Generic device names (decided 2026-12-13).** All learner-facing text now uses generic names: percutaneous / surgical / right-sided microaxial pump, durable LVAD, LA-FA VAD. The content audit (Coordinator → Content review) flags any trade name that comes back in a case title, objective, gap or test item, and a test fails if one does. Learners can still say the brand name aloud to the AI teammates.
 
 ## Other certifications
 

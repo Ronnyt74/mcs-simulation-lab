@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 /**
  * Hero artwork, centre: a bedside monitor with live sweeping ECG, arterial and pleth traces drawn on
- * a <canvas> with requestAnimationFrame. The traces are decorative (a fixed VA-ECMO + Impella picture
+ * a <canvas> with requestAnimationFrame. The traces are decorative (a fixed VA-ECMO + microaxial pump picture
  * with a narrowed pulse pressure), not driven by the engine. Static frame for reduced motion.
  */
 
@@ -161,7 +161,7 @@ export default function BedsideMonitor() {
             <span className="text-white/45">ECMO </span>3.8 L/min
           </div>
           <div className="rounded-lg bg-black/35 px-2.5 py-1.5 text-white/80">
-            <span className="text-white/45">Impella </span>P5 · 2.4 L/min
+            <span className="text-white/45">Microaxial pump </span>P5 · 2.4 L/min
           </div>
         </div>
       </div>

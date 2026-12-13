@@ -51,8 +51,8 @@ export default function EscalationPanel() {
   const present: [RemovableDevice, string][] = [
     ...(d.ecmo ? [["ecmo", `${d.ecmo}-ECMO (decannulate)`] as [RemovableDevice, string]] : []),
     ...(d.vent ? [["lv_vent", "Surgical vent"] as [RemovableDevice, string]] : []),
-    ...(d.impella ? [["impella", "Impella"] as [RemovableDevice, string]] : []),
-    ...(d.rp ? [["impella_rp", "Impella RP"] as [RemovableDevice, string]] : []),
+    ...(d.impella ? [["impella", "Microaxial pump"] as [RemovableDevice, string]] : []),
+    ...(d.rp ? [["impella_rp", "Right-sided microaxial pump"] as [RemovableDevice, string]] : []),
     ...(d.iabp ? [["iabp", "IABP"] as [RemovableDevice, string]] : []),
     ...(d.rvad ? [["rvad", "Temporary RVAD"] as [RemovableDevice, string]] : []),
     ...(d.lvad ? [["temp_lvad", "Temporary LVAD"] as [RemovableDevice, string]] : []),
@@ -81,8 +81,8 @@ export default function EscalationPanel() {
           {group(
             "Left-sided",
             <>
-              {option("Impella CP", "transvalvular LV → aorta", () => insertImpella("CP", 2), d.impella || d.hm3)}
-              {option("Impella 5.5", "surgical axillary, transvalvular", () => insertImpella("5.5", 2), d.impella || d.hm3)}
+              {option("Percutaneous microaxial pump", "transvalvular LV → aorta", () => insertImpella("CP", 2), d.impella || d.hm3)}
+              {option("Surgical microaxial pump", "surgical axillary, transvalvular", () => insertImpella("5.5", 2), d.impella || d.hm3)}
               {option("IABP 40 mL", "counterpulsation 1:1", () => insertIabp(40), d.iabp)}
               {option("Surgical LVAD (LA)", "LA → aorta, centrifugal", () => insertTemporaryVad("LVAD", 3000, "la", "surgical"), d.lvad || d.hm3)}
               {option("Surgical LVAD (LV apex)", "LV apex → aorta, centrifugal", () => insertTemporaryVad("LVAD", 3000, "lv", "surgical"), d.lvad || d.hm3)}
@@ -92,7 +92,7 @@ export default function EscalationPanel() {
           {group(
             "Right-sided",
             <>
-              {option("Impella RP", "IVC/RA → PA, axial", () => insertImpella("RP", 4), d.rp || d.rvad)}
+              {option("Right-sided microaxial pump", "IVC/RA → PA, axial", () => insertImpella("RP", 4), d.rp || d.rvad)}
               {option("Temporary RVAD", "RA → PA, dual-lumen centrifugal", () => insertTemporaryVad("RVAD", 3000), d.rp || d.rvad)}
             </>,
           )}

@@ -13,7 +13,7 @@ type Device = { name: string; sub: string; x: number; y: number; label: "left" |
 
 const DEVICES: Device[] = [
   { name: "ECMO", sub: "VA & VV", x: 175, y: 80, label: "left", icon: <EcmoIcon /> },
-  { name: "Impella", sub: "CP · 5.5 · RP", x: 135, y: 215, label: "left", icon: <ImpellaIcon /> },
+  { name: "Microaxial pump", sub: "CP · 5.5 · RP", x: 135, y: 215, label: "left", icon: <ImpellaIcon /> },
   { name: "IABP", sub: "Balloon pump", x: 165, y: 350, label: "left", icon: <IabpIcon /> },
   { name: "Durable LVAD", sub: "Speed · flow · PI", x: 280, y: 462, label: "below", icon: <LvadIcon /> },
   { name: "Temporary VAD", sub: "RVAD · LVAD · BiVAD · LA-FA", x: 450, y: 450, label: "below", icon: <TempVadIcon /> },
@@ -26,7 +26,7 @@ export default function DeviceOrbit() {
     <figure className="relative">
       <svg viewBox="0 0 560 560" className="h-auto w-full" role="img" aria-labelledby="orbit-title">
         <title id="orbit-title">
-          A heart surrounded by the devices the lab simulates: ECMO, Impella, IABP, durable LVAD and temporary VAD.
+          A heart surrounded by the devices the lab simulates: ECMO, microaxial pump, IABP, durable LVAD and temporary VAD.
         </title>
         <defs>
           <radialGradient id="sphereFill" cx="42%" cy="36%" r="70%">

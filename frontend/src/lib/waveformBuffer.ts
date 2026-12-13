@@ -17,7 +17,7 @@ export class WaveformBuffers {
     Float32Array
   >;
 
-  /** Channels missing from a chunk (e.g. no Impella in place) are stored as gaps (NaN). */
+  /** Channels missing from a chunk (e.g. no microaxial pump in place) are stored as gaps (NaN). */
   push(chunk: Partial<Record<Channel, number[] | null>>, sampleRate: number): void {
     this.sampleRate = sampleRate;
     const n = chunk.ecg?.length ?? 0;
