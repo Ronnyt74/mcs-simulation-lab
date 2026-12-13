@@ -28,7 +28,7 @@ export default async function Home({
             How to use ↗
           </a>
           <ScenarioPicker scenarios={scenarios} current={scenario} />
-          <span className="text-xs text-white/40">Synthetic patient · Zero-PHI</span>
+          <span className="text-xs text-white/40">Virtual patient · Zero-PHI</span>
         </div>
       </header>
       <SimulationRoom roomId={room} scenario={scenario} info={scenarios.find((s) => s.id === (scenario ?? "ecpella_shock"))} />

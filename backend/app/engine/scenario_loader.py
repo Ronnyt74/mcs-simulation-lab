@@ -244,7 +244,7 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         title=defn.title,
         description=defn.clinical_vignette,
         learning_objectives=defn.learning_objectives,
-        identity=SyntheticIdentity(synthetic_id=f"SIM-{tag}", display_name=f"Synthetic patient {tag}",
+        identity=SyntheticIdentity(synthetic_id=f"SIM-{tag}", display_name=f"Virtual patient {tag}",
                                    age_years=p.age_years, sex=p.sex, weight_kg=p.weight_kg),
         preset="healthy_adult",
         overrides=overrides,

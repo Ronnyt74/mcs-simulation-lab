@@ -1,7 +1,7 @@
 {
   "id": "ecpella_shock",
   "title": "Post-AMI cardiogenic shock on VA-ECMO: worsening LV distension",
-  "description": "Synthetic 61-year-old, anterior STEMI (non-dilated, acutely stunned LV) with cardiogenic shock, peripheral (femoral) VA-ECMO at 3,800 RPM / ~4.2 L/min. Starting state: LVEF ~15%, MAP ~52, PCWP ~28. The stunned LV keeps deteriorating, so the unvented ventricle progressively distends. The team must recognise it and decide on vasopressors, inotropes, flow changes and an Impella vent (ECPELLA).",
+  "description": "Virtual 61-year-old, anterior STEMI (non-dilated, acutely stunned LV) with cardiogenic shock, peripheral (femoral) VA-ECMO at 3,800 RPM / ~4.2 L/min. Starting state: LVEF ~15%, MAP ~52, PCWP ~28. The stunned LV keeps deteriorating, so the unvented ventricle progressively distends. The team must recognise it and decide on vasopressors, inotropes, flow changes and an Impella vent (ECPELLA).",
   "learning_objectives": [
     "Recognise progressive LV distension on VA-ECMO: rising PCWP, narrowing pulse pressure, shrinking aortic valve opening",
     "Balance MAP support (norepinephrine) against LV afterload",
@@ -31,7 +31,7 @@
   },
   "identity": {
     "synthetic_id": "SIM-ECP-010",
-    "display_name": "Synthetic Patient Kilo",
+    "display_name": "Virtual Patient Kilo",
     "age_years": 61,
     "sex": "M",
     "weight_kg": 84

@@ -107,7 +107,7 @@ export default function Landing({ scenarioCount }: { scenarioCount: number }) {
             <Link href="/cases" className="rounded-xl bg-sky-500 px-5 py-3 font-semibold text-slate-950 hover:bg-sky-400">Start a case</Link>
             <Link href="/guide" className="rounded-xl border border-white/20 bg-white/5 px-5 py-3 font-semibold text-white hover:bg-white/10">Read the guide</Link>
           </div>
-          <p className="mt-6 text-xs text-white/45">Synthetic patients only (Zero-PHI). For education and team training, not for clinical decisions.</p>
+          <p className="mt-6 text-xs text-white/45">Virtual patients only (Zero-PHI). For education and team training, not for clinical decisions.</p>
         </div>
       </section>
       <SiteFooter />

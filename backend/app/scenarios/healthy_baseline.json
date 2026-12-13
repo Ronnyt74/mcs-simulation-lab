@@ -27,7 +27,7 @@
   },
   "identity": {
     "synthetic_id": "SIM-BASE-000",
-    "display_name": "Synthetic Patient Zero",
+    "display_name": "Virtual Patient Zero",
     "age_years": 40,
     "sex": "F",
     "weight_kg": 70

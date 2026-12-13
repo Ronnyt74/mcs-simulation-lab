@@ -19,7 +19,7 @@ the modelled pressure, and the reflected wave is shaped by native ejection: a cl
 full VA-ECMO / HM3 support has no reflected wave. Reflection is reduced while an IABP pumps, so the
 textbook timing waveforms stay readable.
 
-The profile is chosen deterministically from the case id (seeded) and the synthetic patient (age, sex,
+The profile is chosen deterministically from the case id (seeded) and the virtual patient (age, sex,
 SVR, LV function, aortic regurgitation), so a case looks the same every run.
 """
 

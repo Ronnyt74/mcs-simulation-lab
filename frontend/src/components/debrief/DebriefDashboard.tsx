@@ -292,7 +292,7 @@ export default function DebriefDashboard({
             <h2 className="text-xl font-semibold">{report?.scenario_title ?? session?.scenario_title ?? "Generating debrief…"}</h2>
             {report && session && (
               <div className="text-xs text-white/45">
-                Session {report.session_id} · {Math.round(session.duration_s / 60)} min · {report.generated_by} · synthetic patient
+                Session {report.session_id} · {Math.round(session.duration_s / 60)} min · {report.generated_by} · virtual patient
               </div>
             )}
           </div>

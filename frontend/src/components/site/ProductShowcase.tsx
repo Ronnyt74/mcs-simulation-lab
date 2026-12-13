@@ -143,7 +143,7 @@ export default function ProductShowcase() {
           </button>
         ))}
       </div>
-      <figcaption className="sr-only">Real screens captured from a synthetic-patient session in the lab.</figcaption>
+      <figcaption className="sr-only">Real screens captured from a virtual-patient session in the lab.</figcaption>
     </figure>
   );
 }

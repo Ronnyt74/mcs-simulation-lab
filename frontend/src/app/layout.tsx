@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "MCS Simulation Lab",
-  description: "Multiplayer mechanical circulatory support simulation (synthetic patients only)",
+  description: "Multiplayer mechanical circulatory support simulation (virtual patients only)",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

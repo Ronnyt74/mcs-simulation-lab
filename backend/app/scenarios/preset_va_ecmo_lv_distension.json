@@ -26,7 +26,7 @@
       "What would you want to see on echo?"
     ]
   },
-  "identity": {"synthetic_id": "SIM-PRE-101", "display_name": "Synthetic Patient Kilo", "age_years": 57, "sex": "M", "weight_kg": 84},
+  "identity": {"synthetic_id": "SIM-PRE-101", "display_name": "Virtual Patient Kilo", "age_years": 57, "sex": "M", "weight_kg": 84},
   "preset": "cardiogenic_shock",
   "overrides": {
     "ecg": {"infarct_territory": "anterior", "infarct_stage": "evolving"},
