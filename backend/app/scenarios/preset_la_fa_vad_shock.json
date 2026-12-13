@@ -31,7 +31,7 @@
       "What do you check on the legs and the pump at every handover?"
     ]
   },
-  "identity": {"synthetic_id": "SIM-PRE-115", "display_name": "Synthetic Patient Rosalind", "age_years": 66, "sex": "F", "weight_kg": 68},
+  "identity": {"synthetic_id": "SIM-PRE-115", "display_name": "Virtual Patient Rosalind", "age_years": 66, "sex": "F", "weight_kg": 68},
   "preset": "cardiogenic_shock",
   "overrides": {"ecg": {"infarct_territory": "anterior", "infarct_stage": "acute"}, "extra_volume_ml": 450, "initial_lactate": 3.6, "hemoglobin": 10.5, "intubated": false},
   "devices": {

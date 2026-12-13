@@ -8,7 +8,7 @@ const SEX: Record<string, string> = { M: "male", F: "female" };
 export function patientLine(s: ScenarioSummary): string | null {
   const p = s.patient;
   if (!p) return null;
-  return `Synthetic patient · ${p.age_years} y · ${SEX[p.sex] ?? p.sex} · ${Math.round(p.weight_kg)} kg`;
+  return `Virtual patient · ${p.age_years} y · ${SEX[p.sex] ?? p.sex} · ${Math.round(p.weight_kg)} kg`;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

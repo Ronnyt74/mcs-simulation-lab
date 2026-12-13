@@ -28,7 +28,7 @@
   },
   "identity": {
     "synthetic_id": "SIM-HQ-003",
-    "display_name": "Synthetic Patient Charlie",
+    "display_name": "Virtual Patient Charlie",
     "age_years": 41,
     "sex": "M",
     "weight_kg": 90

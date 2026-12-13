@@ -1,7 +1,7 @@
 {
   "id": "hm3_pump_thrombosis",
   "title": "HeartMate 3: rising power and falling flow",
-  "description": "Synthetic outpatient with a HeartMate 3 and subtherapeutic anticoagulation. Pump thrombus builds over minutes: power climbs and becomes erratic while flow and PI fall. Later an outflow graft twist adds obstruction.",
+  "description": "Virtual outpatient with a HeartMate 3 and subtherapeutic anticoagulation. Pump thrombus builds over minutes: power climbs and becomes erratic while flow and PI fall. Later an outflow graft twist adds obstruction.",
   "learning_objectives": [
     "Recognise the high-power / falling-flow signature of pump thrombosis",
     "Distinguish thrombosis from outflow graft obstruction and from low preload",
@@ -29,7 +29,7 @@
   },
   "identity": {
     "synthetic_id": "SIM-HM3-009",
-    "display_name": "Synthetic Patient India",
+    "display_name": "Virtual Patient India",
     "age_years": 59,
     "sex": "F",
     "weight_kg": 72

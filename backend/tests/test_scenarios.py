@@ -15,7 +15,7 @@ def test_scenarios_exist() -> None:
 def test_scenario_runs_and_fires_triggers(scenario_id: str) -> None:
     sc = load_scenario(scenario_id)
     assert sc.identity.synthetic_id.startswith("SIM-")
-    assert "Synthetic" in sc.identity.display_name
+    assert "Virtual" in sc.identity.display_name
     runner = build_simulation(sc, warm_up=True)
     if sc.definition is None:
         last = max((e.at_s for e in sc.events), default=0.0)

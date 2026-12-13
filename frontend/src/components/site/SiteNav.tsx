@@ -29,7 +29,7 @@ export default function SiteNav({ current }: { current?: Page }) {
             <span className="sm:hidden">MCS Sim Lab</span>
             <span className="hidden sm:inline">MCS Simulation Lab</span>
             <span className="ml-2 hidden rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white/50 sm:inline">
-              Synthetic patients
+              Virtual patients
             </span>
           </span>
         </Link>

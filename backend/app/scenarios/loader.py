@@ -1,6 +1,6 @@
 """Load clinical scenarios (JSON) and build a running simulation from them.
 
-A scenario defines only the *initial state* (synthetic patient + devices) and
+A scenario defines only the *initial state* (virtual patient + devices) and
 timed *triggers* (instructor events such as haemorrhage or LV recovery). It never
 scripts vital signs: everything after t=0 comes from the physiology engine.
 """
@@ -337,7 +337,7 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
 
 
 def arterial_morphology_for(scenario: Scenario, sim: MCSSimulation) -> ArterialMorphology:
-    """Seeded per-case arterial-line shape, from the case id and the synthetic patient."""
+    """Seeded per-case arterial-line shape, from the case id and the virtual patient."""
 
     p = sim.baseline_params
     line = scenario.overrides.arterial_line

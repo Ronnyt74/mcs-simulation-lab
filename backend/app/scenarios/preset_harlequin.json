@@ -26,7 +26,7 @@
       "Which settings, on the ventilator or the circuit, could change that?"
     ]
   },
-  "identity": {"synthetic_id": "SIM-PRE-103", "display_name": "Synthetic Patient Mike", "age_years": 39, "sex": "M", "weight_kg": 88},
+  "identity": {"synthetic_id": "SIM-PRE-103", "display_name": "Virtual Patient Mike", "age_years": 39, "sex": "M", "weight_kg": 88},
   "preset": "cardiogenic_shock",
   "overrides": {
     "lv_ees": 0.8, "svr": 0.6, "shunt_fraction": 0.7, "recruitable_shunt_fraction": 0.5,

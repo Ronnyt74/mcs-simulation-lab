@@ -1,7 +1,7 @@
 {
   "id": "iabp_timing",
   "title": "IABP timing errors",
-  "description": "Synthetic patient with LV failure on IABP 1:2. Timing drifts to early inflation; trainees must recognise and correct it.",
+  "description": "Virtual patient with LV failure on IABP 1:2. Timing drifts to early inflation; trainees must recognise and correct it.",
   "learning_objectives": [
     "Identify correct IABP timing landmarks on the arterial waveform",
     "Recognise early/late inflation and deflation",
@@ -29,7 +29,7 @@
   },
   "identity": {
     "synthetic_id": "SIM-IABP-005",
-    "display_name": "Synthetic Patient Echo",
+    "display_name": "Virtual Patient Echo",
     "age_years": 70,
     "sex": "M",
     "weight_kg": 78

@@ -281,7 +281,7 @@ export function renderEkg(ctx: CanvasRenderingContext2D, study: ECGStudy, meta: 
   ctx.font = font(2.6);
   ctx.fillText("25 mm/s    10 mm/mV    0.05-150 Hz    60 Hz notch    4 by 3 + 1 rhythm lead", 8 * S, 210 * S);
   ctx.textAlign = "right";
-  ctx.fillText(`Acquired ${meta.caseTime}   Synthetic patient, simulated recording`, 272 * S, 210 * S);
+  ctx.fillText(`Acquired ${meta.caseTime}   Virtual patient, simulated recording`, 272 * S, 210 * S);
   ctx.restore();
 }
 

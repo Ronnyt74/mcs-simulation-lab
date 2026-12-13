@@ -28,7 +28,7 @@
       "Who needs to be called, and how fast?"
     ]
   },
-  "identity": {"synthetic_id": "SIM-PRE-105", "display_name": "Synthetic Patient Oscar", "age_years": 59, "sex": "M", "weight_kg": 88},
+  "identity": {"synthetic_id": "SIM-PRE-105", "display_name": "Virtual Patient Oscar", "age_years": 59, "sex": "M", "weight_kg": 88},
   "preset": "advanced_heart_failure",
   "overrides": {"ecg": {"conduction": "lbbb"}, "rv_ees": 0.2, "pvr": 0.2, "extra_volume_ml": 800, "initial_lactate": 2.6},
   "devices": {

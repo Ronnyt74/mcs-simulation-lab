@@ -1,4 +1,4 @@
-"""Synthetic patient physiology presets (no real patient data, Zero-PHI).
+"""Virtual patient physiology presets (no real patient data, Zero-PHI).
 
 Each preset returns circulation parameters, extra stressed blood volume above the
 default adult (mL), and respiratory parameters. Scenarios reference presets by

@@ -36,7 +36,7 @@
   },
   "identity": {
     "synthetic_id": "SIM-PRE-108",
-    "display_name": "Synthetic Patient Rafael",
+    "display_name": "Virtual Patient Rafael",
     "age_years": 64,
     "sex": "M",
     "weight_kg": 92

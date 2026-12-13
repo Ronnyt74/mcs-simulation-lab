@@ -1,4 +1,4 @@
-"""Scenario-authored ECG substrate: the fixed electrical background of the synthetic patient.
+"""Scenario-authored ECG substrate: the fixed electrical background of the virtual patient.
 
 The live engine supplies everything that changes during a case (rhythm, rate, pacing, potassium,
 pericardial pressure, pulmonary pressures, perfusion, devices). This block adds what the circulation

@@ -28,7 +28,7 @@
       "How do you confirm the pump is in the right place?"
     ]
   },
-  "identity": {"synthetic_id": "SIM-PRE-106", "display_name": "Synthetic Patient Petra", "age_years": 63, "sex": "F", "weight_kg": 74},
+  "identity": {"synthetic_id": "SIM-PRE-106", "display_name": "Virtual Patient Petra", "age_years": 63, "sex": "F", "weight_kg": 74},
   "preset": "healthy_adult",
   "overrides": {"ecg": {"infarct_territory": "inferior_rv", "infarct_stage": "acute"}, "heart_rate": 95, "lv_ees": 1.2, "rv_ees": 0.03, "pvr": 0.2, "extra_volume_ml": 500, "initial_lactate": 3.4},
   "devices": {

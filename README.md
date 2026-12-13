@@ -121,7 +121,7 @@ and exits, and the offline mode is used.
 | `pharmacology.py` | Norepinephrine and dobutamine infusions with ~1 min onset, Emax effects on SVR, contractility, HR, venous tone |
 | `sim_runner.py` | 30 Hz deterministic room runner, command log/replay, WebSocket fan-out, Redis publishing |
 | `scenario_loader.py` / `expressions.py` | ScenarioDefinition → engine mapping, timed/conditional scenario events, 60 s physics dry run, safe condition parser |
-| `patients.py` | Synthetic patient presets (healthy, cardiogenic shock, LV failure, advanced HF, ARDS) |
+| `patients.py` | Virtual patient presets (healthy, cardiogenic shock, LV failure, advanced HF, ARDS) |
 
 Device and patient constants are approximations chosen to give clinically plausible behaviour;
 they are not manufacturer data and need clinical review.
