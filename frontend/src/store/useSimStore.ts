@@ -27,6 +27,7 @@ import type {
   VoiceTarget,
   RtcData,
   LabPanel,
+  RemovableDevice,
   LabReport,
   PacemakerActionName,
   PacemakerChanges,
@@ -122,7 +123,9 @@ interface SimState {
   setIabp: (changes: IabpChanges) => string | null;
   insertIabp: (balloonMl?: 30 | 40 | 50) => string | null;
   setHeartMate3: (changes: Hm3Changes) => string | null;
-  removeDevice: (device: "iabp" | "impella" | "pacemaker" | "lv_vent") => string | null;
+  removeDevice: (device: RemovableDevice) => string | null;
+  initiateEcmo: (mode: "VA" | "VV", rpm: number, returnSite?: "femoral" | "axillary" | "central") => string | null;
+  insertTemporaryVad: (config: "RVAD" | "LVAD", speedRpm: number, inflowSite?: "ra" | "la" | "lv", cannula?: "surgical" | "LA_FA_Transseptal") => string | null;
   insertLvVent: (site: VentSite, sizeFr?: number, openPct?: number) => string | null;
   setLvVent: (changes: { open_pct?: number; action?: "flush" | "revise" }) => string | null;
   setPacemaker: (changes: PacemakerChanges) => string | null;
@@ -217,6 +220,9 @@ export const useSimStore = create<SimState>()((set, get) => ({
   insertIabp: (balloonMl = 40) => get().send({ type: "insert_iabp", balloon_volume_ml: balloonMl, ratio: 1 }),
   setHeartMate3: (changes) => get().send({ type: "set_heartmate3", ...changes }),
   removeDevice: (device) => get().send({ type: "remove_device", device }),
+  initiateEcmo: (mode, rpm, returnSite = "femoral") => get().send({ type: "initiate_ecmo", mode, rpm, return_site: returnSite }),
+  insertTemporaryVad: (config, speedRpm, inflowSite, cannula) =>
+    get().send({ type: "insert_temporary_vad", config, speed_rpm: speedRpm, ...(inflowSite ? { inflow_site: inflowSite } : {}), ...(cannula ? { cannula } : {}) }),
   insertLvVent: (site, sizeFr = 20, openPct = 50) => get().send({ type: "insert_lv_vent", site, size_fr: sizeFr, open_pct: openPct }),
   setLvVent: (changes) => get().send({ type: "set_lv_vent", ...changes }),
   drawAbg: (site) => get().send({ type: "draw_abg", site }),

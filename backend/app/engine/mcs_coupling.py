@@ -57,6 +57,7 @@ from app.models.commands import (
     PacemakerAction,
     SetPacemaker,
     InsertImpella,
+    InitiateECMO,
     SetInfusion,
     InjectFault,
     OrderCXR,
@@ -161,6 +162,13 @@ def dicrotic_notch(tau: float, amplitude: float) -> float:
 
 NOTCH_MMHG_PER_ML_S = 0.016  # incisura depth per mL/s of peak aortic flow (~6 mmHg in a healthy heart)
 NOTCH_MAX_MMHG = 9.0
+AR_MAX_CONDUCTANCE = 4.0  # mL/s/mmHg diastolic aorta-to-LV leak at severity 1 (torrential)
+VSD_MAX_CONDUCTANCE = 8.0  # mL/s/mmHg through a very large (severity 1) post-infarct septal rupture
+
+
+def ar_resistance(severity: float) -> float | None:
+    """Aortic regurgitation severity (0-1) -> regurgitant-orifice resistance (None = competent valve)."""
+    return None if severity <= 0.0 else 1.0 / (AR_MAX_CONDUCTANCE * severity)
 
 
 class _BeatAccumulator:
@@ -168,7 +176,7 @@ class _BeatAccumulator:
         "t", "sa_sum", "sa_max", "sa_min", "sv_sum", "pa_sum", "pa_max", "pa_min", "pv_sum",
         "lv_pmax", "lv_vmin", "av_volume", "av_open_t", "notch_t", "pulmonic_volume",
         "systemic_volume", "lv_out_volume", "edp", "edv", "pa_device_volume", "aortic_peak",
-        "disp_max", "disp_min",
+        "disp_max", "disp_min", "vsd_lr", "vsd_rl", "ar_volume",
     )
 
     def __init__(self) -> None:
@@ -193,6 +201,9 @@ class _BeatAccumulator:
         self.aortic_peak = 0.0  # peak forward aortic valve flow this beat, mL/s
         self.disp_max = float("-inf")  # displayed arterial-line trace (what the monitor reads SBP/DBP from)
         self.disp_min = float("inf")
+        self.vsd_lr = 0.0  # mL through a VSD this beat, left-to-right
+        self.vsd_rl = 0.0  # and right-to-left
+        self.ar_volume = 0.0  # mL regurgitated aorta -> LV this beat
         self.edp: float | None = None
         self.edv: float | None = None
 
@@ -213,6 +224,9 @@ class MCSSimulation:
         self.drugs = Pharmacology()
         self._crystalloid_excess_ml = 0.0
         self.lactate: float | None = None  # mmol/L, set at the first completed beat
+        self.vsd_lr_lpm = 0.0  # beat-averaged ventricular septal defect flow (post-MI VSR)
+        self.vsd_rl_lpm = 0.0
+        self.ar_lpm = 0.0  # beat-averaged aortic regurgitant flow
         self.hco3_base = 24.0  # mEq/L at baseline lactate (lower = pre-existing metabolic acidosis)
         self.last_abg: BloodGas | None = None
         self.labs = LabEngine(hemoglobin=self.gas.params.hemoglobin)
@@ -512,6 +526,12 @@ class MCSSimulation:
         a.systemic_volume += (f.systemic + f.bronchial) * dt
         a.lv_out_volume += (f.aortic + ext.lv_to_sa + ext.la_to_sa) * dt
         a.pa_device_volume += ext.ra_to_pa * dt
+        if f.aortic < 0.0:
+            a.ar_volume -= f.aortic * dt
+        if f.vsd > 0.0:
+            a.vsd_lr += f.vsd * dt
+        elif f.vsd < 0.0:
+            a.vsd_rl -= f.vsd * dt
         if self.iabp is not None:
             self.iabp.observe(p_art, c.t_in_beat, av_open)
 
@@ -708,6 +728,11 @@ class MCSSimulation:
                 vav_fraction=ecmo.venous_return_fraction if ecmo else 0.0,
                 upper_body_return=bool(ecmo and ecmo.return_site != "femoral"),
             )
+        self.vsd_lr_lpm = a.vsd_lr / T * ML_S_TO_LPM
+        self.vsd_rl_lpm = a.vsd_rl / T * ML_S_TO_LPM
+        self.ar_lpm = a.ar_volume / T * ML_S_TO_LPM
+        inputs.vsd_lr_lpm = self.vsd_lr_lpm
+        inputs.vsd_rl_lpm = self.vsd_rl_lpm
         self.gas.update(inputs, elapsed_s=T)
         if lafa is not None:
             g = self.gas
@@ -1089,6 +1114,8 @@ class MCSSimulation:
 
     def _effective_params(self) -> CirculationParams:
         params = self.drugs.apply(self.baseline_params) if self.drugs.active else self.baseline_params
+        if params.lvot_obstruction > 0.0 and self.baseline_params.lv.ees > 0.0:
+            params = replace(params, lvot_inotropy=params.lv.ees / self.baseline_params.lv.ees)
         if self._chemo_hr > 0.05 and params.heart_rate > 0.0:
             params = replace(params, heart_rate=min(180.0, params.heart_rate + self._chemo_hr))
         return params
@@ -1159,6 +1186,17 @@ class MCSSimulation:
             return tl.status(round(saturation(g.pre_oxy_po2), 4), round(saturation(g.post_oxy_po2), 4))
         return tl.status()
 
+    @property
+    def has_vsd(self) -> bool:
+        return self.circ.params.vsd_conductance > 0.0
+
+    @property
+    def pa_catheter_so2(self) -> float:
+        """Saturation the PA catheter reads. With a VSD the left-to-right shunt raises it above the true
+        mixed venous (RA) saturation, so the monitor SvO2 overestimates oxygen delivery."""
+        g = self.gas
+        return saturation(g.po2_pa) if self.has_vsd else g.svo2
+
     def vitals(self) -> Vitals | None:
         h = self.hemodynamics
         if h is None:
@@ -1179,7 +1217,7 @@ class MCSSimulation:
             pcwp=round(h.pcwp),
             spo2=round(100 * g.spo2_upper),
             spo2_lower_body=round(100 * g.spo2_lower),
-            svo2=round(100 * g.svo2),
+            svo2=round(100 * self.pa_catheter_so2),
             cardiac_output_lpm=round(h.total_systemic_flow, 1),
             cardiac_index=round(h.total_systemic_flow / max(self.labs.bsa, 0.5), 1),
             svr=round(80.0 * (h.mean_arterial_pressure - h.cvp) / max(h.total_systemic_flow, 0.1)),
@@ -1424,6 +1462,15 @@ class MCSSimulation:
                     imp.purge_resistance = cmd.purge_resistance
                 if cmd.purge_leak is not None:
                     imp.purge_leak = cmd.purge_leak
+            case InitiateECMO():
+                if self.ecmo is not None:
+                    raise ValueError("Already on ECMO")
+                if self.la_fa_vad is not None:
+                    raise ValueError("Remove the percutaneous LA-FA VAD before going on ECMO")
+                if self.hm3 is not None and cmd.mode == "VA":
+                    raise ValueError("VA-ECMO with a durable LVAD is not modelled")
+                self.attach_ecmo(cmd.mode, rpm=cmd.rpm, sweep_lpm=cmd.sweep_lpm, fio2=cmd.fio2,
+                                 return_site=cmd.return_site if cmd.mode == "VA" else "femoral")
             case InsertImpella():
                 if cmd.model == "RP":
                     if self.impella_rp is not None:
@@ -1651,6 +1698,14 @@ class MCSSimulation:
                 if cmd.hemoglobin_g_dl is not None:
                     self.labs.set_hemoglobin(cmd.hemoglobin_g_dl)
                     r.hemoglobin = self.labs.hemoglobin
+                if cmd.structural_mr is not None:
+                    self._set_baseline(structural_mr=cmd.structural_mr)
+                if cmd.aortic_regurgitation is not None:
+                    self._set_baseline(r_aortic_regurgitation=ar_resistance(cmd.aortic_regurgitation))
+                if cmd.lvot_obstruction is not None:
+                    self._set_baseline(lvot_obstruction=cmd.lvot_obstruction)
+                if cmd.vsd_severity is not None:
+                    self._set_baseline(vsd_conductance=cmd.vsd_severity * VSD_MAX_CONDUCTANCE)
             case BedsideCare():
                 self._bedside_care(cmd)
             case SetVentilator():

@@ -104,6 +104,10 @@ class GasExchangeInputs:
     femoral_pump_flow_lpm: float = 0.0
     femoral_pump_venous_fraction: float = 0.0
     femoral_pump_oxygenator: Callable[[float, float], float] | None = None
+    # Ventricular septal defect, beat-averaged: left-to-right flow joins the RV output (raising PA
+    # saturation, the oximetry step-up); right-to-left flow mixes RV blood into what the LV ejects.
+    vsd_lr_lpm: float = 0.0
+    vsd_rl_lpm: float = 0.0
 
 
 @dataclass
@@ -114,7 +118,9 @@ class GasExchangeResult:
     paco2: float
     pre_oxy_po2: float | None
     post_oxy_po2: float | None
-    po2_native: float = 95.0  # blood the LV ejects (pulmonary venous)
+    po2_native: float = 95.0  # blood the LV ejects (pulmonary venous, plus any right-to-left VSD admixture)
+    po2_pa: float | None = None  # pulmonary arterial blood when it differs from mixed venous (VSD, VV return)
+    po2_pv: float | None = None  # pulmonary venous blood (before any right-to-left admixture)
 
 
 class GasExchange:
@@ -129,6 +135,8 @@ class GasExchange:
         self.pre_oxy_po2: float | None = None
         self.post_oxy_po2: float | None = None
         self.po2_native = 95.0
+        self.po2_pa = 40.0
+        self.po2_pv = 95.0
         self._initialised = False
 
     def _steady_state(self, x: GasExchangeInputs, paco2: float) -> GasExchangeResult:
@@ -148,6 +156,25 @@ class GasExchange:
         c_v = content(40.0, hb)
         c_upper = c_lower = c_cap
         pre = post = None
+        q_lr = max(0.0, x.vsd_lr_lpm)
+        q_rl = min(max(0.0, x.vsd_rl_lpm), max(q_lv, 0.0))
+        c_pv_prev = c_cap
+
+        def vsd_pa(c_rv_in: float, q_pulm: float) -> float:
+            # RV output = venous return (or ECMO-mixed RA blood) + left-to-right shunt of LV blood.
+            if q_lr <= 0.0:
+                return c_rv_in
+            share = min(q_lr, q_pulm) / max(q_pulm, 1e-6)
+            return (1.0 - share) * c_rv_in + share * c_pv_prev
+
+        def lv_eject(c_pv_now: float, c_rv: float) -> float:
+            if q_rl <= 0.0 or q_lv <= 1e-6:
+                return c_pv_now
+            share = q_rl / q_lv
+            return (1.0 - share) * c_pv_now + share * c_rv
+
+        c_pa = c_v
+        c_pv = c_ej = c_cap
         for _ in range(60):
             if mode == "VV":
                 q_eff = min(q_ecmo * (1.0 - x.recirculation), max(q_lv, 0.1))
@@ -160,33 +187,37 @@ class GasExchange:
                     c_drain_guess = x.recirculation * c_post + (1.0 - x.recirculation) * c_v
                 pre, post = c_drain_guess, c_post
                 q_tot = max(q_lv, 0.1)
-                c_pa = (q_eff * c_post + (q_tot - q_eff) * c_v) / q_tot
+                c_ra = (q_eff * c_post + (q_tot - q_eff) * c_v) / q_tot
+                c_pa = vsd_pa(c_ra, max(x.pulmonary_flow_lpm, 0.1))
                 c_pv = (1.0 - shunt) * c_cap + shunt * c_pa
-                c_upper = c_lower = c_pv
+                c_upper = c_lower = c_ej = lv_eject(c_pv, c_ra)
                 q_systemic = q_tot
-                c_art_mean = c_pv
+                c_art_mean = c_upper
             elif mode == "VA":
                 c_post = content(oxy(po2_from_content(c_v, hb), hb), hb)  # type: ignore[misc]
                 pre, post = c_v, c_post
                 q_pulm = max(x.pulmonary_flow_lpm, 0.1)
                 q_ven = min(q_ecmo * x.vav_fraction, q_pulm)
-                c_pa = (q_ven * c_post + (q_pulm - q_ven) * c_v) / q_pulm
+                c_ra = (q_ven * c_post + (q_pulm - q_ven) * c_v) / q_pulm
+                c_pa = vsd_pa(c_ra, q_pulm)
                 c_pv = (1.0 - shunt) * c_cap + shunt * c_pa
+                c_ej = lv_eject(c_pv, c_ra)
                 q_art = q_ecmo * (1.0 - x.vav_fraction)
                 q_systemic = q_lv + q_art
                 q_upper = p.upper_body_flow_fraction * q_systemic
                 # Femoral return: native LV output reaches the arch first. Upper-body return: ECMO first.
                 native_to_upper = max(0.0, q_upper - q_art) if x.upper_body_return else min(q_lv, q_upper)
                 native_to_upper = min(native_to_upper, q_lv)
-                c_upper = (native_to_upper * c_pv + (q_upper - native_to_upper) * c_post) / max(q_upper, 1e-6)
+                c_upper = (native_to_upper * c_ej + (q_upper - native_to_upper) * c_post) / max(q_upper, 1e-6)
                 q_lower = q_systemic - q_upper
                 native_to_lower = q_lv - native_to_upper
-                c_lower = (native_to_lower * c_pv + (q_lower - native_to_lower) * c_post) / max(q_lower, 1e-6)
+                c_lower = (native_to_lower * c_ej + (q_lower - native_to_lower) * c_post) / max(q_lower, 1e-6)
                 if q_art <= 1e-6:
-                    c_lower = c_pv
+                    c_lower = c_ej
                 c_art_mean = (q_upper * c_upper + q_lower * c_lower) / max(q_systemic, 1e-6)
             elif x.femoral_pump_flow_lpm > 0.0:
-                c_pv = (1.0 - shunt) * c_cap + shunt * c_v
+                c_pa = vsd_pa(c_v, max(x.pulmonary_flow_lpm, 0.1))
+                c_pv = c_ej = (1.0 - shunt) * c_cap + shunt * c_pa
                 f = x.femoral_pump_venous_fraction
                 c_pump = (1.0 - f) * c_pv + f * c_v
                 if x.femoral_pump_oxygenator is not None:
@@ -207,10 +238,12 @@ class GasExchange:
                 c_upper = 0.5 * (c_upper + c_art_mean)
                 c_lower = 0.5 * (c_lower + c_art_mean)
             else:
-                c_pv = (1.0 - shunt) * c_cap + shunt * c_v
-                c_upper = c_lower = c_pv
+                c_pa = vsd_pa(c_v, max(x.pulmonary_flow_lpm, 0.1))
+                c_pv = (1.0 - shunt) * c_cap + shunt * c_pa
+                c_upper = c_lower = c_ej = lv_eject(c_pv, c_v)
                 q_systemic = q_lv
-                c_art_mean = c_pv
+                c_art_mean = c_upper
+            c_pv_prev = c_pv
             c_v_new = max(content(8.0, hb), c_art_mean - vo2_dl / max(q_systemic, 0.3))
             if abs(c_v_new - c_v) < 1e-4:
                 c_v = c_v_new
@@ -227,7 +260,9 @@ class GasExchange:
             paco2=min(paco2_ss, 150.0),
             pre_oxy_po2=None if pre is None else po2_from_content(pre, hb),
             post_oxy_po2=None if post is None else po2_from_content(post, hb),
-            po2_native=po2_from_content(c_pv, hb),
+            po2_native=po2_from_content(c_ej, hb),
+            po2_pa=po2_from_content(c_pa, hb),
+            po2_pv=po2_from_content(c_pv, hb),
         )
 
     def update(self, x: GasExchangeInputs, elapsed_s: float) -> None:
@@ -245,6 +280,10 @@ class GasExchange:
         self.pre_oxy_po2 = ss.pre_oxy_po2
         self.post_oxy_po2 = ss.post_oxy_po2
         self.po2_native += a_o2 * (ss.po2_native - self.po2_native)
+        if ss.po2_pa is not None:
+            self.po2_pa += a_o2 * (ss.po2_pa - self.po2_pa)
+        if ss.po2_pv is not None:
+            self.po2_pv += a_o2 * (ss.po2_pv - self.po2_pv)
 
     @property
     def spo2_upper(self) -> float:

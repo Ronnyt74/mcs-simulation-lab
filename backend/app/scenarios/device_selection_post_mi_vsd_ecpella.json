@@ -1,0 +1,232 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_post_mi_vsd_ecpella",
+  "title": "Masterclass 1: post-infarct septal rupture",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "68-year-old man, late-presenting anterior STEMI, now in cardiogenic shock from a post-infarct ventricular septal rupture (1.8 cm, left-to-right). MAP high 50s to low 60s on norepinephrine 0.25 and epinephrine 0.06, CVP about 20, wedge high twenties, lactate 6.8. The PA catheter saturation looks reassuring. Choose the support, then manage it through two time jumps: going on VA-ECMO, and the next morning.",
+  "learning_objectives": [
+    "Read a shunt correctly: the PA saturation in a left-to-right VSD is a mix of venous and oxygenated LV blood; use the RA (or SVC/IVC) saturation as mixed venous, and the oximetry run to quantify Qp/Qs",
+    "Calculate Qp/Qs = (SaO2 - SvO2)/(SpvO2 - SpaO2), PAPi and CVP/PCWP, and recognise biventricular failure with a large shunt",
+    "Choose VA-ECMO with titrated LV unloading (ECPELLA) as the bridge to repair; know why VA-ECMO alone raises LV afterload, LV pressure and the left-to-right shunt",
+    "Titrate the Impella against the shunt: too much unloading empties the LV below the RV, reverses the shunt (right-to-left) and desaturates the upper body",
+    "Keep the exit in view: support is a bridge to surgical or transcatheter closure"
+  ],
+  "case_summary": {
+    "one_liner": "Cardiogenic shock days after a late anterior STEMI, with a new harsh murmur.",
+    "presentation": "A 68-year-old man, 88 kg (BSA about 2.0 m2), presented late with an anterior STEMI. On day 4 he became acutely breathless and hypotensive with a new holosystolic murmur. TEE shows a 1.8 cm apical-septal defect with left-to-right flow, LVEF about 25%, moderate RV dysfunction and moderate MR.",
+    "history": [
+      "Late-presenting anterior STEMI, LAD occluded, no reperfusion",
+      "Hypertension, ex-smoker",
+      "Acute deterioration on hospital day 4"
+    ],
+    "support": [
+      "Norepinephrine 0.25 mcg/kg/min, epinephrine 0.06 mcg/kg/min",
+      "Intubated, FiO2 50%, PEEP 8",
+      "Arterial line and PA catheter in place; no mechanical support yet"
+    ],
+    "situation": "The cath lab and the surgeons have been called. The team has a few minutes to decide on mechanical support before he goes to the hybrid room.",
+    "think_about": [
+      "Which saturation tells you the true mixed venous oxygen content here?",
+      "What does each device do to the LV pressure that drives the shunt?",
+      "What is the exit strategy?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 68,
+    "sex": "M",
+    "weight_kg": 88.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 32.0,
+    "vent_peep_cmh2o": 8.0,
+    "metabolic_rate_percent": 100.0,
+    "baseline_hco3_meq": 20.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 108.0,
+    "lvef_percent": 9.0,
+    "rvef_percent": 36.0,
+    "svr_dynes": 450.0,
+    "pvr_dynes": 280.0,
+    "blood_volume_ml": 6300.0,
+    "vsd_severity": 0.7,
+    "functional_mr": 1.0,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.5,
+    "baseline_lactate_mmol": 6.8,
+    "hemoglobin_g_dl": 10.2,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.25,
+      "epinephrine": 0.06
+    }
+  },
+  "events": [
+    {
+      "id": "pa_sat_reassuring",
+      "description": "Fellow reads the PA saturation as reassuring",
+      "changes": [],
+      "trigger_time_sec": 25.0,
+      "callout": {
+        "role": "fellow",
+        "text": "PA catheter sat is about 74%, so his oxygen delivery can't be that bad, can it? MAP is low sixties, CVP about 20, wedge high twenties."
+      }
+    },
+    {
+      "id": "balloon_offer",
+      "description": "Fellow offers the fastest device",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "fellow",
+        "text": "The cath lab can float a balloon pump in ten minutes. Or do we go bigger? What do you want for him?"
+      }
+    },
+    {
+      "id": "stage2_on_ecmo",
+      "description": "Stage 2: on peripheral VA-ECMO (time jump if the team has not cannulated)",
+      "changes": [
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3700
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.12
+        },
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.3
+        }
+      ],
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "has_ecmo or t > 260",
+      "callout": {
+        "role": "perfusionist",
+        "text": "We're on peripheral VA-ECMO, about four and a half litres. Epinephrine is off and norepinephrine is down to 0.12."
+      }
+    },
+    {
+      "id": "stage2_lv_loading",
+      "description": "Stage 2: LV distends on ECMO, wedge and shunt rise",
+      "changes": [],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "has_ecmo and not has_impella and pcwp > 29 and pulse_pressure < 9",
+      "callout": {
+        "role": "nurse",
+        "text": "MAP looks better, but the pulse pressure has collapsed to almost nothing and the wedge is in the low thirties now. The secretions are pink and frothy. Echo says the LV is bigger and the valve is opening only now and then."
+      }
+    },
+    {
+      "id": "stage3_overnight",
+      "description": "Stage 3: next morning, Impella turned up overnight and ECMO turned down",
+      "changes": [
+        {
+          "parameter": "start_impella55_p_level",
+          "operation": "set",
+          "value": 9
+        },
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3100
+        }
+      ],
+      "trigger_time_sec": 620.0,
+      "callout": {
+        "role": "attending",
+        "text": "Picking up the next morning. Overnight they upsized to an Impella 5.5 and ran it at P9 'to keep the LV empty', and brought ECMO down to about three litres."
+      }
+    },
+    {
+      "id": "stage3_desat",
+      "description": "Stage 3: right radial desaturates",
+      "changes": [],
+      "trigger_time_sec": 680.0,
+      "trigger_condition": "has_impella and impella_p >= 8 and spo2 < 97",
+      "callout": {
+        "role": "nurse",
+        "text": "The right radial sat keeps drifting down, but the femoral gas is 100% and the post-oxygenator gas is perfect. Echo shows a small LV, and the flow across the defect looks different."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "ra_not_pa_sat",
+        "description": "Recognise the PA saturation is stepped up by the shunt: RA/SVC saturation or an oximetry run",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "action('order_lab_panel', panel='oximetry_run') or said('step up') or said('step-up') or said('ra sat') or said('right atrial sat') or said('svc sat') or said('qp/qs')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "start_va_ecmo",
+        "description": "Choose VA-ECMO for biventricular shock with a large shunt (before the time jump)",
+        "target_role": "attending",
+        "max_latency_sec": 260.0,
+        "weight_points": 15.0,
+        "success_condition": "action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "add_lv_unloading",
+        "description": "Add LV unloading (Impella) once the LV distends on ECMO",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_impella', model='CP') or action('insert_impella', model='5.5') or action('insert_lv_vent')",
+        "mode": "achieve",
+        "anchor_event_id": "stage2_on_ecmo",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "wedge_down_on_ecpella",
+        "description": "Bring the wedge below 25 on ECPELLA",
+        "target_role": "team",
+        "max_latency_sec": 420.0,
+        "weight_points": 10.0,
+        "success_condition": "ecmo_flow > 1 and pcwp < 25",
+        "mode": "achieve",
+        "anchor_event_id": "stage2_on_ecmo"
+      },
+      {
+        "id": "turn_impella_down",
+        "description": "Reduce unloading when the shunt reverses (Impella P-level down or ECMO flow up)",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_impella', p_level__lte=7) or action('set_ecmo', rpm__gte=3500)",
+        "mode": "achieve",
+        "anchor_event_id": "stage3_overnight",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_definitive_repair",
+        "description": "Name the exit: surgical or transcatheter closure of the defect",
+        "target_role": "team",
+        "max_latency_sec": 1200.0,
+        "weight_points": 10.0,
+        "success_condition": "said('repair') or said('closure') or said('close the') or said('surgery') or said('surgical') or said('occluder')",
+        "mode": "achieve"
+      }
+    ]
+  }
+}

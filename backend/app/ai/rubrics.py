@@ -1751,3 +1751,8 @@ SCENARIO_EXTRAS: dict[str, list[RubricItem]] = {
                    "Hemodynamic Recognition", _wean_rv_math),
     ],
 }
+
+# Advanced MCS device-selection masterclass: staged cases with the answer key per stage (app/ai/masterclass.py).
+from app.ai.masterclass import items as _masterclass_items  # noqa: E402
+
+SCENARIO_EXTRAS.update(_masterclass_items(RubricItem))

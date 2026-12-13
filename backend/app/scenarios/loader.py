@@ -58,6 +58,10 @@ class PatientOverrides(_Model):
     pvr: float | None = None
     pericardial_pressure: float | None = None
     functional_mr: float | None = Field(default=None, ge=0, le=1, description="Functional MR severity that grows with LV distension.")
+    structural_mr: float | None = Field(default=None, ge=0, le=1, description="Primary MR (flail leaflet) severity.")
+    vsd_conductance: float | None = Field(default=None, ge=0, le=10, description="Ventricular septal defect conductance, mL/s/mmHg.")
+    r_aortic_regurgitation: float | None = Field(default=None, gt=0, description="Aortic regurgitant orifice resistance, mmHg*s/mL (None = competent).")
+    lvot_obstruction: float | None = Field(default=None, ge=0, le=1, description="Dynamic LVOT obstruction substrate.")
     extra_volume_ml: float | None = None
     shunt_fraction: float | None = None
     ventilator_fio2: float | None = None
@@ -224,7 +228,7 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
             circ = replace(circ, lv=replace(circ.lv, **{attr: value}))
     if o.rv_ees is not None:
         circ = replace(circ, rv=replace(circ.rv, ees=o.rv_ees))
-    for name in ("svr", "pvr", "pericardial_pressure", "functional_mr"):
+    for name in ("svr", "pvr", "pericardial_pressure", "functional_mr", "structural_mr", "vsd_conductance", "r_aortic_regurgitation", "lvot_obstruction"):
         if getattr(o, name) is not None:
             circ = replace(circ, **{name: getattr(o, name)})
     resp = preset.respiratory

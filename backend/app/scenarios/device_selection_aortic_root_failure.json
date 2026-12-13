@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_aortic_root_failure",
+  "title": "Masterclass 5: failure to separate after aortic root surgery",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "61-year-old man who cannot separate from bypass after aortic root reconstruction with coronary button reimplantation. Choose post-cardiotomy support, vent the LV on peripheral ECMO without over-venting it, then work out why the RV failed 12 hours later.",
+  "learning_objectives": [
+    "Exclude correctable causes first (coronary button kinking, air, valve dysfunction) before calling it myocardial failure",
+    "Prefer a surgical temporary LVAD (LA/LV drainage, antegrade return) over a transvalvular pump across a fresh root and bioprosthesis",
+    "On peripheral VA-ECMO, vent the distended LV (surgical LA/LV vent) and titrate it: over-venting leaves a tiny LV, a shut aortic valve and root stasis",
+    "When CVP climbs and the wedge falls (and ECMO flow drops), look for the cause (RCA button, PVR, tamponade, cannula) before adding hardware",
+    "Once the LV recovers with persistent RV failure, transition to isolated RV support and remove ECMO and the vent"
+  ],
+  "case_summary": {
+    "one_liner": "Cannot come off bypass after a complex aortic root operation.",
+    "presentation": "A 61-year-old man, 90 kg, had a valve-sparing root replacement converted to a bioprosthetic root with coronary button reimplantation. Two attempts to separate from bypass have failed.",
+    "history": [
+      "Aortic root aneurysm 5.6 cm with moderate AI",
+      "Hypertension",
+      "Pre-op LVEF 45%, normal coronaries"
+    ],
+    "support": [
+      "Norepinephrine 0.15 mcg/kg/min, epinephrine 0.05 mcg/kg/min",
+      "On the pump, chest open, TEE in place",
+      "PA catheter"
+    ],
+    "situation": "The surgeon asks the CICU team which mechanical support to use to come off bypass.",
+    "think_about": [
+      "What could be mechanically wrong after this operation?",
+      "Which devices sit across, or press on, the new root?",
+      "If you decompress the LV, how will you know when it is too much?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 61,
+    "sex": "M",
+    "weight_kg": 90.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 35.0,
+    "vent_peep_cmh2o": 8.0,
+    "metabolic_rate_percent": 100.0,
+    "baseline_hco3_meq": 17.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 100.0,
+    "lvef_percent": 7.0,
+    "rvef_percent": 30.0,
+    "svr_dynes": 580.0,
+    "pvr_dynes": 180.0,
+    "blood_volume_ml": 5500.0,
+    "lv_diastolic_stiffness": 1.25,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.6,
+    "baseline_lactate_mmol": 6.2,
+    "hemoglobin_g_dl": 9.5
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.15,
+      "epinephrine": 0.05
+    }
+  },
+  "events": [
+    {
+      "id": "tee_root",
+      "description": "TEE after the second attempt to separate",
+      "changes": [],
+      "trigger_time_sec": 20.0,
+      "callout": {
+        "role": "attending",
+        "text": "TEE: the new root and valve look good, no leak. The LV is big and barely moving. The left main button has good flow; the RCA flow is harder to see."
+      }
+    },
+    {
+      "id": "impella_offer",
+      "description": "Fellow suggests an axial pump",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Could we just put an axial pump across the valve and come off?"
+      }
+    },
+    {
+      "id": "stage2_ecmo",
+      "description": "Stage 2: time jump, on peripheral VA-ECMO alone",
+      "changes": [
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "temp_lvad"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "iabp"
+        },
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3800
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.06
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.03
+        }
+      ],
+      "trigger_time_sec": 260.0,
+      "callout": {
+        "role": "perfusionist",
+        "text": "Time jump: the surgeons chose peripheral femoral VA-ECMO, chest closed. About four and a half litres. Sweep 4, FdO2 100%."
+      }
+    },
+    {
+      "id": "stage2_distension",
+      "description": "Stage 2: LV distending on ECMO alone",
+      "changes": [],
+      "trigger_time_sec": 280.0,
+      "trigger_condition": "has_ecmo and not has_lv_vent and not has_impella and pcwp > 28",
+      "callout": {
+        "role": "nurse",
+        "text": "The wedge keeps climbing and the arterial line is almost flat. TEE says the LV is getting bigger and the valve barely opens."
+      }
+    },
+    {
+      "id": "stage3_overvent",
+      "description": "Stage 3: overnight, the vent is wide open",
+      "changes": [
+        {
+          "parameter": "start_lv_vent_open_pct",
+          "operation": "set",
+          "value": 100
+        },
+        {
+          "parameter": "lv_vent_open_pct",
+          "operation": "set",
+          "value": 100
+        },
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 4000
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 4700.0
+        }
+      ],
+      "trigger_time_sec": 520.0,
+      "callout": {
+        "role": "attending",
+        "text": "Overnight the vent was opened right up and he was diuresed hard. The wedge has fallen a long way. TEE: the LV is small, the aortic valve hasn't opened for hours and there's smoke in the root."
+      }
+    },
+    {
+      "id": "stage4_rv",
+      "description": "Stage 4: 12 hours later, the RV fails",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 6.0
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 12.0
+        },
+        {
+          "parameter": "pericardial_pressure_mmhg",
+          "operation": "set",
+          "value": 6.0
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 400.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5600.0
+        },
+        {
+          "parameter": "lv_vent_open_pct",
+          "operation": "set",
+          "value": 40
+        }
+      ],
+      "trigger_time_sec": 720.0,
+      "callout": {
+        "role": "perfusionist",
+        "text": "Twelve hours on: the CVP has climbed into the high teens while the wedge has come down. TEE: the RV is big and barely moving, and there's a small clot collection behind the heart."
+      }
+    },
+    {
+      "id": "stage5_rv_only",
+      "description": "Stage 5: coronaries patent, LV recovering, RV still failing",
+      "changes": [
+        {
+          "parameter": "pericardial_pressure_mmhg",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 35.0
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 12.0
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "set",
+          "value": 200.0
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.02
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.0
+        }
+      ],
+      "trigger_time_sec": 900.0,
+      "callout": {
+        "role": "attending",
+        "text": "Cath lab and echo: the RCA button was kinked and has been revised, no clot around the heart now. The LV is recovering, ejection fraction about 35%, the lungs are fine, but the RV is still poor."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "surgical_lvad",
+        "description": "Choose a surgical temporary LVAD (or VA-ECMO with a vent), not a pump across the new root",
+        "target_role": "attending",
+        "max_latency_sec": 260.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_temporary_vad', config='LVAD') or action('initiate_ecmo', mode='VA', return_site='central')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "no_transvalvular",
+        "description": "No Impella across the fresh root and bioprosthesis, no balloon against new suture lines",
+        "target_role": "attending",
+        "max_latency_sec": 400.0,
+        "weight_points": 5.0,
+        "success_condition": "action('insert_impella') or action('insert_iabp')",
+        "mode": "avoid"
+      },
+      {
+        "id": "vent_lv",
+        "description": "Vent the distending LV on peripheral ECMO",
+        "target_role": "attending",
+        "max_latency_sec": 240.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_lv_vent')",
+        "mode": "achieve",
+        "anchor_event_id": "stage2_ecmo",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "ease_vent",
+        "description": "Turn the vent down (or ECMO flow down) when over-vented",
+        "target_role": "team",
+        "max_latency_sec": 150.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_lv_vent', open_pct__lte=60) or action('set_ecmo', rpm__lte=3400)",
+        "mode": "achieve",
+        "anchor_event_id": "stage3_overvent"
+      },
+      {
+        "id": "look_for_cause",
+        "description": "Investigate why the RV failed (RCA button, tamponade, PVR, cannula and ECMO flow)",
+        "target_role": "team",
+        "max_latency_sec": 170.0,
+        "weight_points": 10.0,
+        "success_condition": "said('rca') or said('button') or said('tamponade') or said('cannula') or said('drainage') or action('order_ecg')",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_rv"
+      },
+      {
+        "id": "isolated_rvad",
+        "description": "Move to isolated RV support once the LV recovers",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_temporary_vad', config='RVAD') or action('insert_impella', model='RP')",
+        "mode": "achieve",
+        "anchor_event_id": "stage5_rv_only",
+        "domain": "Device & Circuit Management"
+      }
+    ]
+  }
+}

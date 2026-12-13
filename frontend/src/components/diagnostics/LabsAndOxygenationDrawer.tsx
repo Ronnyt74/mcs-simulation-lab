@@ -334,7 +334,52 @@ function GasesTab() {
         </table>
       )}
       {circuit[0] && <CircuitGas report={circuit[0]} />}
+      <OximetryRun />
       <p className="text-[11px] text-white/40">Pressures mmHg · HCO₃⁻, lactate mmol/L · Hgb g/dL · time = simulation clock. Red = critical, yellow = abnormal.</p>
+    </div>
+  );
+}
+
+/** Saturation run through the PA catheter: a step-up from RA to RV / PA means a left-to-right shunt (post-MI VSD). */
+function OximetryRun() {
+  const labs = useSimStore((s) => s.labs);
+  const { orderLab, connected } = useOrder();
+  const run = latest(labs, "oximetry_run");
+  const v = (run?.values ?? {}) as Values;
+  const n = (k: string) => num(v[k]);
+  const cells: [string, string][] = [
+    ["svc", "SVC"], ["ivc", "IVC"], ["ra", "RA"], ["rv", "RV"], ["pa", "PA"],
+    ["arterial_right_radial", "Art (R radial)"], ["arterial_femoral", "Art (femoral)"], ["pulmonary_venous", "Pulm vein"],
+  ];
+  return (
+    <div className="rounded border border-white/10 p-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold">Oximetry run (shunt run)</h3>
+        <button disabled={!connected} onClick={() => orderLab("oximetry_run")} className="rounded bg-sky-700 px-3 py-1 text-xs font-semibold hover:bg-sky-600 disabled:opacity-40">
+          Draw saturation run
+        </button>
+      </div>
+      {run ? (
+        <>
+          <table className="mt-2 w-full font-mono text-sm tabular-nums">
+            <thead>
+              <tr className="text-[11px] uppercase tracking-wider text-white/50">
+                {cells.map(([, label]) => <th key={label} className="px-1 text-right font-sans">{label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>{cells.map(([k]) => <td key={k} className="px-1 text-right">{n(k) ?? "-"}%</td>)}</tr>
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-white/65">
+            Mixed venous (3 × SVC + IVC) / 4 ≈ {n("mixed_venous_estimate")}% · RA → PA step-up {n("step_up_ra_to_pa")}%
+            {n("qp_qs") !== undefined && n("qp_qs") !== null ? ` · Qp/Qs ≈ ${n("qp_qs")?.toFixed(2)}` : ""} (drawn {mmss(run.ordered_at_s)})
+          </p>
+          <p className="text-[10px] text-white/40">Qp/Qs = (SaO₂ − SvO₂) / (SpvO₂ − SpaO₂). A step-up of ≥ 7-8% from RA to PA suggests a left-to-right shunt; the PA saturation then overstates the true mixed venous.</p>
+        </>
+      ) : (
+        <p className="mt-1 text-xs text-white/50">SVC, IVC, RA, RV and PA saturations through the PA catheter, with arterial and pulmonary venous values.</p>
+      )}
     </div>
   );
 }

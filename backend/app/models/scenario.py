@@ -56,12 +56,17 @@ class PatientBaseline(_Strict):
     lvef_percent: float = Field(ge=5, le=75, description="LV ejection fraction at reference loading; the monitor value then follows preload/afterload.")
     rvef_percent: float = Field(ge=10, le=70)
     svr_dynes: float = Field(ge=300, le=2500, description="Systemic vascular resistance, dyn·s·cm⁻⁵.")
-    pvr_dynes: float = Field(ge=40, le=800, description="Pulmonary vascular resistance, dyn·s·cm⁻⁵.")
+    pvr_dynes: float = Field(ge=40, le=2000, description="Pulmonary vascular resistance, dyn·s·cm⁻⁵ (massive PE ~1000-1600).")
     blood_volume_ml: float = Field(ge=2500, le=6500, description="Total circulating blood volume (normal adult ~4800-5000 mL).")
     native_rhythm: Rhythm = "sinus"
     ecg: ECGSubstrate | None = Field(default=None, description="Fixed ECG background (infarct, bundle branch block, LVH...) for the 12-lead.")
     pericardial_pressure_mmhg: float = Field(default=0.0, ge=0, le=30, description="> 0 models tamponade physiology.")
     functional_mr: float = Field(default=0.0, ge=0, le=1, description="Functional mitral regurgitation (0-1) that opens as the LV distends and shrinks when it is decompressed.")
+    structural_mr: float = Field(default=0.0, ge=0, le=1, description="Primary mitral regurgitation (0-1), e.g. papillary muscle rupture with a flail leaflet; does not depend on LV size.")
+    vsd_severity: float = Field(default=0.0, ge=0, le=1, description="Ventricular septal defect size (0-1), e.g. post-infarct septal rupture; flow follows the LV-RV pressure difference.")
+    aortic_regurgitation: float = Field(default=0.0, ge=0, le=1, description="Aortic regurgitation severity (0-1; ~0.6+ = acute severe, e.g. endocarditic leaflet destruction).")
+    lvot_obstruction: float = Field(default=0.0, ge=0, le=1, description="Dynamic LVOT obstruction substrate with SAM (0-1): worse with inotropes, low preload and low afterload.")
+    lv_diastolic_stiffness: float = Field(default=1.0, ge=0.5, le=3.0, description="LV diastolic stiffness vs normal (1): >1 = small stiff LV (hypertrophy, myocardial oedema), filling pressure rises at small volumes.")
     # Pulmonary & metabolic
     lung_compliance_ml_cmh2o: float = Field(ge=10, le=100)
     recruitable_shunt_fraction: float = Field(default=0.5, ge=0, le=1, description="Share of the shunt that PEEP above 5 can recruit (low = consolidated lung).")
@@ -226,9 +231,17 @@ EventParameter = Literal[
     "hit_onset",
     "intra_abdominal_pressure_mmhg", "lactate_mmol", "oxygenator_thrombosis_delta_p", "oxygenator_co2_failure", "sweep_delivery_loss",
     "heparin_units_kg_hr", "ecmo_rpm", "norepinephrine_mcg_kg_min", "vasopressin_units_min", "dobutamine_mcg_kg_min",
+    "epinephrine_mcg_kg_min", "milrinone_mcg_kg_min",
+    "structural_mr", "vsd_severity", "aortic_regurgitation", "lvot_obstruction",
+    # Staged cases: a time jump where the team has already placed a device (no-op if it is already in).
+    "start_va_ecmo_rpm", "start_impella_p_level", "start_impella55_p_level", "impella_p_level", "start_rvad_rpm", "rvad_rpm",
+    "start_lv_vent_open_pct", "lv_vent_open_pct", "start_iabp", "remove_device",
 ]
-FLAG_PARAMETERS = {"impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
-SEVERITY_PARAMETERS = {"hm3_outflow_obstruction", "hm3_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss"}
+FLAG_PARAMETERS = {"start_iabp", "impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
+SEVERITY_PARAMETERS = {"hm3_outflow_obstruction", "hm3_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
+                       "aortic_regurgitation", "lvot_obstruction"}
+REMOVABLE_DEVICES = ("ecmo", "impella", "lv_vent", "rvad", "temp_lvad", "iabp", "impella_rp")
+STARTS_DEVICE = {"start_va_ecmo_rpm": "ecmo", "start_impella_p_level": "impella", "start_impella55_p_level": "impella", "start_rvad_rpm": "rvad", "start_lv_vent_open_pct": "lv_vent", "start_iabp": "iabp"}
 DEVICE_OF_PARAMETER = {
     "ecmo_delta_p": "ecmo", "vv_recirculation_fraction": "vv_ecmo",
     "oxygenator_thrombosis_delta_p": "ecmo", "ecmo_rpm": "ecmo", "oxygenator_co2_failure": "ecmo", "sweep_delivery_loss": "ecmo",
@@ -254,7 +267,13 @@ class ParameterChange(_Strict):
     sweep_delivery_loss (0-1) is set sweep lost before the oxygenator (kinked line, condensate: the gas check fixes it);
     intra_abdominal_pressure_mmhg is bladder pressure; lactate_mmol resets arterial lactate (a time jump), after which it follows O2 delivery; heparin_units_kg_hr changes the heparin infusion; ecmo_rpm is a scripted
     pump-speed change made off screen (e.g. the night team turned the pump up before the handoff); norepinephrine_mcg_kg_min,
-    vasopressin_units_min and dobutamine_mcg_kg_min are drip changes made off screen.
+    vasopressin_units_min, dobutamine_mcg_kg_min, epinephrine_mcg_kg_min and milrinone_mcg_kg_min are drip changes made
+    off screen. structural_mr (0-1, flail leaflet; 0 = valve replaced) and vsd_severity (0-1 septal rupture; 0 = closed)
+    are structural lesions, as are aortic_regurgitation (0 = valve replaced) and lvot_obstruction (dynamic SAM substrate). Staged cases: start_va_ecmo_rpm (femoral VA-ECMO at that speed), start_impella_p_level
+    (Impella CP; start_impella55_p_level = Impella 5.5, replacing a CP), start_rvad_rpm (temporary RVAD), start_lv_vent_open_pct (RSPV surgical vent; needs ECMO) and start_iabp (flag, 1:1 balloon pump) start a
+    device the team placed during a time jump, or only re-set it if it is already in; impella_p_level, rvad_rpm and
+    lv_vent_open_pct change a device placed earlier; remove_device takes a device name (ecmo, impella, lv_vent, rvad,
+    temp_lvad, iabp, impella_rp) with operation set.
     """
 
     parameter: EventParameter
@@ -267,6 +286,9 @@ class ParameterChange(_Strict):
         if p == "native_rhythm":
             if v not in typing.get_args(Rhythm) or self.operation != "set":
                 raise ValueError(f"native_rhythm needs operation 'set' and one of {typing.get_args(Rhythm)}")
+        elif p == "remove_device":
+            if v not in REMOVABLE_DEVICES or self.operation != "set":
+                raise ValueError(f"remove_device needs operation 'set' and one of {REMOVABLE_DEVICES}")
         elif p in FLAG_PARAMETERS:
             if not isinstance(v, bool) or self.operation != "set":
                 raise ValueError(f"{p} is a flag: use operation 'set' with true/false")
@@ -441,6 +463,10 @@ class ScenarioDefinition(_Strict):
             "iabp": d.iabp is not None,
             "heartmate3": d.heartmate3 is not None,
         }
+        for e in self.events:  # a staged case may start a device by event; later events may then change it
+            for c in e.changes:
+                if STARTS_DEVICE.get(c.parameter) in present:
+                    present[STARTS_DEVICE[c.parameter]] = True
         for e in self.events:
             for c in e.changes:
                 need = DEVICE_OF_PARAMETER.get(c.parameter)

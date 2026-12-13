@@ -26,6 +26,19 @@ class SetECMO(_Cmd):
     )
 
 
+class InitiateECMO(_Cmd):
+    """Escalation: cannulate and go on ECMO (cath lab / bedside ECPR team). Default cannulae for the mode and
+    return site; flow comes up over the first seconds. VA femoral = femoral venous drainage + femoral arterial
+    return with a distal perfusion catheter; central = surgical (open chest)."""
+
+    type: Literal["initiate_ecmo"] = "initiate_ecmo"
+    mode: Literal["VA", "VV"] = "VA"
+    rpm: float = Field(default=3400, ge=1000, le=5000)
+    return_site: Literal["femoral", "axillary", "central"] = "femoral"
+    sweep_lpm: float = Field(default=3.0, ge=0, le=15)
+    fio2: float = Field(default=1.0, ge=0.21, le=1.0)
+
+
 class AdjustCannula(_Cmd):
     """Bedside cannula manipulation under echo / fluoroscopy guidance (perfusionist with the physician)."""
 
@@ -266,7 +279,7 @@ class RemoveDevice(_Cmd):
     """Remove a percutaneous device (e.g. a leaking IABP or an Impella being weaned off)."""
 
     type: Literal["remove_device"] = "remove_device"
-    device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad", "pacemaker", "lv_vent"]
+    device: Literal["iabp", "impella", "impella_rp", "rvad", "temp_lvad", "pacemaker", "lv_vent", "ecmo"]
 
 
 class RelieveTamponade(_Cmd):
@@ -324,7 +337,7 @@ class SetPatient(_Cmd):
     lv_contractility: float | None = Field(default=None, gt=0, le=5, description="LV Ees, mmHg/mL")
     rv_contractility: float | None = Field(default=None, gt=0, le=3, description="RV Ees, mmHg/mL")
     svr: float | None = Field(default=None, gt=0, le=5, description="mmHg*s/mL")
-    pvr: float | None = Field(default=None, gt=0, le=1)
+    pvr: float | None = Field(default=None, gt=0, le=2)
     pericardial_pressure: float | None = Field(default=None, ge=0, le=40)
     shunt_fraction: float | None = Field(default=None, ge=0, le=0.95)
     ventilator_fio2: float | None = Field(default=None, ge=0.21, le=1.0)
@@ -335,6 +348,10 @@ class SetPatient(_Cmd):
     variability: float | None = Field(default=None, ge=0, le=2, description="Physiological HR/BP variability (0 = metronome, 1 = default).")
     metabolic_rate: float | None = Field(default=None, ge=0.5, le=2.5, description="O2 consumption / CO2 production vs rest (1 = 250 / 200 mL/min).")
     hemoglobin_g_dl: float | None = Field(default=None, ge=4, le=18, description="Set haemoglobin at constant blood volume (instructor / scripted).")
+    structural_mr: float | None = Field(default=None, ge=0, le=1, description="Primary (structural) mitral regurgitation, e.g. papillary muscle rupture: 0 none / repaired, 1 flail.")
+    vsd_severity: float | None = Field(default=None, ge=0, le=1, description="Ventricular septal defect size, 0 closed to 1 very large (post-MI septal rupture).")
+    aortic_regurgitation: float | None = Field(default=None, ge=0, le=1, description="Aortic regurgitation severity, 0 competent / replaced to 1 torrential.")
+    lvot_obstruction: float | None = Field(default=None, ge=0, le=1, description="Dynamic LVOT obstruction (SAM) substrate, 0 none to 1 severe.")
 
 
 class BedsideCare(_Cmd):
@@ -406,7 +423,7 @@ class OrderLabPanel(_Cmd):
     type: Literal["order_lab_panel"] = "order_lab_panel"
     panel: Literal[
         "abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas",
-        "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp", "cardiac_output_study",
+        "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp", "cardiac_output_study", "oximetry_run",
     ]
     stat: bool = False
 
@@ -469,6 +486,7 @@ class InjectFault(_Cmd):
 
 Command = Annotated[
     SetECMO
+    | InitiateECMO
     | AdjustCannula
     | EcmoCircuitAction
     | SetImpella

@@ -465,7 +465,8 @@ export type LabPanel =
   | "cbc"
   | "coags_act"
   | "hemolysis_bmp"
-  | "cardiac_output_study";
+  | "cardiac_output_study"
+  | "oximetry_run";
 
 /** Derived CO / CI / SVR profile, recomputed every beat. On MCS, CI and SVR use TOTAL systemic flow. */
 export interface HemodynamicProfile {
@@ -904,6 +905,8 @@ export type ServerMessage =
   | { type: "ack"; request_id: string | null; command_type: string; applied_at_tick: number; result?: BloodGas | LabReport | PacemakerStatus | null }
   | { type: "error"; request_id: string | null; detail: string };
 
+export type RemovableDevice = "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" | "pacemaker" | "lv_vent" | "ecmo";
+
 export type Drug =
   | "norepinephrine" | "dobutamine" | "epinephrine" | "vasopressin" | "milrinone" | "esmolol" | "inhaled_nitric_oxide" | "heparin" | "bivalirudin";
 
@@ -940,7 +943,8 @@ export type Command =
   | { type: "connect_pacemaker"; lead_type: "epicardial" | "transvenous"; mode?: PacingMode; rate?: number; atrial_wires?: boolean }
   | ({ type: "set_pacemaker" } & PacemakerChanges)
   | { type: "pacemaker_action"; action: PacemakerActionName; chamber?: "A" | "V" }
-  | { type: "remove_device"; device: "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" | "pacemaker" | "lv_vent" }
+  | { type: "remove_device"; device: RemovableDevice }
+  | { type: "initiate_ecmo"; mode: "VA" | "VV"; rpm: number; return_site?: "femoral" | "axillary" | "central"; sweep_lpm?: number; fio2?: number }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }

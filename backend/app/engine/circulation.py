@@ -92,6 +92,20 @@ class CirculationParams:
     # so decompressing the LV (or venting the LA) shrinks it. 0 = competent valve (default).
     functional_mr: float = 0.0
     mr_onset_ml: float = 140.0
+    # Structural (primary) mitral regurgitation, 0-1, e.g. papillary muscle rupture: a fixed flail
+    # orifice regardless of LV size. Its effective conductance adds to the functional leak.
+    structural_mr: float = 0.0
+    # Ventricular septal defect: conductance (mL/s per mmHg) between LV and RV. Flow follows the
+    # instantaneous LV-RV gradient, so it reverses (right-to-left) when the RV pressure exceeds the LV's.
+    vsd_conductance: float = 0.0
+    # Dynamic LVOT obstruction substrate, 0-1 (septal bulge + systolic anterior motion of the mitral
+    # leaflet, e.g. stress cardiomyopathy with hyperdynamic base). Outflow resistance rises late in
+    # systole as the LV cavity empties: more contractility, less preload or less afterload make it worse.
+    # SAM also pulls the leaflet open (MR).
+    lvot_obstruction: float = 0.0
+    # Drug-driven contractility relative to the patient's own (effective / baseline LV Ees): inotropes raise ejection
+    # velocity and drag the mitral leaflet into the outflow tract (Venturi / flow drag), beta-blockade does the opposite.
+    lvot_inotropy: float = 1.0
     pericardial_pressure: float = 0.0  # tamponade, mmHg (applied to atria and ventricles)
     # Change in pleural pressure from mechanical ventilation (relative to the calibration settings),
     # mmHg: applied to the heart chambers and pulmonary vessels. PVR multiplier from lung inflation.
@@ -142,6 +156,11 @@ def atrial_activation(tau: float, period: float) -> float:
 
 MR_CONDUCTANCE = 2.0  # mL/s per mmHg LV-LA gradient at full functional MR (EROA ~0.4 cm2 equivalent)
 MR_SPAN_ML = 120.0
+STRUCTURAL_MR_CONDUCTANCE = 6.0  # flail leaflet (papillary muscle rupture) at severity 1
+LVOT_R_MAX = 3.0  # mmHg*s/mL added outflow resistance per unit SAM contact (contact can reach 4x)
+LVOT_ONSET_ML = 80.0  # LV volume above unstressed volume at which septal-leaflet contact starts
+LVOT_SPAN_ML = 50.0  # contact = ((onset - volume) / span)^2
+SAM_MR_CONDUCTANCE = 3.0  # mL/s/mmHg mitral leak with full SAM at severity 1
 ATRIAL_MAX_ACTIVE_MMHG = 8.0  # an atrium cannot generate more active pressure than this, however full
 
 
@@ -188,6 +207,7 @@ class NativeFlows:
     ra_inflow: float = 0.0  # systemic veins -> RA (valveless, may reverse with atrial contraction)
     la_inflow: float = 0.0  # pulmonary veins -> LA
     mitral_regurgitation: float = 0.0  # LV -> LA backflow through a functionally regurgitant mitral valve
+    vsd: float = 0.0  # LV -> RV through a ventricular septal defect (negative = right-to-left)
 
 
 @dataclass
@@ -273,9 +293,21 @@ class LumpedCirculation:
             la=atrial_pressure(v[LA], p.la, ea, around_heart),
         )
 
+    def sam_contact(self) -> float:
+        """0-1 degree of systolic anterior motion / septal contact (dynamic LVOT obstruction)."""
+        p = self.params
+        if p.lvot_obstruction <= 0.0 or self.activation() < 0.15:
+            return 0.0
+        # Grows (quadratically, without saturating) as the cavity empties below the onset volume: so a
+        # smaller end-systolic volume (inotropes, underfilling, afterload reduction) always means more
+        # obstruction, and a fuller or more afterloaded ventricle always means less.
+        x = max(0.0, (LVOT_ONSET_ML - (self.v[LV] - p.lv.v0)) / LVOT_SPAN_ML)
+        return p.lvot_obstruction * min(x * x, 4.0) * p.lvot_inotropy ** 4
+
     def native_flows(self, pr: Pressures) -> NativeFlows:
         p = self.params
-        aortic = max(0.0, (pr.lv - pr.sa) / (p.r_aortic + self.outflow_impedance))
+        sam = self.sam_contact()
+        aortic = max(0.0, (pr.lv - pr.sa) / (p.r_aortic + self.outflow_impedance + LVOT_R_MAX * sam))
         if p.r_aortic_regurgitation is not None and pr.sa > pr.lv:
             aortic -= (pr.sa - pr.lv) / p.r_aortic_regurgitation
         return NativeFlows(
@@ -288,29 +320,28 @@ class LumpedCirculation:
             bronchial=(pr.sa - pr.pv) / p.r_bronchial,
             ra_inflow=(pr.sv - pr.ra) / p.r_ra_inflow,
             la_inflow=(pr.pv - pr.la) / p.r_la_inflow,
-            mitral_regurgitation=self._functional_mr(pr),
+            mitral_regurgitation=self._functional_mr(pr) + (SAM_MR_CONDUCTANCE * min(sam, 1.0) * (pr.lv - pr.la) if pr.lv > pr.la else 0.0),
+            vsd=p.vsd_conductance * (pr.lv - pr.rv),
         )
 
     def _functional_mr(self, pr: Pressures) -> float:
         p = self.params
-        if p.functional_mr <= 0.0 or pr.lv <= pr.la:
+        if (p.functional_mr <= 0.0 and p.structural_mr <= 0.0) or pr.lv <= pr.la:
             return 0.0
-        x = (self.v[LV] - p.lv.v0 - p.mr_onset_ml) / MR_SPAN_ML
-        if x <= 0.0:
-            return 0.0
-        x = min(1.0, x)
-        return p.functional_mr * MR_CONDUCTANCE * x * x * (3.0 - 2.0 * x) * (pr.lv - pr.la)
+        x = min(1.0, max(0.0, (self.v[LV] - p.lv.v0 - p.mr_onset_ml) / MR_SPAN_ML))
+        g = p.functional_mr * MR_CONDUCTANCE * x * x * (3.0 - 2.0 * x) + p.structural_mr * STRUCTURAL_MR_CONDUCTANCE
+        return g * (pr.lv - pr.la)
 
     def step(self, dt: float, flows: NativeFlows, ext: ExternalFlows) -> bool:
         """Advance one time step using precomputed flows. Returns True when a new beat starts."""
         v = self.v
         v[SV] += dt * (flows.systemic - flows.ra_inflow - ext.sv_to_sa)
         v[RA] += dt * (flows.ra_inflow - flows.tricuspid - ext.ra_to_pa - ext.ra_to_rv - ext.ra_to_sa)
-        v[RV] += dt * (flows.tricuspid - flows.pulmonic + ext.ra_to_rv)
+        v[RV] += dt * (flows.tricuspid - flows.pulmonic + ext.ra_to_rv + flows.vsd)
         v[PA] += dt * (flows.pulmonic - flows.pulmonary + ext.ra_to_pa - ext.pa_to_sa)
         v[PV] += dt * (flows.pulmonary + flows.bronchial - flows.la_inflow)
         v[LA] += dt * (flows.la_inflow - flows.mitral + flows.mitral_regurgitation - ext.la_to_sa)
-        v[LV] += dt * (flows.mitral - flows.mitral_regurgitation - flows.aortic - ext.lv_to_sa)
+        v[LV] += dt * (flows.mitral - flows.mitral_regurgitation - flows.vsd - flows.aortic - ext.lv_to_sa)
         v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.la_to_sa + ext.pa_to_sa + ext.sv_to_sa + ext.ra_to_sa - flows.systemic - flows.bronchial)
         # VV-ECMO drains and returns to the same compartment: no net volume change.
         self.t += dt
