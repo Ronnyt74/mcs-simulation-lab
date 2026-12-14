@@ -259,3 +259,13 @@ def test_disclosure_summary_names_companies_and_mitigation() -> None:
     s = disclosure_summary(p)
     assert "Dr A (MD)" in s and "Pump Co (consultant)" in s and "Dr B" in s and "mitigated" in s
     assert "None of the planners" in disclosure_summary(Program(people=[Person(name="Dr B")]))
+
+
+def test_items_stay_on_the_case_devices() -> None:
+    """A microaxial pump suction drill must not quiz on durable LVADs or LA-FA pumps."""
+    from app.engine.scenario_loader import scenario_catalog
+
+    s = next(c for c in scenario_catalog() if c["id"] == "preset_impella_suction")
+    items = C.select_items(s["id"], s["topics"], s["device_families"], s["level"])
+    assert len(items) >= 4
+    assert all(C.item_devices(i) <= set(s["device_families"]) for i in items)

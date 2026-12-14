@@ -16,6 +16,7 @@ activity is released for credit.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass
 
 from app.engine.case_catalog import CASE_TAGS, case_format
@@ -552,27 +553,48 @@ def credit_hours(total_minutes: int) -> float:
     return max(0.25, (total_minutes // 15) * 0.25)
 
 
+#: Which device family a test item is about, from its stem. An item about a device the case does not
+#: use is only picked when the case has too few items of its own (a durable LVAD question does not
+#: belong in a microaxial pump suction drill).
+_ITEM_DEVICE_PATTERNS: dict[str, re.Pattern[str]] = {
+    "VA-ECMO": re.compile(r"\bVA-ECMO\b|peripheral VA\b|femoral VA\b", re.I),
+    "VV-ECMO": re.compile(r"\bVV-ECMO\b|recirculation", re.I),
+    "Microaxial pump": re.compile(r"microaxial|transvalvular|performance level|\bP-level|purge", re.I),
+    "Durable LVAD": re.compile(r"durable|pulsatility index", re.I),
+    "IABP": re.compile(r"balloon|\bIABP\b", re.I),
+    "LA-FA VAD": re.compile(r"left atrial-to-femoral|\bLA-FA\b|transseptal", re.I),
+    "Temporary VAD / BiVAD": re.compile(r"temporary (centrifugal )?(RVAD|LVAD|VAD)|\bBiVAD\b", re.I),
+}
+
+
+def item_devices(item: Item) -> set[str]:
+    return {fam for fam, pat in _ITEM_DEVICE_PATTERNS.items() if pat.search(item.stem)}
+
+
 def select_items(scenario_id: str, topics: list[str], families: list[str], level: str) -> list[Item]:
     """Up to five items: topic items first, then device-family items, then the team item for team cases.
 
+    Items about devices the case does not use are skipped while the case has enough of its own.
     Deterministic per case (a stable hash spreads cases across a topic's items)."""
     seed = int(hashlib.sha1(scenario_id.encode()).hexdigest(), 16)
     pools: list[tuple[Item, ...]] = [ITEM_BANK[t] for t in topics if t in ITEM_BANK]
     if level in ("team_crisis",):
         pools.append(ITEM_BANK["Team"])
     pools += [ITEM_BANK[f] for f in families if f in ITEM_BANK]
+    case_devices = set(families)
     chosen: list[Item] = []
-    # Round-robin over pools so a case gets breadth before depth.
-    depth = 0
-    while len(chosen) < MAX_ITEMS and any(depth < len(p) for p in pools):
-        for p in pools:
-            if depth < len(p):
-                item = p[(seed + depth) % len(p)]
-                if item not in chosen:
-                    chosen.append(item)
-                if len(chosen) == MAX_ITEMS:
-                    break
-        depth += 1
+    for relevant_only in (True, False):
+        # Round-robin over pools so a case gets breadth before depth.
+        depth = 0
+        while len(chosen) < MAX_ITEMS and any(depth < len(p) for p in pools):
+            for p in pools:
+                if depth < len(p):
+                    item = p[(seed + depth) % len(p)]
+                    if item not in chosen and (not relevant_only or item_devices(item) <= case_devices):
+                        chosen.append(item)
+                    if len(chosen) == MAX_ITEMS:
+                        break
+            depth += 1
     if level == "team_crisis" and ITEM_BANK["Team"][0] not in chosen:
         chosen[-1] = ITEM_BANK["Team"][0]
     return chosen

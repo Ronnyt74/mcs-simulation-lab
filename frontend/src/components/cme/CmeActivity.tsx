@@ -17,7 +17,7 @@ import {
   type TestItem,
 } from "@/lib/cme";
 import { ProgramInfo } from "./CmeHub";
-import { btn, btnGhost, Bullets, Card, input, Label, Notice } from "./ui";
+import { btn, btnGhost, Bullets, Card, input, Label, LearnerForm, Notice } from "./ui";
 
 const STEPS = [
   ["front_matter", "Information"],
@@ -301,12 +301,27 @@ export default function CmeActivity({ activityId }: { activityId: string }) {
       {err && <Notice tone="red">{err}</Notice>}
 
       {!lid && (
+        <Card title="Step 1: your learner profile">
+          <p className="mb-4 text-sm text-white/65">
+            The {act.items.length}-question pre-test, the case and the post-test open as soon as you save this. It is the name printed on your
+            certificate; it is kept in this browser, so you only fill it in once.
+          </p>
+          <LearnerForm
+            mocBoards={info?.program.moc_boards ?? []}
+            onSave={async (b) => {
+              const l = await cmeApi.createLearner(b);
+              learnerKey.set(l.learner_id);
+              setLid(l.learner_id);
+              setV(await cmeApi.enroll(l.learner_id, activityId));
+            }}
+          />
+        </Card>
+      )}
+
+      {v && step === "front_matter" && (
         <Notice tone="sky">
-          To take part, first{" "}
-          <Link href="/cme" className="font-semibold underline">
-            create your learner profile
-          </Link>{" "}
-          (name for the certificate, profession and optional MOC details). The activity information is below.
+          Next: read the activity information below, tick the box at the end and press Continue. The {act.items.length}-question pre-test
+          opens then; the same questions come back as the post-test after the case.
         </Notice>
       )}
 
@@ -320,7 +335,7 @@ export default function CmeActivity({ activityId }: { activityId: string }) {
                 I have read the objectives, disclosures and credit information.
               </label>
               <button className={btn} disabled={!read || busy} onClick={() => run(() => cmeApi.acknowledge(eid, lid!))}>
-                Continue to the pre-test
+                Continue to the pre-test ({act.items.length} questions)
               </button>
             </div>
           )}
