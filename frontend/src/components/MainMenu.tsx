@@ -111,9 +111,18 @@ function CaseCard({ s, onSummary, showLevel }: { s: ScenarioSummary; onSummary: 
       <div className="mt-3 flex items-center gap-2">
         <StartLink id={s.id} />
         {s.case_summary && (
-          <button onClick={onSummary} className="rounded-lg border border-white/25 px-3 py-1.5 text-sm text-white/85 hover:bg-white/10">
+          <button onClick={onSummary} className="whitespace-nowrap rounded-lg border border-white/25 px-3 py-1.5 text-sm text-white/85 hover:bg-white/10">
             Case summary
           </button>
+        )}
+        {kind !== "sandbox" && (
+          <a
+            href={`/cme/MCS-${s.id}`}
+            title="CME activity: disclosures, pre-test, this case, post-test, evaluation and certificate"
+            className="ml-auto whitespace-nowrap rounded-lg border border-emerald-400/40 px-3 py-1.5 text-sm text-emerald-200 hover:bg-emerald-950/50"
+          >
+            Pre/post-test
+          </a>
         )}
       </div>
     </li>
