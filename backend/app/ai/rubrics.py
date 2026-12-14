@@ -15,7 +15,7 @@ from app.engine.event_logger import TREND_PERIOD_S, fmt_duration, fmt_t, is_suct
 Result = tuple[str, list[str]]  # (status, evidence)
 INOTROPE_DRUGS = ("dobutamine", "epinephrine")
 
-ELSO_LV = "ELSO VA-ECMO guideline: recognise LV distension (no AV opening, rising PCWP, pulmonary oedema) and decompress the LV promptly (Impella/IABP, inotropes, flow reduction)."
+ELSO_LV = "ELSO VA-ECMO guideline: recognise LV distension (no AV opening, rising PCWP, pulmonary oedema) and decompress the LV promptly (microaxial pump/IABP, inotropes, flow reduction)."
 ELSO_LV_VENT = "ELSO VA-ECMO guideline / post-cardiotomy ECMO practice: a surgical LV vent (apex, RSPV or LA) joined to the venous line decompresses the LV; watch vent flow and the venous line, keep the line flowing (clot), and avoid over-venting an under-filled heart (suction, air entrainment at the purse-string)."
 ELSO_HARLEQUIN = "ELSO: in femoral VA-ECMO with recovering LV and poor lung function, monitor right radial gases for differential hypoxaemia; optimise ventilation or reconfigure (V-AV / upper-body return)."
 ELSO_VV = "ELSO VV-ECMO: rising pre-oxygenator saturation with falling SaO2 suggests recirculation; reduce flow / reposition cannulae; monitor membrane delta-P."
@@ -28,7 +28,7 @@ AHA_IABP = "AHA/SCAI cardiogenic shock: a malfunctioning or removed balloon in a
 ISHLT_RAMP = "2023 ISHLT MCS guideline: an echo-guided speed ramp study helps evaluate suspected pump malfunction or outflow obstruction and optimise speed (LV size, septal position, aortic valve opening)."
 ISHLT_RV = "2023 ISHLT MCS guideline: early RV failure after LVAD implant is treated with inotropes, RV afterload reduction and careful volume management; avoid raising pump speed into suction."
 ELSO_DO2 = "ELSO / shock physiology: on MCS a normal MAP does not mean adequate perfusion; track DO2 (flow x CaO2), SvO2 / O2 extraction and lactate, and restore delivery (flow, haemoglobin, oxygenation) when DO2I falls toward ~280 mL/min/m2 or extraction exceeds ~50%."
-ELSO_HEMOLYSIS = "ELSO anticoagulation and haemolysis guidance: check plasma-free Hb / LDH when shear is suspected (Impella suction, very negative ECMO drainage pressure, pump thrombus); pfHb > 40-50 mg/dL calls for correcting the cause."
+ELSO_HEMOLYSIS = "ELSO anticoagulation and haemolysis guidance: check plasma-free Hb / LDH when shear is suspected (microaxial pump suction, very negative ECMO drainage pressure, pump thrombus); pfHb > 40-50 mg/dL calls for correcting the cause."
 ELSO_ANEMIA = "ELSO / transfusion practice on ECMO: transfuse red cells when anaemia limits O2 delivery (low DO2I, high extraction, rising lactate), not to a fixed number alone."
 ISHLT_RV_MCS = "2023 ISHLT MCS guideline / SCAI: acute RV failure with low output despite inotropes is supported with a percutaneous RA-to-PA pump; titrate support to CVP, cardiac output and MAP and confirm position on imaging (placement signal, fluoroscopy)."
 ISHLT_TVAD = "2023 ISHLT MCS guideline: on temporary centrifugal VADs, low flow with inflow chatter means under-filling (bleeding, tamponade, over-pumping); reduce speed, restore volume, image for tamponade and re-explore; keep RVAD flow at or below LVAD flow."
@@ -182,13 +182,13 @@ def _lv(log: dict, m: dict) -> Result:
 
 
 def _suction_fix(log: dict, m: dict) -> Result:
-    return _timed(m["time_to_suction_correction"], "Impella suction", 120, 300, log, is_suction_correction)
+    return _timed(m["time_to_suction_correction"], "Microaxial pump suction", 120, 300, log, is_suction_correction)
 
 
 LV_DISTENSION = [
     RubricItem("lv_recognise", "Confirm LV distension with echo or a gas within 2 min", ELSO_LV, "physician", "Hemodynamic Recognition",
                _diagnostic_within(("tee", "abg"), ("aortic_valve_closed", "pcwp_high"), 120, "LV distension")),
-    RubricItem("lv_vent", "Vent / unload the LV within 3 min (Impella or surgical vent, inotrope, flow or afterload reduction)", ELSO_LV, "physician",
+    RubricItem("lv_vent", "Vent / unload the LV within 3 min (microaxial pump or surgical vent, inotrope, flow or afterload reduction)", ELSO_LV, "physician",
                "Device & Circuit Management", _lv),
     RubricItem("lv_no_fluid", "Avoid fluid boluses while the LV is distended", ELSO_LV, "nursing", "Safety & Complications Avoidance",
                _no_fluid_during(("aortic_valve_closed", "pcwp_high"))),
@@ -399,7 +399,7 @@ def _rp_escalated(log: dict, m: dict) -> Result:
             ((a["delta"].get("rate") or {}).get("to") or 0) > ((a["delta"].get("rate") or {}).get("from") or 0)
     act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and up(a)), None)
     if act is None:
-        return "missed", [f"{b['onset']} {b['label']}; Impella RP support / RV inotropy never increased."]
+        return "missed", [f"{b['onset']} {b['label']}; right-sided microaxial pump support / RV inotropy never increased."]
     dt = act["t_s"] - b["onset_s"]
     return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} {b['label']}.", _act_line(act) + f" after {fmt_duration(dt)}."]
 
@@ -407,13 +407,13 @@ def _rp_escalated(log: dict, m: dict) -> Result:
 def _rp_repositioned(log: dict, m: dict) -> Result:
     b = _breach(log, "impella_rp_malposition")
     if b is None:
-        return "pass", ["Impella RP never migrated."]
+        return "pass", ["Right-sided microaxial pump never migrated."]
     fix = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "set_impella"
                 and a["command"].get("device") == "impella_rp" and a["command"].get("position") == "correct"), None)
     if fix is None:
-        return "missed", [f"{b['onset']} Impella RP outlet fell back into the RV; never repositioned."]
+        return "missed", [f"{b['onset']} right-sided microaxial pump outlet fell back into the RV; never repositioned."]
     dt = fix["t_s"] - b["onset_s"]
-    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} Impella RP outlet fell back into the RV.", _act_line(fix) + f" after {fmt_duration(dt)}."]
+    return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} right-sided microaxial pump outlet fell back into the RV.", _act_line(fix) + f" after {fmt_duration(dt)}."]
 
 
 def _no_tvad_speed_up(log: dict, m: dict) -> Result:
@@ -494,13 +494,13 @@ def _la_fa_infusate_fixed(log: dict, m: dict) -> Result:
 RP_PRESET = [
     RubricItem("rp_assess", "Echo / gas within 3 min of low output", ISHLT_RV_MCS, "physician", "Hemodynamic Recognition",
                _diagnostic_within(("tee", "abg", "circuit"), ("map_low", "do2_critical"), 180, "Low output")),
-    RubricItem("rp_escalate", "Increase right-sided support (Impella RP P-level or RV inotrope) within 3 min", ISHLT_RV_MCS, "physician",
+    RubricItem("rp_escalate", "Increase right-sided support (right-sided microaxial pump P-level or RV inotrope) within 3 min", ISHLT_RV_MCS, "physician",
                "Device & Circuit Management", _rp_escalated),
     RubricItem("rp_check_position", "Check the placement signal / imaging within 2 min of RP migration", ISHLT_RV_MCS, "nursing", "Hemodynamic Recognition",
-               _diagnostic_within(("tee", "circuit"), ("impella_rp_malposition",), 120, "Impella RP migration")),
-    RubricItem("rp_reposition", "Reposition the Impella RP outlet into the PA", ISHLT_RV_MCS, "physician", "Device & Circuit Management", _rp_repositioned),
-    RubricItem("rp_suction", "Impella RP suction resolved", ISHLT_SUCTION, "nursing", "Safety & Complications Avoidance",
-               _resolved(("impella_rp_suction",), "Impella RP suction")),
+               _diagnostic_within(("tee", "circuit"), ("impella_rp_malposition",), 120, "Right-sided microaxial pump migration")),
+    RubricItem("rp_reposition", "Reposition the right-sided microaxial pump outlet into the PA", ISHLT_RV_MCS, "physician", "Device & Circuit Management", _rp_repositioned),
+    RubricItem("rp_suction", "Right-sided microaxial pump suction resolved", ISHLT_SUCTION, "nursing", "Safety & Complications Avoidance",
+               _resolved(("impella_rp_suction",), "Right-sided microaxial pump suction")),
 ]
 TVAD_PRESET = [
     RubricItem("tvad_assess", "Echo / console check within 2 min of inflow chatter", ISHLT_TVAD, "physician", "Hemodynamic Recognition",
@@ -525,7 +525,7 @@ def _vent_restored(log: dict, m: dict) -> Result:
     act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and _is_vent_restore(a)
                 and (a.get("actor") or {}).get("kind") != "system"), None)
     if act is None:
-        return "missed", [f"{b['onset']} low vent flow; the vent line was never flushed or revised and no Impella was placed."]
+        return "missed", [f"{b['onset']} low vent flow; the vent line was never flushed or revised and no microaxial pump was placed."]
     dt = act["t_s"] - b["onset_s"]
     return ("pass" if dt <= 180 else "partial"), [f"{b['onset']} low vent flow.", _act_line(act) + f" after {fmt_duration(dt)}."]
 
@@ -557,7 +557,7 @@ def _no_circuit_air(log: dict, m: dict) -> Result:
 VENT_PRESET = [
     RubricItem("vent_check", "Check the circuit / echo within 2 min of falling vent flow", ELSO_LV_VENT, "perfusionist", "Hemodynamic Recognition",
                _diagnostic_within(("tee", "circuit"), ("lv_vent_low_flow", "pcwp_high"), 120, "Vent failure")),
-    RubricItem("vent_restore", "Flush or revise the vent line (or add an Impella) within 3 min", ELSO_LV_VENT, "physician",
+    RubricItem("vent_restore", "Flush or revise the vent line (or add a microaxial pump) within 3 min", ELSO_LV_VENT, "physician",
                "Device & Circuit Management", _vent_restored),
     RubricItem("vent_lv_resolved", "LV decompressed again (PCWP below 25, vent flowing)", ELSO_LV_VENT, "perfusionist", "Device & Circuit Management",
                _resolved(("lv_vent_low_flow", "pcwp_high"), "Vent failure / LV distension")),
@@ -1489,7 +1489,7 @@ def _vaecmo_do2_math(log: dict, m: dict) -> Result:
     ok_lv = (end.get("pcwp") or 99) <= (cur.get("pcwp") or 0) - 5
     status = "pass" if ok_do2 and ok_lv else "partial" if ok_do2 or ok_lv else "missed"
     if not ok_lv:
-        ev.append("The LV stayed distended: more ECMO flow raises afterload; unload the LV (ECPELLA or vent).")
+        ev.append("The LV stayed distended: more ECMO flow raises afterload; unload the LV (microaxial pump vent or surgical vent).")
     if not ok_do2:
         ev.append("O2 delivery did not improve: haemoglobin (and the bleeding behind it) was the missing term.")
     return status, ev

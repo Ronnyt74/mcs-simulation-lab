@@ -1,4 +1,4 @@
-"""HeartMate 3 durable LVAD (LV apex -> ascending aorta), centrifugal maglev pump.
+"""Durable LVAD durable LVAD (LV apex -> ascending aorta), centrifugal maglev pump.
 
 * H-Q curve: ``Q = (a * rpm^2 - dP) / (b + R_graft)``; a flat curve, so flow is very
   preload/afterload sensitive and pulsatile with native LV contraction.

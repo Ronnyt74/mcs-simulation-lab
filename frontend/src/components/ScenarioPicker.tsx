@@ -56,7 +56,7 @@ export default function ScenarioPicker({ scenarios, current }: { scenarios: Scen
         }}
         className="rounded border border-white/20 bg-zinc-900 px-2 py-1 text-sm text-white"
       >
-        <option value="">Default (ECPELLA shock)</option>
+        <option value="">Default (cardiogenic shock on VA-ECMO + microaxial pump)</option>
         {CASE_LEVELS.map((lv) => {
           const group = scenarios.filter((s) => (s.level ?? "advanced") === lv.level);
           return group.length ? (

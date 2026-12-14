@@ -43,4 +43,4 @@ def test_distension_vent_suction_and_rescue() -> None:
     assert suction
     assert not env[420]["impella_suction"] and env[420]["map"] > 65
     notes = {e.note for e in runner.fired}
-    assert "Impella suction alarm" in notes and "LV distension: PCWP 32+ and frothy pulmonary edema" in notes
+    assert "Microaxial pump suction alarm" in notes and "LV distension: PCWP 32+ and frothy pulmonary edema" in notes

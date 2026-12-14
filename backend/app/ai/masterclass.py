@@ -160,7 +160,7 @@ def _vsd_judge(log: dict, starts: dict[str, float]) -> Result:
             ev.append(f"Over-unloading corrected ({_act(down)}): an LV emptied below RV pressure reverses the shunt; RV blood then reaches the "
                       "aortic root and desaturates the right radial while the femoral gas and post-oxygenator gas stay normal.")
         else:
-            ev.append("The over-unloaded LV was left at full Impella speed: shunt reversal (right-to-left) and upper-body desaturation persisted.")
+            ev.append("The over-unloaded LV was left at full microaxial pump speed: shunt reversal (right-to-left) and upper-body desaturation persisted.")
             status = "partial" if status == "pass" else status
     if not _said(log, "repair", "closure", "close the", "surgery", "surgical", "occluder"):
         ev.append("Exit strategy not voiced: support is a bridge to surgical or transcatheter closure.")
@@ -169,11 +169,11 @@ def _vsd_judge(log: dict, starts: dict[str, float]) -> Result:
 
 VSD_STAGES = [
     Stage("Stage 1", None, 50, "Biventricular shock with a large left-to-right shunt (Qp/Qs about 2, half of Qp is shunt). PAPi = (PA sys - dia) / CVP "
-          "and CVP/PCWP show RV involvement. Preferred: VA-ECMO with titrated LV unloading (ECPELLA) as a bridge to repair."),
+          "and CVP/PCWP show RV involvement. Preferred: VA-ECMO with titrated LV unloading (VA-ECMO + microaxial pump) as a bridge to repair."),
     Stage("Stage 2", "Stage 2", 50, "VA-ECMO alone: MAP up but LV afterload up, so LV pressure, wedge and the left-to-right shunt rise, the aortic valve "
-          "opens intermittently and oedema worsens. Add an Impella; the wedge falls and the shunt shrinks."),
+          "opens intermittently and oedema worsens. Add a microaxial pump; the wedge falls and the shunt shrinks."),
     Stage("Stage 3", "Stage 3", 60, "Too much unloading: small LV, wedge low, CVP higher than the LV, shunt reverses right-to-left; right radial "
-          "desaturates while femoral and post-oxygenator gases are normal. Turn the Impella down (or ECMO flow up), re-balance, plan closure."),
+          "desaturates while femoral and post-oxygenator gases are normal. Turn the microaxial pump down (or ECMO flow up), re-balance, plan closure."),
 ]
 
 
@@ -214,11 +214,11 @@ def _mr_judge(log: dict, starts: dict[str, float]) -> Result:
 
 MR_STAGES = [
     Stage("Stage 1", None, 50, "Acute flail MR: total SV 60 mL but 35 mL regurgitant, so forward SV 25 mL x HR 112 = 2.8 L/min; giant V wave. "
-          "Preferred: Impella (unloading); low threshold for VA-ECMO with unloading."),
+          "Preferred: Microaxial pump (unloading); low threshold for VA-ECMO with unloading."),
     Stage("Stage 2", "Stage 2", 60, "VA-ECMO alone raised MAP but also afterload: regurgitant fraction, wedge and V wave rise, oedema worsens. "
           "Actively unload the LV."),
-    Stage("Stage 3", "Stage 3", 20, "Impella vs transseptal LA drainage pump: both defensible. The LA pump decompresses the LA directly (V wave) and "
-          "carries more flow; the Impella unloads the LV and lowers regurgitation, quicker to place."),
+    Stage("Stage 3", "Stage 3", 20, "Microaxial pump vs transseptal LA drainage pump: both defensible. The LA pump decompresses the LA directly (V wave) and "
+          "carries more flow; the microaxial pump unloads the LV and lowers regurgitation, quicker to place."),
     Stage("Stage 4", "Stage 4", 60, "After MVR: LVEF 15-20%, wedge mid-twenties, MAP high fifties: afterload mismatch. Continue or restore LV support."),
 ]
 
@@ -252,7 +252,7 @@ def _myo_judge(log: dict, starts: dict[str, float]) -> Result:
             ev.append("Support was not restored after the failed wean.")
             status = "partial"
         if more:
-            ev.append(f"Impella speed raised during RV failure ({_act(more)}): with an underfilled LV that only causes suction.")
+            ev.append(f"Microaxial pump speed raised during RV failure ({_act(more)}): with an underfilled LV that only causes suction.")
             status = "partial"
     return status, ev
 
@@ -260,11 +260,11 @@ def _myo_judge(log: dict, starts: dict[str, float]) -> Result:
 MYO_STAGES = [
     Stage("Stage 1", None, 50, "Biventricular shock: PAPi about 0.5, CVP/PCWP about 0.8, SvO2 39%, lactate 9. Preferred: VA-ECMO."),
     Stage("Stage 2", "Stage 2", 60, "On VA-ECMO: perfused (SvO2 about 70) but the LV is not ejecting (pulse pressure about 3, aortic valve closed, smoke): "
-          "add LV unloading (Impella)."),
+          "add LV unloading (microaxial pump)."),
     Stage("Stage 3", "Stage 3", 60, "Day 4, LV improving, RV looks near normal on full support: test it with a controlled ECMO flow-reduction trial "
-          "before going to Impella alone."),
+          "before going to microaxial pump alone."),
     Stage("Stage 4", "Stage 4", 60, "Failed trial: CVP up, wedge down, MAP and SvO2 down, RV dilated, LV small = the RV has not recovered. "
-          "Restore ECMO flow; do not raise the Impella; consider dedicated RV support plus LV support."),
+          "Restore ECMO flow; do not raise the microaxial pump; consider dedicated RV support plus LV support."),
 ]
 
 
@@ -285,7 +285,7 @@ def _pe_judge(log: dict, starts: dict[str, float]) -> Result:
         ev.append("No support chosen before the time jump.")
         status = "partial"
     if _first(log, LEFT_PUMPS, after=t2, before=starts.get("Stage 3", float("inf"))):
-        ev.append("An Impella was added on ECMO: the LV is underfilled here (wedge about 9); prophylactic unloading only risks suction.")
+        ev.append("A microaxial pump was added on ECMO: the LV is underfilled here (wedge about 9); prophylactic unloading only risks suction.")
         status = "partial"
     t3 = starts.get("Stage 3")
     if t3 is not None and _first(log, _any(_is("insert_temporary_vad", config="RVAD"), _is("insert_impella", model="RP")), after=t3):
@@ -306,7 +306,7 @@ def _pe_judge(log: dict, starts: dict[str, float]) -> Result:
 PE_STAGES = [
     Stage("Stage 1", None, 50, "Obstructive RV failure: PVR = (mPAP - PCWP) / CO about 17.5 WU, PAPi about 1.3 (misleadingly 'normal'), CVP/PCWP about 3. "
           "An RVAD does not bypass the clot; preferred: VA-ECMO (plus reperfusion therapy)."),
-    Stage("Stage 2", "Stage 2", 60, "On VA-ECMO: perfused, RV decompressed, wedge low. No prophylactic Impella: the LV is underfilled."),
+    Stage("Stage 2", "Stage 2", 60, "On VA-ECMO: perfused, RV decompressed, wedge low. No prophylactic microaxial pump: the LV is underfilled."),
     Stage("Stage 3", "Stage 3", 60, "After embolectomy: LV strong, RV still poor, lungs acceptable. A wean trial raises CVP: transition to a dedicated RVAD."),
     Stage("Stage 4", "Stage 4", 60, "Reperfusion lung injury on the RVAD: hypoxaemia and hypercapnia. Add an oxygenator to the RVAD (oxy-RVAD); "
           "return to VA-ECMO only if PVR becomes extreme again."),
@@ -397,7 +397,7 @@ def _ai_judge(log: dict, starts: dict[str, float]) -> Result:
 
 
 AI_STAGES = [
-    Stage("Stage 1", None, 50, "Acute severe AI: PAPi about 1.6, PVR about 3.5 WU, CPO = MAP x CO / 451 about 0.3 W. IABP and Impella are contraindicated "
+    Stage("Stage 1", None, 50, "Acute severe AI: PAPi about 1.6, PVR about 3.5 WU, CPO = MAP x CO / 451 about 0.3 W. IABP and microaxial pump are contraindicated "
           "(more regurgitation, recirculation). Preferred: emergency valve surgery; if rescue is needed, an LA drainage configuration."),
     Stage("Stage 2", "Stage 2", 60, "On peripheral VA-ECMO: MAP up but wedge up and the LV fills through the valve from the ECMO return itself. "
           "Do not reflexively increase flow; get to the OR; consider LA decompression."),
@@ -486,7 +486,7 @@ PAH_STAGES = [
           "Preferred: VA-ECMO with a defined exit (transplant evaluation)."),
     Stage("Stage 2", "Stage 2", 60, "On VA-ECMO the PA pressure falls because native pulmonary flow fell, not because PVR improved: use native Qp "
           "(e.g. (45 - 10) / 1.5 = 23 WU)."),
-    Stage("Stage 3", "Stage 3", 60, "Low pulsatility with a small LV and low wedge: underfilling, not distension. No Impella."),
+    Stage("Stage 3", "Stage 3", 60, "Low pulsatility with a small LV and low wedge: underfilling, not distension. No microaxial pump."),
     Stage("Stage 4", "Stage 4", 20, "PA-LA pumpless oxygenator (transplant bridge) bypasses the vascular bed but needs the RV to drive it."),
     Stage("Stage 5", "Stage 5", 60, "After lung transplant: wedge above mPAP needs re-checking; if real, the chronically underfilled LV cannot take the "
           "restored preload. Controlled loading on VA-ECMO."),
@@ -544,7 +544,7 @@ def items(rubric_item: type) -> dict[str, list]:
         return [rubric_item(iid, action, MASTERCLASS, "physician", "Device & Circuit Management", staged(stages, judge))]
 
     return {
-        "device_selection_post_mi_vsd_ecpella": one("vsd_ecpella_staged", "Septal rupture: read the shunt, ECPELLA, then titrate unloading against the shunt",
+        "device_selection_post_mi_vsd_ecpella": one("vsd_ecpella_staged", "Septal rupture: read the shunt, VA-ECMO + microaxial pump, then titrate unloading against the shunt",
                                                     VSD_STAGES, _vsd_judge),
         "device_selection_papillary_rupture_mr": one("pmr_staged", "Papillary rupture: unload first, unload on ECMO, support the LV after MVR",
                                                      MR_STAGES, _mr_judge),
@@ -558,7 +558,7 @@ def items(rubric_item: type) -> dict[str, list]:
                                           AI_STAGES, _ai_judge),
         "device_selection_lvot_obstruction": one("lvot_staged", "Dynamic LVOT obstruction: treat the obstruction, stop the balloon, titrate ECMO to LV filling",
                                                  LVOT_STAGES, _lvot_judge),
-        "device_selection_pah_rv_failure": one("pah_staged", "Decompensated PAH: bypass the pulmonary bed, separate pressure from resistance, no Impella for an empty LV",
+        "device_selection_pah_rv_failure": one("pah_staged", "Decompensated PAH: bypass the pulmonary bed, separate pressure from resistance, no microaxial pump for an empty LV",
                                                PAH_STAGES, _pah_judge),
         "device_selection_transplant_pgd": one("pgd_staged", "Transplant PGD: early VA-ECMO, vent, judge the donor RV, then heart rate",
                                                PGD_STAGES, _pgd_judge),

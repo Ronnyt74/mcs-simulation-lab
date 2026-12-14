@@ -285,7 +285,7 @@
       },
       {
         "id": "no_prophylactic_impella",
-        "description": "No prophylactic Impella on ECMO for an underfilled LV",
+        "description": "No prophylactic microaxial pump on ECMO for an underfilled LV",
         "target_role": "attending",
         "max_latency_sec": 300.0,
         "weight_points": 5.0,

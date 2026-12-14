@@ -9,7 +9,7 @@
     "Calculate PVR = (mPAP - PCWP) / CO = (63 - 9) / 2.4 = 22.5 WU, and see why PAPi 1.7 looks falsely reassuring (CVP/PCWP 2.9 is the truth)",
     "Explain why an RVAD fails: it must push into the same bed (mPAP = 9 + 22.5 x 4.5 = 110 mmHg for 4.5 L/min)",
     "Choose VA-ECMO (bridge to transplant) and recognise that a lower PA pressure on ECMO reflects lower native pulmonary flow, not lower PVR",
-    "Recognise low pulsatility with a small LV and low wedge as underfilling, not distension: no Impella",
+    "Recognise low pulsatility with a small LV and low wedge as underfilling, not distension: no microaxial pump",
     "After lung transplant, verify a wedge above the mPAP; if real, a chronically underfilled LV may need temporary support"
   ],
   "case_summary": {
@@ -263,7 +263,7 @@
       },
       {
         "id": "no_impella_underfilled",
-        "description": "No Impella for low pulsatility with a small LV",
+        "description": "No microaxial pump for low pulsatility with a small LV",
         "target_role": "attending",
         "max_latency_sec": 200.0,
         "weight_points": 10.0,

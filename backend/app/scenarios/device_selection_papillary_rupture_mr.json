@@ -236,7 +236,7 @@
       },
       {
         "id": "unload_first",
-        "description": "Choose LV unloading (Impella, or LA drainage pump) before or with ECMO",
+        "description": "Choose LV unloading (microaxial pump, or LA drainage pump) before or with ECMO",
         "target_role": "attending",
         "max_latency_sec": 280.0,
         "weight_points": 15.0,

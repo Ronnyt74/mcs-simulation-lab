@@ -117,7 +117,7 @@ class MixingZone(_Frozen):
 
     position: float = Field(description="0 = aortic root, 1 = iliac bifurcation.")
     label: str
-    native_fraction: float = Field(description="Share of systemic flow from the LV (aortic valve + Impella/LVAD).")
+    native_fraction: float = Field(description="Share of systemic flow from the LV (aortic valve + microaxial pump/LVAD).")
     native_so2: float
     circuit_so2: float | None
     native_perfused: list[str] = Field(description="Branches supplied by native (lung-oxygenated) blood.")
@@ -438,7 +438,7 @@ class HemodynamicProfile(_Frozen):
     cardiac_index: float = Field(description="Total systemic flow / BSA, L/min/m2.")
     native_co_lpm: float = Field(description="Aortic-valve (native) output, L/min.")
     native_ci: float
-    device_flow_lpm: float = Field(description="Impella + LVAD + VA-ECMO arterial return, L/min.")
+    device_flow_lpm: float = Field(description="Microaxial pump + LVAD + VA-ECMO arterial return, L/min.")
     flow_sources: dict[str, float] = Field(description="native, impella, lvad, va_ecmo (L/min).")
     pulmonary_flow_lpm: float = Field(description="RV output + right-sided pump flow into the PA (what thermodilution measures).")
     rv_device_flow_lpm: float

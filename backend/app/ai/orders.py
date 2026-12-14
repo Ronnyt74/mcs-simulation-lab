@@ -85,6 +85,9 @@ ADDRESS = re.compile(r"^(?:hey\s+)?(perfusion(?:ist)?|perf|pump|nurse|rn|bedside
 def normalise(text: str) -> str:
     t = text.lower().strip()
     t = t.replace("’", "'")
+    # Generic device names (CME wording) map onto the same device words the parser knows.
+    t = re.sub(r"\b(right[- ]sided|rv|right) micro-?axial( flow)? pump\b", "impella rp", t)
+    t = re.sub(r"\b((percutaneous|surgical|transvalvular) )?micro-?axial( flow)? pump\b|\bmafp\b", "impella", t)
     for w, d in _WORDS.items():
         t = re.sub(rf"\b{w}\b", d, t)
     t = re.sub(r"\bpoint\s*((?:\d\b\s*)+)", lambda m: "." + re.sub(r"\s+", "", m.group(1)) + " ", t)
@@ -256,7 +259,7 @@ def _impella(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     use_rp = rp is not None and (rp_named is not None or left is None)
     imp = rp if use_rp else left
     if imp is None:
-        return Clarify(AI_NURSE, "There is no Impella RP in place." if rp_named else "There is no Impella in place.")
+        return Clarify(AI_NURSE, "There is no right-sided microaxial pump in place." if rp_named else "There is no microaxial pump in place.")
     args: dict[str, Any] = {"device": "impella_rp"} if use_rp else {}
     if re.search(r"\bpurge|cassette\b", clause):
         args["reset_purge"] = True
@@ -273,9 +276,9 @@ def _impella(clause: str, frame: TelemetryFrame | None) -> Intent | None:
         elif re.search(DOWN, clause) and step:
             args["p_level"] = max(0, imp.p_level - step)
         elif re.search(UP + "|" + DOWN, clause):
-            return Clarify(AI_NURSE, f"{'Impella RP' if use_rp else 'Impella'} is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min; to which P-level?")
+            return Clarify(AI_NURSE, f"{'Right-sided microaxial pump' if use_rp else 'Microaxial pump'} is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min; to which P-level?")
     if not [k for k in args if k != "device"]:
-        return Clarify(AI_NURSE, f"What do you want on the {'Impella RP' if use_rp else 'Impella'}? It's at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
+        return Clarify(AI_NURSE, f"What do you want on the {'Right-sided microaxial pump' if use_rp else 'Microaxial pump'}? It's at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
     return ToolIntent("adjust_impella_settings", args)
 
 

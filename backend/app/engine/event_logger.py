@@ -175,7 +175,7 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("map_low", "MAP < 55 mmHg", _map_low, "min"),
     BreachDef("pcwp_high", "PCWP > 25 mmHg", _pcwp_high, "max"),
     BreachDef("aortic_valve_closed", "Aortic valve closed (LV stasis)", _av_closed, "max"),
-    BreachDef("impella_suction", "Impella suction", _suction, "min"),
+    BreachDef("impella_suction", "Microaxial pump suction", _suction, "min"),
     BreachDef("harlequin_hypoxemia", "Harlequin (upper-body) hypoxaemia", _harlequin, "min"),
     BreachDef("delta_p_high", "Membrane delta-P > 50 mmHg", _delta_p, "max"),
     BreachDef("iabp_helium_leak", "IABP helium leak", _alarm("iabp.helium_leak", lambda f: f.iabp.helium_volume_ml if f.iabp else 0.0), "min"),
@@ -187,8 +187,8 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("anemia", "Hb < 8 g/dL", _anemia, "min"),
     BreachDef("limb_ischemia", "Cannulated-limb NIRS < 45%", _limb_ischemia, "min"),
     BreachDef("tamponade", "Pericardial tamponade", _tamponade, "max"),
-    BreachDef("impella_rp_suction", "Impella RP suction", _rp_suction, "min"),
-    BreachDef("impella_rp_malposition", "Impella RP malposition", _rp_malposition, "min"),
+    BreachDef("impella_rp_suction", "Right-sided microaxial pump suction", _rp_suction, "min"),
+    BreachDef("impella_rp_malposition", "Right-sided microaxial pump malposition", _rp_malposition, "min"),
     BreachDef("tvad_suction", "Temporary VAD inflow suction / chatter", _tvad("chatter"), "min"),
     BreachDef("tvad_power_failure", "Temporary VAD stopped (power failure)", _tvad_power, "min"),
     BreachDef("rvad_malposition", "RVAD outflow out of the PA", _rvad_malposition, "min"),
@@ -513,7 +513,7 @@ def is_venting_action(a: dict) -> bool:
 
 
 def is_suction_correction(a: dict) -> bool:
-    """Impella: lower P-level / reposition; LVAD: lower speed or support the RV; either: volume."""
+    """Microaxial pump: lower P-level / reposition; LVAD: lower speed or support the RV; either: volume."""
     c = a["command_type"]
     if c == "set_heartmate3":
         f, t = _delta(a, "speed_rpm")

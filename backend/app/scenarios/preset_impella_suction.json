@@ -1,14 +1,14 @@
 {
   "id": "preset_impella_suction",
-  "title": "Preset 2: Impella suction event",
-  "description": "ECPELLA (VA-ECMO + Impella CP at P8) in a hypovolaemic patient with a lagging RV. The LV is underfilled, the Impella sucks against the wall and flow drops. Expected fix: reduce the P-level and give a volume bolus.",
+  "title": "Preset 2: Microaxial pump suction event",
+  "description": "VA-ECMO + microaxial pump (VA-ECMO + percutaneous microaxial pump at P8) in a hypovolaemic patient with a lagging RV. The LV is underfilled, the microaxial pump sucks against the wall and flow drops. Expected fix: reduce the P-level and give a volume bolus.",
   "learning_objectives": [
-    "Recognise suction on the Impella console and on TEE (small LV, septum pulled in)",
+    "Recognise suction on the microaxial pump console and on TEE (small LV, septum pulled in)",
     "Respond: reduce P-level, give volume, support the RV"
   ],
   "case_summary": {
-    "one_liner": "ECPELLA patient after a night of diuresis, with the Impella console alarming.",
-    "presentation": "A 64-year-old woman in cardiogenic shock is on femoral VA-ECMO with an Impella CP venting the LV (ECPELLA). She was diuresed hard overnight for pulmonary oedema. Her RV has been sluggish on echo.",
+    "one_liner": "Patient on VA-ECMO with a microaxial pump vent after a night of diuresis, with the microaxial pump console alarming.",
+    "presentation": "A 64-year-old woman in cardiogenic shock is on femoral VA-ECMO with a percutaneous microaxial pump venting the LV (VA-ECMO + microaxial pump). She was diuresed hard overnight for pulmonary oedema. Her RV has been sluggish on echo.",
     "history": [
       "Cardiogenic shock, day 2 on support",
       "Negative fluid balance of several litres overnight",
@@ -17,14 +17,14 @@
     ],
     "support": [
       "Femoral VA-ECMO, about 3,200 RPM, sweep 3 L/min",
-      "Impella CP at P8",
+      "Percutaneous microaxial pump at P8",
       "Intubated: FiO2 40%"
     ],
-    "situation": "The Impella console is alarming and its flow keeps dropping. The MAP is in the low 50s and the nurse calls the team to the bedside.",
+    "situation": "The microaxial pump console is alarming and its flow keeps dropping. The MAP is in the low 50s and the nurse calls the team to the bedside.",
     "think_about": [
-      "What does the Impella need in order to pump?",
+      "What does the microaxial pump need in order to pump?",
       "Which numbers tell you about the patient's volume status?",
-      "What is the risk of turning the Impella up?"
+      "What is the risk of turning the microaxial pump up?"
     ]
   },
   "identity": {"synthetic_id": "SIM-PRE-102", "display_name": "Virtual Patient Lima", "age_years": 64, "sex": "F", "weight_kg": 68},

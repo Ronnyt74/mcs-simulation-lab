@@ -380,7 +380,7 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
                 ? "Message the whole team"
                 : toMember
                   ? asOrder
-                    ? `Order for ${toMember.name}, e.g. "increase Impella to P6"`
+                    ? `Order for ${toMember.name}, e.g. "increase microaxial pump to P6"`
                     : `Message ${toMember.name}`
                   : 'Type an order, e.g. "norepi to 0.1", "perfusion, RPM 3800" or "RT, PEEP 12"'
             }

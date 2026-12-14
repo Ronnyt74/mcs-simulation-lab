@@ -4,11 +4,11 @@ Everything here is computed from the running engine each beat; nothing is script
 
 Which flow is "cardiac output" on mechanical circulatory support
     native CO          = blood ejected through the aortic valve (L/min)
-    LV device flow     = Impella / durable LVAD / LV-inflow temporary VAD / surgical LV vent pumping LV blood out
+    LV device flow     = microaxial pump / durable LVAD / LV-inflow temporary VAD / surgical LV vent pumping LV blood out
     VA-ECMO flow       = arterial return of the circuit (minus the venous limb of a V-AV hybrid)
     total systemic flow = flow that actually crosses the systemic vascular bed (native + every device),
                          measured at the systemic resistor of the lumped model, so it conserves by construction.
-    pulmonary flow     = RV ejection + Impella RP / temporary RVAD flow delivered to the PA.
+    pulmonary flow     = RV ejection + right-sided microaxial pump / temporary RVAD flow delivered to the PA.
 
     CI   = total systemic flow / BSA                    (L/min/m2)
     SVR  = 80 * (MAP - CVP) / total systemic flow       (dyn*s*cm-5)   -- always the TOTAL flow on support
@@ -25,7 +25,7 @@ Thermodilution (on-demand cardiac output study through the PA catheter)
       drainage cannula, so thermodilution reads the small right-heart flow inflated by indicator loss. It
       says nothing about total systemic flow -> flagged UNRELIABLE.
     * VV-ECMO: indicator lost into the drainage cannula and warmed by the circuit -> overestimates -> UNRELIABLE.
-    * Impella RP / RA-to-PA RVAD: part of the injectate travels through the pump instead of the RV -> CAUTION.
+    * right-sided microaxial pump / RA-to-PA RVAD: part of the injectate travels through the pump instead of the RV -> CAUTION.
     * Irregular rhythm / very low output -> wider scatter -> CAUTION.
     Estimated Fick (assumed VO2 125 mL/min/m2, right radial ABG + PA mixed venous gas) is offered beside it;
     it reflects total systemic flow on VA-ECMO but is distorted by the assumed VO2 and, with differential

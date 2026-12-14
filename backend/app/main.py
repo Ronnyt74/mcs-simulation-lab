@@ -29,6 +29,8 @@ Debrief (see ``app/ai/debriefer.py``):
   ``ANTHROPIC_API_KEY`` / ``GEMINI_API_KEY`` is set, otherwise deterministic).
 * ``GET /api/sessions/{session_id}/debrief.md`` and ``/xapi``: exports.
 
+Continuing education (CME / CE): ``/api/cme/*``, see ``app/cme/api.py``.
+
 Role-based permissions on commands arrive in Step 3.
 """
 
@@ -41,6 +43,7 @@ import logging
 import os
 import secrets
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Literal
 
 from pathlib import Path
@@ -49,6 +52,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from app.cme.api import router as cme_router
 from app.ai.agent_core import CareTeamAgent, LocalRoomPort
 from app.ai.debriefer import generate_debrief, to_markdown, to_xapi
 from app.ai.livekit_token import livekit_config, livekit_room_name, llm_provider, make_participant_token
@@ -125,6 +129,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="MCS Simulation Lab", version="0.2.0", lifespan=lifespan)
+app.include_router(cme_router)
 
 
 @app.get("/health")
@@ -532,6 +537,8 @@ async def end_drill(room_id: str) -> dict:
     manager: RoomManager = app.state.rooms
     room = manager.get(room_id)
     session = room.end_session()
+    # Wall-clock end time: lets a CME enrollment link only drills that ended after its pre-test.
+    session["ended_at"] = datetime.now(UTC).isoformat()
     await room.log("system", SYSTEM_ACTOR_REF, "Drill ended: debrief generated from this point.", "ui")
     await room.stop()
     async with manager._lock:

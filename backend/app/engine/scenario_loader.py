@@ -255,7 +255,7 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
 
 
 def initial_commands(defn: ScenarioDefinition) -> list[Command]:
-    """Bedside state that has no Scenario field: drips, Impella position/purge, LVAD graft state."""
+    """Bedside state that has no Scenario field: drips, microaxial pump position/purge, LVAD graft state."""
     d = defn.initial_devices
     out: list[Command] = []
     for drug, rate in d.active_infusions.model_dump().items():
@@ -603,7 +603,7 @@ class DefinitionRuntime:
                 return [SetImpella(position="inlet_against_wall" if ch.value else "correct")]
             case "impella_purge_pressure_mmhg":
                 if sim.impella is None:
-                    raise ValueError("no Impella")
+                    raise ValueError("no microaxial pump")
                 target = _clamp(new(sim.impella.purge_pressure), 150, 1500)
                 return [SetImpellaPurge(purge_resistance=round(purge_resistance_for(target, sim.impella.purge_dextrose_percent), 2))]
             case "iabp_helium_leak":
@@ -662,9 +662,9 @@ def scenario_catalog(directory: Path = SCENARIO_DIR) -> list[dict[str, Any]]:
         d = sc.devices
         devices = [name for name, on in (
             ("VA-ECMO" if d.ecmo and d.ecmo.mode == "VA" else "VV-ECMO", d.ecmo is not None),
-            (f"Impella {d.impella.model}" if d.impella else "", d.impella is not None),
-            ("IABP", d.iabp is not None), ("HeartMate 3", d.heartmate3 is not None),
-            ("Impella RP", d.impella_rp is not None), ("Temporary RVAD", d.temporary_rvad is not None),
+            (("Surgical microaxial pump" if d.impella and d.impella.model == "5.5" else "Percutaneous microaxial pump"), d.impella is not None),
+            ("IABP", d.iabp is not None), ("Durable LVAD", d.heartmate3 is not None),
+            ("Right-sided microaxial pump", d.impella_rp is not None), ("Temporary RVAD", d.temporary_rvad is not None),
             ("Temporary LVAD", d.temporary_lvad is not None and d.temporary_lvad.cannula != "LA_FA_Transseptal"),
             ("Percutaneous LA-FA VAD", d.temporary_lvad is not None and d.temporary_lvad.cannula == "LA_FA_Transseptal"),
             ("Temporary pacemaker" + (" (transvenous)" if d.pacemaker and d.pacemaker.lead_type == "transvenous" else " (epicardial)"), d.pacemaker is not None)) if on]

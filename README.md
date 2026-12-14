@@ -18,6 +18,11 @@ See [CLAUDE.md](CLAUDE.md) for the full architecture and clinical specification.
   (`POST /api/sessions/{id}/debrief`), with an optional LLM narrative.
 - **Scenario authoring:** strict `ScenarioDefinition` schema, physics dry-run validator and an LLM
   scenario generator CLI with Zero-PHI scrubbing (see "Authoring scenarios" below).
+- **Continuing education (`/cme`, `backend/app/cme/`):** every case (except the sandbox) as a CME/CE
+  activity: objectives, gaps, competencies, disclosures, pre/post test, evaluation, time on task, credit claim,
+  certificates, coordinator page (`/cme/admin`) with content review and PARS / outcomes exports. Credit stays off
+  until an accredited provider approves the activity; see [docs/cme-readiness.md](docs/cme-readiness.md).
+  Set `CME_ADMIN_TOKEN` to lock the coordinator page.
 - **Not started:** Step 3 multi-user RBAC and fluoroscopy.
 
 ## Run the tests

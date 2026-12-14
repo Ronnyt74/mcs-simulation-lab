@@ -261,7 +261,7 @@
     },
     {
       "id": "stage5_impella",
-      "description": "Stage 5: should we add an Impella?",
+      "description": "Stage 5: should we add a microaxial pump?",
       "changes": [],
       "trigger_time_sec": 860.0,
       "callout": {

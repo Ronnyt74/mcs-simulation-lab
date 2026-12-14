@@ -1,6 +1,6 @@
 {
   "id": "preset_hm3_low_flow",
-  "title": "Preset 5: HeartMate 3 low-flow crisis",
+  "title": "Preset 5: Durable LVAD low-flow crisis",
   "description": "Day 2 after durable LVAD implant. CVP is rising, pump flow falls towards 1.9 L/min with PI about 1.2, suction events and hypotension. The team must use echo and a speed ramp study to tell acute RV failure / tamponade (small LV, suction at low speed) from outflow graft obstruction (dilated LV that does not decompress with speed, high power), then treat the cause.",
   "learning_objectives": [
     "Interpret LVAD speed, flow, PI and power together with CVP and the echo",
@@ -8,16 +8,16 @@
     "Treat a preload-limited pump: do not raise the speed; support the RV, reduce RV afterload, judicious volume, escalate"
   ],
   "case_summary": {
-    "one_liner": "Day 2 after a HeartMate 3 implant, with falling pump flow and rising CVP.",
-    "presentation": "A 59-year-old man, day 2 after a HeartMate 3 implant for non-ischaemic cardiomyopathy. Before surgery his RV was only borderline. He arrived from the OR on inotropes, which were weaned this morning.",
+    "one_liner": "Day 2 after a durable LVAD implant, with falling pump flow and rising CVP.",
+    "presentation": "A 59-year-old man, day 2 after a durable LVAD implant for non-ischaemic cardiomyopathy. Before surgery his RV was only borderline. He arrived from the OR on inotropes, which were weaned this morning.",
     "history": [
-      "Non-ischaemic cardiomyopathy, HeartMate 3 implanted 2 days ago",
+      "Non-ischaemic cardiomyopathy, durable LVAD implanted 2 days ago",
       "Borderline RV function before surgery",
       "Chest tubes in place, moderate drainage",
       "Lactate 2.6"
     ],
     "support": [
-      "HeartMate 3 at 5,400 RPM",
+      "Durable LVAD at 5,400 RPM",
       "Extubated, on nasal cannula",
       "Arterial line, central line, PA catheter"
     ],

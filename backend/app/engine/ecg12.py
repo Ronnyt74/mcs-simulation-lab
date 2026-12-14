@@ -8,7 +8,7 @@ What is live (read from the engine at the moment of acquisition):
     * pericardial pressure (low voltage, electrical alternans with a large free effusion);
     * pulmonary artery and filling pressures (RV strain pattern, P pulmonale, left atrial abnormality);
     * perfusion (diffuse subendocardial ischaemia with ST elevation in aVR when MAP is low and demand high);
-    * devices: pacing artifact size from the lead type, HeartMate 3 electromagnetic interference,
+    * devices: pacing artifact size from the lead type, durable LVAD electromagnetic interference,
       CRRT roller-pump artifact that can mimic flutter.
 
 What is scenario-authored (``models.ecg.ECGSubstrate``): infarct territory and age, bundle branch

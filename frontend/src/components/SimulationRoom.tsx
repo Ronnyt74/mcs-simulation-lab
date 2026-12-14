@@ -200,7 +200,7 @@ function ExitCaseButton() {
 
 /**
  * CICU cockpit: case controls (clock, pause, restart, stop, end drill, exit) top left, diagnostics and the preset bar on top; bedside monitor and bedside controls on the left; echo
- * and the consoles for the devices in place on the right. The Impella console also appears (as an
+ * and the consoles for the devices in place on the right. The microaxial pump console also appears (as an
  * escalation option) for ECMO and IABP patients. The voice comms bar (AI Perfusionist / AI Bedside RN,
  * push-to-talk, transcript) is docked at the bottom.
  */
@@ -218,7 +218,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
       lafa: !!s.readouts?.temp_lvad?.percutaneous,
     })),
   );
-  // Keep the balloon console (with "insert") and the Impella escalation option on screen after a
+  // Keep the balloon console (with "insert") and the microaxial pump escalation option on screen after a
   // balloon is removed, e.g. after a helium leak.
   const [hadIabp, setHadIabp] = useState(false);
   useEffect(() => {

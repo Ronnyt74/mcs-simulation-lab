@@ -90,7 +90,7 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
         case SetImpella():
             imp = (frame.impella_rp if cmd.device == "impella_rp" else frame.impella) if frame else None
             if imp is None:
-                return Concern("refuse", "There is no Impella RP in place." if cmd.device == "impella_rp" else "There is no Impella in place.")
+                return Concern("refuse", "There is no right-sided microaxial pump in place." if cmd.device == "impella_rp" else "There is no microaxial pump in place.")
             if cmd.p_level is not None:
                 if cmd.p_level > imp.p_level and imp.suction:
                     return Concern(

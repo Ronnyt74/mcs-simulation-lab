@@ -1,4 +1,4 @@
-"""Impella CP / 5.5 (CLAUDE.md 3.C): suction events and their resolution, motor current
+"""Percutaneous microaxial pump / 5.5 (CLAUDE.md 3.C): suction events and their resolution, motor current
 and placement signal behaviour, purge system alarms."""
 
 from __future__ import annotations

@@ -273,15 +273,15 @@ class ToolBridge:
         device: Literal["impella", "impella_rp"] | None = None,
         confirmed: bool = False,
     ) -> ToolResult:
-        """RN: Impella P-level (0-9), reposition to correct position, reset/flush purge. device picks the
-        left-sided Impella or the right-sided Impella RP (default: whichever is in place, left first)."""
+        """RN: Microaxial pump P-level (0-9), reposition to correct position, reset/flush purge. device picks the
+        left-sided microaxial pump or the right-sided microaxial pump (default: whichever is in place, left first)."""
         owner = AI_NURSE
         frame = self.port.frame()
         if device is None:
             device = "impella_rp" if frame is not None and frame.impella is None and frame.impella_rp is not None else "impella"
         args = {"p_level": p_level, "reposition_cannula": reposition_cannula, "reset_purge": reset_purge, "device": device}
         imp = (frame.impella_rp if device == "impella_rp" else frame.impella) if frame else None
-        name = "Impella RP" if device == "impella_rp" else "Impella"
+        name = "Right-sided microaxial pump" if device == "impella_rp" else "Microaxial pump"
         if imp is None:
             return await self._say("clarify", ToolResult("refused", owner, f"There is no {name} in place."))
         if p_level is None and not reposition_cannula and not reset_purge:
@@ -589,9 +589,9 @@ class ToolBridge:
             function = "barely contracting" if ef < 0.1 else f"EF about {round(ef * 100)}%"
             extra = ""
             if frame.impella is not None:
-                extra = " Impella in good position." if frame.impella.position == "correct" else " Impella inlet looks malpositioned."
+                extra = " Microaxial pump in good position." if frame.impella.position == "correct" else " Microaxial pump inlet looks malpositioned."
                 if frame.impella.suction:
-                    extra = " Septum and walls are sucking in around the Impella inlet."
+                    extra = " Septum and walls are sucking in around the microaxial pump inlet."
             vent = frame.ecmo.surgical_vent if frame.ecmo else None
             if vent is not None and vent.inserting_s is None:
                 where = {"lv_apex": "at the LV apex", "rspv_lv": "across the mitral valve from the RSPV", "la": "in the left atrium", "pa": "in the main PA"}[vent.site]
@@ -648,7 +648,7 @@ class ToolBridge:
                 ToolResult(
                     "info",
                     owner,
-                    f"No ECMO. Impella P{i.p_level} at {i.flow_lpm:.1f} L/min, purge {i.purge_flow_ml_hr:.0f} mL/hr at {i.purge_pressure_mmhg:.0f} mmHg.",
+                    f"No ECMO. Microaxial pump P{i.p_level} at {i.flow_lpm:.1f} L/min, purge {i.purge_flow_ml_hr:.0f} mL/hr at {i.purge_pressure_mmhg:.0f} mmHg.",
                 ),
             )
         if frame.heartmate3 is not None:
@@ -1236,11 +1236,11 @@ def right_heart_echo(frame: TelemetryFrame) -> str:
     rp = frame.impella_rp
     if rp is not None:
         if rp.position == "outlet_in_rv":
-            out += " Impella RP outlet has fallen back below the pulmonic valve, into the RV outflow tract."
+            out += " Right-sided microaxial pump outlet has fallen back below the pulmonic valve, into the RV outflow tract."
         elif rp.position == "inlet_against_wall":
-            out += " Impella RP inflow sits against the RA wall."
+            out += " Right-sided microaxial pump inflow sits against the RA wall."
         else:
-            out += " Impella RP across the tricuspid and pulmonic valves, outlet in the main PA."
+            out += " Right-sided microaxial pump across the tricuspid and pulmonic valves, outlet in the main PA."
         if rp.suction:
             out += " RA small and collapsing around the RP inflow."
     r = frame.rvad
@@ -1265,12 +1265,12 @@ def right_heart_echo(frame: TelemetryFrame) -> str:
 
 
 def support_summary(frame: TelemetryFrame) -> str:
-    """Spoken console readout of the right-sided Impella and temporary VADs ('' if none)."""
+    """Spoken console readout of the right-sided microaxial pump and temporary VADs ('' if none)."""
     parts = []
     rp = frame.impella_rp
     if rp is not None:
         pos = {"correct": "position OK", "outlet_in_rv": "OUTLET IN THE RV", "inlet_against_wall": "inflow against the wall"}.get(rp.position, rp.position)
-        parts.append(f"Impella RP P{rp.p_level} at {rp.flow_lpm:.1f} L/min, placement signal {rp.placement_signal_systolic:.0f}/{rp.placement_signal_diastolic:.0f}, "
+        parts.append(f"Right-sided microaxial pump P{rp.p_level} at {rp.flow_lpm:.1f} L/min, placement signal {rp.placement_signal_systolic:.0f}/{rp.placement_signal_diastolic:.0f}, "
                      f"{pos}, purge {rp.purge_flow_ml_hr:.0f} mL/hr at {rp.purge_pressure_mmhg:.0f} mmHg" + (", SUCTION" if rp.suction else "") + ".")
     for v in (frame.rvad, frame.temp_lvad):
         if v is None:
@@ -1319,7 +1319,7 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         },
     },
     "adjust_impella_settings": {
-        "description": "Bedside RN. Impella P-level, reposition the cannula, or reset (flush/replace) the purge. device impella (left, CP/5.5) or impella_rp (right-sided, RA to PA).",
+        "description": "Bedside RN. Microaxial pump P-level, reposition the cannula, or reset (flush/replace) the purge. device impella (left, CP/5.5) or impella_rp (right-sided, RA to PA).",
         "parameters": {"p_level": "integer 0-9", "reposition_cannula": "boolean", "reset_purge": "boolean", "device": "impella|impella_rp", "confirmed": "boolean"},
     },
     "relieve_tamponade": {

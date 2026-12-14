@@ -1,4 +1,4 @@
-"""ECPELLA (CLAUDE.md 3.A.2): adding / escalating an Impella on top of VA-ECMO unloads
+"""VA-ECMO + microaxial pump (CLAUDE.md 3.A.2): adding / escalating a microaxial pump on top of VA-ECMO unloads
 the LV (LVEDP and PCWP fall), restores pulmonary flow, increases total systemic
 flow, and removes native pulsatility once the LV is fully unloaded."""
 

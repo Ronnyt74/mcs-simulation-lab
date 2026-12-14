@@ -1,4 +1,4 @@
-"""HeartMate 3 (CLAUDE.md 3.E): parameters in typical ranges, low-flow / suction physiology,
+"""Durable LVAD (CLAUDE.md 3.E): parameters in typical ranges, low-flow / suction physiology,
 outflow graft obstruction and pump thrombosis."""
 
 from __future__ import annotations

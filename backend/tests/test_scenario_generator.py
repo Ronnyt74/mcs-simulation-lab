@@ -44,13 +44,13 @@ def sample() -> dict:
 
 
 def shock_definition(**baseline: float) -> dict:
-    """A small valid ScenarioDefinition (AMI shock on femoral VA-ECMO with an Impella)."""
+    """A small valid ScenarioDefinition (AMI shock on femoral VA-ECMO with a microaxial pump)."""
     d = {
         "scenario_id": "test_ami_shock",
         "title": "AMI shock on VA-ECMO",
         "difficulty": "senior_fellow",
         "estimated_duration_min": 15,
-        "clinical_vignette": "Handoff: synthetic 60-year-old with anterior MI and cardiogenic shock on femoral VA-ECMO and an Impella CP at P2.",
+        "clinical_vignette": "Handoff: synthetic 60-year-old with anterior MI and cardiogenic shock on femoral VA-ECMO and a percutaneous microaxial pump at P2.",
         "learning_objectives": ["Recognise LV distension on VA-ECMO"],
         "patient_baseline": {
             "heart_rate_bpm": 95, "lvef_percent": 15, "rvef_percent": 40, "svr_dynes": 1300, "pvr_dynes": 160,
@@ -72,7 +72,7 @@ def shock_definition(**baseline: float) -> dict:
         "rubric": {"critical_actions": [
             {"id": "vent_lv", "description": "Unload the LV", "target_role": "fellow", "max_latency_sec": 180, "weight_points": 20,
              "success_condition": "action('set_impella', p_level__gte=4)"},
-            {"id": "no_suction", "description": "Avoid Impella suction", "target_role": "nurse", "max_latency_sec": 600,
+            {"id": "no_suction", "description": "Avoid microaxial pump suction", "target_role": "nurse", "max_latency_sec": 600,
              "weight_points": 5, "mode": "avoid", "success_condition": "breach('impella_suction')"},
         ]},
     }
@@ -353,7 +353,7 @@ def good() -> dict:
     return d
 
 
-VIGNETTE = "58M with anterior STEMI, cardiogenic shock on femoral VA-ECMO 3.6k rpm and Impella CP P2, LV distending."
+VIGNETTE = "58M with anterior STEMI, cardiogenic shock on femoral VA-ECMO 3.6k rpm and percutaneous microaxial pump P2, LV distending."
 
 
 def test_generator_self_corrects_once_after_physics_failure(tmp_path: Path) -> None:
@@ -397,7 +397,7 @@ def test_generator_renames_on_collision(tmp_path: Path) -> None:
 
 def test_phi_is_scrubbed_before_the_llm_sees_it(tmp_path: Path) -> None:
     vignette = ("Mr. Jonathan Whitaker, DOB 03/14/1961, MRN 00483921, admitted 2026-11-02 with STEMI and shock. "
-                "Call his wife at (313) 555-0142. On VA-ECMO and Impella CP.")
+                "Call his wife at (313) 555-0142. On VA-ECMO and percutaneous microaxial pump.")
     found = gen.detect_phi(vignette)
     assert {f.kind for f in found} >= {"name", "dob", "mrn", "date", "phone"}
     llm = FakeLLM(good())
@@ -416,7 +416,7 @@ def test_phi_is_scrubbed_before_the_llm_sees_it(tmp_path: Path) -> None:
 
 def test_generated_phi_is_sent_back_for_correction(tmp_path: Path) -> None:
     leaky = good()
-    leaky["clinical_vignette"] = "Handoff: Mrs. Alvarez, MRN 7712345, on femoral VA-ECMO and Impella CP at P2 since this morning."
+    leaky["clinical_vignette"] = "Handoff: Mrs. Alvarez, MRN 7712345, on femoral VA-ECMO and percutaneous microaxial pump at P2 since this morning."
     llm = FakeLLM(leaky, good())
     asyncio.run(gen.generate_scenario(VIGNETTE, "senior_fellow", llm, directory=tmp_path))
     assert "PHI-like content" in llm.calls[1][1][2]["content"]
@@ -452,7 +452,7 @@ def test_generated_scenario_is_listed_by_api_and_playable() -> None:
         with TestClient(app) as client:
             listed = {s["id"]: s for s in client.get("/api/scenarios").json()}
             assert listed[sid]["format"] == "definition" and listed[sid]["difficulty"] == "senior_fellow"
-            assert set(listed[sid]["devices"]) == {"VA-ECMO", "Impella CP"}
+            assert set(listed[sid]["devices"]) == {"VA-ECMO", "Percutaneous microaxial pump"}
             assert listed["ecpella_shock"]["format"] == "legacy"
             assert sid in {s["id"] for s in client.get("/scenarios").json()}
             with client.websocket_connect(f"/ws/room/listing-test?scenario={sid}") as ws:

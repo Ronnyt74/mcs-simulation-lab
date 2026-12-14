@@ -30,19 +30,19 @@ def test_catalogue_carries_level_format_devices_topics() -> None:
     assert by_id["healthy_baseline"]["case_format"] == "sandbox"
     drill = by_id["preset_impella_suction"]
     assert drill["case_format"] == "drill" and drill["level"] == "foundations"
-    assert drill["device_families"] == ["VA-ECMO", "Impella"]
+    assert drill["device_families"] == ["VA-ECMO", "Microaxial pump"]
     assert by_id["preset_la_fa_vad_shock"]["device_families"] == ["LA-FA VAD"]
     assert by_id["preset_temporary_bivad_bleeding"]["device_families"] == ["Temporary VAD / BiVAD"]
     mc = by_id["device_selection_post_mi_vsd_ecpella"]
-    assert mc["level"] == "masterclass" and "Impella" in mc["device_families"]
+    assert mc["level"] == "masterclass" and "Microaxial pump" in mc["device_families"]
     # Every MCS case except the sandbox and the pacing drill can be found from the device filter.
     no_device = sorted(s["id"] for s in by_id.values() if not s["device_families"])
     assert no_device == ["healthy_baseline", "preset_pacing_post_cardiotomy"]
 
 
 def test_untagged_generated_case_falls_back_to_difficulty() -> None:
-    t = library_tags("generated_case", ["VV-ECMO", "Impella 5.5"], "junior_fellow")
+    t = library_tags("generated_case", ["VV-ECMO", "Surgical microaxial pump"], "junior_fellow")
     assert t["level"] == "foundations"
     assert t["case_format"] == "scenario"
-    assert t["device_families"] == ["VV-ECMO", "Impella"]
+    assert t["device_families"] == ["VV-ECMO", "Microaxial pump"]
     assert library_tags("generated_case", [], None)["level"] == "advanced"

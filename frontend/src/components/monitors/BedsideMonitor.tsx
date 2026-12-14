@@ -124,7 +124,7 @@ function OxygenationBar() {
         )}
         {impella && (
           <div className="font-mono text-sm leading-5">
-            <div className="text-xs font-semibold text-white/60">Impella {impella.model}</div>
+            <div className="text-xs font-semibold text-white/60">{impella.model === "5.5" ? "Surgical" : "Percutaneous"} microaxial pump</div>
             P{impella.p_level} · {impella.flow_lpm.toFixed(1)} L/min
             <div>purge {Math.round(impella.purge_pressure_mmhg)} mmHg</div>
           </div>

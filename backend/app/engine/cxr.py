@@ -7,7 +7,7 @@ snapshot: it is captured when the portable machine shoots and resulted after ``C
 
 Teaching simplifications (flagged): oedema follows the left atrial pressure with a radiographic lag of
 a few minutes; effusions follow venous congestion and positive fluid balance; device tips are placed
-at their intended landmark, offset by the modelled malposition (ECMO cannula depth, Impella position).
+at their intended landmark, offset by the modelled malposition (ECMO cannula depth, microaxial pump position).
 Chest drains (mediastinal, pericardial, pleural) are drawn where the scenario or the team placed them;
 a pleural drain empties most of the effusion on its side. There is no pneumothorax model yet.
 """
@@ -110,13 +110,13 @@ def _devices(sim: "MCSSimulation") -> list[CXRDevice]:
             "in_aorta": "pulled back: inlet above the aortic valve, pump in the aortic root",
             "inlet_against_wall": "across the aortic valve; inlet position against the wall needs echo",
         }
-        out.append(CXRDevice(kind="impella_55" if model == "5.5" else "impella_cp", label=f"Impella {model} ({'right axillary' if model == '5.5' else 'femoral'})",
+        out.append(CXRDevice(kind="impella_55" if model == "5.5" else "impella_cp", label=f"{'Surgical' if model == '5.5' else 'Percutaneous'} microaxial pump ({'right axillary' if model == '5.5' else 'femoral'})",
                              tip=tips.get(pos, pos), ok=pos in ("correct", "inlet_against_wall"), position=pos))
     rp = sim.impella_rp
     if rp is not None:
         pos = rp.position.value
         ok = pos == "correct"
-        out.append(CXRDevice(kind="impella_rp", label="Impella RP (femoral vein)", tip="outlet in the main pulmonary artery" if ok else "pulled back: outlet in the RV outflow tract",
+        out.append(CXRDevice(kind="impella_rp", label="Right-sided microaxial pump (femoral vein)", tip="outlet in the main pulmonary artery" if ok else "pulled back: outlet in the RV outflow tract",
                              ok=ok, position=pos))
     if sim.iabp is not None:
         out.append(CXRDevice(kind="iabp", label="Intra-aortic balloon", tip="radiopaque tip 2 cm below the aortic knob", ok=True))

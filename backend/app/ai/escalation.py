@@ -40,7 +40,7 @@ def _suction_msg(f: TelemetryFrame) -> str:
     imp = f.impella
     flow = f"flow down to {imp.flow_lpm:.1f} L/min at P{imp.p_level}" if imp else "flow is dropping"
     cvp = f", CVP {f.vitals.cvp}" if f.vitals else ""
-    return f"Doctor, Impella suction alarm for over 20 seconds, {flow}{cvp}. Do you want me to lower the P-level or give volume?"
+    return f"Doctor, microaxial pump suction alarm for over 20 seconds, {flow}{cvp}. Do you want me to lower the P-level or give volume?"
 
 
 def _av_msg(f: TelemetryFrame) -> str:

@@ -1,21 +1,21 @@
 {
   "id": "hm3_low_flow",
-  "title": "HeartMate 3: low flow and suction",
-  "description": "Virtual outpatient with a HeartMate 3 presents with GI bleeding: falling flow and PI, suction events and low-flow alarms.",
+  "title": "Durable LVAD: low flow and suction",
+  "description": "Virtual outpatient with a durable LVAD presents with GI bleeding: falling flow and PI, suction events and low-flow alarms.",
   "learning_objectives": [
-    "Interpret HM3 speed, flow, PI and power",
+    "Interpret durable LVAD speed, flow, PI and power",
     "Differentiate hypovolaemia, RV failure, tamponade and graft obstruction"
   ],
   "case_summary": {
-    "one_liner": "HeartMate 3 outpatient brought in with fatigue and dark stools.",
-    "presentation": "A 66-year-old man with a HeartMate 3 implanted two years ago for ischaemic cardiomyopathy. He comes to the emergency department with two days of fatigue, light-headedness and black stools, and is moved to the CICU.",
+    "one_liner": "Durable LVAD outpatient brought in with fatigue and dark stools.",
+    "presentation": "A 66-year-old man with a durable LVAD implanted two years ago for ischaemic cardiomyopathy. He comes to the emergency department with two days of fatigue, light-headedness and black stools, and is moved to the CICU.",
     "history": [
-      "Ischaemic cardiomyopathy, HeartMate 3 for two years (destination therapy)",
+      "Ischaemic cardiomyopathy, durable LVAD for two years (destination therapy)",
       "Warfarin and aspirin",
       "One previous GI bleed from small-bowel AVMs"
     ],
     "support": [
-      "HeartMate 3 at 5,400 RPM",
+      "Durable LVAD at 5,400 RPM",
       "Breathing room air",
       "Peripheral IVs; arterial line going in"
     ],
@@ -27,7 +27,7 @@
     ]
   },
   "identity": {
-    "synthetic_id": "SIM-HM3-006",
+    "synthetic_id": "SIM-LVAD-006",
     "display_name": "Virtual Patient Foxtrot",
     "age_years": 66,
     "sex": "M",
