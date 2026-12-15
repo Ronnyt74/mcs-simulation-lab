@@ -23,7 +23,7 @@ from collections import deque
 from dataclasses import replace
 
 from app.engine.arterial_waveform import NEUTRAL, ArterialLineShaper, ArterialMorphology
-from app.engine.circulation import LA, PA, RA, CirculationParams, ExternalFlows
+from app.engine.circulation import LA, PA, PACED_BEAT_CONTRACTILITY, RA, CirculationParams, ExternalFlows
 from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
 from app.engine import ecg12
 from app.models.ecg import ECGSubstrate
@@ -39,6 +39,7 @@ from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, ECMOCir
 from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
 from app.engine.hemodynamic_profile import compute_profile
+from app.engine.pv_loop import PVLoopRecorder
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
 from app.engine.renal import FLUID_TIME_SCALE, RenalModel
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
@@ -291,6 +292,8 @@ class MCSSimulation:
         self._step_count = 0
         self._wave: dict[str, deque[float]] = {}
         self._wave_max = int(2.0 * self.waveform_rate_hz)  # keep at most 2 s if nobody drains frames
+        self.pv = PVLoopRecorder()  # LV / RV pressure-volume loops (teaching view)
+        self._pv_ees_scale = 1.0
         self._reset_waveforms()
 
     # ------------------------------------------------------------ devices
@@ -560,6 +563,7 @@ class MCSSimulation:
             w["la_volume"].append(round(c.v[LA], 1))
             w["tricuspid_flow"].append(round(f.tricuspid, 1))
             w["pulmonic_flow"].append(round(f.pulmonic, 1))
+            self.pv.sample(v_lv, pr.lv, f.mitral, f.aortic, c.rv_volume(), pr.rv, f.tricuspid + ext.ra_to_rv, f.pulmonic)
             if self.impella is not None:
                 w["impella_motor_current"].append(round(self.impella.motor_current, 0))
                 w["impella_placement_signal"].append(round(self.impella.placement_signal, 1))
@@ -747,6 +751,11 @@ class MCSSimulation:
         self._record_ecgs()
         self.monitor_ecg = ecg12.monitor_templates(self)  # monitor lead II follows the same electrical state
         self._renal_beat(h, T)
+
+        p_ext = c.params.pericardial_pressure + c.params.intrathoracic_pressure
+        # The beat that just closed was paced if the previous boundary started a paced beat.
+        self.pv.close_beat(c.params.lv, c.params.rv, p_ext, self._pv_ees_scale, pause, c.t, self.time_origin, not closed)
+        self._pv_ees_scale = PACED_BEAT_CONTRACTILITY if getattr(getattr(c, "conduction", None), "v_kind", "") == "paced" else 1.0
 
         self._update_drugs_and_fluids(T)
         notch = a.notch_t if not closed else None
@@ -1343,6 +1352,8 @@ class MCSSimulation:
             ecg_lead=self.monitor_lead,
             ecg_resulted=sum(1 for e in self.ecg_studies if e["data"] is not None and e["result_at"] <= self.time),
             ecg_pending=sum(1 for e in self.ecg_studies if e["data"] is None or e["result_at"] > self.time),
+            pv=self.pv.metrics(),
+            pv_loop=self.pv.take_new(),
         )
 
     def order_ecg(self) -> ECGStudy:

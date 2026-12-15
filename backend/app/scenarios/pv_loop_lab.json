@@ -1,0 +1,41 @@
+{
+  "id": "pv_loop_lab",
+  "title": "PV loop lab: preload, afterload and contractility",
+  "description": "A teaching case built around the live pressure-volume loop. A 62-year-old with a structurally normal heart, no devices. Learners change one determinant at a time and read the loop against the case-start ghost: a fluid bolus (preload) widens the loop and slides end-diastole up the EDPVR; vasopressin (afterload) steepens the Ea line, raises end-systolic pressure and narrows the loop; dobutamine (contractility) steepens the ESPVR and moves end-systole left; esmolol does the opposite. At 5 minutes an anterior ischaemic event flattens the ESPVR and the loop drifts right: the same loop shape that every MCS device then changes.",
+  "learning_objectives": [
+    "Read a pressure-volume loop: end-diastolic and end-systolic points, the four phases, ESPVR, EDPVR, Ea and stroke work",
+    "Predict how preload, afterload and contractility each move the loop, and check the prediction against the ghost",
+    "Recognise the loop of an acutely failing LV (flat ESPVR, rightward shift, high end-diastolic pressure)"
+  ],
+  "case_summary": {
+    "one_liner": "PV loop lab: a stable patient, one change at a time, and a live pressure-volume loop to read each one.",
+    "presentation": "A 62-year-old woman, admitted to the CICU for monitoring after an uncomplicated procedure. She is stable, with an arterial line and a PA catheter. The attending wants the trainees to use her live pressure-volume loop to review cardiac mechanics before tonight's MCS cases.",
+    "history": [
+      "Hypertension",
+      "Normal LV function on her last echo",
+      "No mechanical support"
+    ],
+    "support": [
+      "No mechanical support",
+      "Not intubated, room air",
+      "Arterial line and PA catheter in place"
+    ],
+    "situation": "Open the PV loop panel. The faint loop is the case-start ghost; the bright loop is now. Change one thing at a time, predict the new loop first, then watch it form. Something will change on its own in a few minutes.",
+    "think_about": [
+      "Which corner of the loop is end-diastole, and which is end-systole?",
+      "If you give 500 mL of fluid, which corner moves, and along which line?",
+      "What happens to stroke volume when afterload rises but contractility does not?",
+      "What does a flatter ESPVR mean at the bedside?"
+    ]
+  },
+  "identity": {"synthetic_id": "SIM-PVL-001", "display_name": "Virtual Patient Papa", "age_years": 62, "sex": "F", "weight_kg": 72},
+  "preset": "healthy_adult",
+  "overrides": {"heart_rate": 72},
+  "events": [
+    {
+      "at_s": 300,
+      "note": "Anterior ischaemia: LV contractility falls (ESPVR flattens)",
+      "command": {"type": "set_patient", "lv_contractility": 1.0}
+    }
+  ]
+}

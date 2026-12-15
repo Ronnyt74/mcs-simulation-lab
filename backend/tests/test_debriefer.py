@@ -291,3 +291,21 @@ def test_tee_on_demand_is_logged_and_stop_scenario_saves_nothing(client: TestCli
 
 def test_debriefer_module_documents_keys() -> None:
     assert "ANTHROPIC_API_KEY" in debriefer.__doc__ and "GEMINI_API_KEY" in debriefer.__doc__
+
+
+def test_session_log_carries_pv_loop_snapshots(ecpella_session: dict) -> None:
+    """Case start, one per action (coalesced), and end of drill: with the loops that explain them."""
+    snaps = ecpella_session["pv_snapshots"]
+    kinds = [s["kind"] for s in snaps]
+    assert kinds[0] == "start" and kinds[-1] == "end"
+    assert 3 <= len(snaps) <= 10
+    vent = next(s for s in snaps if "Microaxial pump" in s["label"])
+    assert vent["action_s"] == pytest.approx(100.0, abs=0.5)
+    assert vent["t_s"] == pytest.approx(160.0, abs=1.0)  # the loop one minute after the pump went in
+    start, end = snaps[0], snaps[-1]
+    assert start["lv"]["points"] and start["rv"] is not None
+    # the pump unloaded the distended LV: lower end-diastolic pressure, less oxygen demand
+    assert end["lv"]["edp"] < start["lv"]["edp"]
+    assert end["lv"]["pva_mmhg_ml"] < start["lv"]["pva_mmhg_ml"]
+    assert {"lv_edv", "lv_ea", "lv_sw_j"} <= set(ecpella_session["trends"][0])
+    json.dumps(snaps)

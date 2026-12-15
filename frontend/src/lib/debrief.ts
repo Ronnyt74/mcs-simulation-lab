@@ -1,5 +1,7 @@
 /** Types for the post-drill debrief (mirror backend/app/models/debrief.py and the session log). */
 
+import type { PVLoop } from "@/lib/telemetry";
+
 export type ActionStatus = "pass" | "partial" | "missed";
 export type FeedbackRole = "physician" | "perfusionist" | "nursing";
 
@@ -114,6 +116,20 @@ export interface SessionLog {
   diagnostics: { t_s: number; t: string; type: string; actor: LogActor }[];
   ecg_reads?: { t_s: number; t: string; id: number; rhythm: string; impression: string[] }[];
   trends: { t_s: number; map: number; pcwp: number; total_flow: number; spo2: number }[];
+  /** PV loops at case start, 60 s after each device / drug / volume action, and at the end. */
+  pv_snapshots?: PVSnapshot[];
+}
+
+export interface PVSnapshot {
+  t_s: number;
+  t: string;
+  kind: "start" | "action" | "end";
+  label: string;
+  lv: PVLoop | null;
+  rv: PVLoop | null;
+  action?: string;
+  action_s?: number;
+  actor?: LogActor | null;
 }
 
 export function fmtT(s: number): string {

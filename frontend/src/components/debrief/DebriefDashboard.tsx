@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { debriefApi, type ActionStatus, type DebriefReport, type FeedbackRole, type SessionLog, type TeamCommsReport } from "@/lib/debrief";
+import PvLoopStrip from "@/components/debrief/PvLoopStrip";
 import EventTimelineChart from "./EventTimelineChart";
 
 /**
@@ -354,6 +355,12 @@ export default function DebriefDashboard({
                     </li>
                   ))}
                 </ul>
+              </section>
+            )}
+            {session.pv_snapshots && session.pv_snapshots.length > 1 && (
+              <section aria-label="Pressure-volume loops">
+                <h3 className="mb-2 font-semibold">Pressure-volume loops: what your actions did to the ventricle</h3>
+                <PvLoopStrip snapshots={session.pv_snapshots} />
               </section>
             )}
             <section aria-label="Coaching" className="grid gap-6 xl:grid-cols-2">

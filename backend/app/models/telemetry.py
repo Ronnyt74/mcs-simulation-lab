@@ -704,6 +704,80 @@ class ECGStudy(_Frozen):
     impression: list[str] = Field(default_factory=list)
 
 
+class PVLoop(_Frozen):
+    """One ventricle's pressure-volume loop for a single beat, with its Suga/Sagawa quantities."""
+
+    chamber: Literal["lv", "rv"]
+    points: list[list[float]] = Field(description="[volume mL, pressure mmHg] from end-diastole (QRS) round the loop.")
+    edv: float
+    edp: float
+    esv: float
+    esp: float
+    stroke_volume: float = Field(description="Loop width (EDV - ESV): everything leaving the chamber, valve + pump.")
+    ejection_fraction: float
+    ees: float = Field(description="End-systolic elastance (ESPVR slope), mmHg/mL.")
+    v0: float = Field(description="ESPVR volume intercept, mL.")
+    p_ext: float = Field(description="Pericardial + intrathoracic pressure added to ESPVR/EDPVR, mmHg.")
+    edpvr_a: float
+    edpvr_b: float
+    ea: float | None = Field(default=None, description="Effective arterial elastance ESP / SV, mmHg/mL.")
+    coupling: float | None = Field(default=None, description="Ees / Ea (ventriculo-arterial coupling).")
+    stroke_work_mmhg_ml: int
+    stroke_work_j: float
+    potential_energy_mmhg_ml: int
+    pva_mmhg_ml: int = Field(description="Pressure-volume area = SW + PE (myocardial O2 demand).")
+    efficiency: float | None = None
+    peak_pressure: float
+    valve_opened: bool = Field(description="Aortic (pulmonic) valve opened this beat.")
+    i_valve_open: int | None = None
+    i_end_systole: int | None = None
+    i_valve_close: int | None = None
+    i_inflow_open: int | None = None
+
+
+class PVReference(_Frozen):
+    label: str
+    lv: PVLoop | None = None
+    rv: PVLoop | None = None
+    at_s: float | None = None
+
+
+class PVLoopSet(_Frozen):
+    """Sent on the frame after each closed beat (not every tick)."""
+
+    seq: int
+    lv: PVLoop
+    rv: PVLoop | None = None
+    case_start: PVReference | None = None
+    normal: PVReference | None = None
+
+
+class PVMetrics(_Frozen):
+    """Latest beat's PV-loop numbers, on every frame (debrief trends, AI team)."""
+
+    lv_edv: float | None = None
+    lv_edp: float | None = None
+    lv_esv: float | None = None
+    lv_esp: float | None = None
+    lv_sv: float | None = None
+    lv_ees: float | None = None
+    lv_ea: float | None = None
+    lv_coupling: float | None = None
+    lv_sw_j: float | None = None
+    lv_pva: float | None = None
+    lv_efficiency: float | None = None
+    lv_valve_opened: bool | None = None
+    rv_edv: float | None = None
+    rv_edp: float | None = None
+    rv_esv: float | None = None
+    rv_esp: float | None = None
+    rv_sv: float | None = None
+    rv_ees: float | None = None
+    rv_ea: float | None = None
+    rv_coupling: float | None = None
+    rv_sw_j: float | None = None
+
+
 class TelemetryFrame(_Frozen):
     sim_time_s: float
     beat_index: int
@@ -731,6 +805,8 @@ class TelemetryFrame(_Frozen):
     ecg_lead: str = "II"
     ecg_resulted: int = 0
     ecg_pending: int = 0
+    pv: PVMetrics | None = Field(default=None, description="Latest beat's pressure-volume loop numbers.")
+    pv_loop: PVLoopSet | None = Field(default=None, description="Present only on the frame after a beat closes.")
 
 
 # ----------------------------------------------------------------- WebSocket messages

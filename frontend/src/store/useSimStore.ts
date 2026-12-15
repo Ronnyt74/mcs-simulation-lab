@@ -31,6 +31,7 @@ import type {
   LabReport,
   PacemakerActionName,
   PacemakerChanges,
+  PVLoopSet,
   TelemetryFrame,
   TimelineEntry,
   VentChanges,
@@ -77,6 +78,12 @@ interface SimState {
   muted: boolean;
   /** Hemodynamic profile (CO / CI / SVR) drawer open. */
   profileOpen: boolean;
+  /** Pressure-volume loop panel open (teaching view). */
+  pvOpen: boolean;
+  /** Newest closed-beat PV loops (LV, RV, ghosts). Updated once per beat, not per tick. */
+  pvLoop: PVLoopSet | null;
+  /** A loop the learner pinned for comparison. */
+  pvPinned: { label: string; loops: PVLoopSet } | null;
   /** Blood gases drawn in this room, newest first. */
   bloodGases: BloodGas[];
   labs: LabReport[];
@@ -142,6 +149,9 @@ interface SimState {
   bedsideCare: (action: BedsideCareAction, method?: DecompressionMethod) => string | null;
   toggleMute: () => void;
   setProfileOpen: (open: boolean) => void;
+  setPvOpen: (open: boolean) => void;
+  pinPvLoop: (label: string) => void;
+  clearPvPin: () => void;
 
   // used by the socket hook
   _setStatus: (s: ConnectionStatus) => void;
@@ -149,6 +159,7 @@ interface SimState {
   _setPaused: (paused: boolean) => void;
   _setCaseTime: (t: number) => void;
   _setReadouts: (r: Readouts) => void;
+  _setPvLoop: (loops: PVLoopSet) => void;
   _setReply: (requestId: string | null, reply: CommandReply) => void;
   _setSender: (fn: SimState["sender"]) => void;
   _setTeamSender: (fn: SimState["teamSender"]) => void;
@@ -174,6 +185,9 @@ export const useSimStore = create<SimState>()((set, get) => ({
   lastReply: null,
   muted: false,
   profileOpen: false,
+  pvOpen: false,
+  pvLoop: null,
+  pvPinned: null,
   bloodGases: [],
   labs: [],
   cxr: [],
@@ -236,12 +250,16 @@ export const useSimStore = create<SimState>()((set, get) => ({
   bedsideCare: (action, method) => get().send(method ? { type: "bedside_care", action, method } : { type: "bedside_care", action }),
   toggleMute: () => set((s) => ({ muted: !s.muted })),
   setProfileOpen: (profileOpen) => set({ profileOpen }),
+  setPvOpen: (pvOpen) => set({ pvOpen }),
+  pinPvLoop: (label) => set((s) => (s.pvLoop ? { pvPinned: { label, loops: s.pvLoop } } : s)),
+  clearPvPin: () => set({ pvPinned: null }),
 
   _setStatus: (status) => set({ status }),
   _setWelcome: (roomId, scenarioTitle) => set({ roomId, scenarioTitle }),
   _setPaused: (paused) => set({ paused }),
   _setCaseTime: (caseTimeS) => set({ caseTimeS }),
   _setReadouts: (readouts) => set({ readouts }),
+  _setPvLoop: (pvLoop) => set({ pvLoop }),
   _setReply: (requestId, reply) =>
     set((s) => ({
       lastReply: reply,
@@ -265,7 +283,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   _setLabs: (labs) => set({ labs: [...labs].sort((a, b) => b.id - a.id).slice(0, 60) }),
   _setCxr: (cxr) => set({ cxr }),
   _setEcg: (ecg) => set({ ecg }),
-  _clearRoomData: () => set({ bloodGases: [], labs: [], cxr: [], ecg: [], timeline: [] }),
+  _clearRoomData: () => set({ bloodGases: [], labs: [], cxr: [], ecg: [], timeline: [], pvLoop: null, pvPinned: null }),
   _setTimeline: (timeline) => set({ timeline: timeline.slice(-TIMELINE_KEEP) }),
   _addTimeline: (entry) =>
     set((s) => {

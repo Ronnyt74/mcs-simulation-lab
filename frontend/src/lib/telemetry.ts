@@ -745,6 +745,78 @@ export interface PacemakerChanges {
 
 export type PacemakerActionName = "threshold_test" | "sensing_test" | "emergency_pacing" | "change_battery" | "reconnect_cables" | "reposition_lead";
 
+export interface PVLoop {
+  chamber: "lv" | "rv";
+  /** [volume mL, pressure mmHg], from end-diastole (QRS) round the loop. */
+  points: [number, number][];
+  edv: number;
+  edp: number;
+  esv: number;
+  esp: number;
+  stroke_volume: number;
+  ejection_fraction: number;
+  /** ESPVR slope (contractility), mmHg/mL, and its volume intercept. */
+  ees: number;
+  v0: number;
+  /** Pericardial + intrathoracic pressure added to both relations. */
+  p_ext: number;
+  edpvr_a: number;
+  edpvr_b: number;
+  /** Effective arterial elastance ESP / SV (afterload). */
+  ea: number | null;
+  coupling: number | null;
+  stroke_work_mmhg_ml: number;
+  stroke_work_j: number;
+  potential_energy_mmhg_ml: number;
+  pva_mmhg_ml: number;
+  efficiency: number | null;
+  peak_pressure: number;
+  valve_opened: boolean;
+  i_valve_open: number | null;
+  i_end_systole: number | null;
+  i_valve_close: number | null;
+  i_inflow_open: number | null;
+}
+
+export interface PVReference {
+  label: string;
+  lv: PVLoop | null;
+  rv: PVLoop | null;
+  at_s?: number | null;
+}
+
+export interface PVLoopSet {
+  seq: number;
+  lv: PVLoop;
+  rv: PVLoop | null;
+  case_start?: PVReference | null;
+  normal?: PVReference | null;
+}
+
+export interface PVMetrics {
+  lv_edv: number | null;
+  lv_edp: number | null;
+  lv_esv: number | null;
+  lv_esp: number | null;
+  lv_sv: number | null;
+  lv_ees: number | null;
+  lv_ea: number | null;
+  lv_coupling: number | null;
+  lv_sw_j: number | null;
+  lv_pva: number | null;
+  lv_efficiency: number | null;
+  lv_valve_opened: boolean | null;
+  rv_edv: number | null;
+  rv_edp: number | null;
+  rv_esv: number | null;
+  rv_esp: number | null;
+  rv_sv: number | null;
+  rv_ees: number | null;
+  rv_ea: number | null;
+  rv_coupling: number | null;
+  rv_sw_j: number | null;
+}
+
 export interface TelemetryFrame {
   sim_time_s: number;
   beat_index: number;
@@ -772,6 +844,9 @@ export interface TelemetryFrame {
   ecg_lead?: string;
   ecg_resulted?: number;
   ecg_pending?: number;
+  pv?: PVMetrics | null;
+  /** Present only on the frame after a beat closes. */
+  pv_loop?: PVLoopSet | null;
 }
 
 export type HumanRole = "attending" | "fellow" | "resident" | "perfusionist" | "app" | "nurse" | "instructor";

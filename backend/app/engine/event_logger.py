@@ -306,6 +306,37 @@ def parameter_delta(cmd: dict, before: TelemetryFrame | None) -> dict[str, dict[
     return out
 
 
+# ------------------------------------------------------------------ pressure-volume loop snapshots
+# Actions whose effect on the heart a trainee should see on the PV loop (snapshot 60 s later).
+PV_ACTIONS = {
+    "set_ecmo": "VA/VV-ECMO", "initiate_ecmo": "ECMO started", "set_impella": "Microaxial pump", "insert_impella": "Microaxial pump inserted",
+    "set_temporary_vad": "Temporary VAD", "insert_temporary_vad": "Temporary VAD inserted", "insert_lv_vent": "Surgical LV vent placed",
+    "set_lv_vent": "Surgical LV vent", "set_iabp": "IABP", "insert_iabp": "IABP inserted", "set_heartmate3": "Durable LVAD",
+    "remove_device": "Device removed", "relieve_tamponade": "Tamponade relieved", "give_volume": "Volume", "administer_bolus": "Bolus",
+    "set_infusion": "Infusion", "transfuse_blood_product": "Transfusion", "set_pacemaker": "Pacemaker", "administer_diuretic": "Diuretic",
+}
+PV_SNAPSHOT_LIMIT = 10  # case start + up to 8 actions + end of drill
+PV_COALESCE_S = 30.0  # actions closer together than this share one snapshot
+
+
+def _compact_loop(loop: Any) -> dict | None:
+    """The whole loop (about 120 points): at most ten snapshots are kept per session."""
+    return None if loop is None else loop.model_dump()
+
+
+def pv_action_label(cmd: dict, delta: dict[str, dict[str, Any]]) -> str:
+    name = PV_ACTIONS.get(cmd["type"], cmd["type"])
+    if cmd["type"] == "set_infusion" and cmd.get("drug"):
+        name = str(cmd["drug"]).replace("_", " ")
+    parts = []
+    for k, d in delta.items():
+        if k in ("device", "actor", "note"):
+            continue
+        a, b = d.get("from"), d.get("to")
+        parts.append(f"{k.replace('_', ' ')} {a}→{b}" if a is not None and a != b else f"{k.replace('_', ' ')} {b}")
+    return f"{name}: {', '.join(parts[:3])}" if parts else name
+
+
 # ------------------------------------------------------------------ recorder
 DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"), ("Bladder pressure", "iap"), ("Gas supply", "circuit"), ("Gas path", "circuit"))  # CXR is logged from the order_cxr command
 
@@ -327,6 +358,10 @@ class SessionEventLogger:
         self._pending_response: list[dict] = []
         self._next_trend = 0.0
         self.last_t = 0.0
+        # Pressure-volume loops: case start, 60 s after each device / drug / volume action, end of drill.
+        self.pv_snapshots: list[dict] = []
+        self._pv_last: Any = None  # newest PVLoopSet seen on a frame
+        self._pv_pending: list[dict] = []
 
     # --- inputs -------------------------------------------------------------
     def on_action(self, t: float, command: dict, actor: dict | None, channel: str, before: TelemetryFrame | None) -> None:
@@ -342,6 +377,14 @@ class SessionEventLogger:
         }
         self.actions.append(rec)
         self._pending_response.append(rec)
+        if command["type"] in PV_ACTIONS:
+            label = pv_action_label(command, rec["delta"])
+            if self._pv_pending and t - self._pv_pending[-1]["action_s"] < PV_COALESCE_S:
+                self._pv_pending[-1]["label"] += f"; {label}"
+                self._pv_pending[-1]["at_s"] = round(t + RESPONSE_DELAY_S, 2)
+            else:
+                self._pv_pending.append({"action_s": round(t, 2), "label": label, "at_s": round(t + RESPONSE_DELAY_S, 2),
+                                         "actor": actor})
         if command["type"] == "draw_abg":
             self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": "abg", "actor": actor, "site": command.get("site")})
         if command["type"] == "order_lab_panel":
@@ -372,8 +415,22 @@ class SessionEventLogger:
                 if entry.text.startswith(prefix):
                     self.diagnostics.append({"t_s": round(t, 2), "t": fmt_t(t), "type": kind, "actor": entry.actor.model_dump()})
 
+    def _pv_snapshot(self, t: float, label: str, kind: str, extra: dict | None = None) -> None:
+        loops = self._pv_last
+        if loops is None or len(self.pv_snapshots) >= PV_SNAPSHOT_LIMIT - (0 if kind == "end" else 1):
+            return
+        self.pv_snapshots.append({"t_s": round(t, 2), "t": fmt_t(t), "kind": kind, "label": label,
+                                  "lv": _compact_loop(loops.lv), "rv": _compact_loop(loops.rv), **(extra or {})})
+
     def on_frame(self, t: float, frame: TelemetryFrame) -> None:
         self.last_t = t
+        if frame.pv_loop is not None:
+            self._pv_last = frame.pv_loop
+            if not self.pv_snapshots and t >= 3.0:
+                self._pv_snapshot(t, "Case start", "start")
+        while self._pv_pending and self._pv_pending[0]["at_s"] <= t:
+            p = self._pv_pending.pop(0)
+            self._pv_snapshot(t, p["label"], "action", {"action_s": p["action_s"], "action": fmt_t(p["action_s"]), "actor": p["actor"]})
         if frame.vitals is None:
             return
         if t >= self._next_trend:
@@ -393,6 +450,10 @@ class SessionEventLogger:
                     "pa_sys": frame.vitals.pa_systolic, "pa_dia": frame.vitals.pa_diastolic, "pa_mean": frame.vitals.pa_mean,
                     "papi": round((frame.vitals.pa_systolic - frame.vitals.pa_diastolic) / max(frame.vitals.cvp, 1), 2),
                     "svo2": round(100 * o.svo2, 1),
+                    **({"lv_edv": frame.pv.lv_edv, "lv_edp": frame.pv.lv_edp, "lv_esp": frame.pv.lv_esp, "lv_sv": frame.pv.lv_sv,
+                        "lv_ea": frame.pv.lv_ea, "lv_coupling": frame.pv.lv_coupling, "lv_sw_j": frame.pv.lv_sw_j, "lv_pva": frame.pv.lv_pva,
+                        "rv_edv": frame.pv.rv_edv, "rv_esp": frame.pv.rv_esp, "rv_sw_j": frame.pv.rv_sw_j}
+                       if frame.pv is not None else {}),
                     **({"ci": frame.profile.cardiac_index, "svr": frame.profile.svr, "pvr": frame.profile.pvr,
                         "cpo": frame.profile.cpo_w, "native_av_co": frame.profile.native_co_lpm,
                         "device_flow": frame.profile.device_flow_lpm, "td_validity": frame.profile.thermodilution}
@@ -452,6 +513,8 @@ class SessionEventLogger:
 
     # --- output -------------------------------------------------------------
     def finalize(self, t_end: float) -> dict:
+        if not self.pv_snapshots or self.pv_snapshots[-1]["kind"] != "end":
+            self._pv_snapshot(t_end, "End of drill", "end")
         for b in self.breaches:
             if b["resolved_s"] is None:
                 b["duration_s"] = round(t_end - b["onset_s"], 1)
@@ -468,6 +531,7 @@ class SessionEventLogger:
             "ecg_reads": self.ecg_reads,
             "scenario_events": self.scenario_events,
             "trends": self.trends,
+            "pv_snapshots": self.pv_snapshots,
         }
 
 
