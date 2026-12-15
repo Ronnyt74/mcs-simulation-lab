@@ -31,6 +31,7 @@ Mechanical support devices do not live here. They are coupled in
 from __future__ import annotations
 
 import math
+from collections import deque
 from dataclasses import dataclass, field, replace
 
 from app.engine.rhythm import (  # noqa: F401  (re-exported for older imports)
@@ -85,6 +86,27 @@ class CirculationParams:
     r_aortic: float = 0.006
     r_tricuspid: float = 0.004
     r_pulmonic: float = 0.004
+    # Inertance of the blood column in the outflow tract and great vessel (mmHg*s^2/mL). Blood has
+    # mass, so ejection flow lags the pressure gradient: it keeps rising after the ventricle has
+    # passed its peak and keeps running briefly once ventricular pressure has fallen below arterial.
+    # Together with the characteristic impedance and the reflected wave below, this is what gives the
+    # pressure-volume loop its rounded (convex) ejection limb, with peak ventricular pressure a little
+    # past the middle of ejection rather than at end-systole, and it sets up the incisura. The RV
+    # inertance is kept small: its short, low-gradient ejection is very sensitive to it.
+    l_aortic: float = 0.00045
+    l_pulmonic: float = 0.00005
+    # Characteristic impedance of the aorta / pulmonary artery (mmHg*s/mL): the pressure difference
+    # between the ventricle and the arterial compartment while blood is actually moving. It damps the
+    # inertial swing above and is why peak ventricular pressure is reached in mid-ejection. The drop
+    # across it is added back to the displayed arterial trace (aortic root), so it is not a gradient.
+    z_aortic: float = 0.025
+    z_pulmonic: float = 0.004
+    # Wave reflection: the pressure wave sent into the aorta returns from the periphery after a
+    # transit delay and adds to the load the ventricle sees in late systole (the late systolic
+    # shoulder of the arterial trace). It is what puts peak ventricular pressure past the middle of
+    # ejection instead of at its start. Gain is mmHg per mL/s of the flow ejected one delay ago.
+    reflection_gain: float = 0.008
+    reflection_delay_s: float = 0.060
     r_bronchial: float = 30.0
     r_aortic_regurgitation: float | None = None  # None = competent valve
     # Functional (secondary) mitral regurgitation, 0-1: annular dilation in a distended LV. The leak
@@ -242,6 +264,16 @@ class LumpedCirculation:
         self.arterial_displacement = 0.0
         # Extra LV outflow impedance (mmHg*s/mL), e.g. an inflated IABP occluding the aorta in systole.
         self.outflow_impedance = 0.0
+        # Ejection flows are state, not algebraic, because of the inertance above.
+        self.q_aortic = 0.0
+        self.q_pulmonic = 0.0
+        # A semilunar valve that has opened and shut again does not reopen within the same beat:
+        # the ventricle is relaxing, and the small late rise in elastance after flow has stopped
+        # belongs to isovolumic relaxation, not to a second ejection.
+        self._av_shut_for_beat = False
+        self._pv_shut_for_beat = False
+        self._q_history: deque[float] = deque([0.0], maxlen=1)  # ejection flow, for the reflected wave
+        self.reflected_pressure = 0.0  # mmHg added to the arterial load in late systole
         self.v = self._initial_volumes()
 
     # ------------------------------------------------------------------ set-up
@@ -304,15 +336,35 @@ class LumpedCirculation:
         x = max(0.0, (LVOT_ONSET_ML - (self.v[LV] - p.lv.v0)) / LVOT_SPAN_ML)
         return p.lvot_obstruction * min(x * x, 4.0) * p.lvot_inotropy ** 4
 
-    def native_flows(self, pr: Pressures) -> NativeFlows:
+    def _ejection_flow(self, q: float, p_up: float, p_down: float, r: float, inertance: float, dt: float | None,
+                       shut: bool = False) -> float:
+        """Flow through a one-way valve with the inertance of the blood column behind it.
+
+        Without inertance (``dt`` is None) this is the old algebraic valve: flow follows the
+        instantaneous gradient. With it, dQ/dt = (dP - R Q) / L, and the valve shuts when the
+        flow itself reaches zero, not when the gradient reverses.
+        """
+        if dt is None or inertance <= 0.0:
+            return max(0.0, (p_up - p_down) / r)
+        if shut:
+            return 0.0
+        q_new = q + dt * (p_up - p_down - r * q) / inertance
+        if q_new <= 0.0:
+            return 0.0  # valve shut: no backflow through a competent valve
+        return q_new
+
+    def native_flows(self, pr: Pressures, dt: float | None = None) -> NativeFlows:
         p = self.params
         sam = self.sam_contact()
-        aortic = max(0.0, (pr.lv - pr.sa) / (p.r_aortic + self.outflow_impedance + LVOT_R_MAX * sam))
-        if p.r_aortic_regurgitation is not None and pr.sa > pr.lv:
+        r_out = p.r_aortic + p.z_aortic + self.outflow_impedance + LVOT_R_MAX * sam
+        p_down = pr.sa + self.reflected_pressure
+        aortic = self._ejection_flow(self.q_aortic, pr.lv, p_down, r_out, p.l_aortic, dt, self._av_shut_for_beat)
+        if p.r_aortic_regurgitation is not None and pr.sa > pr.lv and aortic <= 0.0:
             aortic -= (pr.sa - pr.lv) / p.r_aortic_regurgitation
         return NativeFlows(
             tricuspid=max(0.0, (pr.ra - pr.rv) / p.r_tricuspid),
-            pulmonic=max(0.0, (pr.rv - pr.pa) / p.r_pulmonic),
+            pulmonic=self._ejection_flow(self.q_pulmonic, pr.rv, pr.pa, p.r_pulmonic + p.z_pulmonic, p.l_pulmonic, dt,
+                                         self._pv_shut_for_beat),
             pulmonary=(pr.pa - pr.pv) / (p.pvr * p.pvr_lung_factor),
             mitral=max(0.0, (pr.la - pr.lv) / p.r_mitral),
             aortic=aortic,
@@ -335,6 +387,20 @@ class LumpedCirculation:
     def step(self, dt: float, flows: NativeFlows, ext: ExternalFlows) -> bool:
         """Advance one time step using precomputed flows. Returns True when a new beat starts."""
         v = self.v
+        q_ao, q_pulm = max(0.0, flows.aortic), max(0.0, flows.pulmonic)
+        p = self.params
+        if p.reflection_gain > 0.0 and p.reflection_delay_s > 0.0:
+            n = max(1, round(p.reflection_delay_s / dt))
+            if self._q_history.maxlen != n:
+                self._q_history = deque(list(self._q_history)[-n:] or [0.0], maxlen=n)
+            self.reflected_pressure = p.reflection_gain * self._q_history[0]
+            self._q_history.append(q_ao)
+        # regurgitation is algebraic; only forward flow has momentum
+        if self.q_aortic > 0.0 and q_ao <= 0.0:
+            self._av_shut_for_beat = True
+        if self.q_pulmonic > 0.0 and q_pulm <= 0.0:
+            self._pv_shut_for_beat = True
+        self.q_aortic, self.q_pulmonic = q_ao, q_pulm
         v[SV] += dt * (flows.systemic - flows.ra_inflow - ext.sv_to_sa)
         v[RA] += dt * (flows.ra_inflow - flows.tricuspid - ext.ra_to_pa - ext.ra_to_rv - ext.ra_to_sa)
         v[RV] += dt * (flows.tricuspid - flows.pulmonic + ext.ra_to_rv + flows.vsd)
@@ -351,6 +417,8 @@ class LumpedCirculation:
             self.last_boundary_pause = not new_v
             self._last_boundary = self.t
             self.beat_index += 1
+            self._av_shut_for_beat = False
+            self._pv_shut_for_beat = False
             return True
         return False
 

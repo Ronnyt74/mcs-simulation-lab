@@ -433,7 +433,7 @@ class MCSSimulation:
             c.arterial_displacement = self.iabp.update(c.t, dt)
             c.outflow_impedance = self.iabp.outflow_impedance
         pr = c.pressures()
-        f = c.native_flows(pr)
+        f = c.native_flows(pr, dt)
         ext = ExternalFlows()
         v_lv = c.lv_volume()
         lv_v0 = c.params.lv.v0
@@ -496,8 +496,9 @@ class MCSSimulation:
                 ext.sv_to_sv = self.ecmo.compute_flow(pr.sv, pr.sv, dt)
             self.ecmo.accumulate(dt)
 
-        # Arterial line (radial / aortic root) pressure: proximal to any IABP occlusion.
-        p_art = pr.sa + f.aortic * c.outflow_impedance
+        # Arterial line (aortic root) pressure: proximal to any IABP occlusion, and above the
+        # arterial compartment by the characteristic-impedance drop while blood is being ejected.
+        p_art = pr.sa + c.reflected_pressure + f.aortic * (c.outflow_impedance + c.params.z_aortic)
         a = self._acc
         if a.edp is None:
             a.edp = pr.lv
@@ -507,9 +508,10 @@ class MCSSimulation:
         a.sa_max = max(a.sa_max, p_art)
         a.sa_min = min(a.sa_min, p_art)
         a.sv_sum += pr.ra * dt  # CVP = right atrial pressure
-        a.pa_sum += pr.pa * dt
-        a.pa_max = max(a.pa_max, pr.pa)
-        a.pa_min = min(a.pa_min, pr.pa)
+        p_pa = pr.pa + f.pulmonic * c.params.z_pulmonic  # PA trace, like the arterial line above
+        a.pa_sum += p_pa * dt
+        a.pa_max = max(a.pa_max, p_pa)
+        a.pa_min = min(a.pa_min, p_pa)
         a.pv_sum += pr.la * dt  # PCWP = left atrial pressure
         a.lv_pmax = max(a.lv_pmax, pr.lv)
         a.lv_vmin = min(a.lv_vmin, v_lv)
@@ -551,7 +553,7 @@ class MCSSimulation:
             mon = self.monitor_ecg
             w["ecg"].append(round(ecg12.monitor_value(c.conduction, c.t, mon) if mon is not None else c.conduction.ecg(c.t, c.params.rhythm), 3))
             w["abp"].append(round(p_line, 1))
-            w["pap"].append(round(pr.pa, 1))
+            w["pap"].append(round(pr.pa + f.pulmonic * c.params.z_pulmonic, 1))
             w["cvp"].append(round(pr.ra, 2))
             w["lvp"].append(round(pr.lv, 1))
             w["lv_volume"].append(round(v_lv, 1))

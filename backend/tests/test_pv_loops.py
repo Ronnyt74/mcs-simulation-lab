@@ -18,7 +18,7 @@ import pytest
 from app.engine.pv_loop import analyse, normal_reference, shoelace_area
 from app.models.commands import SetImpella, SetInfusion
 from app.engine.pharmacology import Drug
-from tests.helpers import advanced_hf, healthy, settle, shock
+from tests.helpers import advanced_hf, healthy, hemo, settle, shock
 
 
 def lv(sim):  # noqa: ANN001, ANN201
@@ -263,3 +263,70 @@ def test_case_start_reference_is_captured_once() -> None:
     sim.run(20.0)
     assert sim.pv.case_start is start  # the ghost does not follow the patient
     assert lv(sim).edv > start.lv.edv
+
+
+# ------------------------------------------------- shape of the ejection limb
+def _ejection_profile(sim):  # noqa: ANN001, ANN202
+    """LV pressure and flow through one ejection, sampled from the engine itself."""
+    c, dt = sim.circ, sim.dt
+    rec = []
+    for _ in range(6000):
+        pr = c.pressures()
+        f = c.native_flows(pr, dt)
+        rec.append((c.t, pr.lv, f.aortic, c.v[4]))
+        sim.step()
+        if len(rec) > 200 and any(r[2] > 1.0 for r in rec[-200:]) and all(r[2] == 0.0 for r in rec[-30:]):
+            break
+    return [r for r in rec if r[2] > 1.0]
+
+
+def test_pressure_peaks_past_the_middle_of_ejection() -> None:
+    """The loop's top is convex: with the inertia of the blood column, the characteristic impedance
+    of the aorta and the reflected wave returning in late systole, ventricular pressure reaches its
+    peak a little past the middle of ejection and then falls to the end-systolic point, instead of
+    rising in a straight line to end-systole as a pure elastance model does."""
+    for patient in (healthy, shock):
+        ej = _ejection_profile(patient())
+        assert len(ej) > 50
+        t0, t1 = ej[0][0], ej[-1][0]
+        peak = max(ej, key=lambda r: r[1])
+        fraction = (peak[0] - t0) / (t1 - t0)
+        assert 0.5 < fraction < 0.9, f"{patient.__name__}: peak at {fraction:.0%} of ejection"
+        # convex: pressure falls meaningfully between the peak and aortic valve closure
+        assert peak[1] - ej[-1][1] > 5.0
+        # and the peak is inside ejection, not at the end-systolic corner
+        assert peak[1] > ej[-1][1] + 5.0
+
+
+def test_flow_peaks_in_early_ejection_and_lags_the_gradient() -> None:
+    ej = _ejection_profile(healthy())
+    t0, t1 = ej[0][0], ej[-1][0]
+    q_peak = max(ej, key=lambda r: r[2])
+    p_peak = max(ej, key=lambda r: r[1])
+    assert (q_peak[0] - t0) / (t1 - t0) < 0.45  # flow peaks early
+    assert q_peak[0] < p_peak[0]  # and before peak pressure
+    assert 120.0 < (t1 - t0) * 1000.0 < 280.0  # a plausible ejection time
+
+
+def test_semilunar_valve_does_not_reopen_within_a_beat() -> None:
+    """Once ejection has stopped, the late rise in elastance belongs to isovolumic relaxation."""
+    sim = healthy()
+    c, dt = sim.circ, sim.dt
+    opens, was_open = 0, False
+    start_beat = c.beat_index
+    while c.beat_index - start_beat < 2:
+        f = c.native_flows(c.pressures(), dt)
+        now_open = f.aortic > 1.0
+        if now_open and not was_open:
+            opens += 1
+        was_open = now_open
+        sim.step()
+    assert opens <= 2  # at most one ejection per beat
+
+
+def test_hemodynamics_stay_physiological_with_the_new_outflow() -> None:
+    h = hemo(healthy())
+    assert 110 <= h.systolic_bp <= 135 and 65 <= h.diastolic_bp <= 85
+    assert 85 <= h.mean_arterial_pressure <= 105
+    assert 60 <= h.native_stroke_volume <= 100
+    assert 18 <= h.pa_systolic <= 32 and 6 <= h.pa_diastolic <= 18

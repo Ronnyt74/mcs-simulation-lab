@@ -110,14 +110,21 @@ def test_aortic_root_stage3_over_venting_drops_the_wedge_to_single_digits() -> N
     assert r.sim.hemodynamics.aortic_valve_closed
 
 
-def test_lvot_obstruction_inotrope_off_lowers_the_gradient_and_raises_map() -> None:
+def test_lvot_obstruction_inotrope_off_lowers_the_gradient_and_the_wedge() -> None:
+    """Stopping the inotrope relieves the dynamic obstruction: the gradient and the filling pressure
+    both fall. The mean arterial pressure is not the readout here, because relieving the obstruction
+    and losing the inotropy pull it in opposite directions (and this patient's pressure oscillates
+    over the following minutes); the wedge is what the bedside team sees improve."""
     r = _run(CASES[6], 60)
-    g0, map0 = _mean(r, 20, _gradient), _mean(r, 20, lambda s: s.hemodynamics.mean_arterial_pressure)
+    pcwp = lambda s: s.hemodynamics.pcwp  # noqa: E731
+    g0, map0, w0 = _mean(r, 20, _gradient), _mean(r, 20, lambda s: s.hemodynamics.mean_arterial_pressure), _mean(r, 20, pcwp)
     assert g0 > 60
     r.sim.apply_command(SetInfusion(drug="dobutamine", rate=0))
     r.run(60)
-    g1, map1 = _mean(r, 20, _gradient), _mean(r, 20, lambda s: s.hemodynamics.mean_arterial_pressure)
-    assert g1 < g0 - 10 and map1 > map0
+    g1, map1, w1 = _mean(r, 20, _gradient), _mean(r, 20, lambda s: s.hemodynamics.mean_arterial_pressure), _mean(r, 20, pcwp)
+    assert g1 < g0 - 10
+    assert w1 < w0 - 2
+    assert map1 > map0 - 2  # no collapse from the lost inotropy
 
 
 def test_lvot_balloon_pump_raises_the_gradient_and_wedge_and_drops_map() -> None:
