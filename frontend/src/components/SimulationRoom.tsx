@@ -20,6 +20,7 @@ import DynamicTteViewport from "@/components/imaging/DynamicTteViewport";
 import EcmoCircuitAndCannulaMap from "@/components/imaging/EcmoCircuitAndCannulaMap";
 import LabsAndOxygenationDrawer from "@/components/diagnostics/LabsAndOxygenationDrawer";
 import HemodynamicProfileDrawer from "@/components/diagnostics/HemodynamicProfileDrawer";
+import PvLoopPanel from "@/components/diagnostics/PvLoopPanel";
 import VoiceCommsBar from "@/components/comms/VoiceCommsBar";
 import EndDrillButton from "@/components/debrief/EndDrillButton";
 import { CaseBriefingBody, CaseBriefingModal } from "@/components/CaseBriefing";
@@ -229,6 +230,8 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
   const labsPending = useSimStore((s) => s.labs.filter((l) => l.status === "pending").length);
   const profileOpen = useSimStore((s) => s.profileOpen);
   const setProfileOpen = useSimStore((s) => s.setProfileOpen);
+  const pvOpen = useSimStore((s) => s.pvOpen);
+  const setPvOpen = useSimStore((s) => s.setPvOpen);
   // TEE is on demand: hidden until requested here or by a spoken echo request (an "Echo:" result).
   const [teeOpen, setTeeOpen] = useState(false);
   const [tteOpen, setTteOpen] = useState(false);
@@ -298,6 +301,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         <button
           onClick={() => {
             setLabsOpen(false);
+            setPvOpen(false);
             setProfileOpen(!profileOpen);
           }}
           aria-expanded={profileOpen}
@@ -308,6 +312,18 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         <button
           onClick={() => {
             setProfileOpen(false);
+            setLabsOpen(false);
+            setPvOpen(!pvOpen);
+          }}
+          aria-expanded={pvOpen}
+          className="rounded-lg border border-indigo-300/60 bg-indigo-950/50 px-4 py-2 font-semibold text-indigo-100 hover:bg-indigo-900/60"
+        >
+          PV loops
+        </button>
+        <button
+          onClick={() => {
+            setProfileOpen(false);
+            setPvOpen(false);
             setLabsOpen((o) => !o);
           }}
           aria-expanded={labsOpen}
@@ -348,6 +364,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
       <PausedBanner />
       <LabsAndOxygenationDrawer open={labsOpen} onClose={() => setLabsOpen(false)} />
       <HemodynamicProfileDrawer open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <PvLoopPanel open={pvOpen} onClose={() => setPvOpen(false)} />
       <ChestXrayViewer open={cxrOpen} onClose={() => setCxrOpen(false)} />
       <EkgViewer open={ekgOpen} onClose={() => setEkgOpen(false)} patient={ekgPatient} />
       {caseOpen && info?.case_summary && <CaseBriefingModal scenario={info} summary={info.case_summary} onClose={() => setCaseOpen(false)} />}

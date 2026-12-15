@@ -1,0 +1,60 @@
+{
+  "id": "preset_pv_loops_va_ecmo",
+  "title": "Preset 16: PV loops on VA-ECMO: distend, then unload the LV",
+  "description": "Post-MI cardiogenic shock on femoral VA-ECMO at modest flow, taught on the live LV and RV pressure-volume loops. Turning ECMO flow up raises afterload: the LV loop moves right and up, narrows, end-diastolic pressure climbs the EDPVR and the aortic valve stops opening (the loop collapses to a vertical sliver). The RV loop shrinks as the RV is bypassed. Adding a percutaneous microaxial pump unloads the LV: the loop moves left, end-diastolic pressure falls and the isovolumic phases disappear (triangular loop). Lower ECMO flow with the pump running and the LV ejects again. A balloon pump lowers end-systolic pressure only a little.",
+  "learning_objectives": [
+    "Explain on the PV loop why retrograde VA-ECMO flow raises LV afterload and end-diastolic pressure",
+    "Recognise the loop of LV distension on VA-ECMO (rightward shift, narrow loop, closed aortic valve)",
+    "Show how a microaxial pump changes the loop (leftward shift, lower end-diastolic pressure, triangular loop) and compare it with a balloon pump",
+    "Use the RV loop to see right-heart bypass on VA-ECMO"
+  ],
+  "case_summary": {
+    "one_liner": "Cardiogenic shock on femoral VA-ECMO, taught on the live LV and RV pressure-volume loops.",
+    "presentation": "A 59-year-old man with an anterior STEMI, revascularised, in cardiogenic shock. He was placed on femoral VA-ECMO two hours ago. Flow is moderate, the arterial line still has a small pulse, and the team is debating whether to turn the flow up for a better MAP.",
+    "history": [
+      "Anterior STEMI, revascularised",
+      "Severely impaired LV",
+      "Lactate 3.8"
+    ],
+    "support": [
+      "Femoral VA-ECMO, about 2,600 RPM",
+      "Intubated, FiO2 40%",
+      "Arterial line and PA catheter; a microaxial pump and a balloon pump are available"
+    ],
+    "situation": "Open the PV loop panel (LV and RV). The ghost is the heart at case start. Predict what more ECMO flow will do to the LV loop, then try it. Then decide how to unload the ventricle.",
+    "think_about": [
+      "Where is LV afterload coming from on femoral VA-ECMO?",
+      "What happens to the loop when the aortic valve stops opening?",
+      "Why does a transvalvular pump make the loop triangular?",
+      "What does the RV loop tell you about the right heart on VA-ECMO?"
+    ]
+  },
+  "identity": {
+    "synthetic_id": "SIM-PVL-016",
+    "display_name": "Virtual Patient Quebec",
+    "age_years": 59,
+    "sex": "M",
+    "weight_kg": 86
+  },
+  "preset": "cardiogenic_shock",
+  "overrides": {
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    },
+    "heart_rate": 95,
+    "initial_lactate": 3.8,
+    "ventilator_fio2": 0.4,
+    "lv_ees": 0.45,
+    "extra_volume_ml": 0
+  },
+  "devices": {
+    "ecmo": {
+      "mode": "VA",
+      "rpm": 2600,
+      "sweep_lpm": 3.0,
+      "fio2": 1.0
+    }
+  },
+  "events": []
+}

@@ -312,6 +312,9 @@ def _llm_payload(session: dict, metrics: dict, base: DebriefReport) -> str:
     slim["actions"] = [{k: a[k] for k in ("t", "actor", "command_type", "delta", "response")} for a in session["actions"]]
     slim["communications"] = [{k: c[k] for k in ("t", "kind", "actor", "text")} for c in session["communications"]]
     slim["trends_every_10s"] = session["trends"][::10]
+    slim["pv_loops"] = [{k: v for k, v in {**snap, "lv": {k2: v2 for k2, v2 in (snap.get("lv") or {}).items() if k2 != "points"},
+                                           "rv": {k2: v2 for k2, v2 in (snap.get("rv") or {}).items() if k2 != "points"}}.items()}
+                        for snap in session.get("pv_snapshots", [])]
     return json.dumps({"session": slim, "metrics": metrics, "deterministic_report": base.model_dump()}, default=str)
 
 

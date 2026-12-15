@@ -35,9 +35,9 @@ def test_catalogue_carries_level_format_devices_topics() -> None:
     assert by_id["preset_temporary_bivad_bleeding"]["device_families"] == ["Temporary VAD / BiVAD"]
     mc = by_id["device_selection_post_mi_vsd_ecpella"]
     assert mc["level"] == "masterclass" and "Microaxial pump" in mc["device_families"]
-    # Every MCS case except the sandbox and the pacing drill can be found from the device filter.
+    # Every MCS case except the sandbox, the pacing drill and the PV loop lab (no device) is on the device filter.
     no_device = sorted(s["id"] for s in by_id.values() if not s["device_families"])
-    assert no_device == ["healthy_baseline", "preset_pacing_post_cardiotomy"]
+    assert no_device == ["healthy_baseline", "preset_pacing_post_cardiotomy", "pv_loop_lab"]
 
 
 def test_untagged_generated_case_falls_back_to_difficulty() -> None:
