@@ -149,9 +149,10 @@ def steady_state_lactate(o2_extraction: float) -> float:
 def dicrotic_notch(tau: float, amplitude: float) -> float:
     """Arterial-line incisura and dicrotic wave after aortic valve closure (mmHg added to the trace).
 
-    The lumped single-compartment aorta has no inertance, so the incisura (brief backflow that shuts
-    the valve) and the reflected dicrotic wave are added to the displayed arterial waveform, scaled by
-    how briskly the ventricle ejected. No ejection (closed valve on full VA-ECMO / LVAD) = no notch.
+    The aortic root compartment gives the trace its own fall from peak systole to valve closure, but the
+    model has no backflow through the valve, so the incisura itself (the brief reverse flow that shuts
+    it) and the reflected dicrotic wave are added to the displayed arterial waveform, scaled by how
+    briskly the ventricle ejected. No ejection (closed valve on full VA-ECMO / LVAD) = no notch.
     """
     if tau < 0.0 or tau > 0.35 or amplitude <= 0.0:
         return 0.0
@@ -496,9 +497,9 @@ class MCSSimulation:
                 ext.sv_to_sv = self.ecmo.compute_flow(pr.sv, pr.sv, dt)
             self.ecmo.accumulate(dt)
 
-        # Arterial line (aortic root) pressure: proximal to any IABP occlusion, and above the
-        # arterial compartment by the characteristic-impedance drop while blood is being ejected.
-        p_art = pr.sa + c.reflected_pressure + f.aortic * (c.outflow_impedance + c.params.z_aortic)
+        # Arterial line pressure: the proximal aorta (aortic root) compartment, which is where the
+        # ventricle ejects and which sits proximal to any IABP occlusion of the descending aorta.
+        p_art = pr.ao
         a = self._acc
         if a.edp is None:
             a.edp = pr.lv

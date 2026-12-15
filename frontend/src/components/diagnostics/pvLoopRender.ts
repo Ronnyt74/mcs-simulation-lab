@@ -16,6 +16,12 @@ export const COLORS = {
   espvr: "#34d399",
   edpvr: "#60a5fa",
   ea: "#fb7185",
+  // Valve events, in the colours of the teaching diagrams: green opens the outflow valve, orange
+  // shuts it, red opens the inflow valve, blue shuts it.
+  outflowOpen: "#22c55e",
+  outflowClose: "#f59e0b",
+  inflowOpen: "#ef4444",
+  inflowClose: "#3b82f6",
   axis: "rgba(255,255,255,0.35)",
   grid: "rgba(255,255,255,0.07)",
 };
@@ -70,7 +76,7 @@ export function render(
   start: PVLoop | null,
   normal: PVLoop | null,
   pinned: PVLoop | null,
-  show: { start: boolean; normal: boolean; relations: boolean; phases: boolean },
+  show: { start: boolean; normal: boolean; relations: boolean; phases: boolean; events?: boolean },
 ) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = canvas.clientWidth;
@@ -178,6 +184,72 @@ export function render(
     dot(now.esv, now.esp, COLORS.espvr, "ES");
     // phase labels need room: a collapsed loop (closed aortic valve) only gets the warning below
     const wide = Math.abs(x(now.edv) - x(now.esv)) > 70;
+
+    // Valve events, as on the textbook loop: each corner of the loop is one valve opening or shutting.
+    if (show.events && wide) {
+      const names =
+        chamber === "lv"
+          ? { out: "Aortic valve", in: "Mitral valve" }
+          : { out: "Pulmonic valve", in: "Tricuspid valve" };
+      const pts = now.points;
+      const tag = (
+        idx: number | null,
+        text: string,
+        color: string,
+        align: "left" | "right",
+        dy: number,
+      ) => {
+        if (idx === null || !pts[idx]) return;
+        const [v, p] = pts[idx];
+        const px = x(v);
+        const py = y(p);
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(2,6,23,0.9)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.font = "10px ui-sans-serif, system-ui";
+        const pad = 4;
+        const tw = ctx.measureText(text).width;
+        const bx = align === "left" ? px + 9 : px - 9 - tw - pad * 2;
+        const by = py + dy - 8;
+        ctx.fillStyle = "rgba(2,6,23,0.72)";
+        ctx.fillRect(bx, by, tw + pad * 2, 15);
+        ctx.fillStyle = color;
+        ctx.textAlign = "left";
+        ctx.fillText(text, bx + pad, by + 11);
+      };
+      // end-diastole is where the inflow valve shut; the loop is drawn from that point
+      tag(0, `${names.in} closes`, COLORS.inflowClose, "left", 14);
+      tag(now.i_valve_open, `${names.out} opens`, COLORS.outflowOpen, "left", -2);
+      tag(now.i_valve_close, `${names.out} closes`, COLORS.outflowClose, "right", -2);
+      tag(now.i_inflow_open, `${names.in} opens`, COLORS.inflowOpen, "right", 14);
+      // stroke volume, measured between the two ends of the loop
+      const yArrow = y(Math.max(now.p_ext, now.esp * 0.45));
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.fillStyle = "rgba(255,255,255,0.6)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x(now.esv), yArrow);
+      ctx.lineTo(x(now.edv), yArrow);
+      ctx.stroke();
+      for (const [vx, dir] of [
+        [x(now.esv), 1],
+        [x(now.edv), -1],
+      ] as [number, number][]) {
+        ctx.beginPath();
+        ctx.moveTo(vx, yArrow);
+        ctx.lineTo(vx + dir * 6, yArrow - 3.5);
+        ctx.lineTo(vx + dir * 6, yArrow + 3.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.font = "10px ui-sans-serif, system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText(`Stroke volume ${Math.round(now.stroke_volume)} mL`, (x(now.esv) + x(now.edv)) / 2, yArrow - 6);
+    }
     if (show.phases && wide) {
       ctx.fillStyle = "rgba(255,255,255,0.55)";
       ctx.font = "10px ui-sans-serif, system-ui";

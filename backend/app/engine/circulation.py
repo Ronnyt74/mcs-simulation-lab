@@ -31,7 +31,6 @@ Mechanical support devices do not live here. They are coupled in
 from __future__ import annotations
 
 import math
-from collections import deque
 from dataclasses import dataclass, field, replace
 
 from app.engine.rhythm import (  # noqa: F401  (re-exported for older imports)
@@ -46,8 +45,9 @@ from app.engine.rhythm import (  # noqa: F401  (re-exported for older imports)
 DEFAULT_VARIABILITY = 1.0  # physiological HR/BP variability for new patients (tests pin it to 0)
 
 # Compartment indices (atria appended so the original indices are unchanged)
-SV, RV, PA, PV, LV, SA, RA, LA = range(8)
-COMPARTMENTS = ("systemic_veins", "rv", "pulmonary_arteries", "pulmonary_veins", "lv", "systemic_arteries", "ra", "la")
+SV, RV, PA, PV, LV, SA, RA, LA, AO = range(9)
+COMPARTMENTS = ("systemic_veins", "rv", "pulmonary_arteries", "pulmonary_veins", "lv", "systemic_arteries", "ra", "la",
+                "aortic_root")
 
 @dataclass(frozen=True)
 class VentricleParams:
@@ -71,7 +71,17 @@ class CirculationParams:
     rv: VentricleParams = field(default_factory=lambda: VentricleParams(ees=0.75, v0=25.0, edpvr_a=0.30, edpvr_b=0.022))
     # Vessel compliances (mL/mmHg) and unstressed volumes (mL)
     c_sa: float = 1.5
-    v0_sa: float = 700.0
+    v0_sa: float = 643.8
+    # Proximal aorta (aortic root / ascending aorta), the compartment the left ventricle actually
+    # ejects into. It is small and stiff next to the rest of the arterial tree, and it empties into it
+    # through the conduit resistance below. That is what makes root pressure rise fast in early
+    # ejection, peak in mid-systole and then fall again while the valve is still open: the
+    # pressure-volume loop gets its rounded top, and the aortic valve shuts at the incisura, well
+    # below peak systolic pressure, instead of at the top of the loop.
+    c_ao: float = 0.18
+    v0_ao: float = 40.0
+    r_conduit: float = 0.040  # aortic root -> rest of the arterial tree (mmHg*s/mL)
+    l_conduit: float = 0.00035  # inertia of the aortic blood column (mmHg*s^2/mL)
     # The atria took their share of the old venous capacitance (veins + atrium were one compartment).
     c_sv: float = 56.0
     v0_sv: float = 2885.0
@@ -89,24 +99,18 @@ class CirculationParams:
     # Inertance of the blood column in the outflow tract and great vessel (mmHg*s^2/mL). Blood has
     # mass, so ejection flow lags the pressure gradient: it keeps rising after the ventricle has
     # passed its peak and keeps running briefly once ventricular pressure has fallen below arterial.
-    # Together with the characteristic impedance and the reflected wave below, this is what gives the
-    # pressure-volume loop its rounded (convex) ejection limb, with peak ventricular pressure a little
-    # past the middle of ejection rather than at end-systole, and it sets up the incisura. The RV
+    # Together with the aortic root compartment above, this is what gives the pressure-volume loop its
+    # rounded (convex) ejection limb, with peak ventricular pressure a little past the middle of
+    # ejection rather than at end-systole, and it sets up the incisura. The RV
     # inertance is kept small: its short, low-gradient ejection is very sensitive to it.
-    l_aortic: float = 0.00045
+    l_aortic: float = 0.00025
     l_pulmonic: float = 0.00005
-    # Characteristic impedance of the aorta / pulmonary artery (mmHg*s/mL): the pressure difference
-    # between the ventricle and the arterial compartment while blood is actually moving. It damps the
-    # inertial swing above and is why peak ventricular pressure is reached in mid-ejection. The drop
-    # across it is added back to the displayed arterial trace (aortic root), so it is not a gradient.
-    z_aortic: float = 0.025
+    # Characteristic impedance of the semilunar valve and its outflow tract (mmHg*s/mL): the small
+    # pressure difference between the ventricle and the vessel beyond it while blood is moving. On the
+    # left it is small, because the aortic root compartment above now carries the ejection load; the
+    # pulmonary drop is added back to the displayed PA trace, so it is not read as a gradient.
+    z_aortic: float = 0.002
     z_pulmonic: float = 0.004
-    # Wave reflection: the pressure wave sent into the aorta returns from the periphery after a
-    # transit delay and adds to the load the ventricle sees in late systole (the late systolic
-    # shoulder of the arterial trace). It is what puts peak ventricular pressure past the middle of
-    # ejection instead of at its start. Gain is mmHg per mL/s of the flow ejected one delay ago.
-    reflection_gain: float = 0.008
-    reflection_delay_s: float = 0.060
     r_bronchial: float = 30.0
     r_aortic_regurgitation: float | None = None  # None = competent valve
     # Functional (secondary) mitral regurgitation, 0-1: annular dilation in a distended LV. The leak
@@ -215,6 +219,7 @@ class Pressures:
     sa: float
     ra: float = 0.0
     la: float = 0.0
+    ao: float = 0.0  # aortic root (proximal aorta): the pressure the LV ejects against
 
 
 @dataclass
@@ -230,6 +235,7 @@ class NativeFlows:
     la_inflow: float = 0.0  # pulmonary veins -> LA
     mitral_regurgitation: float = 0.0  # LV -> LA backflow through a functionally regurgitant mitral valve
     vsd: float = 0.0  # LV -> RV through a ventricular septal defect (negative = right-to-left)
+    conduit: float = 0.0  # aortic root -> rest of the arterial tree (may reverse, e.g. under an IABP)
 
 
 @dataclass
@@ -267,25 +273,25 @@ class LumpedCirculation:
         # Ejection flows are state, not algebraic, because of the inertance above.
         self.q_aortic = 0.0
         self.q_pulmonic = 0.0
+        self.q_conduit = 0.0
         # A semilunar valve that has opened and shut again does not reopen within the same beat:
         # the ventricle is relaxing, and the small late rise in elastance after flow has stopped
         # belongs to isovolumic relaxation, not to a second ejection.
         self._av_shut_for_beat = False
         self._pv_shut_for_beat = False
-        self._q_history: deque[float] = deque([0.0], maxlen=1)  # ejection flow, for the reflected wave
-        self.reflected_pressure = 0.0  # mmHg added to the arterial load in late systole
         self.v = self._initial_volumes()
 
     # ------------------------------------------------------------------ set-up
     def _initial_volumes(self) -> list[float]:
         p = self.params
-        v = [0.0] * 8
+        v = [0.0] * 9
         v[SV] = p.v0_sv + 2.7 * p.c_sv
         v[RV] = p.rv.v0 + 100.0
         v[PA] = p.v0_pa + 15.0 * p.c_pa
         v[PV] = p.v0_pv + 9.0 * p.c_pv
         v[LV] = p.lv.v0 + 110.0
         v[SA] = p.v0_sa + 90.0 * p.c_sa
+        v[AO] = p.v0_ao + 90.0 * p.c_ao
         v[RA] = p.ra.v0 + 3.0 / p.ra.e_min
         v[LA] = p.la.v0 + 8.0 / p.la.e_min
         return v
@@ -314,15 +320,21 @@ class LumpedCirculation:
         v = self.v
         itp = p.intrathoracic_pressure + self.itp_dynamic
         around_heart = p.pericardial_pressure + itp
+        # An intra-aortic balloon displaces blood in the aorta as a whole: it is shared between the
+        # root and the rest of the arterial tree in proportion to their compliances, so counterpulsation
+        # raises both by the same pressure (the balloon's occlusion of the descending aorta, which the
+        # ventricle feels only through the conduit, is the outflow impedance in ``native_flows``).
+        sa_share = p.c_sa / (p.c_sa + p.c_ao)
         return Pressures(
             sv=(v[SV] - p.v0_sv) / p.c_sv,
             rv=ventricular_pressure(v[RV], p.rv, e, around_heart),
             pa=(v[PA] - p.v0_pa) / p.c_pa + itp,
             pv=(v[PV] - p.v0_pv) / p.c_pv + itp,
             lv=ventricular_pressure(v[LV], p.lv, e, around_heart),
-            sa=(v[SA] + self.arterial_displacement - p.v0_sa) / p.c_sa,
+            sa=(v[SA] + self.arterial_displacement * sa_share - p.v0_sa) / p.c_sa,
             ra=atrial_pressure(v[RA], p.ra, ea, around_heart),
             la=atrial_pressure(v[LA], p.la, ea, around_heart),
+            ao=(v[AO] + self.arterial_displacement * (1.0 - sa_share) - p.v0_ao) / p.c_ao,
         )
 
     def sam_contact(self) -> float:
@@ -353,14 +365,26 @@ class LumpedCirculation:
             return 0.0  # valve shut: no backflow through a competent valve
         return q_new
 
+    def _conduit_flow(self, p_up: float, p_down: float, r: float, inertance: float, dt: float | None) -> float:
+        """Flow down the aorta, out of the root into the rest of the arterial tree.
+
+        Unlike a valve this runs both ways (it reverses in diastole under an inflated intra-aortic
+        balloon), and it carries the momentum of the aortic blood column, so the root keeps emptying
+        for a moment after the valve has shut.
+        """
+        if dt is None or inertance <= 0.0:
+            return (p_up - p_down) / r
+        return self.q_conduit + dt * (p_up - p_down - r * self.q_conduit) / inertance
+
     def native_flows(self, pr: Pressures, dt: float | None = None) -> NativeFlows:
         p = self.params
         sam = self.sam_contact()
-        r_out = p.r_aortic + p.z_aortic + self.outflow_impedance + LVOT_R_MAX * sam
-        p_down = pr.sa + self.reflected_pressure
+        r_out = p.r_aortic + p.z_aortic + LVOT_R_MAX * sam
+        p_down = pr.ao
         aortic = self._ejection_flow(self.q_aortic, pr.lv, p_down, r_out, p.l_aortic, dt, self._av_shut_for_beat)
-        if p.r_aortic_regurgitation is not None and pr.sa > pr.lv and aortic <= 0.0:
-            aortic -= (pr.sa - pr.lv) / p.r_aortic_regurgitation
+        if p.r_aortic_regurgitation is not None and pr.ao > pr.lv and aortic <= 0.0:
+            aortic -= (pr.ao - pr.lv) / p.r_aortic_regurgitation
+        conduit = self._conduit_flow(pr.ao, pr.sa, p.r_conduit + self.outflow_impedance, p.l_conduit, dt)
         return NativeFlows(
             tricuspid=max(0.0, (pr.ra - pr.rv) / p.r_tricuspid),
             pulmonic=self._ejection_flow(self.q_pulmonic, pr.rv, pr.pa, p.r_pulmonic + p.z_pulmonic, p.l_pulmonic, dt,
@@ -374,6 +398,7 @@ class LumpedCirculation:
             la_inflow=(pr.pv - pr.la) / p.r_la_inflow,
             mitral_regurgitation=self._functional_mr(pr) + (SAM_MR_CONDUCTANCE * min(sam, 1.0) * (pr.lv - pr.la) if pr.lv > pr.la else 0.0),
             vsd=p.vsd_conductance * (pr.lv - pr.rv),
+            conduit=conduit,
         )
 
     def _functional_mr(self, pr: Pressures) -> float:
@@ -388,19 +413,12 @@ class LumpedCirculation:
         """Advance one time step using precomputed flows. Returns True when a new beat starts."""
         v = self.v
         q_ao, q_pulm = max(0.0, flows.aortic), max(0.0, flows.pulmonic)
-        p = self.params
-        if p.reflection_gain > 0.0 and p.reflection_delay_s > 0.0:
-            n = max(1, round(p.reflection_delay_s / dt))
-            if self._q_history.maxlen != n:
-                self._q_history = deque(list(self._q_history)[-n:] or [0.0], maxlen=n)
-            self.reflected_pressure = p.reflection_gain * self._q_history[0]
-            self._q_history.append(q_ao)
         # regurgitation is algebraic; only forward flow has momentum
         if self.q_aortic > 0.0 and q_ao <= 0.0:
             self._av_shut_for_beat = True
         if self.q_pulmonic > 0.0 and q_pulm <= 0.0:
             self._pv_shut_for_beat = True
-        self.q_aortic, self.q_pulmonic = q_ao, q_pulm
+        self.q_aortic, self.q_pulmonic, self.q_conduit = q_ao, q_pulm, flows.conduit
         v[SV] += dt * (flows.systemic - flows.ra_inflow - ext.sv_to_sa)
         v[RA] += dt * (flows.ra_inflow - flows.tricuspid - ext.ra_to_pa - ext.ra_to_rv - ext.ra_to_sa)
         v[RV] += dt * (flows.tricuspid - flows.pulmonic + ext.ra_to_rv + flows.vsd)
@@ -408,7 +426,8 @@ class LumpedCirculation:
         v[PV] += dt * (flows.pulmonary + flows.bronchial - flows.la_inflow)
         v[LA] += dt * (flows.la_inflow - flows.mitral + flows.mitral_regurgitation - ext.la_to_sa)
         v[LV] += dt * (flows.mitral - flows.mitral_regurgitation - flows.vsd - flows.aortic - ext.lv_to_sa)
-        v[SA] += dt * (flows.aortic + ext.lv_to_sa + ext.la_to_sa + ext.pa_to_sa + ext.sv_to_sa + ext.ra_to_sa - flows.systemic - flows.bronchial)
+        v[AO] += dt * (flows.aortic - flows.conduit)
+        v[SA] += dt * (flows.conduit + ext.lv_to_sa + ext.la_to_sa + ext.pa_to_sa + ext.sv_to_sa + ext.ra_to_sa - flows.systemic - flows.bronchial)
         # VV-ECMO drains and returns to the same compartment: no net volume change.
         self.t += dt
         new_v = self.conduction.advance(self.t, self.params)

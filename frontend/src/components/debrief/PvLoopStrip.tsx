@@ -17,7 +17,7 @@ function SnapshotChart({ snap, start, chamber }: { snap: PVSnapshot; start: PVSn
   useEffect(() => {
     if (ref.current) {
       render(ref.current, chamber, loop, snap === start ? null : ghost, null, null,
-             { start: snap !== start, normal: false, relations: true, phases: false });
+             { start: snap !== start, normal: false, relations: true, phases: false, events: false });
     }
   }, [loop, ghost, chamber, snap, start]);
   return (

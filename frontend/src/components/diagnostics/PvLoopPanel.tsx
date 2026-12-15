@@ -128,7 +128,7 @@ export default function PvLoopPanel({ open, onClose }: { open: boolean; onClose:
     })),
   );
   const [chamber, setChamber] = useState<Chamber>("lv");
-  const [show, setShow] = useState({ start: true, normal: true, relations: true, phases: true });
+  const [show, setShow] = useState({ start: true, normal: true, relations: true, phases: true, events: true });
   const canvas = useRef<HTMLCanvasElement>(null);
 
   const now = loopOf(pvLoop, chamber);
@@ -191,6 +191,7 @@ export default function PvLoopPanel({ open, onClose }: { open: boolean; onClose:
           {toggle("normal", "Normal heart")}
           {toggle("relations", "ESPVR / EDPVR / Ea")}
           {toggle("phases", "Phase labels")}
+          {toggle("events", "Valve events")}
           <div className="ml-auto flex items-center gap-2">
             <button
               onClick={() => pinPvLoop(`Pinned ${mmss}`)}

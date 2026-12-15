@@ -281,21 +281,22 @@ def _ejection_profile(sim):  # noqa: ANN001, ANN202
 
 
 def test_pressure_peaks_past_the_middle_of_ejection() -> None:
-    """The loop's top is convex: with the inertia of the blood column, the characteristic impedance
-    of the aorta and the reflected wave returning in late systole, ventricular pressure reaches its
-    peak a little past the middle of ejection and then falls to the end-systolic point, instead of
-    rising in a straight line to end-systole as a pure elastance model does."""
+    """The loop's top is a dome: the aortic root fills faster than it empties into the rest of the
+    arterial tree, so root (and ventricular) pressure peaks with about half the stroke volume gone
+    and then falls back to the incisura, where the aortic valve shuts. On the loop, which is drawn
+    against volume, the apex sits just past the middle of the ejection limb and the top-left corner
+    (aortic valve closure) lies well below it, instead of the straight line rising to end-systole
+    that a pure elastance model draws."""
     for patient in (healthy, shock):
         ej = _ejection_profile(patient())
         assert len(ej) > 50
-        t0, t1 = ej[0][0], ej[-1][0]
         peak = max(ej, key=lambda r: r[1])
-        fraction = (peak[0] - t0) / (t1 - t0)
-        assert 0.5 < fraction < 0.9, f"{patient.__name__}: peak at {fraction:.0%} of ejection"
+        edv, esv = ej[0][3], ej[-1][3]
+        # where the apex sits along the ejection limb, by volume: what the eye reads off the loop
+        fraction = (edv - peak[3]) / (edv - esv)
+        assert 0.4 < fraction < 0.8, f"{patient.__name__}: apex at {fraction:.0%} of the stroke volume"
         # convex: pressure falls meaningfully between the peak and aortic valve closure
-        assert peak[1] - ej[-1][1] > 5.0
-        # and the peak is inside ejection, not at the end-systolic corner
-        assert peak[1] > ej[-1][1] + 5.0
+        assert peak[1] - ej[-1][1] > 8.0
 
 
 def test_flow_peaks_in_early_ejection_and_lags_the_gradient() -> None:

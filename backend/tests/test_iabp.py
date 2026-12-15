@@ -74,7 +74,8 @@ def test_early_deflation_loses_afterload_reduction(correct) -> None:
     ok, early = _m(correct), _m(sim)
     reduction_ok = ok["unassisted_aortic_end_diastolic"] - ok["assisted_aortic_end_diastolic"]
     reduction_early = early["unassisted_aortic_end_diastolic"] - early["assisted_aortic_end_diastolic"]
-    # Single-compartment aorta: the early dip does not "recover", so the loss is partial (see README limitations).
+    # The balloon sits in the distal arterial compartment: the early dip does not "recover", so the loss
+    # is partial (see README limitations).
     assert reduction_early < 0.75 * reduction_ok
     assert early["assisted_systole"] >= ok["assisted_systole"]
     assert sim.iabp.retrograde_coronary_flow_risk
