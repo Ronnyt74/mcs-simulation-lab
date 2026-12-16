@@ -12,7 +12,8 @@ a loop:
   touches the end-systolic pressure-volume relation (ESPVR);
 * ESPVR (slope Ees = contractility, intercept V0) and EDPVR (exponential passive filling curve),
   both from the chamber's *current* parameters (inotropes, ischaemia and pacing change them);
-* effective arterial elastance Ea = ESP / SV (afterload), and ventriculo-arterial coupling Ees/Ea;
+* effective arterial elastance Ea = ESP / SV (afterload), and ventriculo-arterial coupling Ea/Ees
+  (about 0.6-1.0 in a normal ventricle; it rises as the ventricle fails or the load climbs);
 * stroke work (loop area), potential energy and pressure-volume area (PVA = SW + PE, the
   best index of myocardial oxygen consumption), mechanical efficiency SW / PVA;
 * valve events (mitral closure, aortic opening, aortic closure, mitral opening) so the four
@@ -149,7 +150,7 @@ def analyse(trace: _Trace, vp: "VentricleParams", p_ext: float, ees_scale: float
         edpvr_a=vp.edpvr_a,
         edpvr_b=vp.edpvr_b,
         ea=None if ea is None else round(ea, 3),
-        coupling=None if ea is None or ea <= 0 else round(ees / ea, 2),
+        coupling=None if ea is None or ees <= 0 else round(ea / ees, 2),  # Ea/Ees, the usual convention
         stroke_work_mmhg_ml=round(sw),
         stroke_work_j=round(sw * MMHG_ML_TO_J, 3),
         potential_energy_mmhg_ml=round(pe),

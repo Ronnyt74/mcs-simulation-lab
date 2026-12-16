@@ -111,7 +111,7 @@ def test_afterload_narrows_the_loop_and_raises_ea() -> None:
     assert after.esp > before.esp + 10
     assert after.stroke_volume < before.stroke_volume
     assert after.esv > before.esv
-    assert (after.coupling or 0) < (before.coupling or 0)  # Ees/Ea worsens
+    assert (after.coupling or 0) > (before.coupling or 0)  # Ea/Ees worsens (rises) as the load climbs
 
 
 def test_inotrope_steepens_the_espvr_and_shrinks_end_systolic_volume() -> None:
@@ -133,7 +133,7 @@ def test_failing_ventricle_loop_is_right_shifted_with_a_flat_espvr() -> None:
     assert failing.edv > normal.edv + 50
     assert failing.edp > normal.edp + 10
     assert failing.esp < normal.esp
-    assert (failing.coupling or 9) < 0.6  # uncoupled: Ees well below Ea
+    assert (failing.coupling or 0) > 1.5  # uncoupled: Ea well above Ees
 
 
 # ------------------------------------------------------------------ MCS devices

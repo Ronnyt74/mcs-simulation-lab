@@ -721,7 +721,7 @@ class PVLoop(_Frozen):
     edpvr_a: float
     edpvr_b: float
     ea: float | None = Field(default=None, description="Effective arterial elastance ESP / SV, mmHg/mL.")
-    coupling: float | None = Field(default=None, description="Ees / Ea (ventriculo-arterial coupling).")
+    coupling: float | None = Field(default=None, description="Ea / Ees (ventriculo-arterial coupling; normal about 0.6-1.0).")
     stroke_work_mmhg_ml: int
     stroke_work_j: float
     potential_energy_mmhg_ml: int

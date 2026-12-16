@@ -20,7 +20,7 @@ import { useSimStore } from "@/store/useSimStore";
  * * ghost loops: the patient at case start, a normal adult heart, and any loop the learner pins.
  *
  * Reading it is the point, so the four phases are labelled and the numbers that a trainee is
- * expected to quote (EDV/EDP, ESV/ESP, SV, Ees, Ea, Ees/Ea, stroke work, PVA) sit beside the chart
+ * expected to quote (EDV/EDP, ESV/ESP, SV, Ees, Ea, Ea/Ees, stroke work, PVA) sit beside the chart
  * with their normal ranges.
  */
 
@@ -68,8 +68,8 @@ function Numbers({ loop, start, chamber }: { loop: PVLoop | null; start: PVLoop 
       hint: "Everything leaving the chamber: valve plus any pump.", sub: delta(loop.stroke_volume, start?.stroke_volume) },
     { label: "Ees (contractility)", value: num(loop.ees, 2, " mmHg/mL"), hint: "ESPVR slope; load-independent." },
     { label: "Ea (afterload)", value: num(loop.ea, 2, " mmHg/mL"), hint: "ESP / SV: what the ventricle ejects against." },
-    { label: "Ees / Ea (coupling)", value: num(loop.coupling, 2),
-      hint: "Optimal work ~1.0; under ~0.6 the ventricle is uncoupled from its load." },
+    { label: "Ea / Ees (coupling)", value: num(loop.coupling, 2),
+      hint: "Normal ~0.6-1.0; above ~1.5 the ventricle is uncoupled from its load." },
     { label: "Stroke work (loop area)", value: num(loop.stroke_work_j, 2, " J"), sub: delta(loop.stroke_work_j, start?.stroke_work_j, 2) },
     { label: "PVA (oxygen demand)", value: `${loop.pva_mmhg_ml} mmHg·mL`,
       hint: "Stroke work + potential energy; tracks myocardial O₂ consumption.", sub: delta(loop.pva_mmhg_ml, start?.pva_mmhg_ml) },
@@ -105,10 +105,10 @@ export function interpret(loop: PVLoop | null, chamber: Chamber): string[] {
         : "The pulmonic valve is not opening this beat: the RV is not ejecting.",
     );
   }
-  if (loop.coupling !== null && loop.coupling < 0.6) {
-    out.push(`Ees/Ea ${loop.coupling.toFixed(2)}: the ventricle is uncoupled from its load, so stroke volume is afterload-sensitive.`);
-  } else if (loop.coupling !== null && loop.coupling > 1.8) {
-    out.push(`Ees/Ea ${loop.coupling.toFixed(2)}: contractility is high relative to the load (efficient, often underfilled).`);
+  if (loop.coupling !== null && loop.coupling > 1.5) {
+    out.push(`Ea/Ees ${loop.coupling.toFixed(2)}: the ventricle is uncoupled from its load, so stroke volume is afterload-sensitive.`);
+  } else if (loop.coupling !== null && loop.coupling < 0.55) {
+    out.push(`Ea/Ees ${loop.coupling.toFixed(2)}: contractility is high relative to the load (efficient, often underfilled).`);
   }
   if (chamber === "lv" && loop.edp > 20) out.push(`End-diastolic pressure ${loop.edp.toFixed(0)} mmHg: a high filling pressure, and the wedge will follow it.`);
   if (chamber === "rv" && loop.edp > 12) out.push(`RV end-diastolic pressure ${loop.edp.toFixed(0)} mmHg: a loaded, poorly compliant right ventricle.`);
