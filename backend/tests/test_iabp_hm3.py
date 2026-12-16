@@ -330,7 +330,7 @@ def test_lvad_speed_up_during_suction_needs_confirmation() -> None:
         r.tick()
     assert "hm3.suction" in {a.code for a in r.last_frame.alarms}
     res = _run(ToolBridge(LocalRoomPort(r)).adjust_hm3_settings(target_rpm=5500))
-    assert res.status == "needs_confirmation" and "suction" in res.speech
+    assert res.status == "needs_confirmation" and "Suction events" in res.speech and "PI" in res.speech
 
 
 def test_offline_voice_orders_drive_iabp_and_lvad(iabp_room: SimRunner, hm3_room: SimRunner) -> None:

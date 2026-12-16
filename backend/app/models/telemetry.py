@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, Literal
 
+from app.ai.cast import CareTeamCast
 from app.models.timeline import TimelineEntry
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -828,6 +829,7 @@ class RoomWelcome(_Frozen):
     tick: int
     timeline: list[TimelineEntry] = Field(default_factory=list, description="Recent closed-loop timeline for late joiners.")
     paused: bool = False
+    cast: CareTeamCast | None = Field(default=None, description="Names, genders and voices of the AI-voiced team in this case.")
 
 
 class RoomState(_Frozen):

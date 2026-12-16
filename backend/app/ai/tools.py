@@ -603,7 +603,7 @@ class ToolBridge:
                 else:
                     extra += ", draining well."
                 if vent.chamber == "la" and h.lv_stasis:
-                    extra += " The LV itself is not washed by an LA vent."
+                    extra += " Smoke in the LV."
             extra += right_heart_echo(frame)
             if h.pericardial_pressure > 5:
                 extra += " Pericardial collection with clot compressing the atria" + (", chambers collapsing in diastole." if h.pericardial_pressure > 10 else ".")
@@ -634,8 +634,6 @@ class ToolBridge:
                 text += f" Two oxygenators in parallel, about {e.flow_per_oxygenator_lpm:.1f} litres through each."
             elif e.flow_lpm > e.rated_flow_lpm:
                 text += f" We're above this oxygenator's rated flow of {e.rated_flow_lpm:.0f} litres."
-            if e.transmembrane_pressure > 50:
-                text += " Delta-P is high, the membrane may be clotting."
             if e.surgical_vent is not None:
                 text += " " + surgical_vent_summary(e.surgical_vent, e.flow_lpm)
             if support:
@@ -1100,9 +1098,7 @@ def surgical_vent_summary(v: Any, pump_flow_lpm: float) -> str:
         return f"{where} vent is clamped."
     text = f"{where} vent {v.flow_lpm:.1f} L/min of the {pump_flow_lpm:.1f}, clamp {v.open_pct}% open, vent line {v.line_pressure:.0f}."
     if v.suction:
-        text += " Vent flow is chattering, the chamber is sucking down on it."
-    elif v.flow_lpm < 0.5:
-        text += " Vent flow is low, the line may be clotting or kinked."
+        text += " Vent line is chattering."
     return text
 
 
@@ -1116,16 +1112,14 @@ def circuit_summary(frame: TelemetryFrame) -> str:
              + f"; {c.ret.size_fr:.0f} French {c.ret.site.lower()} return, tip at {c.ret.tip}"
              + (f" ({c.ret.depth_offset_cm:+.0f} cm)" if c.ret.depth_offset_cm else "") + "."]
     if c.tip_separation_cm is not None:
-        parts.append(f"Tips about {c.tip_separation_cm:.0f} cm apart, recirculation about {round(e.recirculation_fraction * 100)}%.")
+        parts.append(f"Tips about {c.tip_separation_cm:.0f} cm apart.")
     if c.dpc is not None:
-        parts.append(f"Distal perfusion cannula {c.dpc.size_fr:.0f} French, {'patent' if c.dpc.patent else 'NOT flowing, clotted or kinked'}.")
+        parts.append(f"Distal perfusion cannula {c.dpc.size_fr:.0f} French, {'flowing' if c.dpc.patent else 'NOT flowing'}.")
     if c.limb_nirs is not None:
         parts.append(f"Cannulated leg NIRS {c.limb_nirs:.0f}%.")
     parts.append(f"Flow {n.pump_flow_lpm:.1f} at {n.pump_rpm:.0f} RPM, venous pressure {n.venous_p:.0f}"
                  + (" with line chatter" if n.chatter else "") + f", drainage cannula good for about {c.drainage_max_flow_lpm:.1f} litres.")
     parts.append(f"Delta-P {n.delta_p:.0f}" + (", fibrin on the membrane" if n.clot else "") + ".")
-    if e.circuit.mixing is not None:
-        parts.append(f"Mixing zone in the {e.circuit.mixing.label.split(' (')[0].lower()}.")
     if n.air:
         parts.append("AIR IN THE CIRCUIT, pump de-primed.")
     return " ".join(parts)
@@ -1155,7 +1149,7 @@ def crrt_summary(frame: TelemetryFrame) -> str:
             f"dialysate {c.dialysate_ml_h}, replacement {c.replacement_ml_h} {c.replacement_site}, net UF {c.net_uf_ml_h} mL/h, "
             f"dose {c.dose_ml_kg_h:.0f} mL/kg/h. Access {c.p_access}, return {c.p_return}, pre-filter {c.p_prefilter}, TMP {c.tmp}.")
     if c.tmp > 200 or c.filter_drop > 150:
-        text += " Filter pressures climbing, it is clotting."
+        text += " Filter pressures climbing."
     return text
 
 
@@ -1289,7 +1283,7 @@ def support_summary(frame: TelemetryFrame) -> str:
             if pc.infusate_rate_ml_h < 2:
                 inf += ", NOT FLOWING"
             elif pc.infusate_pressure_mmhg > 1100:
-                inf += ", pressure HIGH, line occluded"
+                inf += ", pressure HIGH"
             parts.append(inf + "." + colour + leg + (" Repositioning under way." if pc.reposition_remaining_s else ""))
         if v.oxygenator:
             if v.oxygenator_exchange_remaining_s:
@@ -1299,11 +1293,10 @@ def support_summary(frame: TelemetryFrame) -> str:
                 if v.pre_oxygenator_saturation is not None and v.post_oxygenator_saturation is not None:
                     sats = f", pre {round(v.pre_oxygenator_saturation * 100)}% post {round(v.post_oxygenator_saturation * 100)}%"
                 parts.append(f"{name} oxygenator: sweep {v.sweep_lpm:g} L/min, FdO2 {round((v.fio2 or 0) * 100)}%, delta-P {v.transmembrane_pressure_mmhg or 0:.0f}{sats}"
-                             + (", delta-P high, membrane clotting" if (v.transmembrane_pressure_mmhg or 0) > 50 else "")
                              + (", SWEEP OFF" if (v.sweep_lpm or 0) < 0.2 else "") + ".")
     r, lv, h = frame.rvad, frame.temp_lvad, frame.hemodynamics
     if r is not None and lv is not None and h is not None and r.flow_lpm >= lv.flow_lpm - 0.3 and h.pcwp > 20:
-        parts.append(f"RVAD flow is up to the LVAD flow with PCWP {h.pcwp:.0f}: the left side is not keeping up.")
+        parts.append(f"RVAD flow {r.flow_lpm:.1f} with LVAD flow {lv.flow_lpm:.1f}, PCWP {h.pcwp:.0f}.")
     return ("Temporary support: " + " ".join(parts)) if parts else ""
 
 

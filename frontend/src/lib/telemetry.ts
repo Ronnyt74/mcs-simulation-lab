@@ -875,6 +875,40 @@ export type TimelineKind =
   | "chat";
 
 /** One line of the closed-loop order / event timeline (feeds the debrief). */
+/** One AI-voiced teammate in this case (backend app/ai/cast.py): fixed per scenario. */
+export interface CastMember {
+  role: "ai_nurse" | "ai_perfusionist" | "ai_rt" | "attending" | "fellow" | "resident" | "app";
+  name: string;
+  first_name: string;
+  gender: "female" | "male";
+  title: string;
+  openai_voice: string;
+  gemini_voice: string;
+  browser_voice_index: number;
+  pitch: number;
+  rate: number;
+}
+
+export interface CareTeamCast {
+  scenario_id: string;
+  members: Record<string, CastMember>;
+}
+
+/** Cast key for a timeline actor: AI roles directly, AI-voiced physician handoffs ("AI Fellow (handoff)") by name. */
+export function castRoleFor(actor: { role: string; name: string; kind: string }): string | null {
+  if (actor.role === "ai_nurse" || actor.role === "ai_perfusionist" || actor.role === "ai_rt") return actor.role;
+  if (actor.kind !== "ai") return null;
+  const m = /^ai (attending|fellow|resident|app)\b/i.exec(actor.name);
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** "Joanna · RN" for an AI teammate, "Dr Patel · Fellow" for a handoff; otherwise the actor's own name. */
+export function castDisplayName(actor: { role: string; name: string; kind: string }, cast: CareTeamCast | null): string {
+  const key = castRoleFor(actor);
+  const m = key && cast ? cast.members[key] : undefined;
+  return m ? `${m.name} · ${m.title}` : actor.name;
+}
+
 export interface TimelineEntry {
   seq: number;
   tick: number;
@@ -970,6 +1004,7 @@ export type ServerMessage =
       tick: number;
       timeline?: TimelineEntry[];
       paused?: boolean;
+      cast?: CareTeamCast | null;
     }
   | { type: "room_state"; paused: boolean }
   | { type: "team_state"; room_id: string; members: TeamMember[]; orders: TeamOrder[]; callouts: TeamCallout[]; you: string | null }

@@ -848,10 +848,20 @@ def _diagnostic(clause: str) -> Intent | None:
     return None
 
 
-def interpret(text: str, frame: TelemetryFrame | None) -> Interpretation:
+_BY_ROLE = {"ai_perfusionist": AI_PERFUSIONIST, "ai_nurse": AI_NURSE, "ai_rt": AI_RT}
+
+
+def interpret(text: str, frame: TelemetryFrame | None, names: dict[str, str] | None = None) -> Interpretation:
+    """``names`` maps a teammate's first name (lower case) to their AI role, so "Maria, norepi to 0.1" is addressed."""
     t = normalise(text)
     out = Interpretation()
-    m = ADDRESS.match(t)
+    for first, role in (names or {}).items():
+        nm = re.match(rf"^(?:hey\s+)?{re.escape(first)}\b[\s,:]*", t)
+        if nm and role in _BY_ROLE:
+            out.addressed = _BY_ROLE[role]
+            t = t[nm.end():]
+            break
+    m = ADDRESS.match(t) if out.addressed is None else None
     if m:
         g = m.group(1)
         out.addressed = AI_PERFUSIONIST if g.startswith(("perf", "pump")) else AI_RT if g.startswith(("rt", "resp", "therapist")) else AI_NURSE

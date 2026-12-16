@@ -128,7 +128,7 @@
       "trigger_condition": "has_ecmo and pcwp > 30",
       "callout": {
         "role": "nurse",
-        "text": "The MAP is better but the wedge keeps climbing and the oxygen is getting worse. Should I ask perfusion to turn the flow up?"
+        "text": "The MAP is better, but the wedge keeps climbing and the sats are drifting down."
       }
     },
     {

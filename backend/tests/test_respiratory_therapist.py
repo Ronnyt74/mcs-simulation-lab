@@ -166,9 +166,8 @@ def test_rt_speaks_up_when_the_pump_stops_for_an_oxygenator_change() -> None:
     r = _room(FAILURE)
     r.apply(EcmoCircuitAction(action="exchange_oxygenator"), DR)
     line = _rt_lines(r, "speech")[-1]
-    assert line.startswith("Off pump: the vent is carrying them")
-    if r.sim.gas.params.fio2 < 0.9:
-        assert "FiO2 100%" in line
+    assert line.startswith("Pump's off. Vent is on") and "FiO2" in line
+    assert "?" not in line  # reports the settings; choosing FiO2 is the team's call
 
 
 def _drill(script: dict[int, object], seconds: int, sid: str = FAILURE) -> dict:

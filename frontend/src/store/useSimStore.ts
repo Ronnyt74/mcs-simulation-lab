@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import type {
+  CareTeamCast,
   EcmoCircuitActionName,
   BedsideCareAction,
   DecompressionMethod,
@@ -68,6 +69,8 @@ interface SimState {
   status: ConnectionStatus;
   roomId: string | null;
   scenarioTitle: string | null;
+  /** Names, genders and voices of the AI-voiced team for this case. */
+  cast: CareTeamCast | null;
   /** Case clock frozen for the whole room (Pause). */
   paused: boolean;
   /** Case clock, seconds since T+00:00 (room tick / tick rate). */
@@ -155,7 +158,7 @@ interface SimState {
 
   // used by the socket hook
   _setStatus: (s: ConnectionStatus) => void;
-  _setWelcome: (roomId: string, title: string) => void;
+  _setWelcome: (roomId: string, title: string, cast?: CareTeamCast | null) => void;
   _setPaused: (paused: boolean) => void;
   _setCaseTime: (t: number) => void;
   _setReadouts: (r: Readouts) => void;
@@ -178,6 +181,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   status: "connecting",
   roomId: null,
   scenarioTitle: null,
+  cast: null,
   paused: false,
   caseTimeS: 0,
   readouts: null,
@@ -255,7 +259,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   clearPvPin: () => set({ pvPinned: null }),
 
   _setStatus: (status) => set({ status }),
-  _setWelcome: (roomId, scenarioTitle) => set({ roomId, scenarioTitle }),
+  _setWelcome: (roomId, scenarioTitle, cast) => set({ roomId, scenarioTitle, cast: cast ?? null }),
   _setPaused: (paused) => set({ paused }),
   _setCaseTime: (caseTimeS) => set({ caseTimeS }),
   _setReadouts: (readouts) => set({ readouts }),

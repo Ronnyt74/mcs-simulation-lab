@@ -45,6 +45,7 @@ from app.models.timeline import (
     TimelineMessage,
 )
 from app.scenarios.loader import ScenarioRunner, build_simulation, load_scenario
+from app.ai.cast import build_cast
 
 log = logging.getLogger(__name__)
 
@@ -142,6 +143,7 @@ class SimRunner:
         self.paused = False
         self.scenario = load_scenario(scenario_id)
         self.scenario_runner: ScenarioRunner = build_simulation(self.scenario)
+        self.cast = build_cast(self.scenario.id)  # AI teammates' names, genders and voices for this case
         self.scenario_runner.sim.clear_waveforms()
         self.last_frame = self.sim.frame()  # latest telemetry, read by the in-process AI team
         self.tick_index = 0
@@ -344,6 +346,7 @@ class SimRunner:
             tick=self.tick_index,
             timeline=self.timeline[-200:],
             paused=self.paused,
+            cast=self.cast,
         )
 
     async def set_paused(self, paused: bool, actor: Actor | None = None) -> None:
