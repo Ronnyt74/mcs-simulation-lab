@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { castDisplayName } from "@/lib/telemetry";
+import { castDisplayName, spokenText } from "@/lib/telemetry";
 import type { AiRole, HumanRole, TimelineEntry } from "@/lib/telemetry";
 import { ROLE_LABEL, restoreMe, useSimStore } from "@/store/useSimStore";
 import { CalloutMenu, ROLE_COLOR, TeamAlerts, TeamRoster, memberLabel } from "./TeamComms";
@@ -160,7 +160,7 @@ function Transcript({ showScenario }: { showScenario: boolean }) {
           </span>
           <span className={KIND_STYLE[e.kind]}>
             {e.to ? <span className="mr-1 font-normal text-white/50">→ {e.to.name}:</span> : null}
-            {e.text}
+            {spokenText(e)}
           </span>
         </div>
       ))}
@@ -423,7 +423,7 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
           {err && <span className="text-red-400">Order not delivered: {err}</span>}
           {!open && lastAi && !link.interim && (
             <span>
-              <span style={{ color: actorColor(lastAi) }}>{castDisplayName(lastAi.actor, cast)}:</span> <span className={KIND_STYLE[lastAi.kind]}>{lastAi.text}</span>
+              <span style={{ color: actorColor(lastAi) }}>{castDisplayName(lastAi.actor, cast)}:</span> <span className={KIND_STYLE[lastAi.kind]}>{spokenText(lastAi)}</span>
             </span>
           )}
         </div>

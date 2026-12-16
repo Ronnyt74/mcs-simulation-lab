@@ -707,7 +707,8 @@ async def entrypoint(ctx: Any) -> None:  # livekit.agents.JobContext
     def _on_timeline(entry: TimelineEntry) -> None:
         if entry.kind == "callout" and entry.actor.kind == "ai":
             tag = {"ai_perfusionist": "Perfusion", "ai_rt": "RT"}.get(entry.actor.role, "RN")
-            session.generate_reply(instructions=f"Escalate now. Reply with exactly: \"{tag}: {entry.text}\"")
+            said = f"{entry.intro} {entry.text}" if entry.intro else entry.text
+            session.generate_reply(instructions=f"Escalate now. Reply with exactly: \"{tag}: {said}\"")
 
     port.timeline_listeners.append(_on_timeline)
 

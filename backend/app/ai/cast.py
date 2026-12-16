@@ -141,6 +141,17 @@ def cast_role_for(actor_role: str, actor_name: str) -> str | None:
     return None
 
 
+SPOKEN_TITLE: dict[str, str] = {
+    "ai_nurse": "RN", "ai_perfusionist": "perfusionist", "ai_rt": "RT",
+    "attending": "the attending", "fellow": "the fellow", "resident": "the resident", "app": "the APP",
+}
+
+
+def introduction(member: CastMember) -> str:
+    """'This is Joanna, RN.' / 'This is Dr Patel, the fellow.'"""
+    return f"This is {member.name}, {SPOKEN_TITLE[member.role]}."
+
+
 def prompt_roster(cast: CareTeamCast) -> str:
     """Line for the realtime model's instructions: who is who, so it uses the right names."""
     def who(role: str) -> str:

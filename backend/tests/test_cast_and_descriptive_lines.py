@@ -116,3 +116,46 @@ def test_scripted_teammate_lines_do_not_lead() -> None:
                     walk(v)
         walk(json.loads(path.read_text()))
     assert not bad, bad
+
+
+ECHO_ONLY = re.compile(r"\b(aortic valve|valve (is |barely )?open|TEE|echo|ballooning|smoke)\b", re.I)
+
+
+def test_teammates_introduce_themselves_first_and_on_unprompted_reports() -> None:
+    from app.models.timeline import AI_NURSE, AI_PERFUSIONIST
+
+    room = SimRunner("intro-room", "ecpella_shock")
+    rn, perf = room.cast.members["ai_nurse"], room.cast.members["ai_perfusionist"]
+    first = room.record("readback", AI_NURSE, "Norepinephrine to 0.1.", "ai")
+    assert first.intro == f"This is {rn.name}, RN."
+    assert first.text == "Norepinephrine to 0.1."  # intro kept apart: debrief prefixes intact
+    assert room.record("readback", AI_NURSE, "Dobutamine to 5.", "ai").intro is None
+    assert room.record("callout", AI_NURSE, "MAP has been 48 for over 20 seconds.", "ai", unprompted=True).intro == f"This is {rn.name}, RN."
+    assert room.record("result", AI_PERFUSIONIST, "Circuit: 3500 RPM.", "ai").intro == f"This is {perf.name}, perfusionist."
+    assert room.record("speech", AI_PERFUSIONIST, "This is me already.", "ai", unprompted=True).intro is None
+    # Restart: everyone introduces themselves again.
+    room._reset("ecpella_shock")
+    assert room.record("readback", AI_NURSE, "Okay.", "ai").intro is not None
+
+
+def test_bedside_teammates_do_not_report_echo_findings() -> None:
+    room = SimRunner("echo-room", "preset_va_ecmo_lv_distension")
+    room.scenario_runner.run(60.0)
+    f = room.sim.frame()
+    for w in escalation.WATCHES:
+        assert not ECHO_ONLY.search(w.message(f)), w.key
+    assert "Aortic valve" not in __import__("app.ai.prompts", fromlist=["telemetry_summary"]).telemetry_summary(f)
+    bad = []
+    for path in sorted(SCENARIO_DIR.glob("*.json")):
+        def walk(o: object) -> None:
+            if isinstance(o, dict):
+                c = o.get("callout")
+                if isinstance(c, dict) and c.get("role") in ("nurse", "perfusionist", "respiratory_therapist") and ECHO_ONLY.search(c.get("text", "")):
+                    bad.append((path.name, c["text"]))
+                for v in o.values():
+                    walk(v)
+            elif isinstance(o, list):
+                for v in o:
+                    walk(v)
+        walk(json.loads(path.read_text()))
+    assert not bad, bad

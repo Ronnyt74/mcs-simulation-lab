@@ -81,7 +81,7 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 if cmd.rpm > e.rpm and h is not None and h.lv_stasis and e.mode == "VA":
                     return Concern(
                         "confirm",
-                        f"Aortic valve is not opening now, pulse pressure {h.pulse_pressure:.0f}, PCWP {h.pcwp:.0f}. Confirm going to {cmd.rpm:.0f} RPM?",
+                        f"Pulse pressure is {h.pulse_pressure:.0f}, PCWP {h.pcwp:.0f}. Confirm going to {cmd.rpm:.0f} RPM?",
                     )
             if cmd.sweep_lpm is not None and cmd.sweep_lpm == 0 and e.flow_lpm > 0.5:
                 return Concern("confirm", "Sweep off means no gas exchange across the membrane. Confirm sweep to zero?")
@@ -191,7 +191,7 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             if h is not None and h.pcwp > PCWP_FLUID_CAUTION:
                 reasons.append(f"PCWP is {h.pcwp:.0f}")
             if h is not None and h.lv_stasis:
-                reasons.append("the aortic valve is not opening")
+                reasons.append(f"pulse pressure is {h.pulse_pressure:.0f}")
             if has_alarm(frame, "patient.spo2_low"):
                 reasons.append("saturations are low")
             if reasons and not has_alarm(frame, "impella.suction") and not has_alarm(frame, "ecmo.low_venous_pressure"):

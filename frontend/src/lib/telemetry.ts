@@ -922,6 +922,13 @@ export interface TimelineEntry {
   to?: Actor | null;
   /** Team order / callout id. */
   ref?: string | null;
+  /** AI teammate's self-introduction spoken before the text ("This is Joanna, RN."). */
+  intro?: string | null;
+}
+
+/** What an AI teammate actually says: introduction (if any) then the line. */
+export function spokenText(e: { text: string; intro?: string | null }): string {
+  return e.intro ? `${e.intro} ${e.text}` : e.text;
 }
 
 /* ---------------------------------------------------------------- team communication */

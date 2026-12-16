@@ -58,7 +58,7 @@ def _av_msg(f: TelemetryFrame) -> str:
         nums.append(f"ECMO {f.ecmo.flow_lpm:.1f} litres")
     elif f.temp_lvad is not None:
         nums.append(f"LVAD {f.temp_lvad.flow_lpm:.1f} litres")
-    return "Aortic valve still not opening on the monitor" + (": " + ", ".join(nums) if nums else "") + "."
+    return "Arterial line has gone flat" + (": " + ", ".join(nums) if nums else "") + "."
 
 
 def _helium_msg(f: TelemetryFrame) -> str:

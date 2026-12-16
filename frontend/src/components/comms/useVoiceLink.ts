@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { castRoleFor } from "@/lib/telemetry";
+import { castRoleFor, spokenText } from "@/lib/telemetry";
 import type { AiRole, TimelineEntry } from "@/lib/telemetry";
 import { pickVoice } from "@/lib/voices";
 import { useSimStore } from "@/store/useSimStore";
@@ -358,7 +358,7 @@ export function useVoiceLink(roomId: string): VoiceLink {
     const speak = (e: TimelineEntry) => {
       const role = e.actor.role as AiRole;
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      const u = new SpeechSynthesisUtterance(e.text);
+      const u = new SpeechSynthesisUtterance(spokenText(e));
       // Each teammate speaks in the voice of their gender from the case's cast (same character, same voice).
       const { cast } = useSimStore.getState();
       const key = castRoleFor(e.actor);

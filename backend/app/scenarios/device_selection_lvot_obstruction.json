@@ -127,7 +127,7 @@
       "trigger_time_sec": 285.0,
       "trigger_condition": "has_iabp",
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "Since the balloon went in the MAP has dropped and she's more mottled. The wedge has crept up. TEE: the LV slams shut in systole, the SAM is worse and the MR jet is bigger."
       }
     },
@@ -237,7 +237,7 @@
       ],
       "trigger_time_sec": 700.0,
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "The night team turned the ECMO up to about five litres for a soft pressure. The CVP has dropped right down and TEE shows a tiny LV with SAM back."
       }
     },

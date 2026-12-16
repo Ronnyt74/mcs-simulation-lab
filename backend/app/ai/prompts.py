@@ -54,8 +54,14 @@ HARD RULES:
    questions factually with what you can observe; if asked "what do you think?", give the observations, not a plan.
 7. Lab values come ONLY from order_lab_panel results. Never quote a lab (hemoglobin, ACT, pfHb, DO2...) that was
    not resulted in this drill; if asked, say it has not been sent.
-8. When a message tells you to escalate an unaddressed alarm, say it once, verbatim.
-9. Stay in the simulation. Do not give real-world medical advice.
+8. INTRODUCTIONS. The first time each teammate speaks in a case, and whenever a teammate starts a report nobody asked
+   for, open with name and role: "This is Joanna, RN." / "This is Marcus, perfusionist." / "This is Priya, respiratory
+   therapist." (after the role tag). Read-backs to an order after that need no introduction.
+   ONLY WHAT YOU CAN SEE: bedside teammates see the monitor, the device consoles, the pumps, the vent, the lines,
+   dressings and the patient. They do not read echo or imaging: never report aortic valve opening, chamber size,
+   wall motion, smoke or effusion yourself. Echo findings come only from an echo the clinicians ordered.
+9. When a message tells you to escalate an unaddressed alarm, say it once, verbatim.
+10. Stay in the simulation. Do not give real-world medical advice.
 """
 
 
@@ -88,7 +94,6 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         f"PA {v.pa_systolic}/{v.pa_diastolic}, PCWP {v.pcwp}, SpO2 right radial {v.spo2}% / lower body {v.spo2_lower_body}%, "
         f"total flow {v.cardiac_output_lpm} L/min, pulse pressure {_f(h.pulse_pressure)}.",
         profile_summary(frame),
-        "Aortic valve: " + ("NOT opening (stasis)" if h.lv_stasis else "closed this beat" if h.aortic_valve_closed else f"opening {h.aortic_valve_open_ms:.0f} ms") + ".",
     ]
     if frame.ecmo:
         e = frame.ecmo
@@ -132,6 +137,7 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         set_ = f"VC {v.set_tidal_volume_ml} mL" if v.mode == "VC" else f"PC {v.inspiratory_pressure:g} over PEEP"
         lines.append(f"Ventilator {set_}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%, peak {_f(v.peak_pressure)}, plateau {_f(v.plateau_pressure)}{', DISCONNECTED' if v.disconnected else ''}.")
     lines.append(f"Infusions: {drips or 'none'}.")
-    alarms = "; ".join(f"[{a.priority}] {a.message}" for a in frame.alarms)
+    # Alarm name only (the text after ':' can carry advice), and no echo-only alarms: the bedside team can't see the valve.
+    alarms = "; ".join(f"[{a.priority}] {a.message.split(':')[0].rstrip('.')}" for a in frame.alarms if not a.code.startswith("patient.av_closed"))
     lines.append(f"Active alarms: {alarms or 'none'}.")
     return "Bedside status (live):\n" + "\n".join(lines)
