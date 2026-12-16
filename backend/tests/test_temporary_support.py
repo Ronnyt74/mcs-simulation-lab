@@ -135,7 +135,8 @@ def test_rvad_outpacing_lvad_floods_the_left_atrium() -> None:
     assert sim.rvad.flow_lpm > 5.0  # type: ignore[union-attr]
     assert sim.hemodynamics.pcwp > p0 + 8  # type: ignore[union-attr]
     assert "patient.pcwp_high" in alarm_codes(sim)
-    assert "left side is not keeping up" in support_summary(sim.frame())
+    line = support_summary(sim.frame())
+    assert "with LVAD flow" in line and "PCWP" in line and "not keeping up" not in line  # numbers, no interpretation
 
 
 def test_bleeding_causes_inflow_chatter_and_blood_resolves_it() -> None:

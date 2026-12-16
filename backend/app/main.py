@@ -54,6 +54,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from app.cme.api import router as cme_router
 from app.ai.agent_core import CareTeamAgent, LocalRoomPort
+from app.ai.cast import CareTeamCast
 from app.ai.debriefer import generate_debrief, to_markdown, to_xapi
 from app.ai.livekit_token import livekit_config, livekit_room_name, llm_provider, make_participant_token
 from app.engine.sim_runner import NullPublisher, Publisher, RedisPublisher, SimRunner
@@ -329,7 +330,15 @@ def get_timeline(room_id: str, since_seq: int = 0) -> list[TimelineEntry]:
 @app.get("/api/rooms/{room_id}")
 def get_room(room_id: str) -> dict:
     room: SimRunner = app.state.rooms.get(room_id)
-    return {"room_id": room_id, "scenario_id": room.scenario.id, "tick": room.tick_index, "running": room.running}
+    return {"room_id": room_id, "scenario_id": room.scenario.id, "tick": room.tick_index, "running": room.running,
+            "cast": room.cast.model_dump()}
+
+
+@app.get("/api/rooms/{room_id}/cast")
+def get_cast(room_id: str) -> CareTeamCast:
+    """Names, genders and voices of the AI-voiced team members in this room's case."""
+    room: SimRunner = app.state.rooms.get(room_id)
+    return room.cast
 
 
 @app.get("/api/rooms/{room_id}/ai-roles")

@@ -158,7 +158,7 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
             lastResulted = -1;
             lastCxr = -1;
             lastEcg = -1;
-            store._setWelcome(msg.room_id, msg.scenario_title);
+            store._setWelcome(msg.room_id, msg.scenario_title, msg.cast);
             store._setTimeline(msg.timeline ?? []);
             store._setPaused(msg.paused ?? false);
             tickHz = msg.tick_hz || 30;

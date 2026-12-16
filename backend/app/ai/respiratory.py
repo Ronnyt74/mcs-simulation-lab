@@ -62,11 +62,10 @@ class RespiratoryTherapist:
         if off_pump and frame is not None and frame.ventilator is not None:
             v = frame.ventilator
             if not v.intubated:
-                return "Heads up, they're not intubated: nothing on my side carries them while the pump is off."
+                return "Pump's off. They're not intubated, no ventilator on."
             if frame.ecmo is not None or frame.rvad is not None:
                 vt = f"volume control {v.set_tidal_volume_ml}" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
-                ask = " Do you want FiO2 100% while the pump is off?" if v.fio2 < 0.9 else ""
-                return f"Off pump: the vent is carrying them now, on {vt}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%.{ask}"
+                return f"Pump's off. Vent is on {vt}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%."
         return None
 
     def _schedule(self, delay_s: float, kind: str) -> None:

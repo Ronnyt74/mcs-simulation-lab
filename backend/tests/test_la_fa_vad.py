@@ -252,7 +252,8 @@ def test_guardrail_flags_speed_up_with_a_migrated_cannula() -> None:
     sim.run(10)
     frame = sim.frame()
     c = review(SetTemporaryVAD(vad="lvad", speed_rpm=6500), frame)
-    assert c is not None and "right atrium" in c.text
+    assert c is not None and "dark" in c.text and "inflow sat" in c.text
+    assert "right atrium" not in c.text  # reports what is seen, not where the cannula is
 
 
 def test_tool_bridge_reads_and_repositions() -> None:

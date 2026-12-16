@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { castDisplayName } from "@/lib/telemetry";
 import type { AiRole, HumanRole, TimelineEntry } from "@/lib/telemetry";
 import { ROLE_LABEL, restoreMe, useSimStore } from "@/store/useSimStore";
 import { CalloutMenu, ROLE_COLOR, TeamAlerts, TeamRoster, memberLabel } from "./TeamComms";
@@ -124,6 +125,7 @@ function useAiRoles(roomId: string) {
 
 function Transcript({ showScenario }: { showScenario: boolean }) {
   const timeline = useSimStore((s) => s.timeline);
+  const cast = useSimStore((s) => s.cast);
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const rows = showScenario ? timeline : timeline.filter((e) => e.kind !== "scenario");
@@ -150,7 +152,7 @@ function Transcript({ showScenario }: { showScenario: boolean }) {
         >
           <span className="text-white/40">{mmss(e.sim_time_s)}</span>
           <span className="truncate" style={{ color: actorColor(e) }} title={e.actor.name}>
-            {e.actor.name}
+            {castDisplayName(e.actor, cast)}
           </span>
           <span className="text-[11px] tracking-wide text-white/45">
             {e.kind === "speech" && e.channel === "team" ? "TEAM VOICE" : KIND_LABEL[e.kind]}
@@ -221,6 +223,7 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
     return null;
   });
   const { roles, toggle } = useAiRoles(roomId);
+  const cast = useSimStore((s) => s.cast);
   const [open, setOpen] = useState(true);
   const [showScenario, setShowScenario] = useState(false);
   const [draft, setDraft] = useState("");
@@ -333,8 +336,8 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
               } ${roles[a.role] ? "" : "opacity-50"}`}
             >
               <div className="leading-tight">
-                <div className="text-xs font-semibold" style={{ color: a.color }}>
-                  {a.label}
+                <div className="text-xs font-semibold" style={{ color: a.color }} title={a.label}>
+                  {cast?.members[a.role] ? `${cast.members[a.role].name} · ${a.short} (AI)` : a.label}
                 </div>
                 <button onClick={() => toggle(a.role)} className="text-[11px] text-white/50 hover:text-white" title="Switch off when a person staffs this role">
                   {roles[a.role] ? "AI covering ✓" : "staffed by a person"}
@@ -420,7 +423,7 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
           {err && <span className="text-red-400">Order not delivered: {err}</span>}
           {!open && lastAi && !link.interim && (
             <span>
-              <span style={{ color: actorColor(lastAi) }}>{lastAi.actor.name}:</span> <span className={KIND_STYLE[lastAi.kind]}>{lastAi.text}</span>
+              <span style={{ color: actorColor(lastAi) }}>{castDisplayName(lastAi.actor, cast)}:</span> <span className={KIND_STYLE[lastAi.kind]}>{lastAi.text}</span>
             </span>
           )}
         </div>

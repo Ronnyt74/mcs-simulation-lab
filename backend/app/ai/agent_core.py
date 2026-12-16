@@ -75,7 +75,9 @@ class CareTeamAgent:
     async def handle(self, text: str, speaker: Actor, channel: Channel = "text") -> list[Reply]:
         await self.port.log("order", speaker, text.strip(), channel)
         self.bridge.channel = channel
-        parsed = interpret(text, self.port.frame())
+        cast = getattr(getattr(self.port, "room", None), "cast", None)
+        names = {m.first_name.lower(): r for r, m in cast.members.items() if r.startswith("ai_")} if cast is not None else None
+        parsed = interpret(text, self.port.frame(), names)
         replies: list[Reply] = []
         for intent in parsed.intents:
             if isinstance(intent, Confirm):
