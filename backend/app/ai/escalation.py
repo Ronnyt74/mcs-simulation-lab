@@ -68,9 +68,11 @@ def _helium_msg(f: TelemetryFrame) -> str:
 
 
 def _map_msg(f: TelemetryFrame) -> str:
+    from .chat import drips
+
     m = f.vitals.mean_arterial_pressure if f.vitals else 0
-    drips = ", ".join(f"{k} {v:g}" for k, v in sorted(f.infusions.items()) if k != "heparin") or "no pressors running"
-    return f"MAP has been {m} for over 20 seconds. Running: {drips}."
+    on = drips(f)
+    return f"MAP's been {m} for over 20 seconds, " + (f"on {on}." if on else "nothing running.")
 
 
 def _vent_numbers(f: TelemetryFrame) -> str:
@@ -153,6 +155,7 @@ class Callout:
     key: str
     actor: Actor
     text: str
+    repeat: bool = False  # same alarm again: no re-introduction
 
 
 @dataclass
@@ -196,5 +199,9 @@ class AlarmEscalator:
             if t >= due:
                 st.last_callout = t
                 st.count += 1
-                out.append(Callout(w.key, w.actor, w.message(frame)))
+                text = w.message(frame)
+                if st.count > 1:  # say it differently the second and third time
+                    lead = text[0].lower() + text[1:] if text[1:2].islower() else text  # keep "MAP", "ECMO"
+                    text = ("Still the same: " if st.count == 2 else "Again: ") + lead
+                out.append(Callout(w.key, w.actor, text, repeat=st.count > 1))
         return out

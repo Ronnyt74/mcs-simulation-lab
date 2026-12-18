@@ -262,7 +262,7 @@ class SimRunner:
         self.last_frame = frame
         self.events.on_frame(self.tick_index * TICK_S, frame)
         for callout in self.escalator.observe(frame, self.ai_covers):
-            self.record("callout", callout.actor, callout.text, "ai", unprompted=True)
+            self.record("callout", callout.actor, callout.text, "ai", unprompted=not callout.repeat)
         for line in self.rt.observe(frame):
             if self.ai_covers(AI_RT):
                 self.record("result", AI_RT, line, "ai", unprompted=True)

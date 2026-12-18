@@ -51,6 +51,8 @@ Intent = ToolIntent | Clarify | Confirm | Cancel
 class Interpretation:
     intents: list[Intent] = field(default_factory=list)
     addressed: Actor | None = None
+    unparsed: bool = False  # nothing recognised as an order (may be conversation)
+    remainder: str = ""  # the text after any "RN," / first-name address
 
 
 NUM = r"(\d+(?:\.\d+)?|\.\d+)"
@@ -135,8 +137,8 @@ def _infusion(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     running = frame.infusions if frame else {}
     if drug is None:
         if re.search(GENERIC_PRESSOR, clause):
-            now = ", ".join(f"{DRUG_LABEL[d].lower()} {fmt_rate(d, r)}" for d, r in running.items() if d != "heparin")
-            return Clarify(AI_NURSE, f"Which drip and to what rate exactly? Currently running {now or 'no pressors or inotropes'}.")
+            now = ", ".join(f"{DRUG_LABEL[d].lower()} {fmt_rate(d, r)}" for d, r in running.items() if d != "heparin" and r > 0)
+            return Clarify(AI_NURSE, f"Which drip, and to what? {'We have ' + now + ' on.' if now else 'Nothing running yet.'}")
         return None
     current = running.get(drug, 0.0)
     label = DRUG_LABEL[drug]
@@ -150,11 +152,12 @@ def _infusion(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     if rate is None and _num(before) is not None:
         rate, how = _num(before), "abs"
     if rate is None:
+        unit = fmt_rate(drug, 0).split(" ", 1)[1]
+        if not current:
+            return Clarify(AI_NURSE, f"{label} isn't running. Start it at how many {unit}?")
         if how in ("up", "down"):
-            return Clarify(AI_NURSE, f"{label} is at {fmt_rate(drug, current)}; {how} to what rate?")
-        if current:
-            return Clarify(AI_NURSE, f"{label} is running at {fmt_rate(drug, current)}; what rate do you want?")
-        return Clarify(AI_NURSE, f"Starting {label.lower()}, at what rate in {fmt_rate(drug, 0).split(' ', 1)[1]}?")
+            return Clarify(AI_NURSE, f"{label}'s at {fmt_rate(drug, current)}. {how.capitalize()} to what?")
+        return Clarify(AI_NURSE, f"{label}'s at {fmt_rate(drug, current)}. To what?")
     return ToolIntent("titrate_infusion", {"drug_name": drug, "rate": round(max(0.0, rate), 3)})
 
 
@@ -898,5 +901,7 @@ def interpret(text: str, frame: TelemetryFrame | None, names: dict[str, str] | N
             out.intents.append(intent)
     if not out.intents:
         who = out.addressed or AI_NURSE
-        out.intents.append(Clarify(who, "Say again? I need the drug or device, the setting and the number."))
+        out.unparsed = True
+        out.remainder = t
+        out.intents.append(Clarify(who, "Sorry, didn't catch that. What do you need, and how much?"))
     return out

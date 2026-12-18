@@ -1,0 +1,75 @@
+"""Offline AI teammates hold a brief, descriptive conversation and avoid redundant wording."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+
+from app.ai import escalation
+from app.ai.agent_core import CareTeamAgent, LocalRoomPort
+from app.ai.chat import drips
+from app.engine.sim_runner import SimRunner
+from app.models.timeline import Actor
+
+DR = Actor(name="Dr Test", role="attending")
+LEADING = re.compile(r"\b(should we|do you want|i suggest|consider|we could|try)\b", re.I)
+
+
+def _room(scenario: str = "preset_impella_suction") -> tuple[SimRunner, CareTeamAgent]:
+    r = SimRunner("chat", scenario)
+    r.scenario_runner.run(30.0)
+    r.last_frame = r.sim.frame()
+    return r, CareTeamAgent(LocalRoomPort(r))
+
+
+def _say(agent: CareTeamAgent, text: str) -> list:
+    return asyncio.run(agent.handle(text, DR))
+
+
+def test_small_talk_gets_a_human_answer_not_an_order_prompt() -> None:
+    r, a = _room()
+    for text in ("hi everyone", "thanks", "how are you?", "who's here?"):
+        rep = _say(a, text)
+        assert rep and "how much" not in rep[0].speech.lower() and "drug or device" not in rep[0].speech, text
+    assert _say(a, "ok") == []  # nothing to add
+    names = [m.first_name for k, m in r.cast.members.items() if k.startswith("ai_")]
+    assert all(n in _say(a, "who's here?")[0].speech for n in names)
+
+
+def test_bedside_questions_are_answered_from_the_monitor_without_leading() -> None:
+    r, a = _room()
+    v = r.last_frame.vitals
+    assert _say(a, "what's the MAP?")[0].speech == f"MAP {v.mean_arterial_pressure}."
+    status = _say(a, "how's she doing?")[0].speech
+    assert f"MAP {v.mean_arterial_pressure}" in status
+    for text in ("what do you think is going on?", "how does she look?", "any alarms?", "perfusion, how's it going?"):
+        rep = _say(a, text)[0]
+        assert not LEADING.search(rep.speech) and "aortic valve" not in rep.speech.lower(), (text, rep.speech)
+    assert _say(a, "perfusion, how's it going?")[0].actor.role == "ai_perfusionist"
+
+
+def test_unclear_order_still_asks_back() -> None:
+    _, a = _room()
+    rep = _say(a, "blah blah")
+    assert rep[0].status == "needs_confirmation" and rep[0].speech.startswith("Sorry")
+
+
+def test_no_redundant_none_lists() -> None:
+    r, a = _room()
+    f = r.last_frame
+    assert drips(f) == "" or "0 " not in drips(f)
+    line = escalation._map_msg(f)
+    assert "Running:" not in line and "no pressors running" not in line
+    assert "isn't running" in _say(a, "increase dobutamine")[0].speech
+
+
+def test_repeat_callouts_are_worded_differently_and_not_reintroduced() -> None:
+    esc = escalation.AlarmEscalator(escalate_after_s=1.0, repeat_s=1.0)
+    r, _ = _room()
+    f = r.last_frame
+    texts = []
+    for i in range(6):
+        frame = f.model_copy(update={"sim_time_s": f.sim_time_s + i * 1.1})
+        texts += [(c.text, c.repeat) for c in esc.observe(frame) if c.key == "impella_suction"]
+    assert len(texts) == 3 and texts[1][0].startswith("Still the same") and texts[2][0].startswith("Again")
+    assert [rep for _, rep in texts] == [False, True, True]

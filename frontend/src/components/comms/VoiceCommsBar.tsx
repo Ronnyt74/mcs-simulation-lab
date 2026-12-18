@@ -128,7 +128,10 @@ function Transcript({ showScenario }: { showScenario: boolean }) {
   const cast = useSimStore((s) => s.cast);
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const rows = showScenario ? timeline : timeline.filter((e) => e.kind !== "scenario");
+  // An AI read-back is followed by the executed action saying the same thing: show it once (the action stays in the debrief log).
+  const rows = (showScenario ? timeline : timeline.filter((e) => e.kind !== "scenario")).filter(
+    (e, i, all) => !(e.kind === "action" && e.actor.kind === "ai" && i > 0 && all[i - 1].kind === "readback" && all[i - 1].actor.role === e.actor.role),
+  );
   useEffect(() => {
     const el = box.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;

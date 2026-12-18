@@ -17,6 +17,7 @@ from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, Teleme
 from app.models.timeline import AI_NURSE, Actor, Channel, EntryKind
 
 from .orders import Cancel, Clarify, Confirm, ToolIntent, interpret
+from .chat import respond
 from .tools import TOOL_OWNER, ToolBridge, ToolResult, covering, diagnostic_owner
 
 SHORT_NAME = {"ai_nurse": "RN", "ai_perfusionist": "perfusionist", "ai_rt": "RT"}
@@ -79,6 +80,17 @@ class CareTeamAgent:
         names = {m.first_name.lower(): r for r, m in cast.members.items() if r.startswith("ai_")} if cast is not None else None
         parsed = interpret(text, self.port.frame(), names)
         replies: list[Reply] = []
+        if parsed.unparsed:
+            room = getattr(self.port, "room", None)
+            turn = len(room.timeline) if room is not None else 0
+            chat = respond(parsed.remainder, self.port.frame(), cast, parsed.addressed, turn)
+            if chat is not None:
+                for c in chat:
+                    if not self.port.ai_covers(c.actor):
+                        continue
+                    await self.port.log("speech", c.actor, c.text, "ai")
+                    replies.append(Reply(c.actor, "info", c.text))
+                return replies
         for intent in parsed.intents:
             if isinstance(intent, Confirm):
                 replies.append(await self._confirm())
