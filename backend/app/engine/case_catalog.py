@@ -27,6 +27,7 @@ DEVICE_FAMILIES: tuple[str, ...] = (
 
 #: Topics used by the library filter.
 TOPICS: tuple[str, ...] = (
+    "Pressure-volume loops",
     "LV distension & venting",
     "Suction & preload",
     "Oxygenation & CO2",
@@ -60,6 +61,8 @@ _T = CaseTags
 CASE_TAGS: dict[str, CaseTags] = {
     # ---------------------------------------------------------------- start here
     "healthy_baseline": _T("start", ("Orientation",)),
+    "pv_loop_lab": _T("foundations", ("Pressure-volume loops",)),
+    "preset_pv_loops_va_ecmo": _T("foundations", ("Pressure-volume loops", "LV distension & venting"), ("Microaxial pump", "IABP")),
     # ---------------------------------------------------------------- foundations
     # One device, one problem with a textbook presentation: recognise it and fix it.
     "preset_va_ecmo_lv_distension": _T("foundations", ("LV distension & venting",), ("Microaxial pump",)),

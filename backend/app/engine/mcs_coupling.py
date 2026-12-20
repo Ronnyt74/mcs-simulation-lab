@@ -23,7 +23,7 @@ from collections import deque
 from dataclasses import replace
 
 from app.engine.arterial_waveform import NEUTRAL, ArterialLineShaper, ArterialMorphology
-from app.engine.circulation import LA, PA, RA, CirculationParams, ExternalFlows
+from app.engine.circulation import LA, PA, PACED_BEAT_CONTRACTILITY, RA, CirculationParams, ExternalFlows
 from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
 from app.engine import ecg12
 from app.models.ecg import ECGSubstrate
@@ -39,6 +39,7 @@ from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, ECMOCir
 from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
 from app.engine.hemodynamic_profile import compute_profile
+from app.engine.pv_loop import PVLoopRecorder
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
 from app.engine.renal import FLUID_TIME_SCALE, RenalModel
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
@@ -148,9 +149,10 @@ def steady_state_lactate(o2_extraction: float) -> float:
 def dicrotic_notch(tau: float, amplitude: float) -> float:
     """Arterial-line incisura and dicrotic wave after aortic valve closure (mmHg added to the trace).
 
-    The lumped single-compartment aorta has no inertance, so the incisura (brief backflow that shuts
-    the valve) and the reflected dicrotic wave are added to the displayed arterial waveform, scaled by
-    how briskly the ventricle ejected. No ejection (closed valve on full VA-ECMO / LVAD) = no notch.
+    The aortic root compartment gives the trace its own fall from peak systole to valve closure, but the
+    model has no backflow through the valve, so the incisura itself (the brief reverse flow that shuts
+    it) and the reflected dicrotic wave are added to the displayed arterial waveform, scaled by how
+    briskly the ventricle ejected. No ejection (closed valve on full VA-ECMO / LVAD) = no notch.
     """
     if tau < 0.0 or tau > 0.35 or amplitude <= 0.0:
         return 0.0
@@ -291,6 +293,8 @@ class MCSSimulation:
         self._step_count = 0
         self._wave: dict[str, deque[float]] = {}
         self._wave_max = int(2.0 * self.waveform_rate_hz)  # keep at most 2 s if nobody drains frames
+        self.pv = PVLoopRecorder()  # LV / RV pressure-volume loops (teaching view)
+        self._pv_ees_scale = 1.0
         self._reset_waveforms()
 
     # ------------------------------------------------------------ devices
@@ -430,7 +434,7 @@ class MCSSimulation:
             c.arterial_displacement = self.iabp.update(c.t, dt)
             c.outflow_impedance = self.iabp.outflow_impedance
         pr = c.pressures()
-        f = c.native_flows(pr)
+        f = c.native_flows(pr, dt)
         ext = ExternalFlows()
         v_lv = c.lv_volume()
         lv_v0 = c.params.lv.v0
@@ -493,8 +497,9 @@ class MCSSimulation:
                 ext.sv_to_sv = self.ecmo.compute_flow(pr.sv, pr.sv, dt)
             self.ecmo.accumulate(dt)
 
-        # Arterial line (radial / aortic root) pressure: proximal to any IABP occlusion.
-        p_art = pr.sa + f.aortic * c.outflow_impedance
+        # Arterial line pressure: the proximal aorta (aortic root) compartment, which is where the
+        # ventricle ejects and which sits proximal to any IABP occlusion of the descending aorta.
+        p_art = pr.ao
         a = self._acc
         if a.edp is None:
             a.edp = pr.lv
@@ -504,9 +509,10 @@ class MCSSimulation:
         a.sa_max = max(a.sa_max, p_art)
         a.sa_min = min(a.sa_min, p_art)
         a.sv_sum += pr.ra * dt  # CVP = right atrial pressure
-        a.pa_sum += pr.pa * dt
-        a.pa_max = max(a.pa_max, pr.pa)
-        a.pa_min = min(a.pa_min, pr.pa)
+        p_pa = pr.pa + f.pulmonic * c.params.z_pulmonic  # PA trace, like the arterial line above
+        a.pa_sum += p_pa * dt
+        a.pa_max = max(a.pa_max, p_pa)
+        a.pa_min = min(a.pa_min, p_pa)
         a.pv_sum += pr.la * dt  # PCWP = left atrial pressure
         a.lv_pmax = max(a.lv_pmax, pr.lv)
         a.lv_vmin = min(a.lv_vmin, v_lv)
@@ -548,7 +554,7 @@ class MCSSimulation:
             mon = self.monitor_ecg
             w["ecg"].append(round(ecg12.monitor_value(c.conduction, c.t, mon) if mon is not None else c.conduction.ecg(c.t, c.params.rhythm), 3))
             w["abp"].append(round(p_line, 1))
-            w["pap"].append(round(pr.pa, 1))
+            w["pap"].append(round(pr.pa + f.pulmonic * c.params.z_pulmonic, 1))
             w["cvp"].append(round(pr.ra, 2))
             w["lvp"].append(round(pr.lv, 1))
             w["lv_volume"].append(round(v_lv, 1))
@@ -560,6 +566,7 @@ class MCSSimulation:
             w["la_volume"].append(round(c.v[LA], 1))
             w["tricuspid_flow"].append(round(f.tricuspid, 1))
             w["pulmonic_flow"].append(round(f.pulmonic, 1))
+            self.pv.sample(v_lv, pr.lv, f.mitral, f.aortic, c.rv_volume(), pr.rv, f.tricuspid + ext.ra_to_rv, f.pulmonic)
             if self.impella is not None:
                 w["impella_motor_current"].append(round(self.impella.motor_current, 0))
                 w["impella_placement_signal"].append(round(self.impella.placement_signal, 1))
@@ -747,6 +754,11 @@ class MCSSimulation:
         self._record_ecgs()
         self.monitor_ecg = ecg12.monitor_templates(self)  # monitor lead II follows the same electrical state
         self._renal_beat(h, T)
+
+        p_ext = c.params.pericardial_pressure + c.params.intrathoracic_pressure
+        # The beat that just closed was paced if the previous boundary started a paced beat.
+        self.pv.close_beat(c.params.lv, c.params.rv, p_ext, self._pv_ees_scale, pause, c.t, self.time_origin, not closed)
+        self._pv_ees_scale = PACED_BEAT_CONTRACTILITY if getattr(getattr(c, "conduction", None), "v_kind", "") == "paced" else 1.0
 
         self._update_drugs_and_fluids(T)
         notch = a.notch_t if not closed else None
@@ -1343,6 +1355,8 @@ class MCSSimulation:
             ecg_lead=self.monitor_lead,
             ecg_resulted=sum(1 for e in self.ecg_studies if e["data"] is not None and e["result_at"] <= self.time),
             ecg_pending=sum(1 for e in self.ecg_studies if e["data"] is None or e["result_at"] > self.time),
+            pv=self.pv.metrics(),
+            pv_loop=self.pv.take_new(),
         )
 
     def order_ecg(self) -> ECGStudy:

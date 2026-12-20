@@ -193,6 +193,7 @@ panel (driveline, mains/batteries, battery %), and an echo-guided **speed ramp s
 opening and septal position, stops on suction and returns to the programmed speed. Alarms: driveline
 disconnected and low flow (red); suction, PI event, high power, low battery (yellow).
 
-Known model limits: the single-compartment aorta makes early deflation lose only part of the afterload
-reduction (no "U-shaped" dip recovery); an outflow graft twist is modelled with high, erratic power as
-CLAUDE.md asks, although a pure outflow obstruction usually lowers power in practice.
+Known model limits: the balloon sits in the distal arterial compartment, so early deflation loses only
+part of the afterload reduction (no "U-shaped" dip recovery); an outflow graft twist is modelled with
+high, erratic power as CLAUDE.md asks, although a pure outflow obstruction usually lowers power in
+practice.

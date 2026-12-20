@@ -93,6 +93,10 @@ REFERENCES: dict[str, str] = {
     "brady_2018": "Kusumoto FM, Schoenfeld MH, Barrett C, et al. 2018 ACC/AHA/HRS Guideline on the Evaluation "
     "and Management of Patients With Bradycardia and Cardiac Conduction Delay. Circulation. "
     "2019;140(8):e382-e482.",
+    "burkhoff_pv": "Burkhoff D, Sayer G, Doshi D, Uriel N. Hemodynamics of Mechanical Circulatory Support. "
+    "J Am Coll Cardiol. 2015;66(23):2663-2674.",
+    "suga_sagawa": "Suga H, Sagawa K, Shoukas AA. Load independence of the instantaneous pressure-volume ratio of the "
+    "canine left ventricle and effects of epinephrine and heart rate on the ratio. Circ Res. 1973;32(3):314-322.",
     "teamstepps": "Agency for Healthcare Research and Quality. TeamSTEPPS 3.0: Team Strategies and Tools to "
     "Enhance Performance and Patient Safety. Rockville, MD: AHRQ; 2023.",
     "inacsl": "INACSL Standards Committee. Healthcare Simulation Standards of Best Practice. Clin Simul Nurs. "
@@ -109,6 +113,13 @@ class Gap:
 
 
 TOPIC_GAPS: dict[str, Gap] = {
+    "Pressure-volume loops": Gap(
+        "Pressure-volume loops are taught as a diagram and rarely used at the bedside, so clinicians managing "
+        "mechanical support struggle to predict how a change in pump flow, volume or inotrope will change ventricular "
+        "load, filling pressure and myocardial oxygen demand.",
+        "K/C: read a ventricular pressure-volume loop (ESPVR, EDPVR, Ea, stroke work) and use it to predict and explain "
+        "the effect of each mechanical support device on the loaded ventricle.",
+        ("burkhoff_pv", "suga_sagawa", "schrage_unloading")),
     "LV distension & venting": Gap(
         "Clinicians on VA-ECMO teams often recognise LV distension late (narrowing pulse pressure, rising wedge, "
         "a closed aortic valve) and add flow instead of unloading the ventricle.",
@@ -224,6 +235,32 @@ _I = Item
 #: Items keyed by topic (or device family / "Team"). Pre- and post-test use the same items so change
 #: in knowledge is measured on identical questions; the answer key is only shown after the post-test.
 ITEM_BANK: dict[str, tuple[Item, ...]] = {
+    "Pressure-volume loops": (
+        _I("pvl1", "On a left ventricular pressure-volume loop, what does the slope of the end-systolic pressure-volume "
+           "relation (ESPVR) represent?",
+           ("Afterload", "Contractility, largely independent of loading conditions",
+            "Preload", "Myocardial oxygen consumption"),
+           1, "The ESPVR slope (Ees) is the load-independent index of contractility. Inotropes steepen it; acute "
+           "ischaemia flattens it and shifts the loop to the right.", ("suga_sagawa", "burkhoff_pv")),
+        _I("pvl2", "VA-ECMO flow is increased in a patient with a severely impaired LV and no venting. How does the LV "
+           "pressure-volume loop change?",
+           ("It widens and shifts left", "It narrows and shifts right and up, with a higher end-diastolic pressure",
+            "It is unchanged because ECMO bypasses the LV", "Stroke work falls because end-systolic pressure falls"),
+           1, "Retrograde arterial return raises effective arterial elastance (afterload). The loop narrows and moves "
+           "right and up; end-diastolic volume and pressure rise, and the aortic valve may stop opening.",
+           ("burkhoff_pv", "schrage_unloading", "elso_va")),
+        _I("pvl3", "A transvalvular microaxial pump is started in a failing LV. Which change on the PV loop is expected?",
+           ("A taller rectangular loop", "A triangular loop shifted left, with a lower end-diastolic pressure and smaller "
+            "pressure-volume area", "A wider loop with a higher end-diastolic pressure",
+            "No change until the aortic valve opens"),
+           1, "The pump drains the LV continuously, so there is no true isovolumic phase: the loop becomes triangular, "
+           "moves left and the pressure-volume area (myocardial oxygen demand) falls.", ("burkhoff_pv", "ishlt_2023")),
+        _I("pvl4", "Which quantity on the PV loop best tracks myocardial oxygen consumption?",
+           ("Stroke work alone", "The pressure-volume area (stroke work plus potential energy)",
+            "Ejection fraction", "End-diastolic volume"),
+           1, "Pressure-volume area, the sum of stroke work and the end-systolic potential energy, correlates with "
+           "myocardial oxygen consumption; unloading devices reduce it.", ("suga_sagawa", "burkhoff_pv")),
+    ),
     "LV distension & venting": (
         _I("lvd1", "A patient on peripheral VA-ECMO has an arterial pulse pressure that falls from 25 to 4 mmHg, a wedge "
            "pressure of 30 mmHg, and an aortic valve that no longer opens on echo. What is the best next step?",

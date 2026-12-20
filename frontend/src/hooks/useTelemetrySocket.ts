@@ -128,6 +128,7 @@ export function useTelemetrySocket(roomId: string, scenario?: string): void {
               },
               w.sample_rate_hz,
             );
+            if (readouts.pv_loop) store._setPvLoop(readouts.pv_loop); // once per beat, not per tick
             const resulted = readouts.labs?.resulted_count ?? 0;
             if (resulted !== lastResulted) {
               lastResulted = resulted;
