@@ -233,7 +233,7 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             device: str | None = None,
             confirmed: bool = False,
         ) -> str:
-            """RN. Impella: set P-level (0-9), reposition the cannula, or reset (flush / replace) the purge.
+            """RN. Microaxial pump: set P-level (0-9), reposition the cannula, or reset (flush / replace) the purge.
 
             Args:
                 p_level: new P-level 0-9

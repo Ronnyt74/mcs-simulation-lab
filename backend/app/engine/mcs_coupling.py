@@ -4,7 +4,7 @@ Every integration step (default 0.5 ms):
 1. IABP balloon volume is updated (it displaces volume inside the aorta).
 2. Compartment pressures are read from the physiology backend.
 3. Each device computes its instantaneous flow from those pressures (and LV
-   volume, for inlet suction): Impella and HeartMate 3 move blood LV -> aorta,
+   volume, for inlet suction): Microaxial pump and durable LVAD move blood LV -> aorta,
    VA-ECMO moves it systemic veins -> aorta, VV-ECMO is volume-neutral.
 4. The backend integrates native + device flows. Blood volume is conserved.
 
@@ -13,7 +13,7 @@ At each beat boundary, beat metrics (MAP, LVEDP, PCWP, aortic valve opening,
 (including Harlequin physiology and VV recirculation) is updated.
 
 Nothing here is scripted: device interactions such as LV distension on VA-ECMO
-or ECPELLA unloading emerge from the pressure-flow equations.
+or VA-ECMO + microaxial pump unloading emerge from the pressure-flow equations.
 """
 
 from __future__ import annotations
@@ -345,7 +345,7 @@ class MCSSimulation:
         vad = TemporaryVAD(config, speed_rpm, inflow_site)
         if config == "RVAD":
             if self.impella_rp is not None:
-                raise ValueError("An Impella RP is already supporting the RV")
+                raise ValueError("A right-sided microaxial pump is already supporting the RV")
             self.rvad = vad
         else:
             if self.hm3 is not None:
@@ -355,7 +355,7 @@ class MCSSimulation:
 
     def attach_percutaneous_lvad(self, speed_rpm: float = 5500.0, arterial_fr: int = 17, distal_perfusion: bool = False,
                                  limb_risk: float = 0.0) -> PercutaneousLAFAVAD:
-        """Percutaneous transseptal LA -> femoral artery centrifugal VAD (TandemHeart-type, generic name LA_FA_Transseptal).
+        """Percutaneous transseptal LA -> femoral artery centrifugal VAD (LA-FA, generic name LA_FA_Transseptal).
 
         Occupies the temporary LVAD slot (same console commands, vad="lvad")."""
         if self.temp_lvad is not None:
@@ -1232,7 +1232,7 @@ class MCSSimulation:
 
     @property
     def lv_device_flow_lpm(self) -> float:
-        """Blood pumped out of the LV by an Impella or durable LVAD (beat-averaged, L/min)."""
+        """Blood pumped out of the LV by a microaxial pump or durable LVAD (beat-averaged, L/min)."""
         q = 0.0
         if self.impella is not None:
             q += max(0.0, self.impella.flow_lpm)
@@ -1440,20 +1440,20 @@ class MCSSimulation:
             case SetImpella():
                 imp = self.impella_rp if cmd.device == "impella_rp" else self.impella
                 if imp is None:
-                    raise ValueError("No Impella RP attached" if cmd.device == "impella_rp" else "No Impella attached")
+                    raise ValueError("No right-sided microaxial pump attached" if cmd.device == "impella_rp" else "No microaxial pump attached")
                 if cmd.p_level is not None:
                     imp.set_p_level(cmd.p_level)
                 if cmd.position is not None:
                     is_rp = imp.model is ImpellaModel.RP
                     if is_rp and cmd.position in ("too_deep", "in_aorta"):
-                        raise ValueError("Impella RP positions: correct, inlet_against_wall, outlet_in_rv")
+                        raise ValueError("Right-sided microaxial pump positions: correct, inlet_against_wall, outlet_in_rv")
                     if not is_rp and cmd.position == "outlet_in_rv":
-                        raise ValueError("outlet_in_rv applies to the Impella RP only")
+                        raise ValueError("outlet_in_rv applies to the right-sided microaxial pump only")
                     imp.position = ImpellaPosition(cmd.position)
             case SetImpellaPurge():
                 imp = self.impella_rp if cmd.device == "impella_rp" else self.impella
                 if imp is None:
-                    raise ValueError("No Impella attached")
+                    raise ValueError("No microaxial pump attached")
                 if cmd.action == "flush" and not imp.flush_purge():
                     raise ValueError("Purge fully blocked: flushing failed, replace the purge cassette")
                 if cmd.action == "replace_cassette":
@@ -1477,11 +1477,11 @@ class MCSSimulation:
             case InsertImpella():
                 if cmd.model == "RP":
                     if self.impella_rp is not None:
-                        raise ValueError("An Impella RP is already in place")
+                        raise ValueError("A right-sided microaxial pump is already in place")
                     self.attach_impella_rp(cmd.p_level)
                     return
                 if self.impella is not None:
-                    raise ValueError("An Impella is already in place")
+                    raise ValueError("A microaxial pump is already in place")
                 self.attach_impella(cmd.model, p_level=cmd.p_level)
             case SetTemporaryVAD():
                 vad = self.rvad if cmd.vad == "rvad" else self.temp_lvad
@@ -1581,7 +1581,7 @@ class MCSSimulation:
                     self.chest_tubes[cmd.site] = cmd.route or ("lateral" if cmd.site.endswith("pleural") else "subxiphoid")
             case SetHeartMate3():
                 if self.hm3 is None:
-                    raise ValueError("No HeartMate 3 attached")
+                    raise ValueError("No durable LVAD attached")
                 speed = cmd.speed_rpm if cmd.speed_rpm is not None else self.hm3.speed_set
                 if cmd.speed_ramp == "abort":
                     self.hm3.abort_ramp()

@@ -1,15 +1,15 @@
 {
   "id": "preset_rv_failure_impella_rp",
-  "title": "Preset 6: RV infarct shock on Impella RP",
-  "description": "Inferior STEMI with right ventricular infarction after primary PCI. Hypotension with a high CVP, low PA pressures and a low PCWP despite volume. A right-sided Impella was placed in the cath lab at a low P-level. The team must titrate right-sided support to CVP, output and MAP, then recognise and correct pump migration (outlet falling back into the RV) from the placement signal and imaging.",
+  "title": "Preset 6: RV infarct shock on right-sided microaxial pump",
+  "description": "Inferior STEMI with right ventricular infarction after primary PCI. Hypotension with a high CVP, low PA pressures and a low PCWP despite volume. A right-sided microaxial pump was placed in the cath lab at a low P-level. The team must titrate right-sided support to CVP, output and MAP, then recognise and correct pump migration (outlet falling back into the RV) from the placement signal and imaging.",
   "learning_objectives": [
     "Recognise isolated RV failure: CVP above PCWP, low PA pulsatility, low output, LV underfilled",
     "Titrate RA-to-PA support (P-level) to CVP, cardiac output and MAP; avoid suction",
-    "Recognise Impella RP migration from the placement signal (RV-shaped) and lost effect, and reposition under fluoroscopy"
+    "Recognise right-sided microaxial pump migration from the placement signal (RV-shaped) and lost effect, and reposition under fluoroscopy"
   ],
   "case_summary": {
-    "one_liner": "Inferior STEMI with RV infarction, supported by an Impella RP after PCI.",
-    "presentation": "A 63-year-old woman presented with an inferior STEMI. The right coronary artery was stented, but she stayed hypotensive with a high CVP despite fluids. A right-sided Impella (RA to PA) was placed in the cath lab at a low setting and she has come to the CICU.",
+    "one_liner": "Inferior STEMI with RV infarction, supported by a right-sided microaxial pump after PCI.",
+    "presentation": "A 63-year-old woman presented with an inferior STEMI. The right coronary artery was stented, but she stayed hypotensive with a high CVP despite fluids. A right-sided microaxial pump (RA to PA) was placed in the cath lab at a low setting and she has come to the CICU.",
     "history": [
       "Inferior STEMI with RV infarction, RCA stented today",
       "Hypotension despite about 2 L of fluid",
@@ -17,7 +17,7 @@
       "Lactate 3.4"
     ],
     "support": [
-      "Impella RP at P2",
+      "Right-sided microaxial pump at P2",
       "Breathing room air",
       "Arterial line and PA catheter"
     ],
@@ -35,6 +35,6 @@
     "impella_rp": {"p_level": 2}
   },
   "events": [
-    {"at_s": 120, "note": "Impella RP outlet migrates back across the pulmonic valve", "command": {"type": "inject_fault", "fault": "impella_rp_migration", "severity": 1.0}}
+    {"at_s": 120, "note": "Right-sided microaxial pump outlet migrates back across the pulmonic valve", "command": {"type": "inject_fault", "fault": "impella_rp_migration", "severity": 1.0}}
   ]
 }

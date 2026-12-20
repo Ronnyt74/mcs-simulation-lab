@@ -93,7 +93,7 @@ def test_invalid_commands_return_errors_and_room_keeps_running(client: TestClien
         err = CommandError.model_validate(_command(ws, "e1", type="set_impella", p_level=12))
         assert "p_level" in err.detail
         err = CommandError.model_validate(_command(ws, "e2", type="set_impella", p_level=3))
-        assert "No Impella" in err.detail
+        assert "No microaxial pump" in err.detail
         err = CommandError.model_validate(_command(ws, "e3", type="set_infusion", drug="norepinephrine", rate_mcg_kg_min=4))
         assert "rate" in err.detail
         ws.send_text("not json")

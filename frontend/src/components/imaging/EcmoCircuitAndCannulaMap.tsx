@@ -248,7 +248,7 @@ function AnatomyLayer({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
         <g>
           <path d="M163 142 L166 168 L172 196" stroke="#a1a1aa" strokeWidth={3} fill="none" />
           <circle cx={172} cy={196} r={3} fill="#a1a1aa" />
-          <Badge x={316} anchor="end" y={232} lines={["LV vent (Impella)", `${fmt(c.vent_limb_flow_lpm, 1)} L/min`]} tone="#a1a1aa" />
+          <Badge x={316} anchor="end" y={232} lines={["LV vent (microaxial pump)", `${fmt(c.vent_limb_flow_lpm, 1)} L/min`]} tone="#a1a1aa" />
         </g>
       )}
       {ecmo.surgical_vent && <SurgicalVentCannula vent={ecmo.surgical_vent} />}

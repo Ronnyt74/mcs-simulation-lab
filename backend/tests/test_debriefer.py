@@ -1,5 +1,5 @@
 """Debrief engine: session event recorder, latency metrics, rubric, counterfactual replay,
-DebriefReport schema, LLM merge/fallback and the HTTP endpoints, on ECPELLA session logs."""
+DebriefReport schema, LLM merge/fallback and the HTTP endpoints, on VA-ECMO + microaxial pump session logs."""
 
 from __future__ import annotations
 

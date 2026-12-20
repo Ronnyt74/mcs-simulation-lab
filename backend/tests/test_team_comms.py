@@ -68,7 +68,7 @@ def test_roster_shows_everyone_with_roles_and_resident_is_a_role() -> None:
 
 def test_directed_order_closed_loop_and_latencies() -> None:
     room, a, b, qa, qb = _room_with_two()
-    oid = asyncio.run(room.team.handle(a, SendOrder(to_member=b, text="Impella to P6")))
+    oid = asyncio.run(room.team.handle(a, SendOrder(to_member=b, text="Microaxial pump to P6")))
     entry = room.timeline[-1]
     assert entry.kind == "team_order" and entry.to is not None and entry.to.name == "Sam" and entry.ref == oid
     assert _last_state(qb)["orders"][0]["status"] == "sent"
@@ -85,7 +85,7 @@ def test_directed_order_closed_loop_and_latencies() -> None:
     order = room.team.orders[0]
     assert order.acknowledged_s == pytest.approx(4.0, abs=0.05)
     assert order.done_s == pytest.approx(24.0, abs=0.05)
-    assert room.timeline[-1].kind == "team_status" and room.timeline[-1].text == "Done: Impella to P6"
+    assert room.timeline[-1].kind == "team_status" and room.timeline[-1].text == "Done: Microaxial pump to P6"
     assert room.timeline[-1].to is not None and room.timeline[-1].to.name == "Dr Lee"
     with pytest.raises(ValueError, match="already closed"):
         asyncio.run(room.team.handle(b, OrderUpdate(order_id=oid, status="unable")))
@@ -132,7 +132,7 @@ def test_restart_clears_orders_but_keeps_the_people() -> None:
 
 def _session_with_team(ack_after: float | None, callout_answer_after: float | None = 3.0) -> dict:
     room, a, b, *_ = _room_with_two()
-    oid = asyncio.run(room.team.handle(a, SendOrder(to_member=b, text="Impella to P6")))
+    oid = asyncio.run(room.team.handle(a, SendOrder(to_member=b, text="Microaxial pump to P6")))
     cid = asyncio.run(room.team.handle(b, Callout(code="map_low")))
     if ack_after is not None:
         _advance(room, ack_after)

@@ -8,7 +8,7 @@ import type { ImpellaDevice } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 
 function alarmTitles(device: ImpellaDevice): Record<string, string> {
-  const name = device === "impella_rp" ? "Impella RP" : "Impella";
+  const name = device === "impella_rp" ? "Right-sided microaxial pump" : "Microaxial pump";
   return {
     [`${device}.suction`]: "Suction",
     [`${device}.position`]: `${name} position wrong`,
@@ -113,7 +113,7 @@ function QuickActions({ device }: { device: ImpellaDevice }) {
   );
 }
 
-/** Impella controller. device="impella_rp" shows the right-sided pump (RA -> PA): its placement signal is PA
+/** microaxial pump controller. device="impella_rp" shows the right-sided pump (RA -> PA): its placement signal is PA
  * pressure (RV-shaped if the outlet falls back into the RV), drawn against the CVP. */
 export default function ImpellaConsole({ device = "impella" }: { device?: ImpellaDevice }) {
   const imp = useSimStore((s) => s.readouts?.[device]);
@@ -124,18 +124,18 @@ export default function ImpellaConsole({ device = "impella" }: { device?: Impell
   return (
     <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
       <header className="flex items-center justify-between border-b border-white/10 px-3 py-2">
-        <span className="text-sm font-bold tracking-wide">Impella controller {imp ? `· ${imp.model}` : ""}{rp ? " (right side, RA → PA)" : ""}</span>
+        <span className="text-sm font-bold tracking-wide">Microaxial pump controller {imp && !rp ? `· ${imp.model === "5.5" ? "surgical" : "percutaneous"}` : ""}{rp ? " (right side, RA → PA)" : ""}</span>
         {imp && <span className="font-mono text-xs text-white/60">{Math.round(imp.rpm).toLocaleString()} rpm</span>}
       </header>
       {!imp ? (
         <div className="flex flex-col items-start gap-3 p-4 text-sm">
-          <p className="text-white/70">No Impella in place.</p>
+          <p className="text-white/70">No microaxial pump in place.</p>
           <div className="flex gap-2">
             <button disabled={!connected} onClick={() => insert("CP")} className="rounded bg-sky-600 px-3 py-1.5 font-semibold disabled:opacity-40">
-              Insert Impella CP (P2)
+              Insert percutaneous microaxial pump (P2)
             </button>
             <button disabled={!connected} onClick={() => insert("5.5")} className="rounded bg-sky-800 px-3 py-1.5 font-semibold disabled:opacity-40">
-              Insert Impella 5.5 (P2)
+              Insert surgical microaxial pump (P2)
             </button>
           </div>
         </div>

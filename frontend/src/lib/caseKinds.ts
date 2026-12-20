@@ -69,7 +69,7 @@ export function levelInfo(level: CaseLevel | undefined | null) {
 }
 
 /** Device families for the library filter, in display order (same as the backend). */
-export const DEVICE_FAMILIES = ["VA-ECMO", "VV-ECMO", "Impella", "IABP", "HeartMate 3", "Temporary VAD / BiVAD", "LA-FA VAD"];
+export const DEVICE_FAMILIES = ["VA-ECMO", "VV-ECMO", "Microaxial pump", "IABP", "Durable LVAD", "Temporary VAD / BiVAD", "LA-FA VAD"];
 
 export const CASE_KINDS: { kind: CaseKind; label: string; short: string; blurb: string; bestFor: string }[] = [
   {

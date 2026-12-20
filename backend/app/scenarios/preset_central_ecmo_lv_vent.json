@@ -1,10 +1,10 @@
 {
   "id": "preset_central_ecmo_lv_vent",
   "title": "Preset 12: Central VA-ECMO with a surgical LV vent",
-  "description": "Post-cardiotomy shock on central VA-ECMO with a surgical LV vent (right superior pulmonary vein to LV) joined to the venous line. The vent line slowly clots: vent flow falls, the LV re-distends (PCWP up, aortic valve closed). Expected fix: flush the vent line, or ask for a surgical revision once the clot is established (an Impella is the alternative vent). Later the chest bleeds: with the vent wide open the empty LV sucks onto the vent and can entrain air, so partly clamp the vent and give volume.",
+  "description": "Post-cardiotomy shock on central VA-ECMO with a surgical LV vent (right superior pulmonary vein to LV) joined to the venous line. The vent line slowly clots: vent flow falls, the LV re-distends (PCWP up, aortic valve closed). Expected fix: flush the vent line, or ask for a surgical revision once the clot is established (a microaxial pump is the alternative vent). Later the chest bleeds: with the vent wide open the empty LV sucks onto the vent and can entrain air, so partly clamp the vent and give volume.",
   "learning_objectives": [
     "Read the vent flow and venous line pressure on a central VA-ECMO circuit with a surgical LV vent",
-    "Recognise vent failure (low vent flow, rising PCWP, closed aortic valve) and restore venting: flush, surgical revision or Impella",
+    "Recognise vent failure (low vent flow, rising PCWP, closed aortic valve) and restore venting: flush, surgical revision or microaxial pump",
     "Recognise over-venting in hypovolaemia (vent suction, erratic vent flow) and fix it before air is entrained: partly clamp the vent, give volume"
   ],
   "case_summary": {

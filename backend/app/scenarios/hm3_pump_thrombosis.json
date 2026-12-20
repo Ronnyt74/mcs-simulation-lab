@@ -1,22 +1,22 @@
 {
   "id": "hm3_pump_thrombosis",
-  "title": "HeartMate 3: rising power and falling flow",
-  "description": "Virtual outpatient with a HeartMate 3 and subtherapeutic anticoagulation. Pump thrombus builds over minutes: power climbs and becomes erratic while flow and PI fall. Later an outflow graft twist adds obstruction.",
+  "title": "Durable LVAD: rising power and falling flow",
+  "description": "Virtual outpatient with a durable LVAD and subtherapeutic anticoagulation. Pump thrombus builds over minutes: power climbs and becomes erratic while flow and PI fall. Later an outflow graft twist adds obstruction.",
   "learning_objectives": [
     "Recognise the high-power / falling-flow signature of pump thrombosis",
     "Distinguish thrombosis from outflow graft obstruction and from low preload",
     "Escalate appropriately (imaging, anticoagulation, surgical review)"
   ],
   "case_summary": {
-    "one_liner": "HeartMate 3 outpatient with a low INR, more tired than usual.",
-    "presentation": "A 59-year-old woman with a HeartMate 3 for 18 months, for non-ischaemic cardiomyopathy. She missed several warfarin doses during a recent illness and comes in feeling more tired than usual.",
+    "one_liner": "Durable LVAD outpatient with a low INR, more tired than usual.",
+    "presentation": "A 59-year-old woman with a durable LVAD for 18 months, for non-ischaemic cardiomyopathy. She missed several warfarin doses during a recent illness and comes in feeling more tired than usual.",
     "history": [
-      "Non-ischaemic cardiomyopathy, HeartMate 3 for 18 months",
+      "Non-ischaemic cardiomyopathy, durable LVAD for 18 months",
       "INR 1.4 at clinic last week after missed doses",
       "Recent viral illness"
     ],
     "support": [
-      "HeartMate 3 at 5,400 RPM",
+      "Durable LVAD at 5,400 RPM",
       "Breathing room air",
       "Peripheral IV"
     ],
@@ -28,7 +28,7 @@
     ]
   },
   "identity": {
-    "synthetic_id": "SIM-HM3-009",
+    "synthetic_id": "SIM-LVAD-009",
     "display_name": "Virtual Patient India",
     "age_years": 59,
     "sex": "F",

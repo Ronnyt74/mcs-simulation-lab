@@ -1,5 +1,5 @@
-"""Impella CP / 5.5 transvalvular axial-flow pump (LV -> ascending aorta), and the right-sided
-Impella RP (inflow in the IVC / right atrium -> outflow in the pulmonary artery).
+"""Percutaneous microaxial pump / 5.5 transvalvular axial-flow pump (LV -> ascending aorta), and the right-sided
+Right-sided microaxial pump (inflow in the IVC / right atrium -> outflow in the pulmonary artery).
 
 The same class models both: the coupling passes the inlet chamber (LV or RA) and the outlet
 vessel (aorta or PA). For the RP the inlet chamber is the right atrium, so suction follows RA
@@ -232,7 +232,7 @@ class Impella:
     # -------------------------------------------------------------- reporting
     @property
     def label(self) -> str:
-        return "Impella RP" if self.model is ImpellaModel.RP else "Impella"
+        return "Right-sided microaxial pump" if self.model is ImpellaModel.RP else "Microaxial pump"
 
     @property
     def flow_lpm(self) -> float:

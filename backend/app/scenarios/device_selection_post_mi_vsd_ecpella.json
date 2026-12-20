@@ -8,8 +8,8 @@
   "learning_objectives": [
     "Read a shunt correctly: the PA saturation in a left-to-right VSD is a mix of venous and oxygenated LV blood; use the RA (or SVC/IVC) saturation as mixed venous, and the oximetry run to quantify Qp/Qs",
     "Calculate Qp/Qs = (SaO2 - SvO2)/(SpvO2 - SpaO2), PAPi and CVP/PCWP, and recognise biventricular failure with a large shunt",
-    "Choose VA-ECMO with titrated LV unloading (ECPELLA) as the bridge to repair; know why VA-ECMO alone raises LV afterload, LV pressure and the left-to-right shunt",
-    "Titrate the Impella against the shunt: too much unloading empties the LV below the RV, reverses the shunt (right-to-left) and desaturates the upper body",
+    "Choose VA-ECMO with titrated LV unloading (VA-ECMO + microaxial pump) as the bridge to repair; know why VA-ECMO alone raises LV afterload, LV pressure and the left-to-right shunt",
+    "Titrate the microaxial pump against the shunt: too much unloading empties the LV below the RV, reverses the shunt (right-to-left) and desaturates the upper body",
     "Keep the exit in view: support is a bridge to surgical or transcatheter closure"
   ],
   "case_summary": {
@@ -133,7 +133,7 @@
     },
     {
       "id": "stage3_overnight",
-      "description": "Stage 3: next morning, Impella turned up overnight and ECMO turned down",
+      "description": "Stage 3: next morning, microaxial pump turned up overnight and ECMO turned down",
       "changes": [
         {
           "parameter": "start_impella55_p_level",
@@ -169,7 +169,7 @@
       "trigger_time_sec": 620.0,
       "callout": {
         "role": "attending",
-        "text": "Picking up the next morning. Overnight they upsized to an Impella 5.5 and ran it at P9 'to keep the LV empty', and brought ECMO down to about three litres. He's febrile, the haemoglobin drifted to 9, and the morning film shows more oedema."
+        "text": "Picking up the next morning. Overnight they upsized to a surgical microaxial pump and ran it at P9 'to keep the LV empty', and brought ECMO down to about three litres. He's febrile, the haemoglobin drifted to 9, and the morning film shows more oedema."
       }
     },
     {
@@ -208,7 +208,7 @@
       },
       {
         "id": "add_lv_unloading",
-        "description": "Add LV unloading (Impella) once the LV distends on ECMO",
+        "description": "Add LV unloading (microaxial pump) once the LV distends on ECMO",
         "target_role": "attending",
         "max_latency_sec": 300.0,
         "weight_points": 15.0,
@@ -219,7 +219,7 @@
       },
       {
         "id": "wedge_down_on_ecpella",
-        "description": "Bring the wedge below 25 on ECPELLA",
+        "description": "Bring the wedge below 25 on VA-ECMO + microaxial pump",
         "target_role": "team",
         "max_latency_sec": 420.0,
         "weight_points": 10.0,
@@ -229,7 +229,7 @@
       },
       {
         "id": "turn_impella_down",
-        "description": "Reduce unloading when the shunt reverses (Impella P-level down or ECMO flow up)",
+        "description": "Reduce unloading when the shunt reverses (microaxial pump P-level down or ECMO flow up)",
         "target_role": "attending",
         "max_latency_sec": 300.0,
         "weight_points": 15.0,

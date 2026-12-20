@@ -1,4 +1,4 @@
-"""IABP + HeartMate 3 completion (CLAUDE.md 3.D / 3.E): console controls, waveform landmarks,
+"""IABP + durable LVAD completion (CLAUDE.md 3.D / 3.E): console controls, waveform landmarks,
 timing penalties inside the console's +/-100 ms range, trigger / gas-loss faults, LVAD alarms,
 driveline, speed ramp study, scenario presets 4 and 5, AI voice tools, debrief rubrics and the
 WebSocket path for all five device families."""

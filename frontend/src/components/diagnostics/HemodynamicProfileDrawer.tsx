@@ -13,11 +13,11 @@ import { useSimStore } from "@/store/useSimStore";
  * because thermodilution is not valid on VA-ECMO and is unreliable on VV-ECMO.
  */
 
-// Same categorical slots as the Labs & DO2 flow bar: native, VA-ECMO, Impella, LVAD.
+// Same categorical slots as the Labs & DO2 flow bar: native, VA-ECMO, microaxial pump, LVAD.
 const FLOW_SERIES = [
   { key: "native", label: "Native (aortic valve)", color: "#338ced" },
   { key: "va_ecmo", label: "VA-ECMO", color: "#e76624" },
-  { key: "impella", label: "Impella", color: "#00a888" },
+  { key: "impella", label: "Microaxial pump", color: "#00a888" },
   { key: "lvad", label: "LVAD", color: "#d28e05" },
 ] as const;
 

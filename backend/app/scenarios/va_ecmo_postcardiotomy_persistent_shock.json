@@ -8,7 +8,7 @@
   "learning_objectives": [
     "Adequate ECMO flow is not the same as adequate systemic flow, adequate O2 delivery or adequate organ perfusion",
     "Calculate total systemic flow (ECMO + native), CaO2, DO2 and DO2I, and see why correcting a falling haemoglobin can raise DO2 more than extra ECMO flow",
-    "Recognise LV distension on VA-ECMO (pulse pressure under 10, PCWP 30, infrequent aortic valve opening, smoke, pulmonary oedema) and the need for mechanical unloading (ECPELLA)",
+    "Recognise LV distension on VA-ECMO (pulse pressure under 10, PCWP 30, infrequent aortic valve opening, smoke, pulmonary oedema) and the need for mechanical unloading (VA-ECMO + microaxial pump)",
     "Use SVR = 80 x (MAP - CVP) / total flow to uncover vasoplegia hidden behind rising vasopressor doses",
     "Use mean perfusion pressure (MAP - CVP) for the kidneys: a MAP of 65 with a CVP of 18 is not a safe perfusion pressure"
   ],
@@ -193,7 +193,7 @@
       },
       {
         "id": "unload_lv",
-        "description": "Unload the LV mechanically (Impella as ECPELLA, or a surgical vent) within 8 min",
+        "description": "Unload the LV mechanically (microaxial pump as VA-ECMO + microaxial pump, or a surgical vent) within 8 min",
         "target_role": "attending",
         "max_latency_sec": 480.0,
         "weight_points": 15.0,

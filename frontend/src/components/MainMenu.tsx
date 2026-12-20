@@ -35,11 +35,11 @@ const NO_FILTERS: Filters = { level: "all", device: "", topic: "", format: "all"
 const DEVICE_BLURB: Record<string, string> = {
   "VA-ECMO": "Peripheral and central VA-ECMO: LV distension and venting, Harlequin, weaning, post-cardiotomy.",
   "VV-ECMO": "Oxygenation and CO2 limits, recirculation, drainage, oxygenator failure and the oxygen math.",
-  Impella: "Impella CP, 5.5 and RP: suction, purge, ECPELLA venting and right-sided support.",
+  "Microaxial pump": "Percutaneous, surgical and right-sided microaxial pumps: suction, purge, LV unloading on VA-ECMO and right-sided support.",
   IABP: "Balloon timing, helium leak and when a balloon helps or harms.",
-  "HeartMate 3": "Durable LVAD: low flow, suction, pump thrombosis and RV failure.",
+  "Durable LVAD": "Durable LVAD: low flow, suction, pump thrombosis and RV failure.",
   "Temporary VAD / BiVAD": "Temporary centrifugal RVAD, LVAD and BiVAD, including oxy-RVAD strategies.",
-  "LA-FA VAD": "Percutaneous left atrial-to-femoral artery pump (TandemHeart-type).",
+  "LA-FA VAD": "Percutaneous left atrial-to-femoral artery pump.",
 };
 const TIERS = CASE_LEVELS.filter((l) => l.level !== "start");
 
@@ -111,9 +111,18 @@ function CaseCard({ s, onSummary, showLevel }: { s: ScenarioSummary; onSummary: 
       <div className="mt-3 flex items-center gap-2">
         <StartLink id={s.id} />
         {s.case_summary && (
-          <button onClick={onSummary} className="rounded-lg border border-white/25 px-3 py-1.5 text-sm text-white/85 hover:bg-white/10">
+          <button onClick={onSummary} className="whitespace-nowrap rounded-lg border border-white/25 px-3 py-1.5 text-sm text-white/85 hover:bg-white/10">
             Case summary
           </button>
+        )}
+        {kind !== "sandbox" && (
+          <a
+            href={`/cme/MCS-${s.id}`}
+            title="CME activity: disclosures, pre-test, this case, post-test, evaluation and certificate"
+            className="ml-auto whitespace-nowrap rounded-lg border border-emerald-400/40 px-3 py-1.5 text-sm text-emerald-200 hover:bg-emerald-950/50"
+          >
+            Pre/post-test
+          </a>
         )}
       </div>
     </li>
@@ -125,7 +134,7 @@ function CaseCard({ s, onSummary, showLevel }: { s: ScenarioSummary; onSummary: 
  * format and free text. Filters live in the URL so a faculty member can share a filtered list.
  */
 export default function MainMenu({ scenarios }: { scenarios: ScenarioSummary[] }) {
-  const items = scenarios.length ? scenarios : [{ id: "ecpella_shock", title: "ECPELLA cardiogenic shock" } as ScenarioSummary];
+  const items = scenarios.length ? scenarios : [{ id: "ecpella_shock", title: "VA-ECMO + microaxial pump cardiogenic shock" } as ScenarioSummary];
   const [open, setOpen] = useState<ScenarioSummary | null>(null);
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [view, setView] = useState<View>("level");

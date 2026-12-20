@@ -1,7 +1,7 @@
 """Surgical LV vent on VA-ECMO: a drainage cannula from the left heart (or PA) Y-connected into the venous limb.
 
 On VA-ECMO a non-ejecting LV keeps filling (bronchial / Thebesian return, aortic regurgitation, residual
-pulmonary flow) and distends. Besides an Impella (ECPELLA) the surgeon can place a vent cannula and join
+pulmonary flow) and distends. Besides a microaxial pump (VA-ECMO + microaxial pump) the surgeon can place a vent cannula and join
 it to the ECMO venous (drainage) line, so the pump's negative inlet pressure decompresses the left heart:
 
 * ``lv_apex``  LV apex (left mini-thoracotomy, or through a sternotomy). Drains the LV directly.

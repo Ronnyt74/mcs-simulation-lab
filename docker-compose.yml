@@ -33,6 +33,8 @@ services:
       # Debrief analyser (Claude); empty = Gemini if set, else deterministic debrief.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       SESSIONS_DIR: /data/sessions
+      # CME coordinator page key (/cme/admin); empty = open (fine on a private PC, set it on a server).
+      CME_ADMIN_TOKEN: ${CME_ADMIN_TOKEN:-}
     volumes:
       - sessions:/data/sessions
     ports:

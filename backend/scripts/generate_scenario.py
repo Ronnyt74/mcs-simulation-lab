@@ -122,7 +122,7 @@ def system_prompt() -> str:
     trend = "\n".join(f"  - {k}: {v}" for k, v in TREND_VARIABLES.items())
     funcs = "\n".join(f"  - {spec.description}" for spec in RUBRIC_FUNCTIONS.values())
     return f"""You are a cardiac ICU / ECMO simulation educator who writes scenarios for a closed-loop hemodynamic simulator
-used to train attendings, fellows, APPs, ICU nurses and perfusionists on VA/VV-ECMO, Impella CP/5.5, IABP and HeartMate 3.
+used to train attendings, fellows, APPs, ICU nurses and perfusionists on VA/VV-ECMO, percutaneous microaxial pump/5.5, IABP and durable LVAD.
 
 Turn the instructor's vignette into ONE ScenarioDefinition JSON object (the response schema is enforced).
 
@@ -141,8 +141,8 @@ Physiology (engine units are converted for you)
   blood volume 5000-5800 (congested); ARDS shunt 0.4-0.65 with normal LVEF; RV failure RVEF 15-30 with PVR 250-500.
   Normal adult blood volume in this simulator is ~4800 mL; hypovolaemia 3800-4300.
 - Devices: VA-ECMO 2800-4000 rpm (about 3-5 L/min), femoral return unless stated (axillary/central = upper-body return, no
-  Harlequin). VV-ECMO 2800-3600 rpm. Impella P2-P9 (CP max ~3.5-4 L/min, 5.5 more). IABP ratio "1:1" with offsets 0 unless
-  the case is about timing errors. HeartMate 3 4800-6200 rpm. Infusion units: norepinephrine/dobutamine/epinephrine mcg/kg/min,
+  Harlequin). VV-ECMO 2800-3600 rpm. Microaxial pump P2-P9 (CP max ~3.5-4 L/min, 5.5 more). IABP ratio "1:1" with offsets 0 unless
+  the case is about timing errors. Durable LVAD 4800-6200 rpm. Infusion units: norepinephrine/dobutamine/epinephrine mcg/kg/min,
   vasopressin units/min, heparin units/kg/hr.
 - Events: 2-5 events, usually 60-900 s apart, each with a callout from the AI nurse or perfusionist describing what they SEE
   (alarms, console numbers, the patient), never the diagnosis. Use operation "percent" for relative changes (rvef_percent -25

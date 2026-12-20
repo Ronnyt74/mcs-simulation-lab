@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-type Page = "home" | "cases" | "guide";
+type Page = "home" | "cases" | "guide" | "cme";
 
 const LINKS: { href: string; label: string; page: Page }[] = [
   { href: "/", label: "Home", page: "home" },
   { href: "/cases", label: "Cases", page: "cases" },
   { href: "/guide", label: "How to use", page: "guide" },
+  { href: "/cme", label: "CME", page: "cme" },
 ];
 
 /** Pulse-line logo mark (inline SVG, no external assets). */

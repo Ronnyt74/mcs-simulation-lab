@@ -268,7 +268,7 @@
       },
       {
         "id": "no_transvalvular",
-        "description": "No Impella across the fresh root and bioprosthesis, no balloon against new suture lines",
+        "description": "No microaxial pump across the fresh root and bioprosthesis, no balloon against new suture lines",
         "target_role": "attending",
         "max_latency_sec": 400.0,
         "weight_points": 5.0,

@@ -1,4 +1,4 @@
-"""Percutaneous left atrial-to-femoral artery centrifugal VAD (TandemHeart-type, generic).
+"""Percutaneous left atrial-to-femoral artery centrifugal VAD (LA-FA, generic).
 
 Configuration (generic name ``LA_FA_Transseptal``):
 

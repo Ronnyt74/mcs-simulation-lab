@@ -280,7 +280,7 @@
       },
       {
         "id": "no_impella_push",
-        "description": "Do not raise the Impella into an underfilled LV",
+        "description": "Do not raise the microaxial pump into an underfilled LV",
         "target_role": "attending",
         "max_latency_sec": 300.0,
         "weight_points": 5.0,

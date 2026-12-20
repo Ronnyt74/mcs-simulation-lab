@@ -283,7 +283,7 @@ function impellaInlet(pos: string | undefined): number {
   return pos === "too_deep" ? 5.6 : pos === "in_aorta" ? -1.2 : 3.6; // cm below the aortic annulus
 }
 
-/** Impella across the aortic valve: catheter in the aorta, inlet in the LV, outlet above the valve. */
+/** microaxial pump across the aortic valve: catheter in the aorta, inlet in the LV, outlet above the valve. */
 function paintImpella(g: G, st: Readouts | null, avC: P, aoDir: P, lvAxis: (dd: number, side: number) => P, notes: TteScene["notes"], suction: boolean) {
   const imp = st?.impella;
   if (!imp) return;
@@ -518,7 +518,7 @@ function scenePSAXmid(inp: SceneInput): TteScene {
         const a = imp.position === "inlet_against_wall" ? 2.2 : -1.9;
         const pc = add(C, { x: Math.cos(a), y: Math.sin(a) }, imp.position === "inlet_against_wall" ? r - 0.55 : r * 0.35);
         circle(g, pc, imp.model.includes("5.5") ? 0.36 : 0.26, tissue(1, 0.6), 0.1);
-        notes.push(["Impella cannula (cross-section)", add(pc, { x: 0.5, y: -0.4 }), b.suction ? "rgba(255,90,90,0.95)" : undefined]);
+        notes.push(["Microaxial pump cannula (cross-section)", add(pc, { x: 0.5, y: -0.4 }), b.suction ? "rgba(255,90,90,0.95)" : undefined]);
       }
       if (st?.ecmo?.surgical_vent?.site === "rspv_lv") notes.push(["vent tip above this level", add(C, { x: 0.5, y: r + 1.2 })]);
     },
@@ -627,7 +627,7 @@ function scenePSAXav(inp: SceneInput): TteScene {
       if (imp) {
         const rr = imp.model.includes("5.5") ? 0.36 : 0.26;
         circle(g, add(A, { x: 0.15, y: 0.1 }), imp.position === "in_aorta" ? rr * 1.35 : rr, tissue(1, 0.6), 0.1);
-        notes.push(["Impella in the valve orifice", add(A, { x: 0.6, y: 0.9 })]);
+        notes.push(["Microaxial pump in the valve orifice", add(A, { x: 0.6, y: 0.9 })]);
       }
       const rp = st?.impella_rp;
       if (rp) {
@@ -802,7 +802,7 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
         const wall = st.impella.position === "inlet_against_wall" ? 0.75 : 0.25;
         const pts = spline([lv.at(0, 0.35), lv.at((depth / L) * 0.5, wall * 0.6), lv.at(depth / L, wall)], 6);
         catheter(g, pts, st.impella.model.includes("5.5") ? 0.32 : 0.22, 0.45);
-        notes.push([b.suction ? "◀ inlet (suction)" : "Impella (LVOT, partly off-plane)", add(pts[pts.length - 1], { x: 0.5, y: -0.2 }), b.suction ? "rgba(255,90,90,0.95)" : undefined]);
+        notes.push([b.suction ? "◀ inlet (suction)" : "Microaxial pump (LVOT, partly off-plane)", add(pts[pts.length - 1], { x: 0.5, y: -0.2 }), b.suction ? "rgba(255,90,90,0.95)" : undefined]);
       }
     }
     paintVent(g, st, { apex, d: dd, mvMid, laDir: up, laDepth, lvMid }, notes);
@@ -812,7 +812,7 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
       const rp = st?.impella_rp;
       if (rp) {
         catheter(g, spline([add(add(raIn, up, 1.5), nS, 0.6), raIn, tvMid, lerp(tvMid, rvMid, 1.25)], 5), 0.3, 0.45);
-        notes.push(["Impella RP: RA → RV (to PA off-plane)", add(raIn, { x: -3.2, y: 1.6 })]);
+        notes.push(["Right-sided microaxial pump: RA → RV (to PA off-plane)", add(raIn, { x: -3.2, y: 1.6 })]);
       }
       const cann = st?.ecmo?.circuit?.cannulae;
       if (subcostal && cann) {
@@ -962,7 +962,7 @@ function sceneIVC(inp: SceneInput): TteScene {
         const pts: P[] = [];
         for (let x = -12; x <= 5; x += 0.5) pts.push(add({ x, y: y0 + 0.6 * Math.max(0, -x / 12) - 0.2 * Math.max(0, x / 5) - 0.25 }, shift));
         catheter(g, pts, 0.25, 0.45);
-        notes.push(["Impella RP (from the femoral vein)", add({ x: -6, y: y0 - 1.4 }, shift)]);
+        notes.push(["Right-sided microaxial pump (from the femoral vein)", add({ x: -6, y: y0 - 1.4 }, shift)]);
       }
     },
     labels: [
