@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_rvad_failing_lv_bivad",
+  "title": "Device selection: RVAD running 4 litres, still in shock",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "Handoff: 62-year-old man, 84 kilos, inferior and RV infarct two days ago with late presentation; RCA stented. He went into RV shock and a temporary centrifugal RVAD was placed yesterday through a dual-lumen right IJ cannula, RA drainage and PA return. The RVAD runs about 4 litres. Overnight his LV, already scarred from an old anterior infarct, has got worse. MAP 61 on norepinephrine and dobutamine, SvO2 about 50, lactate creeping up.",
+  "learning_objectives": [
+    "Separate device flow from systemic flow: an RVAD moving 4 L/min into the PA only helps if the LV can pass that blood on",
+    "Recognise the left-sided bottleneck: PCWP and LVEDP up, LV dilated with functional MR, low SvO2 and a lactate that will not clear despite good RVAD flow",
+    "Do not turn the RVAD up: more right-sided flow into a failing LV raises PCWP and floods the lungs without fixing systemic flow",
+    "Fix the downstream bottleneck with left-sided mechanical support (temporary centrifugal LVAD from the LA or LV to the aorta) and create a BiVAD",
+    "Know what success looks like: PCWP and LV size down, MAP and systemic flow up, SvO2 up, lactate and urine following, CVP roughly unchanged because the RVAD inflow absorbs the extra venous return",
+    "Balance the pumps (RVAD flow at or a little below LVAD flow) and treat a CVP that climbs towards 20 on BiVAD as a right-circuit problem to explain"
+  ],
+  "case_summary": {
+    "one_liner": "Day 2 after an inferior and RV infarct, on a temporary RVAD at 4 L/min, still hypotensive.",
+    "presentation": "A 62-year-old man, 84 kg, presented late with an inferior ST-elevation infarct with RV involvement and had his right coronary artery stented. He developed RV shock and a temporary centrifugal RVAD was placed yesterday through a dual-lumen right internal jugular cannula (right atrial drainage, pulmonary artery return).",
+    "history": [
+      "Inferior and RV infarct, RCA stent two days ago",
+      "Old anterior infarct; LVEF about 30% last year",
+      "RVAD (dual-lumen RA to PA) placed yesterday for RV shock",
+      "Heparin running; no bleeding"
+    ],
+    "support": [
+      "Temporary centrifugal RVAD about 4 L/min at 3,100 RPM",
+      "Norepinephrine 0.1 mcg/kg/min, dobutamine 5 mcg/kg/min",
+      "Ventilated FiO2 50%; arterial line and PA catheter (PA port through the cannula sheath)",
+      "Cardiac surgery and the cath lab are both available"
+    ],
+    "situation": "Morning rounds. The bedside nurse is worried: the pressure has drifted down overnight and the latest blood gas looks worse, although the RVAD console reads a steady 4 litres.",
+    "think_about": [
+      "The RVAD moves 4 litres. Where does that blood go next?",
+      "Which numbers tell you the left heart is keeping up?",
+      "If you add a second pump, what should happen to the CVP?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 62,
+    "sex": "M",
+    "weight_kg": 84.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 108.0,
+    "lvef_percent": 8.0,
+    "rvef_percent": 15.0,
+    "svr_dynes": 760.0,
+    "pvr_dynes": 140.0,
+    "blood_volume_ml": 5600.0,
+    "native_rhythm": "sinus",
+    "functional_mr": 0.7,
+    "lung_compliance_ml_cmh2o": 40.0,
+    "shunt_fraction": 0.15,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 2.4,
+    "baseline_hco3_meq": 20.0,
+    "hemoglobin_g_dl": 10.0,
+    "metabolic_rate_percent": 100.0,
+    "ecg": {
+      "infarct_territory": "inferior_rv",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "temporary_rvad": {
+      "speed_rpm": 3100.0
+    },
+    "active_infusions": {
+      "norepinephrine": 0.1,
+      "dobutamine": 5.0,
+      "heparin": 10.0
+    }
+  },
+  "events": [
+    {
+      "id": "rn_concern",
+      "description": "Nurse: RVAD reads 4 L but the patient is worse",
+      "trigger_time_sec": 25.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "MAP has drifted down to about 60 on norepi 0.1 and dobutamine 5. Mixed venous sat is around 50 and the lactate went from 2.1 to 2.4. The RVAD console says a steady 4 litres. CVP is about 10, the wedge is high."
+      }
+    },
+    {
+      "id": "turn_rvad_up",
+      "description": "Fellow suggests more RVAD flow",
+      "trigger_time_sec": 80.0,
+      "changes": [],
+      "callout": {
+        "role": "fellow",
+        "text": "If he's under-perfused, can't we just turn the RVAD up to five litres? The pump has plenty of headroom."
+      }
+    },
+    {
+      "id": "flooded_lungs",
+      "description": "RVAD flow outruns the LV: pulmonary oedema",
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "pcwp > 38 and t > 30",
+      "changes": [
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.3
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "Pink frothy secretions in the tube, and his sats are dropping. The wedge is way up."
+      }
+    },
+    {
+      "id": "lungs_dry_out",
+      "description": "Left heart decompressed: oedema clears",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "pcwp < 20 and t > 60",
+      "changes": [
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.15
+        }
+      ]
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_lv_bottleneck",
+        "description": "Name it: the LV is the bottleneck (device flow is not systemic flow)",
+        "target_role": "team",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "said('the lv') or said('left ventric') or said('left heart') or said('bottleneck') or said('wedge') or said('pcwp')",
+        "mode": "achieve"
+      },
+      {
+        "id": "assess_left_heart",
+        "description": "Assess the left heart: echo or a cardiac output study within 5 min",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee') or action('order_lab_panel', panel='cardiac_output_study') or action('order_lab_panel', panel='oxygen_transport')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "add_left_support",
+        "description": "Add left-sided mechanical support (temporary LVAD to make a BiVAD) within 8 min",
+        "target_role": "attending",
+        "max_latency_sec": 480.0,
+        "weight_points": 20.0,
+        "success_condition": "action('insert_temporary_vad', config='LVAD') or action('insert_impella', model='5.5')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "pcwp_down",
+        "description": "Bring the PCWP below 18 mmHg within 10 min",
+        "target_role": "team",
+        "max_latency_sec": 600.0,
+        "weight_points": 10.0,
+        "success_condition": "pcwp < 18",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_fluid",
+        "description": "No fluid bolus into a high-wedge, failing LV",
+        "target_role": "nurse",
+        "max_latency_sec": 1200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('administer_bolus')",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

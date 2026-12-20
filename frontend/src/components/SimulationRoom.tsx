@@ -8,6 +8,7 @@ import HeartMate3Console from "@/components/consoles/HeartMate3Console";
 import IabpConsole from "@/components/consoles/IabpConsole";
 import ImpellaConsole from "@/components/consoles/ImpellaConsole";
 import TemporaryVadConsole from "@/components/consoles/TemporaryVadConsole";
+import EscalationPanel from "@/components/consoles/EscalationPanel";
 import PercutaneousVadConsole from "@/components/consoles/PercutaneousVadConsole";
 import VentilatorPanel from "@/components/consoles/VentilatorPanel";
 import CrrtConsole from "@/components/consoles/CrrtConsole";
@@ -389,6 +390,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
               <DynamicTeeViewport />
             </div>
           )}
+          <EscalationPanel />
           {has.lafa && <PercutaneousVadConsole />}
           {has.tvad && <TemporaryVadConsole />}
           {has.rp && <ImpellaConsole device="impella_rp" />}

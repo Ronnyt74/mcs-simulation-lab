@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_myocarditis_wean",
+  "title": "Masterclass 3: fulminant myocarditis",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "34-year-old man with fulminant myocarditis in biventricular cardiogenic shock. Choose the support, unload the LV when it stops ejecting, then run a day-4 ECMO flow-reduction trial and read what it tells you about the RV.",
+  "learning_objectives": [
+    "Recognise biventricular shock (PAPi about 0.5, CVP/PCWP about 0.8, SvO2 39%) and choose VA-ECMO",
+    "On VA-ECMO, recognise a non-ejecting LV (pulse pressure about 3, aortic valve closed, smoke) and unload it",
+    "Use a controlled flow-reduction trial to test the RV before assuming recovery",
+    "Read a failed trial: CVP up, wedge down, MAP and SvO2 down = the RV, not the LV, is the limit; restore flow, do not speed up the LV pump",
+    "Plan RV + LV support (or continued ECMO) rather than decannulating into RV failure"
+  ],
+  "case_summary": {
+    "one_liner": "A young man with a viral prodrome, now in profound shock with a very poor heart.",
+    "presentation": "A 34-year-old man, 80 kg, had a week of flu-like illness, then chest pain and breathlessness. Troponin is very high. In the CICU he is cold, confused and oliguric despite two pressors.",
+    "history": [
+      "Previously well, runs marathons",
+      "Viral prodrome one week ago",
+      "Coronary angiogram normal this morning"
+    ],
+    "support": [
+      "Norepinephrine 0.20 mcg/kg/min, epinephrine 0.08 mcg/kg/min",
+      "Intubated, FiO2 60%",
+      "Arterial line and PA catheter"
+    ],
+    "situation": "Echo: LVEF about 10%, the RV is severely dysfunctional too. The team must choose support now.",
+    "think_about": [
+      "Which ventricle fails first if you support only one?",
+      "What does the aortic valve do on full ECMO flow?",
+      "How would you know the RV is ready before you take support away?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 34,
+    "sex": "M",
+    "weight_kg": 80.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 35.0,
+    "vent_peep_cmh2o": 8.0,
+    "metabolic_rate_percent": 90.0,
+    "baseline_hco3_meq": 14.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 125.0,
+    "lvef_percent": 5.0,
+    "rvef_percent": 22.0,
+    "svr_dynes": 500.0,
+    "pvr_dynes": 120.0,
+    "blood_volume_ml": 6400.0,
+    "lv_diastolic_stiffness": 1.3,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.6,
+    "baseline_lactate_mmol": 9.2,
+    "hemoglobin_g_dl": 12.5,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.2,
+      "epinephrine": 0.08
+    }
+  },
+  "events": [
+    {
+      "id": "echo_biv",
+      "description": "Echo: both ventricles severely impaired",
+      "changes": [],
+      "trigger_time_sec": 20.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: LV ejection fraction about 10%, thick oedematous walls. The RV is dilated and barely moving. Gas: pH 7.12, lactate 9."
+      }
+    },
+    {
+      "id": "impella_offer",
+      "description": "Fellow suggests a left-sided pump alone",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Could we just put in an axial pump? It's quicker than ECMO and unloads the LV."
+      }
+    },
+    {
+      "id": "stage2_ecmo",
+      "description": "Stage 2: on peripheral VA-ECMO (time jump if the team has not cannulated)",
+      "changes": [
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3900
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.08
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.02
+        }
+      ],
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "has_ecmo or t > 240",
+      "callout": {
+        "role": "perfusionist",
+        "text": "He's on peripheral VA-ECMO now, close to five litres. Sweep 4, FdO2 100%."
+      }
+    },
+    {
+      "id": "stage2_closed_av",
+      "description": "Stage 2: aortic valve not opening, smoke in the LV",
+      "changes": [],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "has_ecmo and not has_impella and not has_lv_vent and pulse_pressure < 8",
+      "callout": {
+        "role": "attending",
+        "text": "TEE: the aortic valve isn't opening at all and there's smoke in the LV. The arterial line is almost flat. The wedge is climbing."
+      }
+    },
+    {
+      "id": "stage3_day4",
+      "description": "Stage 3: day 4 time jump, LV recovering",
+      "changes": [
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 20.0
+        },
+        {
+          "parameter": "start_impella_p_level",
+          "operation": "set",
+          "value": 7
+        },
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 2900
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5300.0
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 105.0
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.04
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 1.6
+        }
+      ],
+      "trigger_time_sec": 560.0,
+      "callout": {
+        "role": "attending",
+        "text": "Day 4. Lactate has normalised and the LV ejection fraction is about 20%. On this much support the RV looks near normal. Surgery wants to know if we can come out."
+      }
+    },
+    {
+      "id": "wean_forced",
+      "description": "Perfusionist starts the flow-reduction trial",
+      "changes": [
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 2300
+        }
+      ],
+      "trigger_time_sec": 760.0,
+      "trigger_condition": "has_ecmo and ecmo_flow >= 2.0",
+      "callout": {
+        "role": "perfusionist",
+        "text": "Starting the wean trial per protocol: I've come down to about one and a half litres. Watching the numbers."
+      }
+    },
+    {
+      "id": "stage4_failed_wean",
+      "description": "Stage 4: flow-reduction trial fails",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 6.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5800.0
+        }
+      ],
+      "trigger_time_sec": 600.0,
+      "trigger_condition": "has_ecmo and ecmo_flow < 2.0",
+      "callout": {
+        "role": "nurse",
+        "text": "At the low flow the CVP has jumped, the wedge hasn't followed it, the MAP has sagged and the mixed venous is falling. Echo: the RV is big and the LV looks small."
+      }
+    },
+    {
+      "id": "rv_offloaded_again",
+      "description": "Full ECMO flow off-loads the RV again",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 12.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5400.0
+        }
+      ],
+      "trigger_time_sec": 800.0,
+      "trigger_condition": "has_ecmo and ecmo_flow > 2.7"
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "start_va_ecmo",
+        "description": "Choose VA-ECMO for biventricular failure",
+        "target_role": "attending",
+        "max_latency_sec": 240.0,
+        "weight_points": 20.0,
+        "success_condition": "action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "unload_lv",
+        "description": "Unload the non-ejecting LV on ECMO",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_impella') or action('insert_lv_vent')",
+        "mode": "achieve",
+        "anchor_event_id": "stage2_ecmo",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "trial_flow",
+        "description": "Run a controlled ECMO flow-reduction trial",
+        "target_role": "team",
+        "max_latency_sec": 200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_ecmo', rpm__lte=2600)",
+        "mode": "achieve",
+        "anchor_event_id": "stage3_day4"
+      },
+      {
+        "id": "restore_after_fail",
+        "description": "Restore ECMO flow (or add RV support) after the failed trial",
+        "target_role": "attending",
+        "max_latency_sec": 180.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_ecmo', rpm__gte=2800) or action('insert_temporary_vad', config='RVAD') or action('insert_impella', model='RP')",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_failed_wean",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "no_impella_push",
+        "description": "Do not raise the Impella into an underfilled LV",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_impella', p_level__gte=9)",
+        "mode": "avoid",
+        "anchor_event_id": "stage4_failed_wean"
+      },
+      {
+        "id": "name_rv",
+        "description": "Name it: the RV has not recovered",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "said('right ventricle') or said('rv fail') or said('rv not') or said('rv is') or said('rv has')",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_failed_wean"
+      }
+    ]
+  }
+}

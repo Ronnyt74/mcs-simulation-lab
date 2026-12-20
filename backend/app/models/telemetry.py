@@ -43,6 +43,7 @@ class Hemodynamics(_Frozen):
     pcwp: float
     lvedp: float
     lv_peak_systolic_pressure: float
+    lvot_gradient: float = Field(default=0.0, description="LV peak systolic minus peak aortic pressure while the aortic valve is open, mmHg (balloon augmentation excluded).")
     lvedv: float
     lvesv: float
     lv_ejection_fraction: float

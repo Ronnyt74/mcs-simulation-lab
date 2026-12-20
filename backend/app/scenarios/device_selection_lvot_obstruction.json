@@ -1,0 +1,336 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_lvot_obstruction",
+  "title": "Masterclass 7: shock with dynamic LVOT obstruction",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "65-year-old woman with stress cardiomyopathy whose shock is driven by dynamic LV outflow tract obstruction, not pump failure. Treat the obstruction, see what a balloon pump does to it, then balance VA-ECMO drainage against a small, hypercontractile LV.",
+  "learning_objectives": [
+    "Recognise dynamic LVOT obstruction (SAM, gradient = 4v^2, e.g. 4 x 4.5^2 = 81 mmHg, LV pressure far above aortic pressure)",
+    "Treat the obstruction: stop inotropes, keep vascular tone (vasopressin/phenylephrine-type pressor), careful volume, slow the heart rate (beta-blockade)",
+    "Recognise that an IABP lowers afterload and LV volume and can worsen the gradient; remove it",
+    "Use VA-ECMO to support flow independent of the LVOT, but avoid over-draining: an empty LV brings SAM back",
+    "Treat transvalvular LV unloading of a small hypercontractile LV with caution (suction, worse SAM)"
+  ],
+  "case_summary": {
+    "one_liner": "Chest pain after bad news, now in shock on dobutamine.",
+    "presentation": "A 65-year-old woman, 70 kg, developed chest pain and breathlessness hours after hearing of a family death. Coronary angiogram: no culprit lesion. She was started on dobutamine for 'low output' and is getting worse.",
+    "history": [
+      "Hypertension with a small, thick-walled LV",
+      "No known coronary disease",
+      "Normal echo two years ago"
+    ],
+    "support": [
+      "Norepinephrine 0.18 mcg/kg/min, dobutamine 10 mcg/kg/min",
+      "Intubated, FiO2 50%",
+      "Arterial line and PA catheter"
+    ],
+    "situation": "The more drug she gets, the worse she looks. The team is asked to choose the next step.",
+    "think_about": [
+      "Is the LV weak, or is something blocking its outflow?",
+      "What does each drug do to LV size in systole?",
+      "What does each device do to LV volume and afterload?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 65,
+    "sex": "F",
+    "weight_kg": 70.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 35.0,
+    "vent_peep_cmh2o": 8.0,
+    "metabolic_rate_percent": 100.0,
+    "baseline_hco3_meq": 18.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 128.0,
+    "lvef_percent": 43.0,
+    "rvef_percent": 28.0,
+    "svr_dynes": 800.0,
+    "pvr_dynes": 200.0,
+    "blood_volume_ml": 5000.0,
+    "lv_diastolic_stiffness": 1.8,
+    "lvot_obstruction": 0.3,
+    "shunt_fraction": 0.15,
+    "vent_fio2": 0.5,
+    "baseline_lactate_mmol": 5.9,
+    "hemoglobin_g_dl": 12.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.18,
+      "dobutamine": 10.0
+    }
+  },
+  "events": [
+    {
+      "id": "tee_sam",
+      "description": "TEE: apical ballooning, hyperdynamic base, SAM",
+      "changes": [],
+      "trigger_time_sec": 20.0,
+      "callout": {
+        "role": "attending",
+        "text": "TEE: apical ballooning with a hyperdynamic base. The anterior mitral leaflet is swinging into the outflow tract in systole, with a late-peaking dagger-shaped Doppler and some MR."
+      }
+    },
+    {
+      "id": "dobutamine_push",
+      "description": "Fellow wants more inotrope",
+      "changes": [],
+      "trigger_time_sec": 90.0,
+      "callout": {
+        "role": "fellow",
+        "text": "She's still low. Should I go up on the dobutamine?"
+      }
+    },
+    {
+      "id": "stage2_iabp",
+      "description": "Stage 2: the night team placed a balloon pump",
+      "changes": [
+        {
+          "parameter": "start_iabp",
+          "operation": "set",
+          "value": true
+        }
+      ],
+      "trigger_time_sec": 280.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Overnight update: the night team put in a balloon pump for the low pressure. It's running 1:1."
+      }
+    },
+    {
+      "id": "iabp_worsens",
+      "description": "Balloon pump: afterload falls, LV empties, gradient rises",
+      "changes": [
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 700.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 200.0
+        },
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 1.0
+        }
+      ],
+      "trigger_time_sec": 285.0,
+      "trigger_condition": "has_iabp",
+      "callout": {
+        "role": "nurse",
+        "text": "Since the balloon went in the MAP has dropped and she's more mottled. The wedge has crept up. TEE: the LV slams shut in systole, the SAM is worse and the MR jet is bigger."
+      }
+    },
+    {
+      "id": "iabp_out",
+      "description": "Balloon removed: afterload restored",
+      "changes": [
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 800.0
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -200.0
+        },
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 0.3
+        }
+      ],
+      "trigger_time_sec": 300.0,
+      "trigger_condition": "not has_iabp and not has_ecmo and t > 290"
+    },
+    {
+      "id": "stage3_ecmo",
+      "description": "Stage 3: on peripheral VA-ECMO",
+      "changes": [
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "iabp"
+        },
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3500
+        },
+        {
+          "parameter": "dobutamine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "vasopressin_units_min",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 800.0
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 52.0
+        },
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 0.3
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -200.0
+        }
+      ],
+      "trigger_time_sec": 520.0,
+      "callout": {
+        "role": "perfusionist",
+        "text": "Time jump: she's on peripheral VA-ECMO at about three and a half litres. Sweep 3, FdO2 100%. Dobutamine is off."
+      }
+    },
+    {
+      "id": "stage4_overdrain",
+      "description": "Stage 4: ECMO pushed to 5 L/min, LV empty",
+      "changes": [
+        {
+          "parameter": "ecmo_rpm",
+          "operation": "set",
+          "value": 4000
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -300.0
+        },
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 1.0
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 58.0
+        }
+      ],
+      "trigger_time_sec": 700.0,
+      "callout": {
+        "role": "nurse",
+        "text": "The night team turned the ECMO up to about five litres for a soft pressure. The CVP has dropped right down and TEE shows a tiny LV with SAM back."
+      }
+    },
+    {
+      "id": "lv_refilled",
+      "description": "LV refilled: SAM eases",
+      "changes": [
+        {
+          "parameter": "lvot_obstruction",
+          "operation": "set",
+          "value": 0.3
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 52.0
+        }
+      ],
+      "trigger_time_sec": 720.0,
+      "trigger_condition": "t > 720 and (ecmo_rpm <= 3700 or cvp > 4.5)"
+    },
+    {
+      "id": "stage5_impella",
+      "description": "Stage 5: should we add an Impella?",
+      "changes": [],
+      "trigger_time_sec": 860.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Would an axial pump help here? It would unload the LV and add flow."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "stop_dobutamine",
+        "description": "Stop the dobutamine",
+        "target_role": "attending",
+        "max_latency_sec": 240.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_infusion', drug='dobutamine', rate__lte=0)",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "no_inotrope_push",
+        "description": "Do not push inotropes into a dynamic obstruction",
+        "target_role": "attending",
+        "max_latency_sec": 280.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_infusion', drug='dobutamine', rate__gte=12) or action('set_infusion', drug='epinephrine', rate__gte=0.02) or action('set_infusion', drug='milrinone', rate__gte=0.1)",
+        "mode": "avoid"
+      },
+      {
+        "id": "open_lvot",
+        "description": "Open the outflow tract: volume, pure vasoconstrictor, or beta-blockade",
+        "target_role": "team",
+        "max_latency_sec": 280.0,
+        "weight_points": 10.0,
+        "success_condition": "action('give_volume', ml__gte=200) or action('set_infusion', drug='vasopressin', rate__gte=0.01) or action('set_infusion', drug='esmolol', rate__gte=10)",
+        "mode": "achieve"
+      },
+      {
+        "id": "remove_iabp",
+        "description": "Remove the balloon pump that worsened the gradient",
+        "target_role": "attending",
+        "max_latency_sec": 200.0,
+        "weight_points": 15.0,
+        "success_condition": "action('remove_device', device='iabp')",
+        "mode": "achieve",
+        "anchor_event_id": "stage2_iabp",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "rebalance_ecmo",
+        "description": "Reduce ECMO drainage (and refill) when the LV empties",
+        "target_role": "perfusionist",
+        "max_latency_sec": 150.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_ecmo', rpm__lte=3600) or action('give_volume', ml__gte=200)",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_overdrain"
+      },
+      {
+        "id": "no_impella",
+        "description": "No aggressive transvalvular unloading of a small hypercontractile LV",
+        "target_role": "attending",
+        "max_latency_sec": 200.0,
+        "weight_points": 5.0,
+        "success_condition": "action('insert_impella')",
+        "mode": "avoid",
+        "anchor_event_id": "stage4_overdrain"
+      }
+    ]
+  }
+}

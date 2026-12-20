@@ -45,9 +45,10 @@ ANTI_XA_RANGE = (0.3, 0.7)  # IU/mL
 
 LabPanel = Literal[
     "abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas",
-    "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp", "cardiac_output_study",
+    "oxygen_transport", "cbc", "coags_act", "hemolysis_bmp", "cardiac_output_study", "oximetry_run",
 ]
-POINT_OF_CARE: frozenset[str] = frozenset({"abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas", "oxygen_transport", "cardiac_output_study"})
+POINT_OF_CARE: frozenset[str] = frozenset({"abg_radial", "abg_left_radial", "abg_femoral", "vbg", "ecmo_circuit_gas", "oxygen_transport",
+                                           "cardiac_output_study", "oximetry_run"})
 TURNAROUND_S: dict[str, float] = {"cbc": 60.0, "coags_act": 90.0, "hemolysis_bmp": 120.0}
 PANEL_LABEL: dict[str, str] = {
     "abg_radial": "Right radial ABG",
@@ -60,6 +61,7 @@ PANEL_LABEL: dict[str, str] = {
     "coags_act": "Coagulation panel",
     "hemolysis_bmp": "Haemolysis and chemistry panel",
     "cardiac_output_study": "PA catheter cardiac output study",
+    "oximetry_run": "Oximetry run (shunt run)",
 }
 
 # Blood products, per unit: volume (mL) and what it adds.
@@ -439,8 +441,9 @@ class LabEngine:
             ph, hco3 = sim.acid_base()
             pvco2 = max(g.paco2, 5.0) + 6.0
             ph_v = 6.1 + math.log10(hco3 / (0.0307 * pvco2))
-            return {"site": "pulmonary_artery", "ph": round(ph_v, 2), "pco2": round(pvco2), "po2": round(g.po2_venous),
-                    "so2": round(saturation(g.po2_venous), 3), "hco3": r1(hco3), "lactate": r1(sim.lactate or 1.0),
+            po2_pa = g.po2_pa if sim.has_vsd else g.po2_venous  # a VSD shunt steps the PA sample up
+            return {"site": "pulmonary_artery", "ph": round(ph_v, 2), "pco2": round(pvco2), "po2": round(po2_pa),
+                    "so2": round(saturation(po2_pa), 3), "hco3": r1(hco3), "lactate": r1(sim.lactate or 1.0),
                     "hgb": r1(self.hemoglobin)}
         if panel == "ecmo_circuit_gas":
             e = sim.ecmo
@@ -472,6 +475,8 @@ class LabEngine:
             from app.engine.hemodynamic_profile import cardiac_output_study
 
             return cardiac_output_study(sim, salt=self._next_id)
+        if panel == "oximetry_run":
+            return oximetry_run(sim)
         if panel == "cbc":
             hb = self.hemoglobin
             return {"hgb": r1(hb), "hct": round(hb * 3.0), "platelets": round(self.platelets)}
@@ -500,3 +505,34 @@ class LabEngine:
                 "hgb": round(self.hemoglobin, 1), "pfhb": round(self.pfhb, 1), "platelets": round(self.platelets),
                 "anti_xa": round(self.anti_xa, 2), "act": round(self.act), "potassium": round(self.potassium, 1),
                 "creatinine": round(self.creatinine, 2)}
+
+
+def oximetry_run(sim: MCSSimulation) -> dict[str, Any]:
+    """Saturation run through the PA catheter (SVC, IVC, RA, RV, PA) plus systemic arterial and, by wedge /
+    pulmonary vein estimate, pulmonary venous saturations. Mixed venous = (3 x SVC + IVC) / 4. Qp/Qs =
+    (SaO2 - SvO2) / (SpvO2 - SpaO2): a left-to-right shunt (post-MI VSD) steps the saturation up from the
+    RA to the RV / PA, so the PA saturation overstates the true mixed venous saturation."""
+    g = sim.gas
+    mv = saturation(min(g.po2_venous, g.po2_upper))
+    # Superior vena cava drains brain / upper body (higher extraction); IVC carries renal blood (lower extraction).
+    svc = max(0.05, mv - 0.02)
+    ivc = min(0.99, mv + 0.06)
+    ra = mv
+    pa = saturation(g.po2_pa) if sim.has_vsd else (saturation(g.po2_pa) if sim.ecmo is not None and sim.ecmo.mode.value == "VV" else mv)
+    rv = pa
+    up = g.params.upper_body_flow_fraction
+    art = up * saturation(g.po2_upper) + (1.0 - up) * saturation(g.po2_lower)
+    pv = saturation(g.po2_pv)
+    mixed = (3.0 * svc + ivc) / 4.0
+    denom = pv - pa
+    qp_qs = (art - mixed) / denom if denom > 0.01 else None
+    pct = lambda x: round(100.0 * x)  # noqa: E731
+    return {
+        "svc": pct(svc), "ivc": pct(ivc), "ra": pct(ra), "rv": pct(rv), "pa": pct(pa),
+        "arterial_right_radial": pct(saturation(g.po2_upper)), "arterial_femoral": pct(saturation(g.po2_lower)),
+        "pulmonary_venous": pct(pv), "mixed_venous_estimate": pct(mixed),
+        "step_up_ra_to_pa": pct(pa - ra),
+        "qp_qs": None if qp_qs is None else round(qp_qs, 2),
+        "hgb": round(sim.labs.hemoglobin, 1),
+    }
+

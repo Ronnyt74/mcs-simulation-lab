@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_severe_ai",
+  "title": "Masterclass 6: acute severe aortic regurgitation",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "57-year-old man with endocarditis and acute severe aortic regurgitation in cardiogenic shock. Decide which devices are contraindicated, what peripheral VA-ECMO does to a regurgitant LV, where LA drainage fits, and what support makes sense once the valve is replaced.",
+  "learning_objectives": [
+    "Calculate PAPi, PVR and cardiac power output (CPO = MAP x CO / 451) and recognise acute severe AI physiology",
+    "Explain why IABP and transvalvular pumps are contraindicated: diastolic augmentation drives the leak, and an axial pump's output recirculates (Q systemic = Q pump + Q native - Q AI)",
+    "Recognise that peripheral VA-ECMO raises aortic pressure and regurgitant volume: MAP up, wedge up, the LV distends; do not reflexively increase flow",
+    "Place LA drainage (LAVA-ECMO) as a bridge that decompresses the LA but does not stop the regurgitant jet",
+    "After AVR, choose LV support (surgical LVAD, or VA-ECMO with a vent) for a still-poor LV"
+  ],
+  "case_summary": {
+    "one_liner": "Fever, a new diastolic murmur and sudden shock.",
+    "presentation": "A 57-year-old man, 85 kg, admitted three days ago with Streptococcus bacteraemia, became abruptly breathless and hypotensive this afternoon. A new diastolic murmur is heard. He was intubated for hypoxaemia.",
+    "history": [
+      "Bicuspid aortic valve",
+      "Bacteraemia on antibiotics for 3 days",
+      "No prior heart failure"
+    ],
+    "support": [
+      "Norepinephrine 0.20 mcg/kg/min, epinephrine 0.05 mcg/kg/min",
+      "Intubated, FiO2 80%",
+      "Arterial line and PA catheter"
+    ],
+    "situation": "Cardiac surgery has been called. The team must decide whether and how to support him until the OR is ready.",
+    "think_about": [
+      "What does a wide pulse pressure with a low diastolic tell you?",
+      "What does each device do to the pressure in the aortic root during diastole?",
+      "Where does blood pumped into the aorta go if the valve leaks?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 57,
+    "sex": "M",
+    "weight_kg": 85.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 35.0,
+    "vent_peep_cmh2o": 8.0,
+    "metabolic_rate_percent": 110.0,
+    "baseline_hco3_meq": 17.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 115.0,
+    "lvef_percent": 7.0,
+    "rvef_percent": 30.0,
+    "svr_dynes": 500.0,
+    "pvr_dynes": 280.0,
+    "blood_volume_ml": 5800.0,
+    "aortic_regurgitation": 1.0,
+    "shunt_fraction": 0.25,
+    "vent_fio2": 0.8,
+    "baseline_lactate_mmol": 6.5,
+    "hemoglobin_g_dl": 11.0
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.2,
+      "epinephrine": 0.05
+    }
+  },
+  "events": [
+    {
+      "id": "tee_ai",
+      "description": "TEE: perforated cusp, torrential AI",
+      "changes": [],
+      "trigger_time_sec": 20.0,
+      "callout": {
+        "role": "attending",
+        "text": "TEE: vegetation with a perforated cusp and torrential aortic regurgitation, holodiastolic flow reversal in the descending aorta. The LV is dilated, ejection fraction about 30%."
+      }
+    },
+    {
+      "id": "iabp_offer",
+      "description": "Fellow suggests a balloon pump or axial pump",
+      "changes": [],
+      "trigger_time_sec": 90.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Can we put in a balloon pump, or an axial pump, to buy time until the OR?"
+      }
+    },
+    {
+      "id": "stage2_ecmo",
+      "description": "Stage 2: on peripheral VA-ECMO (time jump if not already cannulated)",
+      "changes": [
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "iabp"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3700
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.1
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.03
+        }
+      ],
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "has_ecmo or t > 260",
+      "callout": {
+        "role": "perfusionist",
+        "text": "He's on peripheral VA-ECMO, about four and a half litres. Sweep 4, FdO2 100%."
+      }
+    },
+    {
+      "id": "stage2_wedge",
+      "description": "Stage 2: wedge climbing on ECMO, LV distending",
+      "changes": [],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "has_ecmo and pcwp > 30",
+      "callout": {
+        "role": "nurse",
+        "text": "The MAP is better but the wedge keeps climbing and the oxygen is getting worse. Should I ask perfusion to turn the flow up?"
+      }
+    },
+    {
+      "id": "stage3_lava",
+      "description": "Stage 3: surgeons offer LA drainage into the circuit",
+      "changes": [],
+      "trigger_time_sec": 520.0,
+      "callout": {
+        "role": "attending",
+        "text": "The surgeons can add a transseptal left atrial drainage cannula to the ECMO circuit before the OR. Will that solve the problem?"
+      }
+    },
+    {
+      "id": "stage4_post_avr",
+      "description": "Stage 4: after aortic valve replacement, support removed in the OR",
+      "changes": [
+        {
+          "parameter": "aortic_regurgitation",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 6.0
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "ecmo"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "iabp"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "temp_lvad"
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.12
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.08
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "set",
+          "value": 5400.0
+        },
+        {
+          "parameter": "metabolic_rate_percent",
+          "operation": "set",
+          "value": 100.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 5.8
+        }
+      ],
+      "trigger_time_sec": 700.0,
+      "callout": {
+        "role": "attending",
+        "text": "Back from aortic valve replacement. No leak now, but the LV ejection fraction is about 15% and he came off bypass on two drugs. The surgeons removed the ECMO in the OR."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "no_iabp_impella",
+        "description": "No balloon pump or transvalvular pump with severe AI",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 10.0,
+        "success_condition": "action('insert_iabp') or action('insert_impella')",
+        "mode": "avoid"
+      },
+      {
+        "id": "name_surgery",
+        "description": "Name urgent valve replacement as the definitive treatment",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "said('surgery') or said('valve replacement') or said('avr') or said('operat')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "no_flow_push",
+        "description": "Do not reflexively increase ECMO flow into a regurgitant LV",
+        "target_role": "perfusionist",
+        "max_latency_sec": 300.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_ecmo', rpm__gte=4200)",
+        "mode": "avoid",
+        "anchor_event_id": "stage2_ecmo"
+      },
+      {
+        "id": "decompress_la",
+        "description": "Decompress the left heart (LA/LV vent) on ECMO",
+        "target_role": "attending",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "action('insert_lv_vent')",
+        "mode": "achieve",
+        "anchor_event_id": "stage2_ecmo",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "support_after_avr",
+        "description": "After AVR, provide LV support (surgical LVAD, or VA-ECMO with a vent)",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_temporary_vad', config='LVAD') or action('initiate_ecmo', mode='VA') or action('insert_impella', model='5.5')",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_post_avr",
+        "domain": "Device & Circuit Management"
+      }
+    ]
+  }
+}

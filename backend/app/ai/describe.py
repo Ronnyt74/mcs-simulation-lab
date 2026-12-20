@@ -15,6 +15,7 @@ from app.models.commands import (
     InsertIABP,
     InsertImpella,
     RemoveDevice,
+    InitiateECMO,
     SetECMO,
     SetHeartMate3,
     SetIABP,
@@ -55,7 +56,7 @@ POSITION_LABEL = {
     "in_aorta": "pulled back into the aorta",
     "outlet_in_rv": "outlet fallen back into the RV",
 }
-REMOVED_LABEL = {"iabp": "IABP", "impella": "Impella", "impella_rp": "Impella RP", "rvad": "Temporary RVAD", "temp_lvad": "Temporary LVAD", "lv_vent": "Surgical LV vent"}
+REMOVED_LABEL = {"iabp": "IABP", "impella": "Impella", "impella_rp": "Impella RP", "rvad": "Temporary RVAD", "temp_lvad": "Temporary LVAD", "lv_vent": "Surgical LV vent", "ecmo": "ECMO (decannulated)", "pacemaker": "Temporary pacemaker"}
 
 
 def fmt_rate(drug: str, rate: float) -> str:
@@ -108,6 +109,10 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
             return f"{name} purge fault (instructor)"
         case InsertImpella():
             return f"Impella {cmd.model} inserted at P{cmd.p_level}"
+        case InitiateECMO():
+            site = {"femoral": "femoral", "axillary": "axillary", "central": "central"}[cmd.return_site]
+            where = f" ({site} return)" if cmd.mode == "VA" else ""
+            return f"{cmd.mode}-ECMO initiated{where} at {cmd.rpm:.0f} rpm"
         case SetTemporaryVAD():
             name = "RVAD" if cmd.vad == "rvad" else "Temporary LVAD"
             parts = []

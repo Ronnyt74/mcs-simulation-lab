@@ -1,0 +1,290 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_papillary_rupture_mr",
+  "title": "Masterclass 2: papillary muscle rupture",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "72-year-old woman, day 2 after primary PCI for an inferior STEMI, in cardiogenic shock with flash pulmonary oedema from a flail posterior mitral leaflet (papillary muscle rupture). LV function is near normal; forward flow is not. Choose the support, then manage two time jumps: going on VA-ECMO, and after mitral valve replacement.",
+  "learning_objectives": [
+    "Recognise acute severe primary MR: hyperdynamic LV, giant V wave, forward cardiac output far below total LV stroke volume (forward CO = HR x (SV total - regurgitant SV))",
+    "Choose LV unloading first (transvalvular axial pump); hold a low threshold for VA-ECMO with unloading when gas exchange or perfusion fails",
+    "Recognise that VA-ECMO alone raises afterload and regurgitant fraction: wedge and V wave climb, oedema worsens; unload the LV actively",
+    "Weigh a transvalvular pump against a transseptal LA drainage pump for a flail mitral valve (both defensible)",
+    "After MVR, expect afterload mismatch: the LV loses its low-pressure LA outlet, EF falls, and continued LV support is often needed"
+  ],
+  "case_summary": {
+    "one_liner": "Sudden shock and flash pulmonary oedema on day 2 after an inferior STEMI.",
+    "presentation": "A 72-year-old woman, 72 kg (BSA about 1.9 m2), had primary PCI to the RCA for an inferior STEMI. On day 2 she became abruptly breathless and hypotensive. A new murmur is heard; the TEE probe is going in. She was intubated for hypoxaemia.",
+    "history": [
+      "Inferior STEMI, RCA stented on day 0",
+      "Hypertension, type 2 diabetes",
+      "LVEF about 55% on the day-0 echo"
+    ],
+    "support": [
+      "Norepinephrine 0.12 mcg/kg/min",
+      "Intubated, FiO2 100%, PEEP 10",
+      "Arterial line and PA catheter (V waves on the wedge trace)"
+    ],
+    "situation": "Cardiac surgery has been called but the OR is 2 hours away. The team must stabilise her now.",
+    "think_about": [
+      "How can the LV look vigorous while the cardiac output is this low?",
+      "What will each device do to the regurgitant volume?",
+      "What happens to the LV after the valve is fixed?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 72,
+    "sex": "F",
+    "weight_kg": 72.0
+  },
+  "patient_baseline": {
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 30.0,
+    "vent_peep_cmh2o": 10.0,
+    "metabolic_rate_percent": 100.0,
+    "baseline_hco3_meq": 20.0,
+    "pericardial_pressure_mmhg": 0.0,
+    "heart_rate_bpm": 112.0,
+    "lvef_percent": 16.0,
+    "rvef_percent": 42.0,
+    "svr_dynes": 800.0,
+    "pvr_dynes": 550.0,
+    "blood_volume_ml": 5600.0,
+    "structural_mr": 1.0,
+    "shunt_fraction": 0.27,
+    "vent_fio2": 1.0,
+    "baseline_lactate_mmol": 5.2,
+    "hemoglobin_g_dl": 11.0,
+    "ecg": {
+      "infarct_territory": "inferior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.12,
+      "heparin": 10.0
+    }
+  },
+  "events": [
+    {
+      "id": "tee_flail",
+      "description": "TEE: flail posterior leaflet, vigorous LV",
+      "changes": [],
+      "trigger_time_sec": 20.0,
+      "callout": {
+        "role": "attending",
+        "text": "TEE: torn posteromedial papillary muscle, flail posterior leaflet, torrential eccentric MR. The LV is small and vigorous. Wedge trace shows giant V waves."
+      }
+    },
+    {
+      "id": "forward_flow_question",
+      "description": "Fellow: the LV looks fine, so why is she shocked?",
+      "changes": [],
+      "trigger_time_sec": 90.0,
+      "callout": {
+        "role": "fellow",
+        "text": "The LV looks hyperdynamic on echo. Shouldn't we just push the inotropes and get her to the OR?"
+      }
+    },
+    {
+      "id": "stage2_ecmo",
+      "description": "Stage 2: overnight time jump, now on peripheral VA-ECMO alone",
+      "changes": [
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "temp_lvad"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "lv_vent"
+        },
+        {
+          "parameter": "start_va_ecmo_rpm",
+          "operation": "set",
+          "value": 3700
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.04
+        },
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.45
+        }
+      ],
+      "trigger_time_sec": 280.0,
+      "callout": {
+        "role": "perfusionist",
+        "text": "Overnight update: her oxygenation collapsed and the night team put her on peripheral VA-ECMO alone. Any LV pump was pulled for bleeding at the access site. Flow about four litres, sweep 4, FdO2 100%."
+      }
+    },
+    {
+      "id": "stage2_edema",
+      "description": "Stage 2: wedge and V wave climb on ECMO alone, oedema worsens",
+      "changes": [],
+      "trigger_time_sec": 300.0,
+      "trigger_condition": "has_ecmo and not has_impella and not has_lv_vent and pcwp > 26",
+      "callout": {
+        "role": "nurse",
+        "text": "The wedge keeps climbing and the V waves are bigger. There's pink froth in the tube. The pulse pressure is almost flat."
+      }
+    },
+    {
+      "id": "stage3_debate",
+      "description": "Stage 3: transvalvular pump or transseptal LA drainage?",
+      "changes": [],
+      "trigger_time_sec": 560.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Once she's unloaded, which is better with a flail mitral valve: an axial pump across the aortic valve or a transseptal LA drainage pump?"
+      }
+    },
+    {
+      "id": "stage4_post_mvr",
+      "description": "Stage 4: back from mitral valve replacement, support removed in the OR",
+      "changes": [
+        {
+          "parameter": "structural_mr",
+          "operation": "set",
+          "value": 0.0
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 8.0
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "set",
+          "value": 650.0
+        },
+        {
+          "parameter": "epinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.05
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.12
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "impella"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "temp_lvad"
+        },
+        {
+          "parameter": "remove_device",
+          "operation": "set",
+          "value": "ecmo"
+        },
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.2
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 5.8
+        }
+      ],
+      "trigger_time_sec": 700.0,
+      "callout": {
+        "role": "attending",
+        "text": "Picking up after the mitral valve replacement. She came off bypass on epinephrine and the surgeons took the support out in the OR. The new valve looks good."
+      }
+    },
+    {
+      "id": "stage4_mismatch",
+      "description": "Stage 4: afterload mismatch after MVR",
+      "changes": [],
+      "trigger_time_sec": 760.0,
+      "trigger_condition": "pcwp > 20 and map < 72",
+      "callout": {
+        "role": "nurse",
+        "text": "MAP only in the sixties on two pressors, the wedge is near 30 and the PA pressures are climbing. Echo: the new valve is fine, no leak, but the LV ejection fraction looks far worse than before surgery."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_forward_flow",
+        "description": "Name it: forward flow is low despite a vigorous LV (regurgitant volume)",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "said('forward') or said('regurg') or said('v wave') or said('flail') or said('papillary')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "unload_first",
+        "description": "Choose LV unloading (Impella, or LA drainage pump) before or with ECMO",
+        "target_role": "attending",
+        "max_latency_sec": 280.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_impella', model='CP') or action('insert_impella', model='5.5') or action('insert_temporary_vad', config='LVAD')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "unload_on_ecmo",
+        "description": "On VA-ECMO, unload the LV actively",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_impella', model='CP') or action('insert_impella', model='5.5') or action('insert_lv_vent') or action('insert_temporary_vad', config='LVAD')",
+        "mode": "achieve",
+        "anchor_event_id": "stage2_ecmo",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "no_inotrope_push",
+        "description": "Do not chase a vigorous LV with inotropes",
+        "target_role": "attending",
+        "max_latency_sec": 280.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_infusion', drug='dobutamine', rate__gte=5) or action('set_infusion', drug='epinephrine', rate__gte=0.05)",
+        "mode": "avoid"
+      },
+      {
+        "id": "support_after_mvr",
+        "description": "After MVR, restore LV support for afterload mismatch",
+        "target_role": "attending",
+        "max_latency_sec": 360.0,
+        "weight_points": 15.0,
+        "success_condition": "action('insert_impella', model='CP') or action('insert_impella', model='5.5') or action('initiate_ecmo', mode='VA') or action('insert_temporary_vad', config='LVAD') or action('insert_iabp')",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_post_mvr",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_mismatch",
+        "description": "Name afterload mismatch after the valve is fixed",
+        "target_role": "team",
+        "max_latency_sec": 400.0,
+        "weight_points": 10.0,
+        "success_condition": "said('afterload') or said('mismatch') or said('low-pressure') or said('low pressure')",
+        "mode": "achieve",
+        "anchor_event_id": "stage4_post_mvr"
+      }
+    ]
+  }
+}

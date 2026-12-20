@@ -36,11 +36,19 @@ from pydantic import ValidationError
 from app.engine.circulation import CirculationParams, LumpedCirculation
 from app.engine.devices.impella import PURGE_VISCOSITY
 from app.engine.expressions import TELEMETRY_VARIABLES, Expression, compile_expression
-from app.engine.mcs_coupling import LACTATE_BASELINE, MCSSimulation
+from app.engine.mcs_coupling import LACTATE_BASELINE, VSD_MAX_CONDUCTANCE, MCSSimulation, ar_resistance
 from app.engine.oxygenation import saturation
 from app.models.commands import (
     Command,
+    InitiateECMO,
+    InsertIABP,
+    InsertImpella,
+    InsertLVVent,
+    InsertTemporaryVAD,
+    RemoveDevice,
     SetECMO,
+    SetLVVent,
+    SetTemporaryVAD,
     GiveVolume,
     InjectFault,
     SetHeartMate3,
@@ -65,6 +73,7 @@ from app.scenarios.loader import (
     Scenario,
     ScenarioEvent,
     ScenarioRunner,
+    TemporaryVADConfig,
     SyntheticIdentity,
     build_simulation,
     list_scenarios,
@@ -190,11 +199,16 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         lv_ees=lv_ees_for(b.lvef_percent, dilated),
         lv_v0=geom["v0"],
         lv_edpvr_a=geom["edpvr_a"],
-        lv_edpvr_b=geom["edpvr_b"],
+        lv_edpvr_b=geom["edpvr_b"] * b.lv_diastolic_stiffness,
         rv_ees=rv_ees_for(b.rvef_percent),
         svr=dynes_to_engine(b.svr_dynes),
         pvr=dynes_to_engine(b.pvr_dynes),
         pericardial_pressure=b.pericardial_pressure_mmhg,
+        functional_mr=b.functional_mr or None,
+        structural_mr=b.structural_mr or None,
+        vsd_conductance=b.vsd_severity * VSD_MAX_CONDUCTANCE or None,
+        r_aortic_regurgitation=ar_resistance(b.aortic_regurgitation),
+        lvot_obstruction=b.lvot_obstruction or None,
         ecg=b.ecg,
         extra_volume_ml=round(b.blood_volume_ml - _circulation_volume(dilated), 1),
         shunt_fraction=b.shunt_fraction,
@@ -217,6 +231,9 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
                         deflate_offset_ms=d.iabp.deflation_offset_ms) if d.iabp else None,
         heartmate3=HeartMate3Config(speed_rpm=d.heartmate3.rpm) if d.heartmate3 else None,
         pacemaker=PacemakerConfig(**d.temporary_pacemaker.model_dump()) if d.temporary_pacemaker else None,
+        temporary_rvad=TemporaryVADConfig(speed_rpm=d.temporary_rvad.speed_rpm) if d.temporary_rvad else None,
+        temporary_lvad=TemporaryVADConfig(speed_rpm=d.temporary_lvad.speed_rpm, inflow_site=d.temporary_lvad.inflow_site or "la",
+                                          cannula="surgical") if d.temporary_lvad else None,
     )
     sid = scenario_id or defn.scenario_id
     p = defn.synthetic_patient
@@ -327,9 +344,15 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
             papi=(h.pa_systolic - h.pa_diastolic) / max(h.cvp, 1.0),
         )
     env["iap"] = sim.intra_abdominal_pressure
+    env.update(vsd_flow=sim.vsd_lr_lpm - sim.vsd_rl_lpm, has_ecmo=sim.ecmo is not None, has_impella=sim.impella is not None,
+               has_rvad=sim.rvad is not None, has_lv_vent=sim.lv_vent is not None, has_iabp=sim.iabp is not None,
+               impella_p=sim.impella.p_level if sim.impella is not None else None, ar_flow=sim.ar_lpm,
+               lv_vent_open=sim.lv_vent.open_pct if sim.lv_vent is not None else None)
+    if h is not None:
+        env["lvot_gradient"] = h.lvot_gradient
     if sim.ecmo:
         e = sim.ecmo
-        env.update(ecmo_flow=e.flow_lpm, ecmo_delta_p=e.transmembrane_pressure, recirculation=e.recirculation,
+        env.update(ecmo_flow=e.flow_lpm, ecmo_rpm=e.rpm, ecmo_delta_p=e.transmembrane_pressure, recirculation=e.recirculation,
                    ecmo_sweep=e.sweep_lpm, oxygenators=e.oxygenator_count, p_ven=e.mean_inlet)
         g = sim.gas
         if g.pre_oxy_po2 is not None and g.post_oxy_po2 is not None:
@@ -467,7 +490,57 @@ class DefinitionRuntime:
             case "svr_dynes":
                 return [SetPatient(svr=_clamp(dynes_to_engine(new(p.svr * DYNES_PER_ENGINE_R)), 0.05, 5))]
             case "pvr_dynes":
-                return [SetPatient(pvr=_clamp(dynes_to_engine(new(p.pvr * DYNES_PER_ENGINE_R)), 0.01, 1))]
+                return [SetPatient(pvr=_clamp(dynes_to_engine(new(p.pvr * DYNES_PER_ENGINE_R)), 0.01, 2))]
+            case "structural_mr":
+                return [SetPatient(structural_mr=float(ch.value))]  # type: ignore[arg-type]
+            case "aortic_regurgitation":
+                return [SetPatient(aortic_regurgitation=float(ch.value))]  # type: ignore[arg-type]
+            case "lvot_obstruction":
+                return [SetPatient(lvot_obstruction=float(ch.value))]  # type: ignore[arg-type]
+            case "vsd_severity":
+                return [SetPatient(vsd_severity=float(ch.value))]  # type: ignore[arg-type]
+            case "start_va_ecmo_rpm":
+                rpm = _clamp(float(ch.value), 1000, 5000)  # type: ignore[arg-type]
+                return [SetECMO(rpm=rpm)] if sim.ecmo is not None else [InitiateECMO(mode="VA", rpm=rpm)]
+            case "start_impella_p_level":
+                lvl = int(_clamp(float(ch.value), 0, 9))  # type: ignore[arg-type]
+                return [SetImpella(p_level=lvl)] if sim.impella is not None else [InsertImpella(model="CP", p_level=lvl)]
+            case "start_impella55_p_level":
+                lvl = int(_clamp(float(ch.value), 0, 9))  # type: ignore[arg-type]
+                if sim.impella is not None and sim.impella.model.value == "5.5":
+                    return [SetImpella(p_level=lvl)]
+                out: list[Command] = [RemoveDevice(device="impella")] if sim.impella is not None else []
+                return [*out, InsertImpella(model="5.5", p_level=lvl)]
+            case "impella_p_level":
+                if sim.impella is None:
+                    return []  # the team took it out before this stage
+                return [SetImpella(p_level=int(_clamp(new(sim.impella.p_level), 0, 9)))]
+            case "start_rvad_rpm":
+                rpm = _clamp(float(ch.value), 1000, 5500)  # type: ignore[arg-type]
+                if sim.rvad is not None:
+                    return [SetTemporaryVAD(vad="rvad", speed_rpm=rpm)]
+                if sim.impella_rp is not None:
+                    return []  # the team already supports the RV with an Impella RP
+                return [InsertTemporaryVAD(config="RVAD", speed_rpm=rpm)]
+            case "rvad_rpm":
+                if sim.rvad is None:
+                    return []
+                return [SetTemporaryVAD(vad="rvad", speed_rpm=_clamp(new(sim.rvad.speed_set), 0, 5500))]
+            case "start_lv_vent_open_pct":
+                pct = _clamp(float(ch.value), 0, 100)  # type: ignore[arg-type]
+                if sim.lv_vent is not None:
+                    return [SetLVVent(open_pct=pct)]
+                if sim.ecmo is None:
+                    return []
+                return [InsertLVVent(site="rspv_lv", size_fr=20, open_pct=pct)]
+            case "lv_vent_open_pct":
+                if sim.lv_vent is None:
+                    return []
+                return [SetLVVent(open_pct=_clamp(new(sim.lv_vent.open_pct), 0, 100))]
+            case "start_iabp":
+                return [InsertIABP()] if ch.value is True and sim.iabp is None else []
+            case "remove_device":
+                return [RemoveDevice(device=ch.value)] if getattr(sim, str(ch.value), None) is not None else []  # type: ignore[arg-type]
             case "pericardial_pressure_mmhg":
                 return [SetPatient(pericardial_pressure=_clamp(new(p.pericardial_pressure), 0, 40))]
             case "shunt_fraction":
@@ -514,7 +587,8 @@ class DefinitionRuntime:
                 if sim.ecmo is None:
                     raise ValueError("no ECMO")
                 return [SetECMO(rpm=_clamp(new(sim.ecmo.rpm), 1000, 5000))]
-            case "heparin_units_kg_hr" | "norepinephrine_mcg_kg_min" | "vasopressin_units_min" | "dobutamine_mcg_kg_min":
+            case ("heparin_units_kg_hr" | "norepinephrine_mcg_kg_min" | "vasopressin_units_min" | "dobutamine_mcg_kg_min"
+                  | "epinephrine_mcg_kg_min" | "milrinone_mcg_kg_min"):
                 from app.engine.pharmacology import MAX_DOSE, Drug as _Drug
 
                 drug = _Drug(ch.parameter.split("_")[0])
