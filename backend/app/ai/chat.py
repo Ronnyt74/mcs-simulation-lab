@@ -55,14 +55,17 @@ def bedside_numbers(frame: TelemetryFrame) -> str:
         text += f" on the right hand, {v.spo2_lower_body} on the foot"
     text += f", CVP {v.cvp}."
     d = drips(frame)
-    text += f" On {d}." if d else " No drips running."
+    if d:
+        text += f" On {d}."
     return text
 
 
-def alarms_line(frame: TelemetryFrame) -> str:
-    names = [a.message.split(":")[0].rstrip(".") for a in frame.alarms if not a.code.startswith("patient.av_closed")]
+def alarms_line(frame: TelemetryFrame, skip_vitals: bool = False) -> str:
+    """Active alarm names. With skip_vitals, leave out the monitor numbers just read out (MAP, sats...)."""
+    names = [a.message.split(":")[0].rstrip(".") for a in frame.alarms if not a.code.startswith("patient.av_closed")
+             and not (skip_vitals and a.code.startswith("patient.") and re.match(r"(MAP|SpO2|HR|Heart rate|CVP)\b", a.message))]
     if not names:
-        return "No alarms right now."
+        return "" if skip_vitals else "No alarms right now."
     return "Alarming: " + "; ".join(dict.fromkeys(names)) + "."
 
 
@@ -196,9 +199,10 @@ def respond(text: str, frame: TelemetryFrame | None, cast: CareTeamCast | None, 
             return [ChatReply(who, "Here's what I've got on the pump: " + perfusion_numbers(frame))]  # type: ignore[operator]
         if who is AI_RT and rt_numbers(frame):
             return [ChatReply(who, "From the vent side: " + rt_numbers(frame))]  # type: ignore[operator]
-        return [ChatReply(AI_NURSE, "Here's what I'm seeing. " + bedside_numbers(frame) + " " + alarms_line(frame))]
+        extra = alarms_line(frame, skip_vitals=True)
+        return [ChatReply(AI_NURSE, "Here's what I'm seeing. " + bedside_numbers(frame) + (" " + extra if extra else ""))]
     if who is AI_NURSE and re.search(r"\b(look|looking|exam|skin|mottl|cap refill|perfus)", t) and not re.search(r"\bnumbers\b", t):
-        return [ChatReply(AI_NURSE, looks(frame) + " " + bedside_numbers(frame))]
+        return [ChatReply(AI_NURSE, looks(frame))]
     if ALARMS.search(t):
         return [ChatReply(who, alarms_line(frame))]
     if STATUS.search(t):

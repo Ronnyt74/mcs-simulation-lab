@@ -201,6 +201,7 @@ class AlarmEscalator:
                 st.count += 1
                 text = w.message(frame)
                 if st.count > 1:  # say it differently the second and third time
+                    text = text.replace(" for over 20 seconds", "")
                     lead = text[0].lower() + text[1:] if text[1:2].islower() else text  # keep "MAP", "ECMO"
                     text = ("Still the same: " if st.count == 2 else "Again: ") + lead
                 out.append(Callout(w.key, w.actor, text, repeat=st.count > 1))
