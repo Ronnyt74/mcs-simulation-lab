@@ -73,3 +73,25 @@ def test_repeat_callouts_are_worded_differently_and_not_reintroduced() -> None:
         texts += [(c.text, c.repeat) for c in esc.observe(frame) if c.key == "impella_suction"]
     assert len(texts) == 3 and texts[1][0].startswith("Still the same") and texts[2][0].startswith("Again")
     assert [rep for _, rep in texts] == [False, True, True]
+
+
+def test_questions_are_answered_not_treated_as_orders() -> None:
+    r, a = _room("preset_va_ecmo_lv_distension")
+    rn = r.cast.members["ai_nurse"].first_name
+    rep = _say(a, f"{rn}, what pressors are running?")
+    assert rep[0].status == "info" and "which drip" not in rep[0].speech.lower()
+    assert "which drip" in _say(a, "turn up the pressor")[0].speech.lower()  # a vague order still asks back
+
+
+def test_greeting_with_a_question_gets_the_update() -> None:
+    r, a = _room("preset_va_ecmo_lv_distension")
+    rep = _say(a, "Hi team, how's he doing?")[0].speech
+    assert f"MAP {r.last_frame.vitals.mean_arterial_pressure}" in rep
+
+
+def test_circuit_check_sounds_spoken_and_still_counts_for_the_debrief() -> None:
+    r, a = _room("preset_va_ecmo_lv_distension")
+    perf = r.cast.members["ai_perfusionist"].first_name
+    line = _say(a, f"{perf}, how's the circuit looking?")[0].speech
+    assert line.startswith("Circuit's running") and "going in" in line
+    assert any(d["type"] == "circuit" for d in r.events.diagnostics)

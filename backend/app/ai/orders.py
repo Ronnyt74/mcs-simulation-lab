@@ -869,6 +869,7 @@ def interpret(text: str, frame: TelemetryFrame | None, names: dict[str, str] | N
         g = m.group(1)
         out.addressed = AI_PERFUSIONIST if g.startswith(("perf", "pump")) else AI_RT if g.startswith(("rt", "resp", "therapist")) else AI_NURSE
         t = t[m.end():]
+    out.remainder = t
     if CONFIRM.match(t):
         out.intents.append(Confirm())
         return out

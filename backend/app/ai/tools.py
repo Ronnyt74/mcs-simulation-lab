@@ -626,9 +626,9 @@ class ToolBridge:
             return await self._say("result", ToolResult("info", owner, support))
         if e is not None:
             text = (
-                f"Circuit: {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, venous {e.p_ven:.0f}, delta-P {e.transmembrane_pressure:.0f}, "
-                f"pre {_pct(frame.oxygenation.pre_oxygenator_saturation)} post {_pct(frame.oxygenation.post_oxygenator_saturation)}, "
-                f"sweep {e.sweep_lpm:g} at {fdo2_pct(e.fio2)}."
+                f"Circuit's running {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres, venous pressure {e.p_ven:.0f}. "
+                f"Delta-P is {e.transmembrane_pressure:.0f}, sats {_pct(frame.oxygenation.pre_oxygenator_saturation)} going in and "
+                f"{_pct(frame.oxygenation.post_oxygenator_saturation)} coming out, sweep {e.sweep_lpm:g} on {fdo2_pct(e.fio2)}."
             )
             if e.oxygenator_count >= 2:
                 text += f" Two oxygenators in parallel, about {e.flow_per_oxygenator_lpm:.1f} litres through each."

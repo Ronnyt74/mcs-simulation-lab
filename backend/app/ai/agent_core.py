@@ -17,7 +17,7 @@ from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, Teleme
 from app.models.timeline import AI_NURSE, Actor, Channel, EntryKind
 
 from .orders import Cancel, Clarify, Confirm, ToolIntent, interpret
-from .chat import respond
+from .chat import QUESTION, respond
 from .tools import TOOL_OWNER, ToolBridge, ToolResult, covering, diagnostic_owner
 
 SHORT_NAME = {"ai_nurse": "RN", "ai_perfusionist": "perfusionist", "ai_rt": "RT"}
@@ -80,6 +80,18 @@ class CareTeamAgent:
         names = {m.first_name.lower(): r for r, m in cast.members.items() if r.startswith("ai_")} if cast is not None else None
         parsed = interpret(text, self.port.frame(), names)
         replies: list[Reply] = []
+        # A question that only produced a request for clarification ("what pressors are running?") is
+        # conversation: answer it from the bedside rather than asking which drip to change.
+        only_clarify = parsed.intents and all(isinstance(i, Clarify) for i in parsed.intents)
+        if only_clarify and not parsed.unparsed and QUESTION.search(parsed.remainder or text.strip().lower()):
+            room = getattr(self.port, "room", None)
+            chat = respond(parsed.remainder or text, self.port.frame(), cast, parsed.addressed, len(room.timeline) if room is not None else 0)
+            if chat:
+                for c in chat:
+                    if self.port.ai_covers(c.actor):
+                        await self.port.log("speech", c.actor, c.text, "ai")
+                        replies.append(Reply(c.actor, "info", c.text))
+                return replies
         if parsed.unparsed:
             room = getattr(self.port, "room", None)
             turn = len(room.timeline) if room is not None else 0

@@ -147,7 +147,7 @@ def specific(frame: TelemetryFrame, key: str) -> str | None:
         return f"{r.urine_ml_h} an hour." if r is not None else "No urine reading yet."
     if key == "drips":
         d = drips(frame)
-        return f"{d[0].upper()}{d[1:]}." if d else "Nothing running."
+        return f"{d[0].upper()}{d[1:]}." if d else "Nothing's running yet."
     return None
 
 
@@ -184,6 +184,13 @@ def respond(text: str, frame: TelemetryFrame | None, cast: CareTeamCast | None, 
             title = {"ai_nurse": "your nurse", "ai_perfusionist": "perfusion", "ai_rt": "respiratory"}[addressed.role]
             return [ChatReply(who, f"{name}, {title}.")]
         return [ChatReply(AI_NURSE, team[0].upper() + team[1:])]
+    if GREETING.match(t) and frame is not None and (STATUS.search(t) or re.search(r"\?$", t) or "how" in t):
+        rest = GREETING.sub("", t, count=1).lstrip(" ,!.-")
+        rest = re.sub(r"^(team|everyone|everybody|guys|all|folks|y'?all)\b[ ,!.-]*", "", rest)
+        inner = respond(rest, frame, cast, addressed, turn) if rest else None
+        hi = "Hey." if addressed is not None else _pick(("Hi.", "Hey.", "Hi there."), turn)
+        if inner:
+            return [ChatReply(inner[0].actor, f"{hi} {inner[0].text}"), *inner[1:]]
     if GREETING.match(t) and len(t) < 40:
         if addressed is not None:
             return [ChatReply(who, _pick(("Hey.", "Hi there.", "Hey, I'm here."), turn))]
