@@ -213,14 +213,14 @@ class PercutaneousLAFAVAD(TemporaryVAD):
         if self.reposition_remaining_s > 0.0:
             out.append(Alarm(code=f"{src}.repositioning", message=f"Transseptal cannula being readvanced into the LA under TEE / fluoro: {self.reposition_remaining_s:.0f} s.", priority=AlarmPriority.MEDIUM, source=src))
         if self.infusate_disconnected or self.infusate_bag_ml <= 0.0:
-            out.append(Alarm(code=f"{src}.infusate_low_pressure", message="Infusate pressure low, no infusate flow: bag empty or line disconnected. Change the bag / reconnect now: the pump seal runs dry.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code=f"{src}.infusate_low_pressure", message="Infusate pressure low: no infusate flow.", priority=AlarmPriority.HIGH, source=src))
         elif self.infusate_occlusion >= 0.5:
-            out.append(Alarm(code=f"{src}.infusate_high_pressure", message=f"Infusate pressure {self.infusate_pressure_mmhg:.0f} mmHg, rate {self.infusate_rate_ml_h:.0f} mL/h: line occluded or kinked. Check clamps and stopcocks, clear the line.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code=f"{src}.infusate_high_pressure", message=f"Infusate pressure high {self.infusate_pressure_mmhg:.0f} mmHg, rate {self.infusate_rate_ml_h:.0f} mL/h.", priority=AlarmPriority.HIGH, source=src))
         if self.seal_at_risk:
-            out.append(Alarm(code=f"{src}.seal", message="No infusate to the pump seal for over 30 s: clot building in the pump housing. Restore infusate; plan a pump change if flow keeps falling.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code=f"{src}.seal", message="No infusate flow for over 30 s.", priority=AlarmPriority.HIGH, source=src))
         if self.limb_nirs < 50.0:
             pri = AlarmPriority.HIGH if self.limb_nirs < 40.0 else AlarmPriority.MEDIUM
-            out.append(Alarm(code=f"{src}.limb_ischemia", message=f"Cannulated leg NIRS {self.limb_nirs:.0f}%: limb ischaemia below the arterial cannula. Check pulses / Doppler, place a distal perfusion catheter.", priority=pri, source=src))
+            out.append(Alarm(code=f"{src}.limb_ischemia", message=f"Cannulated leg NIRS {self.limb_nirs:.0f}%.", priority=pri, source=src))
         return out
 
     def status(self, pre_sat: float | None = None, post_sat: float | None = None) -> TemporaryVADStatus:

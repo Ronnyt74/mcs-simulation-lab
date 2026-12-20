@@ -53,14 +53,14 @@ from app.models.commands import (
 )
 from app.engine.labs_and_oxygenation import PANEL_LABEL, TURNAROUND_S
 from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, TelemetryFrame
-from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor, Channel, EntryKind
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, ECHO_REPORT, Actor, Channel, EntryKind
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
 
 from .describe import DRUG_LABEL, FLUID_LABEL, fdo2_pct, fmt_rate
 from .guardrails import has_alarm, review
 
-ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai"]
+ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai", "report"]
 DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin"]
 LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport", "cardiac_output_study"]
 BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
@@ -154,6 +154,8 @@ class ToolResult:
             "refused": "NOT executed. Tell the team:",
             "info": "Report this result in at most two short sentences:",
             "not_ai": "NOT executed, a human team member holds this role. Tell the team:",
+            "report": "The official report is now posted for the team to review. Do NOT read it out or summarise it; "
+                      "at most say the report is up. For your own reference only:",
         }[self.status]
         return f"{hint} {self.speech}"
 
@@ -614,7 +616,8 @@ class ToolBridge:
                 if hm.ramp is not None and hm.ramp.state == "running":
                     extra += f" Ramp step {hm.ramp.step} of {hm.ramp.steps} at {hm.ramp.target_rpm:.0f} RPM."
             text = f"Echo: {av}, LV {size} and {function}.{extra}"
-            return await self._say("result", ToolResult("info", owner, text.strip()))
+            # The official read is posted for the team; no teammate reads it aloud.
+            return await self._say("result", ToolResult("report", ECHO_REPORT, text.strip()))
         if type == "renal_check":
             return await self._say("result", ToolResult("info", owner, renal_summary(frame)))
         # circuit_check

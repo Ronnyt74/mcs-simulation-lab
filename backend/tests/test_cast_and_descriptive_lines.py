@@ -159,3 +159,34 @@ def test_bedside_teammates_do_not_report_echo_findings() -> None:
                     walk(v)
         walk(json.loads(path.read_text()))
     assert not bad, bad
+
+
+def test_alarm_messages_name_the_alarm_without_suggesting_a_fix() -> None:
+    import ast
+
+    advice = re.compile(r"\b(consider|check|reduce|give|replace|reconnect|restore|reposition|escalate|assess|evaluate|plan|"
+                        r"remove|clamp,|de-air|change the|raise|lower|connect to|risk|will clot|look for)\b", re.I)
+    bad = []
+    for path in (Path(__file__).resolve().parents[1] / "app" / "engine").rglob("*.py"):
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.keyword) and node.arg == "message":
+                text = ast.unparse(node.value)
+                if advice.search(text):
+                    bad.append((path.name, text))
+    assert not bad, bad
+
+
+def test_imaging_reports_are_posted_not_spoken() -> None:
+    import asyncio
+
+    from app.ai.agent_core import CareTeamAgent, LocalRoomPort
+    from app.models.timeline import Actor
+
+    room = SimRunner("report-room", "preset_va_ecmo_lv_distension")
+    room.scenario_runner.run(20.0)
+    room.last_frame = room.sim.frame()
+    asyncio.run(CareTeamAgent(LocalRoomPort(room)).handle("let's get an echo", Actor(name="Dr T", role="attending")))
+    echo = [e for e in room.timeline if e.text.startswith("Echo:")]
+    assert echo and all(e.actor.kind == "system" and e.actor.name == "Echo report" for e in echo)
+    assert any(d["type"] == "tee" for d in room.events.diagnostics)  # still counts for the debrief

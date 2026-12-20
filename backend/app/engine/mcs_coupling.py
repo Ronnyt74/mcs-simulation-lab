@@ -1266,11 +1266,11 @@ class MCSSimulation:
             if h.lv_stasis:
                 if self.lv_device_flow_lpm >= 1.0:
                     # A running Impella/LVAD washes the LV; the residual concern is aortic root stasis.
-                    out.append(Alarm(code="patient.av_closed_vented", message="Aortic valve closed on LV device support: watch aortic root stasis, consider allowing some ejection.", priority=AlarmPriority.ADVISORY, source="patient"))
+                    out.append(Alarm(code="patient.av_closed_vented", message="Aortic valve not opening on LV device support.", priority=AlarmPriority.ADVISORY, source="patient"))
                 else:
-                    out.append(Alarm(code="patient.av_closed", message="Aortic valve not opening: LV stasis / thrombus risk. Consider LV venting.", priority=AlarmPriority.HIGH, source="patient"))
+                    out.append(Alarm(code="patient.av_closed", message="Aortic valve not opening.", priority=AlarmPriority.HIGH, source="patient"))
             if h.pcwp > 25.0:
-                out.append(Alarm(code="patient.pcwp_high", message=f"PCWP {h.pcwp:.0f} mmHg: pulmonary oedema risk.", priority=AlarmPriority.MEDIUM, source="patient"))
+                out.append(Alarm(code="patient.pcwp_high", message=f"PCWP {h.pcwp:.0f} mmHg.", priority=AlarmPriority.MEDIUM, source="patient"))
         if self.gas.spo2_upper < 0.88:
             out.append(Alarm(code="patient.spo2_low", message=f"Right radial SpO2 {self.gas.spo2_upper * 100:.0f}%", priority=AlarmPriority.HIGH, source="patient"))
         if h is not None:
@@ -1286,7 +1286,7 @@ class MCSSimulation:
         if self.crrt is not None and self.crrt.state != "stopped":
             out.extend(self.crrt.alarms())
         if h is not None and self.renal.urine_ml_h is not None and self.renal.urine_ml_h / max(self.labs.weight_kg, 1.0) < 0.3:
-            out.append(Alarm(code="patient.oliguria", message=f"Urine output {self.renal.urine_ml_h:.0f} mL/h (< 0.3 mL/kg/h): oliguria.", priority=AlarmPriority.ADVISORY, source="patient"))
+            out.append(Alarm(code="patient.oliguria", message=f"Urine output {self.renal.urine_ml_h:.0f} mL/h.", priority=AlarmPriority.ADVISORY, source="patient"))
         out.extend(self.ventilator_alarms())
         return out
 

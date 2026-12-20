@@ -701,6 +701,8 @@ async def entrypoint(ctx: Any) -> None:  # livekit.agents.JobContext
         kind: EntryKind = "readback" if last and last.status == "done" else "clarify" if last else "speech"
         if last and last.status == "info":
             kind = "result"
+        if last and last.status == "report":  # imaging report is posted, not spoken: anything said is the RN's aside
+            actor, kind = AI_NURSE, "speech"
         bridge.last = None
         asyncio.create_task(port.log(kind, actor, text, "ai"))
 

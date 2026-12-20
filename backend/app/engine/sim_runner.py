@@ -37,6 +37,7 @@ from app.models.timeline import (
     AI_NURSE,
     AI_PERFUSIONIST,
     AI_RT,
+    RADIOLOGY_REPORT,
     SYSTEM_ACTOR,
     Actor,
     Channel,
@@ -291,8 +292,8 @@ class SimRunner:
             if sid in self._cxr_announced or ready > sim.time:
                 continue
             self._cxr_announced.add(sid)
-            actor = AI_NURSE if self.ai_covers(AI_NURSE) else SYSTEM_ACTOR
-            self.record("result", actor, f"CXR #{sid}: " + " ".join(findings.impression[:3]), "ai" if actor is AI_NURSE else "scenario")
+            # Official radiology read, posted for the team to review (not read out by a teammate).
+            self.record("result", RADIOLOGY_REPORT, f"CXR #{sid} report: " + " ".join(findings.impression[:3]), "scenario")
 
     def _announce_ecg(self) -> None:
         """A printed 12-lead lands on the timeline with rhythm and rate only: the team reads the tracing.

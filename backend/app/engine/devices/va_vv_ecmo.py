@@ -696,18 +696,18 @@ class ECMOCircuit:
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
         if self.mode is ECMOMode.VA and self.mean_flow < -1.0:
-            out.append(Alarm(code="ecmo.retrograde_flow", message="Retrograde flow: RPM too low for arterial pressure. Clamp or increase RPM.", priority=AlarmPriority.HIGH, source="ecmo"))
+            out.append(Alarm(code="ecmo.retrograde_flow", message="Retrograde flow.", priority=AlarmPriority.HIGH, source="ecmo"))
         if self.min_drainage_fraction < 0.8 or self.mean_inlet < -100.0:
-            out.append(Alarm(code="ecmo.low_venous_pressure", message="Low drainage pressure / line chatter: check volume status and cannula.", priority=AlarmPriority.MEDIUM, source="ecmo"))
+            out.append(Alarm(code="ecmo.low_venous_pressure", message="Low drainage pressure / line chatter.", priority=AlarmPriority.MEDIUM, source="ecmo"))
         if self.transmembrane_pressure > 50.0:
-            out.append(Alarm(code="ecmo.high_delta_p", message=f"Transmembrane pressure {self.transmembrane_pressure:.0f} mmHg: membrane clotting.", priority=AlarmPriority.MEDIUM, source="ecmo"))
+            out.append(Alarm(code="ecmo.high_delta_p", message=f"Transmembrane pressure {self.transmembrane_pressure:.0f} mmHg.", priority=AlarmPriority.MEDIUM, source="ecmo"))
         if self.air_in_circuit:
-            out.append(Alarm(code="ecmo.air", message="Air in the circuit: pump de-primed, flow stopped. Clamp, de-air, restart.", priority=AlarmPriority.HIGH, source="ecmo"))
+            out.append(Alarm(code="ecmo.air", message="Air in the circuit: flow stopped.", priority=AlarmPriority.HIGH, source="ecmo"))
         if self.exchange_remaining_s > 0.0:
             what = "Second oxygenator being spliced in" if self._exchange_kind == "splice" else "Oxygenator exchange in progress"
             out.append(Alarm(code="ecmo.oxygenator_exchange", message=f"{what}: off pump {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source="ecmo"))
         if self.limb_nirs is not None and self.limb_nirs < 45.0:
-            out.append(Alarm(code="ecmo.limb_ischemia", message=f"Cannulated limb NIRS {self.limb_nirs:.0f}%: check distal perfusion cannula.", priority=AlarmPriority.MEDIUM, source="ecmo"))
+            out.append(Alarm(code="ecmo.limb_ischemia", message=f"Cannulated limb NIRS {self.limb_nirs:.0f}%.", priority=AlarmPriority.MEDIUM, source="ecmo"))
         if not self.clamped and 0.0 <= self.flow_lpm < 1.0 and not self.air_in_circuit and self.exchange_remaining_s <= 0.0:
             out.append(Alarm(code="ecmo.low_flow", message="ECMO flow below 1 L/min.", priority=AlarmPriority.ADVISORY, source="ecmo"))
         return out

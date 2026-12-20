@@ -37,6 +37,9 @@ SYSTEM_ACTOR = Actor(name="Simulator", role="system", kind="system")
 AI_PERFUSIONIST = Actor(name="AI Perfusionist", role="ai_perfusionist", kind="ai")
 AI_NURSE = Actor(name="AI Bedside RN", role="ai_nurse", kind="ai")
 AI_RT = Actor(name="AI Respiratory Therapist", role="ai_rt", kind="ai")
+# Official imaging reports: posted for the team to read, never spoken by a teammate.
+ECHO_REPORT = Actor(name="Echo report", role="system", kind="system")
+RADIOLOGY_REPORT = Actor(name="Radiology report", role="system", kind="system")
 
 
 class TimelineEntry(_Frozen):

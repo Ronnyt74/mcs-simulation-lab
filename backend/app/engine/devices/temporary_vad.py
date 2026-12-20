@@ -294,27 +294,26 @@ class TemporaryVAD:
         out: list[Alarm] = []
         src = self.tag
         if not self.powered and not self.hand_crank:
-            out.append(Alarm(code=f"{src}.power_failure", message=f"{self.label} stopped (power failure): backflow through the pump. Restore power or hand crank now, clamp if neither.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code=f"{src}.power_failure", message=f"{self.label} stopped: power failure.", priority=AlarmPriority.HIGH, source=src))
         elif self.hand_crank:
-            out.append(Alarm(code=f"{src}.hand_crank", message=f"{self.label} on hand crank: restore console power.", priority=AlarmPriority.MEDIUM, source=src))
+            out.append(Alarm(code=f"{src}.hand_crank", message=f"{self.label} on hand crank: no console power.", priority=AlarmPriority.MEDIUM, source=src))
         if self.chatter:
-            where = "right atrium" if self.inflow_site == "ra" else ("left atrium" if self.inflow_site == "la" else "LV")
-            out.append(Alarm(code=f"{src}.suction", message=f"{self.label} inlet suction / line chatter: {where} underfilled. Reduce speed, give volume, look for bleeding or tamponade.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code=f"{src}.suction", message=f"{self.label} inlet suction / line chatter.", priority=AlarmPriority.HIGH, source=src))
         if self.mean_inlet_pressure < -50.0 and not self.chatter:
-            out.append(Alarm(code=f"{src}.inlet_pressure_low", message=f"{self.label} inlet pressure {self.mean_inlet_pressure:.0f} mmHg: preload limited.", priority=AlarmPriority.MEDIUM, source=src))
+            out.append(Alarm(code=f"{src}.inlet_pressure_low", message=f"{self.label} inlet pressure {self.mean_inlet_pressure:.0f} mmHg.", priority=AlarmPriority.MEDIUM, source=src))
         if self.powered and self.flow_lpm < self.low_flow_alarm_lpm:
             out.append(Alarm(code=f"{src}.low_flow", message=f"{self.label} flow {self.flow_lpm:.1f} L/min below alarm limit {self.low_flow_alarm_lpm:g}.", priority=AlarmPriority.MEDIUM, source=src))
         if self.position == "outlet_in_rv":
-            out.append(Alarm(code=f"{src}.position", message="RVAD outflow not in the PA (fallen back into the RV): check cannula depth on imaging and reposition.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code=f"{src}.position", message="RVAD outflow position alarm.", priority=AlarmPriority.HIGH, source=src))
         if self.oxygenator:
             if self.exchange_remaining_s > 0.0:
                 out.append(Alarm(code=f"{src}.oxygenator_exchange", message=f"{self.short} oxygenator exchange in progress: pump off {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source=src))
             elif self.transmembrane_pressure > 50.0:
-                out.append(Alarm(code=f"{src}.high_delta_p", message=f"{self.short} oxygenator gradient {self.transmembrane_pressure:.0f} mmHg: membrane clotting, gas transfer falling. Plan an oxygenator exchange.", priority=AlarmPriority.MEDIUM, source=src))
+                out.append(Alarm(code=f"{src}.high_delta_p", message=f"{self.short} oxygenator gradient {self.transmembrane_pressure:.0f} mmHg.", priority=AlarmPriority.MEDIUM, source=src))
             if self.sweep_lpm < 0.2 and self.flow_lpm > 0.5 and self.exchange_remaining_s <= 0.0:
-                out.append(Alarm(code=f"{src}.sweep_off", message=f"{self.short} oxygenator sweep off: no O2 added or CO2 removed. Check gas line and blender.", priority=AlarmPriority.HIGH, source=src))
+                out.append(Alarm(code=f"{src}.sweep_off", message=f"{self.short} oxygenator sweep off.", priority=AlarmPriority.HIGH, source=src))
         if self.thrombus >= 0.3:
-            out.append(Alarm(code=f"{src}.circuit_thrombus", message=f"{self.label} flow falling at constant speed: inspect circuit for thrombus, check anticoagulation.", priority=AlarmPriority.MEDIUM, source=src))
+            out.append(Alarm(code=f"{src}.circuit_thrombus", message=f"{self.label} flow falling at constant speed.", priority=AlarmPriority.MEDIUM, source=src))
         return out
 
     def status(self, pre_sat: float | None = None, post_sat: float | None = None) -> TemporaryVADStatus:

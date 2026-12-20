@@ -337,17 +337,17 @@ class HeartMate3:
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
         if not self.driveline_connected:
-            out.append(Alarm(code="hm3.driveline_disconnected", message="Driveline disconnected: pump stopped. Reconnect the driveline now.", priority=AlarmPriority.HIGH, source="heartmate3"))
+            out.append(Alarm(code="hm3.driveline_disconnected", message="Driveline disconnected: pump stopped.", priority=AlarmPriority.HIGH, source="heartmate3"))
         if self.flow_lpm < self.low_flow_threshold:
-            out.append(Alarm(code="hm3.low_flow", message=f"LVAD low flow (<{self.low_flow_threshold:g} L/min): assess volume, RV, tamponade, graft.", priority=AlarmPriority.HIGH, source="heartmate3"))
+            out.append(Alarm(code="hm3.low_flow", message=f"LVAD low flow (<{self.low_flow_threshold:g} L/min).", priority=AlarmPriority.HIGH, source="heartmate3"))
         if self.pi_event:
-            out.append(Alarm(code="hm3.pi_event", message="PI event: pulsatility changed abruptly; check volume status and for suction.", priority=AlarmPriority.ADVISORY, source="heartmate3"))
+            out.append(Alarm(code="hm3.pi_event", message="PI event.", priority=AlarmPriority.ADVISORY, source="heartmate3"))
         if self.power_source == "batteries" and self.battery_pct < 15.0:
-            out.append(Alarm(code="hm3.low_battery", message=f"Low battery {self.battery_pct:.0f}%: connect to mains power.", priority=AlarmPriority.MEDIUM, source="heartmate3"))
+            out.append(Alarm(code="hm3.low_battery", message=f"Low battery {self.battery_pct:.0f}%.", priority=AlarmPriority.MEDIUM, source="heartmate3"))
         if self._suction_latched or self.in_suction_response:
             out.append(Alarm(code="hm3.suction", message="Suction event: speed dropped to low speed limit.", priority=AlarmPriority.MEDIUM, source="heartmate3"))
         if self.mean_power > 7.0:
-            out.append(Alarm(code="hm3.high_power", message=f"High pump power {self.mean_power:.1f} W: evaluate for pump thrombosis.", priority=AlarmPriority.MEDIUM, source="heartmate3"))
+            out.append(Alarm(code="hm3.high_power", message=f"High pump power {self.mean_power:.1f} W.", priority=AlarmPriority.MEDIUM, source="heartmate3"))
         return out
 
     def status(self) -> HeartMate3Status:

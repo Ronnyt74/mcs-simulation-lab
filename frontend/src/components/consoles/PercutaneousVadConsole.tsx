@@ -88,7 +88,7 @@ export default function PercutaneousVadConsole() {
             <button disabled={!connected} onClick={() => setVad("lvad", { restore_power: true })} className="rounded border border-white/30 px-2 py-1 hover:bg-white/10">Restore console power</button>
           )}
           <button disabled={!connected || pc.inflow_position === "la" || !!pc.reposition_remaining_s}
-            onClick={() => confirm("Readvance the transseptal cannula into the left atrium under TEE / fluoroscopy (about 90 s)? Turn the pump down first to limit the shunt.", () => setVad("lvad", { reposition: true }))}
+            onClick={() => confirm("Readvance the transseptal cannula into the left atrium under TEE / fluoroscopy (about 90 s)?", () => setVad("lvad", { reposition: true }))}
             className="rounded border border-white/25 px-2 py-1 hover:bg-white/10 disabled:opacity-40">
             Reposition transseptal cannula (TEE / fluoro)
           </button>

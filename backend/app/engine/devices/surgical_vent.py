@@ -227,12 +227,12 @@ class SurgicalVent:
             out.append(Alarm(code="lv_vent.revision", message=f"Vent line being revised, vent clamped {self.revision_remaining_s:.0f} s.", priority=AlarmPriority.MEDIUM, source="lv_vent"))
             return out
         if self.suction:
-            out.append(Alarm(code="lv_vent.suction", message="Vent suction: chamber collapsed on the vent, erratic vent flow. Reduce vent flow (partly clamp) or give volume.", priority=AlarmPriority.HIGH, source="lv_vent"))
+            out.append(Alarm(code="lv_vent.suction", message="Vent suction: erratic vent flow.", priority=AlarmPriority.HIGH, source="lv_vent"))
         elif pump_running and self.open_pct > 0.0 and self.flow_lpm < LOW_FLOW_ALARM_LPM:
-            msg = "Low vent flow: check the vent line for clot or a kink." if self.thrombus > 0.2 else "Low vent flow."
+            msg = "Low vent flow."
             out.append(Alarm(code="lv_vent.low_flow", message=msg, priority=AlarmPriority.MEDIUM, source="lv_vent"))
         if self.open_pct <= 0.0:
-            out.append(Alarm(code="lv_vent.clamped", message="Vent line clamped: stagnant line will clot.", priority=AlarmPriority.ADVISORY, source="lv_vent"))
+            out.append(Alarm(code="lv_vent.clamped", message="Vent line clamped.", priority=AlarmPriority.ADVISORY, source="lv_vent"))
         return out
 
     def status(self) -> SurgicalVentStatus:
