@@ -33,6 +33,7 @@ from app.models.commands import (
     StartCRRT,
     Command,
     AdjustCannula,
+    ChangeCannula,
     DrawABG,
     EcmoCircuitAction,
     InsertLVVent,
@@ -57,7 +58,7 @@ from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, ECHO_REPORT, A
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
 
-from .describe import DRUG_LABEL, FLUID_LABEL, fdo2_pct, fmt_rate
+from .describe import DRUG_LABEL, FLUID_LABEL, describe_cannula_change, fdo2_pct, fmt_rate
 from .guardrails import has_alarm, review
 
 ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai", "report"]
@@ -93,6 +94,7 @@ TOOL_OWNER: dict[str, Actor] = {
     "transfuse_blood_product": AI_NURSE,
     "inspect_ecmo_circuit": AI_PERFUSIONIST,
     "adjust_cannula_position": AI_PERFUSIONIST,
+    "change_cannula": AI_PERFUSIONIST,
     "ecmo_circuit_procedure": AI_PERFUSIONIST,
     "adjust_temporary_vad": AI_PERFUSIONIST,
     "manage_lv_vent": AI_PERFUSIONIST,
@@ -738,6 +740,31 @@ class ToolBridge:
             readback = f"{'Advancing' if action == 'advance_2cm' else 'Pulling back'} the {which} cannula 2 centimetres under echo."
         return await self._run("adjust_cannula_position", args, [cmd], readback, confirmed, owner)
 
+    async def change_cannula(
+        self,
+        action: Literal["exchange", "add", "remove", "cancel"],
+        cannula: Literal["drainage", "return", "second_drainage", "dual_lumen", "dpc"] = "drainage",
+        site: str | None = None,
+        size_fr: float | None = None,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        """Perfusion with the physician: exchange a drainage / return / dual-lumen cannula (size and/or site), add or
+        remove a second drainage cannula or the DPC, or stop a procedure before its switch-over."""
+        owner = TOOL_OWNER["change_cannula"]
+        args = {"action": action, "cannula": cannula, "site": site, "size_fr": size_fr}
+        try:
+            cmd = ChangeCannula(action=action, cannula=cannula, site=site, size_fr=size_fr)  # type: ignore[arg-type]
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        said = describe_cannula_change(cmd).removesuffix(" ordered")
+        if action == "cancel":
+            readback = "Stopping the cannula procedure before the switch-over."
+        elif cannula == "dpc" or action == "remove":
+            readback = said + "."
+        else:
+            readback = f"{said}. The lines get clamped for the switch-over; I'll call it when we clamp and when flow is back."
+        return await self._run("change_cannula", args, [cmd], readback, confirmed, owner)
+
     async def ecmo_circuit_procedure(
         self, action: Literal["exchange_oxygenator", "deair_circuit", "add_parallel_oxygenator", "remove_parallel_oxygenator"], confirmed: bool = False
     ) -> ToolResult:
@@ -1114,7 +1141,15 @@ def circuit_summary(frame: TelemetryFrame) -> str:
              + (f" ({c.drainage.depth_offset_cm:+.0f} cm)" if c.drainage.depth_offset_cm else "")
              + f"; {c.ret.size_fr:.0f} French {c.ret.site.lower()} return, tip at {c.ret.tip}"
              + (f" ({c.ret.depth_offset_cm:+.0f} cm)" if c.ret.depth_offset_cm else "") + "."]
-    if c.tip_separation_cm is not None:
+    if c.configuration == "VV_Dual_Lumen":
+        parts = [f"Cannulae: {c.drainage.size_fr:.0f} French dual-lumen right internal jugular cannula, drainage tip at {c.drainage.tip}"
+                 + (f" ({c.drainage.depth_offset_cm:+.0f} cm)" if c.drainage.depth_offset_cm else "") + "."]
+    if c.drainage2 is not None:
+        parts.append(f"Second drainage cannula {c.drainage2.size_fr:.0f} French {c.drainage2.site.lower()}, tip at {c.drainage2.tip}.")
+    if c.procedure is not None:
+        phase = "lines clamped, off pump" if c.procedure.phase == "off_pump" else "placing it, pump running"
+        parts.append(f"{c.procedure.label}: {phase}, {c.procedure.remaining_s:.0f} s to go.")
+    if c.tip_separation_cm is not None and c.configuration != "VV_Dual_Lumen":
         parts.append(f"Tips about {c.tip_separation_cm:.0f} cm apart.")
     if c.dpc is not None:
         parts.append(f"Distal perfusion cannula {c.dpc.size_fr:.0f} French, {'flowing' if c.dpc.patent else 'NOT flowing'}.")
@@ -1405,6 +1440,11 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
     "manage_lv_vent": {
         "description": "Perfusionist. Surgical LV vent on VA-ECMO (LV apex, RSPV to LV, LA or PA) joined to the venous line: titrate the vent clamp open_pct (0 = clamped), flush the vent line (early clot), revise (surgeon redoes an occluded line, ~60 s clamped), or insert_site to call the surgeon to place one.",
         "parameters": {"open_pct": "number 0-100", "action": "flush|revise", "insert_site": "lv_apex|rspv_lv|la|pa", "confirmed": "boolean"},
+    },
+    "change_cannula": {
+        "description": "Perfusionist with the physician (imaging at the bedside). exchange a drainage, return or dual_lumen cannula for another size_fr and/or site (same site = over a wire, about 90 s off pump; new site = placed with the pump running, then about 40 s off pump; ascending aorta needs a sternotomy). On VV the return site sets the configuration: rij = femoral-jugular, l_fem_vein = femoro-femoral; dual_lumen converts to a right IJ dual-lumen cannula (20-32 Fr). add/remove a second_drainage cannula (Y onto the venous line, about 30 s off pump) or the dpc. cancel stops a procedure before the switch-over. Sizes: drainage 19-29, second drainage 15-25, arterial return 15-24, venous return 17-25 Fr.",
+        "parameters": {"action": "exchange|add|remove|cancel", "cannula": "drainage|return|second_drainage|dual_lumen|dpc",
+                       "site": "r_fem_vein|l_fem_vein|rij|ra|l_fem_art|r_fem_art|r_axillary|aorta (optional)", "size_fr": "number (optional)", "confirmed": "boolean"},
     },
     "ecmo_circuit_procedure": {
         "description": "Perfusionist. exchange_oxygenator (about 45 s off pump), deair_circuit after an air lock, add_parallel_oxygenator (about 30 s off pump; helps only when flow exceeds one oxygenator's rated flow) or remove_parallel_oxygenator.",

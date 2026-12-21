@@ -256,6 +256,9 @@ class SimRunner:
                 self.record("scenario", SYSTEM_ACTOR, ev.note, "scenario", cmd)
             if ev.callout:
                 self.record("speech", callout_actor(ev.callout_role), ev.callout, "ai", unprompted=True)
+        while self.sim.cannula_events:
+            actor = AI_PERFUSIONIST if self.ai_covers(AI_PERFUSIONIST) else SYSTEM_ACTOR
+            self.record("result", actor, self.sim.cannula_events.pop(0), "ai" if actor is AI_PERFUSIONIST else "scenario")
         self._announce_lab_results()
         self._announce_cxr()
         self._announce_ecg()

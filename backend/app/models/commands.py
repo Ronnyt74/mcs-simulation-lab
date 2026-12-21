@@ -53,6 +53,26 @@ class AdjustCannula(_Cmd):
         return self
 
 
+class ChangeCannula(_Cmd):
+    """Change the ECMO cannula configuration during a case (physician with perfusion, under imaging).
+
+    exchange: a drainage, return or dual-lumen cannula for another size and/or site. Same site goes over a wire with
+    the lines clamped (~90 s off pump); a new site is placed with the pump running, then the circuit is switched over
+    (~40 s off pump; ascending aorta ~60 s after a sternotomy). On VV the return site sets the configuration (right IJ =
+    femoral-jugular, left femoral vein = femoro-femoral); dual_lumen converts to / resizes a right IJ dual-lumen cannula.
+    add / remove: a second drainage cannula joined with a Y (~30 s off pump), or the distal perfusion cannula.
+    cancel: stop a procedure that has not reached the switch-over yet."""
+
+    type: Literal["change_cannula"] = "change_cannula"
+    action: Literal["exchange", "add", "remove", "cancel"]
+    cannula: Literal["drainage", "return", "second_drainage", "dual_lumen", "dpc"] = "drainage"
+    site: Literal["r_fem_vein", "l_fem_vein", "rij", "ra", "l_fem_art", "r_fem_art", "r_axillary", "aorta"] | None = Field(
+        default=None, description="New site; omit to keep the current one (exchange over a wire)."
+    )
+    size_fr: float | None = Field(default=None, ge=6, le=32, description="New size in French; omit to keep the current size.")
+    with_dpc: bool = Field(default=True, description="New femoral arterial site: place a distal perfusion cannula with it.")
+
+
 class EcmoCircuitAction(_Cmd):
     """Circuit procedures: emergency oxygenator exchange (~45 s off pump), de-air after an air lock, splice a second
     oxygenator in parallel (~30 s off pump; each then carries half the flow) or take the parallel one out, or trace the
@@ -488,6 +508,7 @@ Command = Annotated[
     SetECMO
     | InitiateECMO
     | AdjustCannula
+    | ChangeCannula
     | EcmoCircuitAction
     | SetImpella
     | SetImpellaPurge

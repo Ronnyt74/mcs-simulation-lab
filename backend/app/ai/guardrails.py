@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import ConnectPacemaker, PacemakerAction, SetPacemaker, AdministerBolus, AdministerDiuretic, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, EcmoCircuitAction, SetLVVent
+from app.models.commands import ConnectPacemaker, PacemakerAction, SetPacemaker, AdministerBolus, AdministerDiuretic, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, ChangeCannula, EcmoCircuitAction, SetLVVent
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
@@ -221,6 +221,16 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 return Concern("confirm", "Moving the arterial return cannula needs imaging and the physician at the groin. Confirm?")
             if cmd.cannula != "dpc":
                 return Concern("confirm", f"{'Advancing' if cmd.action == 'advance_2cm' else 'Pulling back'} the {'drainage' if cmd.cannula == 'venous' else 'return'} cannula 2 cm under echo guidance. Confirm, and is someone holding the image?")
+        case ChangeCannula():
+            e = frame.ecmo if frame else None
+            if e is None:
+                return Concern("refuse", "There is no ECMO circuit on this patient.")
+            if cmd.action == "cancel":
+                return None
+            if cmd.cannula == "dpc" or (cmd.cannula == "second_drainage" and cmd.action == "remove"):
+                return Concern("confirm", "Confirm the cannula change, with the physician at the bedside?")
+            return Concern("confirm", "That cannula change clamps the circuit for the switch-over, off pump for a while. "
+                                      "Physician, imaging and blood at the bedside? Confirm.")
         case EcmoCircuitAction():
             if cmd.action == "exchange_oxygenator":
                 return Concern("confirm", "An oxygenator exchange takes the patient off pump for about 45 seconds. Ventilator and pressors ready? Confirm.")

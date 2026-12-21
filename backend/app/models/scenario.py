@@ -102,23 +102,30 @@ class DPCSpec(_Strict):
 
 
 class CannulaConfig(_Strict):
-    """Cannula set. Drainage 19-29 Fr; return 15-21 Fr arterial (VA) or 17-23 Fr venous (VV).
+    """Cannula set. Drainage 19-29 Fr; return 15-24 Fr arterial (VA) or 17-25 Fr venous (VV); dual-lumen VV 20-32 Fr
+    (give the same cannula as drainage and ret); optional second drainage 15-25 Fr.
     Resistance scales with size^-4, so an undersized drainage cannula caps flow (chatter, very negative P_ven)."""
 
-    configuration: Literal["VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Dual_Lumen"]
+    configuration: Literal["VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Fem_Fem", "VV_Dual_Lumen"]
     drainage: CannulaSpec
     ret: CannulaSpec = Field(description="Return cannula.")
+    drainage2: CannulaSpec | None = Field(default=None, description="Optional second drainage cannula (e.g. right IJ) joined with a Y.")
     distal_perfusion: DPCSpec | None = Field(default=None, description="Femoral VA only: distal perfusion cannula to the cannulated leg.")
     tip_separation_cm: float | None = Field(default=None, ge=0, le=30, description="VV only: drainage-to-return tip distance (>= 10 cm limits recirculation).")
 
     @model_validator(mode="after")
     def _sizes(self) -> CannulaConfig:
-        if not 19 <= self.drainage.size_fr <= 29:
+        if self.configuration == "VV_Dual_Lumen":
+            if not 20 <= self.drainage.size_fr <= 32:
+                raise ValueError("dual-lumen cannula must be 20-32 Fr")
+        elif not 19 <= self.drainage.size_fr <= 29:
             raise ValueError("drainage cannula must be 19-29 Fr")
         venous_return = self.configuration.startswith("VV")
-        lo, hi = (17, 23) if venous_return else (15, 21)
+        lo, hi = (17, 25) if venous_return else (15, 24)
         if self.configuration != "VV_Dual_Lumen" and not lo <= self.ret.size_fr <= hi:
             raise ValueError(f"{'venous' if venous_return else 'arterial'} return cannula must be {lo}-{hi} Fr")
+        if self.drainage2 is not None and not 15 <= self.drainage2.size_fr <= 25:
+            raise ValueError("second drainage cannula must be 15-25 Fr")
         if self.distal_perfusion is not None and self.configuration not in ("VA_Femoral", "V_AV_Hybrid"):
             raise ValueError("a distal perfusion cannula belongs to femoral arterial cannulation")
         return self

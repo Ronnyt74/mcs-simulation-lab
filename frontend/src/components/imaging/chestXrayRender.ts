@@ -662,6 +662,21 @@ function devices(ctx: Ctx, list: CXRDevice[], g: Geo) {
         marker(ctx, [421, tip], 14, 8);
         break;
       }
+      case "ecmo_return_fem": {
+        // left femoral venous return threaded up the IVC, tip in the right atrium
+        const tip = Math.max(420, 600 - pc(dv.offset_cm ?? 0));
+        tube(ctx, [[452, FILM_H], [440, 960], [424, 860], [414, 740], [410, tip]], 21, 110, true);
+        marker(ctx, [410, tip], 14, 8);
+        break;
+      }
+      case "ecmo_drainage_fem2":
+        tube(ctx, [[452, FILM_H], [440, 960], [430, 900]], 21, 100, true);
+        marker(ctx, [430, 900], 14, 8);
+        break;
+      case "ecmo_drainage_ij":
+        tube(ctx, [...IJ_R, [421, 430]], 19, 105, true);
+        marker(ctx, [421, 430], 12, 8);
+        break;
       case "ecmo_dual_lumen": {
         const off = pc(dv.offset_cm ?? 0);
         tube(ctx, [...IJ_R, [420, 520], [416, 700], [418, 880 + off]], 23, 115, true);
