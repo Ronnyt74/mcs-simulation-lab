@@ -628,11 +628,7 @@ class ToolBridge:
         if e is None and support:
             return await self._say("result", ToolResult("info", owner, support))
         if e is not None:
-            text = (
-                f"Circuit's running {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres, venous pressure {e.p_ven:.0f}. "
-                f"Delta-P is {e.transmembrane_pressure:.0f}, sats {_pct(frame.oxygenation.pre_oxygenator_saturation)} going in and "
-                f"{_pct(frame.oxygenation.post_oxygenator_saturation)} coming out, sweep {e.sweep_lpm:g} on {fdo2_pct(e.fio2)}."
-            )
+            text = circuit_check_line(frame)
             if e.oxygenator_count >= 2:
                 text += f" Two oxygenators in parallel, about {e.flow_per_oxygenator_lpm:.1f} litres through each."
             elif e.flow_lpm > e.rated_flow_lpm:
@@ -1068,8 +1064,30 @@ def vent_context(frame: TelemetryFrame) -> str:
     return f" That's on {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%{mv}."
 
 
+def circuit_check_line(frame: TelemetryFrame) -> str:
+    """Perfusionist's circuit check, said like a person: the three core numbers, then only what's out of the
+    usual range (described, not interpreted), else that the rest is unremarkable. Starts with "Circuit's"."""
+    e, o = frame.ecmo, frame.oxygenation
+    assert e is not None
+    text = f"Circuit's running {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres, venous pressure {e.p_ven:.0f}."
+    pre, post = o.pre_oxygenator_saturation, o.post_oxygenator_saturation
+    notes = []
+    if e.transmembrane_pressure > 40:
+        notes.append(f"delta-P is up at {e.transmembrane_pressure:.0f}")
+    if pre is not None and (pre > 0.80 or pre < 0.60):
+        notes.append(f"sats going in are {_pct(pre)}")
+    if post is not None and post < 0.95:
+        notes.append(f"only {_pct(post)} coming out of the oxygenator")
+    if notes:
+        text += " " + _cap(notes[0]) + (", " + ", ".join(notes[1:-1]) if len(notes) > 2 else "") + (f" and {notes[-1]}" if len(notes) > 1 else "") + "."
+    else:
+        text += f" Delta-P {e.transmembrane_pressure:.0f}, gases across the oxygenator look normal."
+    return text
+
+
 def ventilator_summary(frame: TelemetryFrame) -> str:
-    """RN / RT spoken ventilator readout (starts with "Vent's" for the debrief), said the way an RT talks."""
+    """RN / RT spoken ventilator readout (starts with "Vent's" for the debrief): settings, peak and plateau,
+    then only the mechanics that are out of the usual range, the way an RT reports at the bedside."""
     v = frame.ventilator
     assert v is not None
     if not v.intubated:
@@ -1078,15 +1096,24 @@ def ventilator_summary(frame: TelemetryFrame) -> str:
         return "Vent's disconnected from the tube, no exhaled volume."
     setting = f"volume control {v.set_tidal_volume_ml}" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
     f = lambda x, d=0: "n/a" if x is None else f"{x:.{d}f}"  # noqa: E731
-    text = (f"Vent's on {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. "
-            f"Peaks are {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}, so a driving pressure of {f(v.driving_pressure)}. "
-            f"Getting {f(v.exhaled_tidal_volume_ml)} back, minute ventilation {f(v.minute_ventilation_lpm, 1)}. "
-            f"Compliance {f(v.static_compliance)}")
-    if v.resistance is not None:
-        text += f", resistance {f(v.resistance)}"
-    text += "."
+    text = f"Vent's on {setting}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. Peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
+    notes = []
+    if v.driving_pressure is not None and v.driving_pressure > 15:
+        notes.append(f"driving pressure {f(v.driving_pressure)}")
+    if v.exhaled_tidal_volume_ml is not None and v.mode == "VC" and v.exhaled_tidal_volume_ml < 0.85 * v.set_tidal_volume_ml:
+        notes.append(f"only getting {f(v.exhaled_tidal_volume_ml)} back")
+    elif v.mode == "PC" and v.exhaled_tidal_volume_ml is not None:
+        notes.append(f"getting {f(v.exhaled_tidal_volume_ml)} back")
+    if v.resistance is not None and v.resistance > 20:
+        notes.append(f"resistance {f(v.resistance)}")
+    if v.static_compliance is not None and v.static_compliance < 30:
+        notes.append(f"compliance {f(v.static_compliance)}")
     if v.auto_peep is not None and v.auto_peep >= 2:
-        text += f" Auto-PEEP {v.auto_peep:.0f}."
+        notes.append(f"auto-PEEP {v.auto_peep:.0f}")
+    if notes:
+        text += " " + _cap(", ".join(notes)) + "."
+    else:
+        text += " Volumes are coming back fine."
     return text
 
 
