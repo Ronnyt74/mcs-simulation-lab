@@ -46,6 +46,8 @@ class Ctx:
     sex: str = "M"  # the virtual patient's, for "she" / "he"
     trends: list[dict[str, Any]] = field(default_factory=list)  # 1 Hz samples from the session logger
     clinician: str | None = None  # who is talking, e.g. "Dr Patel"
+    greeted: bool = False  # the reply already opens with a greeting: no second lead-in
+    asks_change: bool = False  # "how's he doing now?", "any change?"
 
     @property
     def p(self) -> str:
@@ -78,7 +80,7 @@ OPENERS: dict[int, tuple[str, ...]] = {
 
 def opener(ctx: Ctx, actor: Actor, body: str) -> str:
     """Prefix a natural lead-in ("Sure.", "Yeah, ...") now and then, in that character's style."""
-    lead = _pick(OPENERS[ctx.style(actor)], ctx.turn)
+    lead = "" if ctx.greeted else _pick(OPENERS[ctx.style(actor)], ctx.turn)
     if not lead:
         return body
     if lead.endswith((",", "so")):
@@ -130,6 +132,8 @@ def trend_line(ctx: Ctx, window_s: float = 150.0) -> str:
         verb = _pick(("drifted down", "come down") if b < a else ("come up", "crept up"), ctx.turn)
         bits.append((label, verb, a))
     if not bits:
+        if ctx.asks_change and now["t_s"] - then["t_s"] >= 45:
+            return _pick(("About the same as a couple of minutes ago.", "Not much change over the last couple of minutes."), ctx.turn)
         return ""
     label, verb, a = bits[0]
     first = f"{label}'s {verb} from {a} over {span}"
@@ -318,6 +322,7 @@ def respond(text: str, frame: TelemetryFrame | None, cast: CareTeamCast | None, 
 
 def _respond(text: str, ctx: Ctx) -> list[ChatReply] | None:
     t = text.strip().lower().rstrip(".! ")
+    ctx.asks_change = bool(re.search(r"\b(now|since|any change|changed|better|worse|improv|respond)", t))
     frame, addressed, turn = ctx.frame, ctx.addressed, ctx.turn
     who = addressed or AI_NURSE
     rn, perf, rt = ctx.name("ai_nurse", "the RN"), ctx.name("ai_perfusionist", "perfusion"), ctx.name("ai_rt", "the RT")
@@ -338,6 +343,7 @@ def _respond(text: str, ctx: Ctx) -> list[ChatReply] | None:
     if GREETING.match(t) and frame is not None and (STATUS.search(t) or re.search(r"\?$", t) or "how" in t):
         rest = GREETING.sub("", t, count=1).lstrip(" ,!.-")
         rest = re.sub(r"^(team|everyone|everybody|guys|all|folks|y'?all)\b[ ,!.-]*", "", rest)
+        ctx.greeted = True
         inner = _respond(rest, ctx) if rest else None
         hi = "Hey." if addressed is not None else _pick(("Hi.", "Hey.", "Hi there."), turn)
         if inner:

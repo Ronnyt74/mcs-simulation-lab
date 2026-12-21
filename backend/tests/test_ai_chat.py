@@ -93,5 +93,20 @@ def test_circuit_check_sounds_spoken_and_still_counts_for_the_debrief() -> None:
     r, a = _room("preset_va_ecmo_lv_distension")
     perf = r.cast.members["ai_perfusionist"].first_name
     line = _say(a, f"{perf}, how's the circuit looking?")[0].speech
-    assert line.startswith("Circuit's running") and "going in" in line
+    assert line.startswith("Circuit's running") and "RPM" in line and len(line) < 220
     assert any(d["type"] == "circuit" for d in r.events.diagnostics)
+
+
+def test_status_says_how_things_moved() -> None:
+    from app.ai.chat import respond
+
+    r, _ = _room()
+    f = r.last_frame
+    m = f.vitals.mean_arterial_pressure
+    falling = [{"t_s": float(t), "map": m + 12 - t // 10, "hr": 90, "spo2": 97, "cvp": 8} for t in range(0, 121)]
+    line = respond("how's she doing now?", f, r.cast, None, 0, sex="F", trends=falling)[0].text
+    assert "from" in line and "minute" in line, line
+    flat = [{"t_s": float(t), "map": m, "hr": 90, "spo2": 97, "cvp": 8} for t in range(0, 121)]
+    assert "same" in respond("how's she doing now?", f, r.cast, None, 0, trends=flat)[0].text.lower() or \
+        "not much change" in respond("how's she doing now?", f, r.cast, None, 0, trends=flat)[0].text.lower()
+    assert not respond("hi team, how's she doing?", f, r.cast, None, 4)[0].text.startswith("Hi there. Okay")
