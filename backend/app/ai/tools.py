@@ -1069,19 +1069,19 @@ def vent_context(frame: TelemetryFrame) -> str:
 
 
 def ventilator_summary(frame: TelemetryFrame) -> str:
-    """RN / RT spoken ventilator readout (starts with 'Vent:' for the debrief)."""
+    """RN / RT spoken ventilator readout (starts with "Vent's" for the debrief), said the way an RT talks."""
     v = frame.ventilator
     assert v is not None
     if not v.intubated:
-        return f"Vent: not intubated, breathing on their own with FiO2 about {round(v.fio2 * 100)}%."
+        return f"Vent's not on, not intubated. Breathing on their own with about {round(v.fio2 * 100)}% oxygen."
     if v.disconnected:
-        return "Vent: circuit disconnected, no exhaled volume."
-    setting = f"volume control {v.set_tidal_volume_ml} mL" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
+        return "Vent's disconnected from the tube, no exhaled volume."
+    setting = f"volume control {v.set_tidal_volume_ml}" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
     f = lambda x, d=0: "n/a" if x is None else f"{x:.{d}f}"  # noqa: E731
-    text = (f"Vent: {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. "
-            f"Peak {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}, driving pressure {f(v.driving_pressure)}, "
-            f"exhaled tidal volume {f(v.exhaled_tidal_volume_ml)}, minute ventilation {f(v.minute_ventilation_lpm, 1)} litres. "
-            f"Static compliance {f(v.static_compliance)}, dynamic {f(v.dynamic_compliance)}")
+    text = (f"Vent's on {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. "
+            f"Peaks are {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}, so a driving pressure of {f(v.driving_pressure)}. "
+            f"Getting {f(v.exhaled_tidal_volume_ml)} back, minute ventilation {f(v.minute_ventilation_lpm, 1)}. "
+            f"Compliance {f(v.static_compliance)}")
     if v.resistance is not None:
         text += f", resistance {f(v.resistance)}"
     text += "."
