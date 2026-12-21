@@ -338,7 +338,7 @@ def pv_action_label(cmd: dict, delta: dict[str, dict[str, Any]]) -> str:
 
 
 # ------------------------------------------------------------------ recorder
-DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Circuit's", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"), ("Bladder pressure", "iap"), ("Gas supply", "circuit"), ("Gas path", "circuit"))  # CXR is logged from the order_cxr command
+DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Circuit's", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"), ("Vent's", "vent"), ("Bladder pressure", "iap"), ("Gas supply", "circuit"), ("Gas path", "circuit"))  # CXR is logged from the order_cxr command
 
 
 class SessionEventLogger:

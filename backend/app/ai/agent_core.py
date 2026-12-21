@@ -17,7 +17,8 @@ from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, Teleme
 from app.models.timeline import AI_NURSE, Actor, Channel, EntryKind
 
 from .orders import Cancel, Clarify, Confirm, ToolIntent, interpret
-from .chat import QUESTION, respond
+from . import claude_team
+from .chat import ACK, QUESTION, respond
 from .tools import TOOL_OWNER, ToolBridge, ToolResult, covering, diagnostic_owner
 
 SHORT_NAME = {"ai_nurse": "RN", "ai_perfusionist": "perfusionist", "ai_rt": "RT"}
@@ -84,25 +85,13 @@ class CareTeamAgent:
         # conversation: answer it from the bedside rather than asking which drip to change.
         only_clarify = parsed.intents and all(isinstance(i, Clarify) for i in parsed.intents)
         if only_clarify and not parsed.unparsed and QUESTION.search(parsed.remainder or text.strip().lower()):
-            room = getattr(self.port, "room", None)
-            chat = respond(parsed.remainder or text, self.port.frame(), cast, parsed.addressed, len(room.timeline) if room is not None else 0)
+            chat = await self._chat(parsed.remainder or text, speaker, parsed.addressed, cast)
             if chat:
-                for c in chat:
-                    if self.port.ai_covers(c.actor):
-                        await self.port.log("speech", c.actor, c.text, "ai")
-                        replies.append(Reply(c.actor, "info", c.text))
-                return replies
+                return chat
         if parsed.unparsed:
-            room = getattr(self.port, "room", None)
-            turn = len(room.timeline) if room is not None else 0
-            chat = respond(parsed.remainder, self.port.frame(), cast, parsed.addressed, turn)
+            chat = await self._chat(parsed.remainder, speaker, parsed.addressed, cast)
             if chat is not None:
-                for c in chat:
-                    if not self.port.ai_covers(c.actor):
-                        continue
-                    await self.port.log("speech", c.actor, c.text, "ai")
-                    replies.append(Reply(c.actor, "info", c.text))
-                return replies
+                return chat
         for intent in parsed.intents:
             if isinstance(intent, Confirm):
                 replies.append(await self._confirm())
@@ -123,6 +112,27 @@ class CareTeamAgent:
                 if result.pending is not None:
                     self.pending, self.pending_actor = result.pending, result.actor
                 replies.append(Reply.of(result))
+        return replies
+
+    async def _chat(self, text: str, speaker: Actor, addressed: Actor | None, cast: Any) -> list[Reply] | None:
+        """Conversation (not an order): Claude in character when configured, else the offline teammates."""
+        room = getattr(self.port, "room", None)
+        chat = None
+        if room is not None and claude_team.enabled() and not ACK.match(text.strip().lower().rstrip(".! ")):
+            chat = await claude_team.converse(text, speaker, room, addressed)
+        if chat is None:
+            labs = getattr(getattr(room, "sim", None), "labs", None)
+            chat = respond(text, self.port.frame(), cast, addressed, len(room.timeline) if room is not None else 0,
+                           sex=getattr(labs, "sex", "M"), trends=getattr(getattr(room, "events", None), "trends", None),
+                           clinician=speaker.name if speaker.kind == "human" else None)
+        if chat is None:
+            return None
+        replies: list[Reply] = []
+        for c in chat:
+            if not self.port.ai_covers(c.actor):
+                continue
+            await self.port.log("speech", c.actor, c.text, "ai")
+            replies.append(Reply(c.actor, "info", c.text))
         return replies
 
     async def _confirm(self) -> Reply:
