@@ -8,6 +8,9 @@ import { useSimStore } from "@/store/useSimStore";
 import { clamp, type P } from "./teeGeometry";
 import { type Beat, buildScene, paintChestWall, paintHeart, paintLung, paintRibs, TTE_VIEWS, type TteView } from "./tteScenes";
 import { tissue, UltrasoundImager } from "./ultrasoundImager";
+import { type DopplerCtx, flowNow } from "./doppler";
+import { DopplerController, type DopplerKnobs, siteModes } from "./echoDoppler";
+import EchoDopplerControls from "./EchoDopplerControls";
 
 /**
  * Live synthetic transthoracic echo. Every frame is built from the engine's instantaneous chamber
@@ -32,8 +35,11 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
   const [labels, setLabels] = useState(true);
   const [ctx, setCtx] = useState<TTEContext | null>(null);
   const [ivcRange, setIvcRange] = useState<[number, number] | null>(null);
-  const live = useRef({ view, depth, gain, labels, ctx, autoDepth: true });
-  live.current = { ...live.current, view, depth, gain, labels, ctx };
+  const [knobs, setKnobs] = useState<DopplerKnobs>({ mode: "2d", siteId: null, scale: 1, baseline: 0, measure: true, sound: false });
+  const [siteList, setSiteList] = useState<{ id: string; label: string }[]>([]);
+  const setK = (k: Partial<DopplerKnobs>) => setKnobs((o) => ({ ...o, ...k }));
+  const live = useRef({ view, depth, gain, labels, ctx, autoDepth: true, knobs });
+  live.current = { ...live.current, view, depth, gain, labels, ctx, knobs };
 
   // acoustic windows and pericardial collection (slow-changing): poll
   useEffect(() => {
@@ -53,6 +59,7 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
 
   const pickView = (v: TteView) => {
     live.current.autoDepth = true;
+    setK({ siteId: null, scale: 1, baseline: 0 });
     setDepth(TTE_VIEWS.find((x) => x.id === v)!.depth);
     setView(v);
   };
@@ -62,6 +69,8 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
     const canvas = canvasRef.current!;
     const c2 = canvas.getContext("2d")!;
     const imager = new UltrasoundImager(HALF_ANGLE_DEG, 600);
+    const dop = new DopplerController(imager);
+    let siteKey = "";
     const clock = new PlaybackClock();
     const valveState: Record<string, number> = {};
     const ivcHist: number[] = [];
@@ -136,6 +145,16 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
       let bow = clamp((rvp - lvp) / 12, -0.5, 1);
       if (suction) bow = Math.max(bow, 0.9);
       const t = idx / waveforms.sampleRate;
+      let vsdMax = 0;
+      for (let k = 0; k < waveforms.sampleRate * 2; k += 4) vsdMax = Math.max(vsdMax, Math.abs(sample("vsdf", idx - k, 0)));
+      const cx: DopplerCtx = {
+        hr: st?.vitals?.heart_rate ?? 75,
+        lvEdv: lvMax,
+        rvEdv: rvMax,
+        rvDilation: clamp((rvMax - 150) / 110, 0, 1),
+        lvDevice: imp ? "impella" : hm3 ? "lvad" : null,
+        f0: 1.8,
+      };
       let resp: number;
       if (L.ctx?.intubated ?? st?.ventilator?.intubated) {
         const paw = sample("paw", idx, NaN);
@@ -163,6 +182,8 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
         bvol: sample("bvol", idx, 0),
         t,
         dt,
+        fl: L.knobs.mode === "color" ? flowNow(idx, cx) : undefined,
+        hasVsd: vsdMax > 3,
       };
       const ventFlow = (imp?.flow_lpm ?? 0) + (hm3?.flow_lpm ?? 0) + (st?.ecmo?.surgical_vent?.flow_lpm ?? 0);
       const smoke = !!hemo?.lv_stasis && ventFlow < 1.0;
@@ -199,11 +220,46 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
       const intub = !!L.ctx?.intubated;
       const cover = clamp((0.86 - q) / 0.75, 0, 0.62) * (1 + (intub ? 0.6 : 0.3) * (resp - 0.5));
       paintLung(g, scene.lungSide, cover, wallBottom + 0.2, half, depthCm, t);
-      const out = imager.render({ gainDb: L.gain, dynamicRangeDb: 56, haze: clamp((0.9 - q) * 1.4, 0, 1), time: t });
+      // ---- Doppler: sites (sent to the controls when they change), colour-flow velocity map
+      const sites = scene.sites ?? [];
+      const avail = siteModes(sites, L.knobs.mode);
+      const sk = avail.map((x) => x.id + ":" + x.label).join("|");
+      if (sk !== siteKey) {
+        siteKey = sk;
+        setSiteList(avail.map((x) => ({ id: x.id, label: x.label })));
+      }
+      const xfP = (p: P): P => {
+        if (!scene.xf) return p;
+        const cr = Math.cos(scene.xf.rot);
+        const sr = Math.sin(scene.xf.rot);
+        return { x: p.x * cr - p.y * sr + scene.xf.tx, y: p.x * sr + p.y * cr + scene.xf.ty };
+      };
+      const MW = imager.map.width;
+      const df = {
+        idx,
+        knobs: L.knobs,
+        sites,
+        jets: scene.jets ?? [],
+        toMap: (p: P): [number, number] => {
+          const s2 = xfP(p);
+          return [MW / 2 + s2.x * imager.pxPerCm, s2.y * imager.pxPerCm];
+        },
+        unitPx: imager.pxPerCm,
+        depthCm,
+        cx,
+        colorNyquist: 62,
+        boxDeg: 15,
+        boxCm: 4.2,
+      };
+      const color = dop.prepare(df);
+      const out = imager.render({ gainDb: L.gain, dynamicRangeDb: 56, haze: clamp((0.9 - q) * 1.4, 0, 1), time: t, color });
+      dop.advance(df, L.gain, now);
 
       // ---- display
-      const ecgBand = 34;
-      const k = Math.min(w / (2 * depthCm * Math.sin(half)), (h - ecgBand - 10) / depthCm);
+      const split = L.knobs.mode === "pw" || L.knobs.mode === "cw" || L.knobs.mode === "tdi" || L.knobs.mode === "mmode";
+      const ecgBand = split ? 4 : 34;
+      const imgH = split ? h * 0.44 : h;
+      const k = Math.min(w / (2 * depthCm * Math.sin(half)), (imgH - ecgBand - 10) / depthCm);
       const dw = 2 * depthCm * Math.sin(half) * k;
       const dh = depthCm * k;
       const ox = (w - dw) / 2;
@@ -272,6 +328,11 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
           if (ivcHist.length % 10 === 0) setIvcRange([Math.min(...ivcHist), Math.max(...ivcHist)]);
         }
       } else if (ivcHist.length) ivcHist.length = 0;
+      dop.drawOverlay(c2, (th, r) => [ax + Math.sin(th) * r * depthCm * k, oy + Math.cos(th) * r * depthCm * k], 10, 56);
+      if (split) {
+        dop.drawStrip(c2, { x: 6, y: imgH + 2, w: w - 12, h: h - imgH - 6 }, idx);
+        return;
+      }
       // ECG strip
       const ecgY = h - 16;
       c2.strokeStyle = "#22ff55";
@@ -295,6 +356,7 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      dop.dispose();
     };
   }, []);
 
@@ -344,6 +406,7 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
             {win && win.reasons.length > 0 ? ` (${win.reasons[0]})` : ""}
           </span>
         </div>
+        <EchoDopplerControls knobs={knobs} set={setK} sites={siteList} />
         {view === "ivc" && ivcRange && (
           <div className="text-xs text-amber-200/90">
             IVC {ivcRange[1].toFixed(1)} cm max, {ivcRange[0].toFixed(1)} cm min · {ctx?.intubated ? "distensibility" : "collapse"}{" "}
@@ -351,7 +414,7 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
           </div>
         )}
       </header>
-      <div ref={wrapRef} className="relative h-[470px] w-full">
+      <div ref={wrapRef} className={`relative w-full ${knobs.mode === "2d" || knobs.mode === "color" ? "h-[470px]" : "h-[620px]"}`}>
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
         <span className="pointer-events-none absolute right-2 bottom-1 text-[10px] text-white/35">Synthetic echo from the live model · not a measurement tool</span>
       </div>
