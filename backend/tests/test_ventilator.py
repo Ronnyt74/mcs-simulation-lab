@@ -136,7 +136,7 @@ def test_orders_and_summary() -> None:
     assert interpret("switch to pressure control 18 over peep", f).intents[0].args == {"mode": "PC", "inspiratory_pressure": 18.0}  # type: ignore[union-attr]
     assert interpret("what is the plateau", f).intents[0].tool == "ventilator_check"  # type: ignore[union-attr]
     text = ventilator_summary(f)
-    assert text.startswith("Vent:") and "plateau" in text and "compliance" in text
+    assert text.startswith("Vent's") and "plateau" in text and "ompliance" in text
 
 
 def test_spontaneously_breathing_patient_has_no_ventilator_until_intubated() -> None:

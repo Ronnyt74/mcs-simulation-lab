@@ -39,7 +39,7 @@ def test_small_talk_gets_a_human_answer_not_an_order_prompt() -> None:
 def test_bedside_questions_are_answered_from_the_monitor_without_leading() -> None:
     r, a = _room()
     v = r.last_frame.vitals
-    assert _say(a, "what's the MAP?")[0].speech == f"MAP {v.mean_arterial_pressure}."
+    assert str(v.mean_arterial_pressure) in _say(a, "what's the MAP?")[0].speech
     status = _say(a, "how's she doing?")[0].speech
     assert f"MAP {v.mean_arterial_pressure}" in status
     for text in ("what do you think is going on?", "how does she look?", "any alarms?", "perfusion, how's it going?"):

@@ -32,6 +32,9 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # Debrief analyser (Claude); empty = Gemini if set, else deterministic debrief.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # AI teammates' conversation through Claude when the key is set (auto | claude | off).
+      MCS_AI_TEAM_LLM: ${MCS_AI_TEAM_LLM:-auto}
+      MCS_AI_TEAM_MODEL: ${MCS_AI_TEAM_MODEL:-claude-opus-5-5}
       SESSIONS_DIR: /data/sessions
       # CME coordinator page key (/cme/admin); empty = open (fine on a private PC, set it on a server).
       CME_ADMIN_TOKEN: ${CME_ADMIN_TOKEN:-}
