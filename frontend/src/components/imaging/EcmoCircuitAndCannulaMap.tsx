@@ -335,7 +335,7 @@ function AnatomyLayer({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
         <Badge
           x={retOnLeft ? 4 : 316}
           anchor={retOnLeft ? "start" : "end"}
-          y={retOnLeft ? (isVV ? 96 : 150) : 392}
+          y={retOnLeft ? (isVV ? 96 : rRoute.key === "fem_art_r" ? 330 : 150) : 392}
           lines={retLabel}
           tone="#fca5a5"
           onClick={(e) => onPop("tip-return", e)}
@@ -735,7 +735,7 @@ function PumpOxygenator({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircu
         {n.clot && [[492, 324], [510, 330], [531, 322], [549, 328], [520, 316], [500, 380], [540, 384]].map(([cx, cy], i) => <circle key={i} cx={cx} cy={cy} r={3.6} fill="#1c1917" opacity={0.85} />)}
         <rect x={PX - 30} y={292} width={60} height={18} rx={4} fill={n.delta_p > 50 ? "#dc2626" : "#09090b"} fillOpacity={0.9} stroke="#fafafa" strokeOpacity={0.4} />
         <text x={PX} y={305} fontSize={10} fill="#fafafa" textAnchor="middle" fontFamily="ui-monospace, monospace" fontWeight={700}>ΔP {fmt(n.delta_p)}</text>
-        {exchanging && <text x={PX} y={384} fontSize={8} fill="#fde047" textAnchor="middle" fontWeight={700}>{ecmo.exchange_kind === "splice" ? "SPLICING 2ND" : "EXCHANGE"} {fmt(n.exchange_remaining_s)} s</text>}
+        {exchanging && <text x={PX} y={384} fontSize={8} fill="#fde047" textAnchor="middle" fontWeight={700}>{ecmo.exchange_kind === "splice" ? "SPLICING 2ND" : ecmo.exchange_kind === "cannula" ? "CANNULA SWITCH" : "EXCHANGE"} {fmt(n.exchange_remaining_s)} s</text>}
         {n.clot && !exchanging && <text x={PX} y={384} fontSize={8} fill="#fecaca" textAnchor="middle" fontWeight={700}>CLOT / FIBRIN</text>}
       </g>
 
