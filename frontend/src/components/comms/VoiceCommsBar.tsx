@@ -353,7 +353,9 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
 
         <CalloutMenu />
 
-        <form onSubmit={submit} className="flex min-w-[22rem] flex-1 items-center gap-2">
+        {/* Typed chat gets its own full-width line so it is always visible (noisy rooms, accents, no mic). */}
+        <form onSubmit={submit} className="order-last flex w-full basis-full items-center gap-2 rounded-md border border-sky-500/40 bg-sky-950/30 px-2 py-1.5">
+          <span className="shrink-0 text-sm font-semibold text-sky-200" aria-hidden>💬 Type</span>
           <select
             value={sendTo}
             onChange={(e) => setSendTo(e.target.value)}
@@ -388,9 +390,9 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
                   ? asOrder
                     ? `Order for ${toMember.name}, e.g. "increase microaxial pump to P6"`
                     : `Message ${toMember.name}`
-                  : 'Type an order, e.g. "norepi to 0.1", "perfusion, RPM 3800" or "RT, PEEP 12"'
+                  : `Type to the AI team instead of talking, e.g. "how's she doing?", "norepi to 0.1", "${cast?.members.ai_perfusionist?.first_name ?? "perfusion"}, how's the circuit?" (Enter to send)`
             }
-            className="min-w-0 flex-1 rounded bg-zinc-800 px-3 py-1.5 text-sm placeholder:text-white/35"
+            className="min-w-0 flex-1 rounded bg-zinc-800 px-3 py-2 text-base placeholder:text-white/40 focus:outline focus:outline-2 focus:outline-sky-400"
             aria-label={sendTo === "ai" ? "Order to the AI team" : "Message to the team"}
             disabled={!connected}
           />
