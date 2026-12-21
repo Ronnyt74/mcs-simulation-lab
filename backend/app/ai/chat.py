@@ -27,6 +27,7 @@ from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor
 
 from .cast import CareTeamCast
 from .describe import DRUG_LABEL, fmt_rate
+from .recall import diff, remember
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ class Ctx:
     sex: str = "M"  # the virtual patient's, for "she" / "he"
     trends: list[dict[str, Any]] = field(default_factory=list)  # 1 Hz samples from the session logger
     clinician: str | None = None  # who is talking, e.g. "Dr Patel"
+    memory: dict[str, dict[str, Any]] | None = None  # this teammate's last reports (recall.py)
     greeted: bool = False  # the reply already opens with a greeting: no second lead-in
     asks_change: bool = False  # "how's he doing now?", "any change?"
 
@@ -148,6 +150,23 @@ def bedside_numbers(frame: TelemetryFrame, ctx: Ctx | None = None) -> str:
     v = frame.vitals
     if v is None:
         return "Monitor's still settling."
+    cur = {"map": v.mean_arterial_pressure, "hr": v.heart_rate, "spo2": v.spo2, "cvp": v.cvp, "drips": drips_spoken(frame)}
+    prev = ctx.memory.get("bedside") if ctx.memory else None
+    d = diff(prev, cur, (("map", "MAP", 3), ("hr", "Heart rate", 8), ("spo2", "Sats", 2), ("cvp", "CVP", 2)), frame.sim_time_s)
+    remember(ctx.memory, "bedside", cur, frame.sim_time_s)
+    if d is not None:
+        changes, when = d
+        drip_now = _drip_line(frame, ctx.turn // 3) if prev and prev.get("drips") != cur["drips"] else ""
+        if not changes:
+            line = _pick((f"About the same as {when}. MAP {v.mean_arterial_pressure}, heart rate {v.heart_rate}.",
+                          f"Not much change since {when}, MAP's {v.mean_arterial_pressure}.",
+                          f"Pretty much where {ctx.p.lower()} was, MAP {v.mean_arterial_pressure}, heart rate {v.heart_rate}."), ctx.turn)
+        else:
+            rest = "" if len(changes) >= 3 else _pick((" Everything else is about the same.", " Rest is unchanged.", ""), ctx.turn)
+            line = f"{_cap(changes[0])}{(', and ' + changes[1][:1].lower() + changes[1][1:]) if len(changes) > 1 else ''} since {when}.{rest}"
+            if len(changes) > 2:
+                line += " " + _cap("; ".join(changes[2:])) + "."
+        return " ".join(p for p in (line, drip_now) if p)
     split = abs(v.spo2 - v.spo2_lower_body) >= 5
     if v.systolic_bp - v.diastolic_bp <= 5:  # no pulse pressure: a nurse says the line is flat, not "41 over 41"
         core = _pick((f"MAP {v.mean_arterial_pressure}, and the art line's pretty much flat. Heart rate {v.heart_rate}.",
@@ -314,9 +333,12 @@ OPINION_LEADS = ("That's your call, but here's what I'm seeing.", "I'll tell you
 
 
 def respond(text: str, frame: TelemetryFrame | None, cast: CareTeamCast | None, addressed: Actor | None, turn: int,
-            *, sex: str = "M", trends: list[dict[str, Any]] | None = None, clinician: str | None = None) -> list[ChatReply] | None:
-    """A conversational answer, or None when the text is not chat (then it is an unclear order)."""
-    ctx = Ctx(frame, cast, addressed, turn, sex, trends or [], clinician)
+            *, sex: str = "M", trends: list[dict[str, Any]] | None = None, clinician: str | None = None,
+            memory: dict[str, dict[str, Any]] | None = None) -> list[ChatReply] | None:
+    """A conversational answer, or None when the text is not chat (then it is an unclear order).
+
+    memory: the team's last reports (kept by the agent), so asking again gets what changed."""
+    ctx = Ctx(frame, cast, addressed, turn, sex, trends or [], clinician, memory)
     return _respond(text, ctx)
 
 

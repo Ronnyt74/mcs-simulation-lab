@@ -124,7 +124,7 @@ class CareTeamAgent:
             labs = getattr(getattr(room, "sim", None), "labs", None)
             chat = respond(text, self.port.frame(), cast, addressed, len(room.timeline) if room is not None else 0,
                            sex=getattr(labs, "sex", "M"), trends=getattr(getattr(room, "events", None), "trends", None),
-                           clinician=speaker.name if speaker.kind == "human" else None)
+                           clinician=speaker.name if speaker.kind == "human" else None, memory=self.bridge.memory)
         if chat is None:
             return None
         replies: list[Reply] = []

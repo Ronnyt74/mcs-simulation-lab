@@ -174,6 +174,7 @@ class ToolBridge:
         self.channel = channel
         self.log_speech = log_speech
         self.last: ToolResult | None = None
+        self.memory: dict[str, dict[str, Any]] = {}  # teammates' last reports (recall.py), shared with chat
 
     # ------------------------------------------------------------ plumbing
     async def _say(self, kind: EntryKind, result: ToolResult) -> ToolResult:
@@ -628,7 +629,7 @@ class ToolBridge:
         if e is None and support:
             return await self._say("result", ToolResult("info", owner, support))
         if e is not None:
-            text = circuit_check_line(frame)
+            text = circuit_check_line(frame, self.memory)
             if e.oxygenator_count >= 2:
                 text += f" Two oxygenators in parallel, about {e.flow_per_oxygenator_lpm:.1f} litres through each."
             elif e.flow_lpm > e.rated_flow_lpm:
@@ -1006,7 +1007,7 @@ class ToolBridge:
         frame = self.port.frame()
         if frame is None or frame.ventilator is None:
             return await self._say("result", ToolResult("info", owner, "No ventilator reading yet."))
-        return await self._say("result", ToolResult("info", owner, ventilator_summary(frame)))
+        return await self._say("result", ToolResult("info", owner, ventilator_summary(frame, self.memory)))
 
     async def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
         fn = getattr(self, tool, None)
@@ -1064,11 +1065,24 @@ def vent_context(frame: TelemetryFrame) -> str:
     return f" That's on {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%{mv}."
 
 
-def circuit_check_line(frame: TelemetryFrame) -> str:
+def circuit_check_line(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] | None = None) -> str:
     """Perfusionist's circuit check, said like a person: the three core numbers, then only what's out of the
     usual range (described, not interpreted), else that the rest is unremarkable. Starts with "Circuit's"."""
     e, o = frame.ecmo, frame.oxygenation
     assert e is not None
+    from .recall import diff, remember
+
+    cur = {"rpm": e.rpm, "flow": round(e.flow_lpm, 1), "pven": e.p_ven, "dp": e.transmembrane_pressure,
+           "pre": round(100 * (o.pre_oxygenator_saturation or 0)), "post": round(100 * (o.post_oxygenator_saturation or 0))}
+    d = diff(memory.get("circuit") if memory else None, cur,
+             (("flow", "Flow", 0.2), ("rpm", "RPM", 100), ("pven", "Venous pressure", 15), ("dp", "Delta-P", 8),
+              ("pre", "Pre-oxygenator sat", 4), ("post", "Post-oxygenator sat", 3)), frame.sim_time_s)
+    remember(memory, "circuit", cur, frame.sim_time_s)
+    if d is not None:
+        changes, when = d
+        if not changes:
+            return f"Circuit's the same as {when}, {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres."
+        return f"Circuit's changed since {when}: {'; '.join(c[:1].lower() + c[1:] if not c.startswith(('RPM', 'Delta')) else c for c in changes)}."
     text = f"Circuit's running {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres, venous pressure {e.p_ven:.0f}."
     pre, post = o.pre_oxygenator_saturation, o.post_oxygenator_saturation
     notes = []
@@ -1085,7 +1099,7 @@ def circuit_check_line(frame: TelemetryFrame) -> str:
     return text
 
 
-def ventilator_summary(frame: TelemetryFrame) -> str:
+def ventilator_summary(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] | None = None) -> str:
     """RN / RT spoken ventilator readout (starts with "Vent's" for the debrief): settings, peak and plateau,
     then only the mechanics that are out of the usual range, the way an RT reports at the bedside."""
     v = frame.ventilator
@@ -1096,6 +1110,19 @@ def ventilator_summary(frame: TelemetryFrame) -> str:
         return "Vent's disconnected from the tube, no exhaled volume."
     setting = f"volume control {v.set_tidal_volume_ml}" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
     f = lambda x, d=0: "n/a" if x is None else f"{x:.{d}f}"  # noqa: E731
+    from .recall import diff, remember
+
+    cur = {"setting": setting, "peep": v.peep, "fio2": round(v.fio2 * 100), "peak": v.peak_pressure, "plat": v.plateau_pressure,
+           "vte": v.exhaled_tidal_volume_ml}
+    prev = memory.get("vent") if memory else None
+    d = diff(prev, cur, (("peak", "Peak", 3), ("plat", "Plateau", 2), ("vte", "Exhaled volume", 40), ("peep", "PEEP", 1),
+                         ("fio2", "FiO2", 5)), frame.sim_time_s) if prev is None or prev.get("setting") == setting else None
+    remember(memory, "vent", cur, frame.sim_time_s)
+    if d is not None:
+        changes, when = d
+        if not changes:
+            return f"Vent's the same as {when}, peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
+        return f"Vent's changed since {when}: {'; '.join(changes)}."
     text = f"Vent's on {setting}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. Peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
     notes = []
     if v.driving_pressure is not None and v.driving_pressure > 15:
