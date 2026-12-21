@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useSimStore } from "@/store/useSimStore";
 import type { CannulaOut, ECMOCircuitMap, ECMOStatus, SurgicalVentStatus, VentSite } from "@/lib/telemetry";
+import { CannulaChangeForm, CannulaProcedureBanner } from "@/components/consoles/CannulaChangePanel";
+import { CONFIG_LABEL } from "@/lib/cannulaOptions";
 
 /**
  * Connected ECMO patient & circuit picture. The patient (cannulae at their sites, vessels coloured by
@@ -17,7 +19,7 @@ import type { CannulaOut, ECMOCircuitMap, ECMOStatus, SurgicalVentStatus, VentSi
  */
 
 type Pt = [number, number];
-type PopKind = "venous" | "pump" | "oxygenator" | "dpc" | "tip-venous" | "tip-return";
+type PopKind = "venous" | "pump" | "oxygenator" | "dpc" | "tip-venous" | "tip-return" | "tip-drain2";
 interface Pop {
   kind: PopKind;
   x: number;
@@ -80,6 +82,7 @@ const R_ILIAC_ART: Pt[] = [[166, 306], [146, 336], [140, 380], [138, 480]];
 const L_ILIAC_ART: Pt[] = [[166, 306], [186, 336], [192, 380], [196, 480]];
 const IVC: Pt[] = [[147, 178], [150, 225], [154, 290], [134, 336], [124, 380], [122, 480]]; // RA -> right femoral vein
 const SVC_RIJ: Pt[] = [[147, 172], [145, 125], [141, 84]]; // RA -> right internal jugular
+const L_ILIAC_VEIN: Pt[] = [[154, 290], [178, 336], [186, 380], [188, 480]]; // IVC confluence -> left femoral vein
 const BRANCHES: Pt[][] = [
   [[166, 120], [150, 104], [118, 110], [86, 140]], // innominate -> right subclavian / arm
   [[150, 104], [146, 82]], // right carotid
@@ -91,12 +94,14 @@ const ROUTE_FEM_VEIN: Pt[] = [...IVC].reverse() as Pt[];
 const ROUTE_RIJ: Pt[] = [...SVC_RIJ].reverse() as Pt[];
 const ROUTE_RIJ_DUAL: Pt[] = [[141, 84], [145, 125], [147, 172], [150, 225]];
 const ROUTE_L_FEM_ART: Pt[] = [[196, 440], [192, 380], [186, 336], [166, 306], [176, 280]];
+const ROUTE_R_FEM_ART: Pt[] = [[138, 440], [140, 380], [146, 336], [166, 306], [176, 280]];
+const ROUTE_L_FEM_VEIN: Pt[] = [...L_ILIAC_VEIN].reverse().concat([[150, 225], [147, 178]] as Pt[]) as Pt[];
 const ROUTE_R_AXILLARY: Pt[] = [[92, 134], [118, 110], [150, 104], [162, 112]];
 const ROUTE_AORTA_CENTRAL: Pt[] = [[214, 150], [186, 144], [163, 140]];
 const ROUTE_RA_CENTRAL: Pt[] = [[112, 196], [134, 186], [148, 176]];
 const CM_T = 0.014; // fraction of a route per cm of advance / pull-back
 
-type SiteKey = "fem_vein" | "rij" | "rij_dual" | "fem_art" | "axillary" | "aorta" | "ra";
+type SiteKey = "fem_vein" | "fem_vein_l" | "rij" | "rij_dual" | "fem_art" | "fem_art_r" | "axillary" | "aorta" | "ra";
 interface Route {
   key: SiteKey; // skin entry site, used to run the external tubing to the console
   pts: Pt[];
@@ -108,8 +113,17 @@ function drainageRoute(c: ECMOCircuitMap["cannulae"]): Route {
   if (c.configuration === "VV_Dual_Lumen") return { key: "rij_dual", pts: ROUTE_RIJ_DUAL, tip: 0.93 };
   if (site.includes("atrium")) return { key: "ra", pts: ROUTE_RA_CENTRAL, tip: 1 };
   if (site.includes("jugular")) return { key: "rij", pts: ROUTE_RIJ, tip: 0.9 };
-  const tip = c.drainage.tip.toLowerCase().includes("intrahepatic") ? 0.8 : 0.96;
-  return { key: "fem_vein", pts: ROUTE_FEM_VEIN, tip };
+  const intra = c.drainage.tip.toLowerCase().includes("intrahepatic");
+  if (site.includes("left femoral")) return { key: "fem_vein_l", pts: ROUTE_L_FEM_VEIN, tip: intra ? 0.82 : 0.96 };
+  return { key: "fem_vein", pts: ROUTE_FEM_VEIN, tip: intra ? 0.8 : 0.96 };
+}
+
+/** Second drainage cannula (Y onto the venous line). */
+function drainage2Route(c2: CannulaOut): Route {
+  const site = c2.site.toLowerCase();
+  if (site.includes("jugular")) return { key: "rij", pts: ROUTE_RIJ, tip: 0.72 };
+  if (site.includes("left femoral")) return { key: "fem_vein_l", pts: ROUTE_L_FEM_VEIN, tip: 0.55 };
+  return { key: "fem_vein", pts: ROUTE_FEM_VEIN, tip: 0.55 };
 }
 
 function returnRoute(c: ECMOCircuitMap["cannulae"]): Route | null {
@@ -118,7 +132,9 @@ function returnRoute(c: ECMOCircuitMap["cannulae"]): Route | null {
   if (site.includes("axillary")) return { key: "axillary", pts: ROUTE_R_AXILLARY, tip: 0.8 };
   if (site.includes("aorta")) return { key: "aorta", pts: ROUTE_AORTA_CENTRAL, tip: 0.95 };
   if (site.includes("jugular")) return { key: "rij", pts: ROUTE_RIJ, tip: 0.85 };
+  if (site.includes("left femoral vein")) return { key: "fem_vein_l", pts: ROUTE_L_FEM_VEIN, tip: 0.99 };
   if (site.includes("femoral vein")) return { key: "fem_vein", pts: ROUTE_FEM_VEIN, tip: 0.8 };
+  if (site.includes("right femoral")) return { key: "fem_art_r", pts: ROUTE_R_FEM_ART, tip: 0.86 };
   return { key: "fem_art", pts: ROUTE_L_FEM_ART, tip: 0.86 };
 }
 
@@ -185,6 +201,8 @@ function AnatomyLayer({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
   const rT = rRoute ? tipT(rRoute, c.ret) : 0;
   const nirs = c.limb_nirs;
   const ischemic = nirs != null && nirs < 45;
+  const rightLeg = c.ret.site.toLowerCase().includes("right femoral");
+  const d2Route = c.drainage2 ? drainage2Route(c.drainage2) : null;
   const recirc = ecmo.recirculation_fraction ?? 0;
   const flow = n.pump_flow_lpm;
 
@@ -224,9 +242,16 @@ function AnatomyLayer({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
       {aortaSegs.map((s, i) => (
         <path key={i} d={d(s.pts)} stroke={s.color} strokeWidth={8} fill="none" strokeLinecap="round" />
       ))}
-      <path d={d(R_ILIAC_ART)} stroke={lower} strokeWidth={5} fill="none" strokeLinecap="round" />
-      <path d={d(slice(L_ILIAC_ART, 0, 0.72))} stroke={lower} strokeWidth={5} fill="none" strokeLinecap="round" />
-      <path d={d(slice(L_ILIAC_ART, 0.72, 1))} stroke={legL} strokeWidth={5} fill="none" strokeLinecap="round" strokeDasharray={ischemic ? "4 3" : undefined} />
+      {[L_ILIAC_ART, R_ILIAC_ART].map((leg, i) => {
+        const cannulated = (i === 1) === rightLeg;
+        return (
+          <g key={i}>
+            <path d={d(slice(leg, 0, 0.72))} stroke={lower} strokeWidth={5} fill="none" strokeLinecap="round" />
+            <path d={d(slice(leg, 0.72, 1))} stroke={cannulated ? legL : lower} strokeWidth={5} fill="none" strokeLinecap="round" strokeDasharray={cannulated && ischemic ? "4 3" : undefined} />
+          </g>
+        );
+      })}
+      <path d={d(L_ILIAC_VEIN)} stroke={venousColor} strokeWidth={5} fill="none" strokeLinecap="round" opacity={0.9} />
       <path d={d(IVC)} stroke={venousColor} strokeWidth={8} fill="none" strokeLinecap="round" opacity={0.95} />
       <path d={d(SVC_RIJ)} stroke={venousColor} strokeWidth={6} fill="none" strokeLinecap="round" opacity={0.95} />
 
@@ -285,6 +310,19 @@ function AnatomyLayer({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
       {/* cannulae */}
       <CannulaPath route={dRoute} t={dT} color={venousColor} width={5} label="Drainage cannula tip" onTip={(e) => onPop("tip-venous", e)} />
       {rRoute && <CannulaPath route={rRoute} t={rT} color={returnColor} width={4} label="Return cannula tip" onTip={(e) => onPop("tip-return", e)} />}
+      {c.drainage2 && d2Route && (
+        <g>
+          <CannulaPath route={d2Route} t={tipT(d2Route, c.drainage2)} color={venousColor} width={4} label="Second drainage cannula tip" onTip={(e) => onPop("tip-drain2", e)} />
+          <Badge
+            x={d2Route.key === "rij" ? 4 : 316}
+            anchor={d2Route.key === "rij" ? "start" : "end"}
+            y={d2Route.key === "rij" ? 20 : 300}
+            lines={[`${c.drainage2.size_fr} Fr 2nd drainage`, c.drainage2.tip]}
+            tone="#93c5fd"
+            onClick={(e) => onPop("tip-drain2", e)}
+          />
+        </g>
+      )}
       <Badge
         x={drainOnLeft ? 4 : 316}
         anchor={drainOnLeft ? "start" : "end"}
@@ -307,15 +345,15 @@ function AnatomyLayer({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
       {/* distal perfusion cannula on the cannulated leg */}
       {c.dpc && c.dpc.present && (
         <g className="cursor-pointer" onClick={(e) => onPop("dpc", e)} role="button" aria-label="Distal perfusion cannula">
-          <path d="M196 446 L206 452 L200 470" stroke={c.dpc.patent ? returnColor : "#52525b"} strokeWidth={3} fill="none" strokeDasharray={c.dpc.patent ? undefined : "3 2"} />
-          <circle cx={200} cy={470} r={5} fill={c.dpc.patent ? returnColor : "#3f3f46"} stroke="#fafafa" strokeWidth={1.2} />
+          <path d={rightLeg ? "M138 446 L128 452 L134 470" : "M196 446 L206 452 L200 470"} stroke={c.dpc.patent ? returnColor : "#52525b"} strokeWidth={3} fill="none" strokeDasharray={c.dpc.patent ? undefined : "3 2"} />
+          <circle cx={rightLeg ? 134 : 200} cy={470} r={5} fill={c.dpc.patent ? returnColor : "#3f3f46"} stroke="#fafafa" strokeWidth={1.2} />
         </g>
       )}
       {nirs != null && (
         <Badge
-          x={236}
+          x={rightLeg ? 4 : 236}
           y={455}
-          lines={[`Leg NIRS ${Math.round(nirs)}%`, c.dpc?.present ? `DPC ${c.dpc.size_fr} Fr ${c.dpc.patent ? "patent" : "occluded"}` : "no DPC"]}
+          lines={[`${rightLeg ? "R" : "L"} leg NIRS ${Math.round(nirs)}%`, c.dpc?.present ? `DPC ${c.dpc.size_fr} Fr ${c.dpc.patent ? "patent" : "occluded"}` : "no DPC"]}
           tone={ischemic ? "#f87171" : nirs < 55 ? "#fde047" : "#86efac"}
           onClick={c.dpc?.present ? (e) => onPop("dpc", e) : undefined}
         />
@@ -453,6 +491,8 @@ function drainageTube(key: SiteKey): Pt[] {
       return [[141, 84 + OY], [110, 66 + OY], [110, 12], ...down];
     case "ra":
       return [[112, 196 + OY], [96, 180 + OY], [96, 12], ...down];
+    case "fem_vein_l":
+      return [[188, 480 + OY], [188, 590], [PX, 590], INLET];
     default:
       return [[122, 480 + OY], [122, 590], [PX, 590], INLET];
   }
@@ -471,6 +511,10 @@ function returnTube(key: SiteKey): Pt[] {
       return [OUTLET, [PX, 26], [70, 26], [70, 120 + OY], [92, 134 + OY]];
     case "fem_vein":
       return [...leftDown, [138, 575], [138, 488 + OY], [126, 480 + OY]];
+    case "fem_vein_l":
+      return [...leftDown, [204, 575], [204, 488 + OY], [190, 480 + OY]];
+    case "fem_art_r":
+      return [...leftDown, [152, 575], [152, 450 + OY], [138, 440 + OY]];
     default:
       return [...leftDown, [228, 575], [228, 450 + OY], [196, 440 + OY]];
   }
@@ -758,7 +802,8 @@ function ConnectedMap({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
   const dMid = longestSegmentMid(drain);
   const rMid = longestSegmentMid(ret);
   // Crop the empty tubing lanes above the head when no line runs over the top.
-  const top = [drain, ret].some((t) => t.some((p) => p[1] < 50)) || c.vent_limb === "v_av" ? 0 : 46;
+  const drain2 = c.drainage2 ? drainageTube(drainage2Route(c.drainage2).key) : [];
+  const top = [drain, ret, drain2].some((t) => t.some((p) => p[1] < 50)) || c.vent_limb === "v_av" ? 0 : 46;
   return (
     <svg viewBox={`0 ${top} ${VIEW_W} ${VIEW_H - top}`} className="h-full w-full" role="img" aria-label="ECMO patient connected to the circuit">
       <defs>
@@ -784,6 +829,17 @@ function ConnectedMap({ ecmo, map, onPop }: { ecmo: ECMOStatus; map: ECMOCircuit
         </g>
       )}
       <Tubing pts={drain} color={pre} flowing={flowing} dur="2.4s" label="Drainage line" onClick={(e) => onPop("venous", e)} shake={n.chatter} />
+      {c.drainage2 && (() => {
+        const t2 = drainageTube(drainage2Route(c.drainage2).key);
+        return (
+          <g>
+            <Tubing pts={t2} color={pre} flowing={flowing} dur="2.6s" label="Second drainage line" onClick={(e) => onPop("tip-drain2", e)} shake={n.chatter} />
+            <circle cx={t2[0][0]} cy={t2[0][1]} r={3.5} fill="#fafafa" stroke="#52525b" />
+            <circle cx={PX} cy={590} r={4.5} fill="#fafafa" stroke="#52525b" />
+            <text x={PX + 8} y={603} fontSize={7.5} fill="#a1a1aa">Y: drainage cannulae join</text>
+          </g>
+        );
+      })()}
       {ecmo.surgical_vent && (() => {
         const v = ecmo.surgical_vent;
         const tube = ventTube(v.site);
@@ -848,6 +904,7 @@ function PopoverBody({ pop, ecmo, map, close }: { pop: Pop; ecmo: ECMOStatus; ma
   const [note, setNote] = useState<string | null>(null);
   const [confirmExchange, setConfirmExchange] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [changing, setChanging] = useState(false);
   const n = map.nodes;
   const c = map.cannulae;
   const sentAt = useRef(0);
@@ -974,6 +1031,26 @@ function PopoverBody({ pop, ecmo, map, close }: { pop: Pop; ecmo: ECMOStatus; ma
           <Btn onClick={() => act(() => adjustCannula("dpc", "flush_dpc"))} disabled={!connected || !c.dpc?.present}>
             Flush DPC clot
           </Btn>
+          {changing ? (
+            <CannulaChangeForm ecmo={ecmo} initial={c.dpc?.present ? "remove_dpc" : "add_dpc"} onDone={close} />
+          ) : (
+            <Btn onClick={() => setChanging(true)} disabled={!connected || !!c.procedure}>
+              {c.dpc?.present ? "Remove DPC…" : "Place a DPC…"}
+            </Btn>
+          )}
+        </>
+      );
+      break;
+    }
+    case "tip-drain2": {
+      const c2 = c.drainage2;
+      title = "Second drainage cannula";
+      body = changing ? (
+        <CannulaChangeForm ecmo={ecmo} initial="remove_second_drainage" onDone={close} />
+      ) : (
+        <>
+          <div className="text-sm text-white/70">{c2 ? `${c2.size_fr} Fr, ${c2.site} → ${c2.tip}. Joins the venous line with a Y.` : "None."}</div>
+          <Btn onClick={() => setChanging(true)} disabled={!connected || !!c.procedure}>Remove…</Btn>
         </>
       );
       break;
@@ -982,7 +1059,17 @@ function PopoverBody({ pop, ecmo, map, close }: { pop: Pop; ecmo: ECMOStatus; ma
     case "tip-return": {
       const which = pop.kind === "tip-venous" ? "venous" : "return";
       const can = which === "venous" ? c.drainage : c.ret;
-      title = which === "venous" ? "Drainage cannula" : "Return cannula";
+      title = which === "venous" ? (c.configuration === "VV_Dual_Lumen" ? "Dual-lumen cannula" : "Drainage cannula") : "Return cannula";
+      if (changing) {
+        body = (
+          <CannulaChangeForm
+            ecmo={ecmo}
+            initial={c.configuration === "VV_Dual_Lumen" ? "dual_lumen" : which === "venous" ? "exchange_drainage" : "exchange_return"}
+            onDone={close}
+          />
+        );
+        break;
+      }
       body = (
         <>
           <div className="text-sm text-white/70">
@@ -999,6 +1086,9 @@ function PopoverBody({ pop, ecmo, map, close }: { pop: Pop; ecmo: ECMOStatus; ma
               Pull back 2 cm
             </Btn>
           </div>
+          <Btn onClick={() => setChanging(true)} disabled={!connected || !!c.procedure || !!ecmo.exchange_kind}>
+            Exchange, resize or move…
+          </Btn>
         </>
       );
       break;
@@ -1052,13 +1142,7 @@ export default function EcmoCircuitAndCannulaMap() {
 
   const map = ecmo?.circuit;
   if (!ecmo || !map) return null;
-  const configLabel: Record<string, string> = {
-    VA_Femoral: "VA · femoral",
-    VA_Central: "VA · central / axillary",
-    V_AV_Hybrid: "V-AV hybrid",
-    VV_Fem_Jugular: "VV · femoral-jugular",
-    VV_Dual_Lumen: "VV · dual-lumen jugular",
-  };
+  const configLabel = CONFIG_LABEL;
 
   return (
     <section
@@ -1100,6 +1184,11 @@ export default function EcmoCircuitAndCannulaMap() {
           </span>
         </div>
       </div>
+      {map.cannulae.procedure && (
+        <div className="mb-1">
+          <CannulaProcedureBanner ecmo={ecmo} />
+        </div>
+      )}
       <div ref={wrap} className="relative" onClick={() => setPop(null)}>
         {view === "picture" ? (
           <div className={`rounded-lg bg-black/40 p-1 ${expanded ? "mx-auto h-[82vh] max-w-[1100px]" : ""}`}>

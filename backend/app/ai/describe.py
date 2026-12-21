@@ -26,6 +26,7 @@ from app.models.commands import (
     OrderLabPanel,
     TransfuseBloodProduct,
     AdjustCannula,
+    ChangeCannula,
     EcmoCircuitAction,
     InsertTemporaryVAD,
     InsertLVVent,
@@ -226,6 +227,8 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 return "Distal perfusion cannula flushed"
             which = "Drainage" if cmd.cannula == "venous" else "Return"
             return f"{which} cannula {'advanced' if cmd.action == 'advance_2cm' else 'pulled back'} 2 cm"
+        case ChangeCannula():
+            return describe_cannula_change(cmd)
         case EcmoCircuitAction():
             return {
                 "exchange_oxygenator": "Emergency oxygenator exchange started",
@@ -248,3 +251,24 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
         case InjectFault():
             return f"Fault: {cmd.fault.replace('_', ' ')} (severity {cmd.severity:g})"
     return cmd.type  # pragma: no cover
+
+
+_CANNULA_SITE_LABEL = {
+    "r_fem_vein": "right femoral vein", "l_fem_vein": "left femoral vein", "rij": "right internal jugular vein",
+    "ra": "right atrium", "l_fem_art": "left femoral artery", "r_fem_art": "right femoral artery",
+    "r_axillary": "right axillary artery", "aorta": "ascending aorta",
+}
+
+
+def describe_cannula_change(cmd: ChangeCannula) -> str:
+    size = f" {cmd.size_fr:g} Fr" if cmd.size_fr is not None else ""
+    where = f" ({_CANNULA_SITE_LABEL[cmd.site]})" if cmd.site else ""
+    if cmd.action == "cancel":
+        return "Cannula procedure stopped"
+    if cmd.cannula == "dpc":
+        return f"Distal perfusion cannula{size} {'placed' if cmd.action == 'add' else 'removed'}"
+    if cmd.cannula == "second_drainage":
+        return f"Second drainage cannula{size}{where} {'ordered' if cmd.action == 'add' else 'removed'}"
+    if cmd.cannula == "dual_lumen":
+        return f"Dual-lumen jugular cannula{size} ordered"
+    return f"{'Drainage' if cmd.cannula == 'drainage' else 'Return'} cannula exchange{size}{where} ordered"

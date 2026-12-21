@@ -624,6 +624,24 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             return (await bridge.adjust_cannula_position(cannula, action, confirmed)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
+        async def change_cannula(self, action: str, cannula: str = "drainage", site: str | None = None, size_fr: float | None = None,
+                                 confirmed: bool = False) -> str:
+            """Perfusion with the physician. Change the ECMO cannula configuration: exchange a drainage, return or dual-lumen
+            cannula for another size and/or site, add or remove a second drainage cannula or the distal perfusion cannula,
+            or cancel a procedure before its switch-over. The circuit is clamped for the switch-over.
+
+            Args:
+                action: exchange, add, remove or cancel
+                cannula: drainage, return, second_drainage, dual_lumen or dpc
+                site: r_fem_vein, l_fem_vein, rij, ra, l_fem_art, r_fem_art, r_axillary or aorta (omit to keep the site)
+                size_fr: new size in French (omit to keep the size)
+                confirmed: true only after the clinician confirmed
+            """
+            if action not in ("exchange", "add", "remove", "cancel") or cannula not in ("drainage", "return", "second_drainage", "dual_lumen", "dpc"):
+                return "NOT executed. Ask which cannula to change, to what size and site."
+            return (await bridge.change_cannula(action, cannula, site, size_fr, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
         async def manage_lv_vent(self, open_pct: float | None = None, action: str | None = None, insert_site: str | None = None,
                                  confirmed: bool = False) -> str:
             """Perfusion. Surgical LV vent on VA-ECMO joined to the venous line: titrate the vent clamp, flush or revise the

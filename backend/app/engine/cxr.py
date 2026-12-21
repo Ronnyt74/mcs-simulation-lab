@@ -79,7 +79,11 @@ def _devices(sim: "MCSSimulation") -> list[CXRDevice]:
             else:
                 out.append(CXRDevice(kind="ecmo_drainage_ra", label=f"Right atrial drainage cannula {d.size_fr:.0f} Fr", tip="tip in the right atrium", ok=True))
             roff = r.depth_offset_cm
-            if "Jugular" in r.site:
+            if cfg == "VV_Fem_Fem":
+                ok = abs(roff) < 3.0
+                tip = "tip in the right atrium" if ok else ("tip high in the right atrium near the SVC" if roff > 0 else "tip pulled back into the IVC, close to the drainage tip")
+                out.append(CXRDevice(kind="ecmo_return_fem", label=f"Left femoral venous return cannula {r.size_fr:.0f} Fr", tip=tip, ok=ok, offset_cm=roff))
+            elif "Jugular" in r.site:
                 rij_used = True
                 ok = abs(roff) < 3.0
                 tip = "tip at the SVC/RA junction" if ok else ("tip deep in the right atrium, close to the drainage tip" if roff > 0 else "tip high in the SVC")
@@ -90,6 +94,13 @@ def _devices(sim: "MCSSimulation") -> list[CXRDevice]:
                 out.append(CXRDevice(kind="ecmo_return_aorta", label=f"Ascending aortic cannula {r.size_fr:.0f} Fr", tip="tip in the ascending aorta", ok=True))
                 out.append(CXRDevice(kind="sternal_wires", label="Open / packed sternotomy", tip="", ok=True))
             # femoral arterial return is below the film
+        d2 = c.drainage2
+        if d2 is not None:
+            if "Jugular" in d2.site:
+                rij_used = True
+                out.append(CXRDevice(kind="ecmo_drainage_ij", label=f"Right IJ second drainage cannula {d2.size_fr:.0f} Fr", tip="tip in the SVC", ok=True))
+            else:
+                out.append(CXRDevice(kind="ecmo_drainage_fem2", label=f"Second femoral venous drainage cannula {d2.size_fr:.0f} Fr", tip="tip in the infrahepatic IVC", ok=True))
         vent = sim.lv_vent
         if vent is not None and vent.insertion_remaining_s <= 0:
             tips = {"lv_apex": "cannula through the LV apex, tip in the LV cavity",
