@@ -22,6 +22,15 @@ def ago(seconds: float) -> str:
     return "a few minutes ago"
 
 
+SINCE = {"a few seconds ago": "in the last few seconds", "a minute ago": "over the last minute",
+         "a couple of minutes ago": "over the last couple of minutes", "a few minutes ago": "over the last few minutes"}
+
+
+def since(when: str) -> str:
+    """'a minute ago' -> 'over the last minute' (for "MAP's up from 80 to 84 over the last minute")."""
+    return SINCE[when]
+
+
 def diff(prev: dict[str, Any] | None, cur: dict[str, Any], specs: tuple[tuple[str, str, float], ...], t: float) -> tuple[list[str], str] | None:
     """(changes, 'a minute ago') against the last report, or None when there is no recent report to compare to.
 

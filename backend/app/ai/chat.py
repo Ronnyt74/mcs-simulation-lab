@@ -27,7 +27,7 @@ from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor
 
 from .cast import CareTeamCast
 from .describe import DRUG_LABEL, fmt_rate
-from .recall import diff, remember
+from .recall import diff, remember, since
 
 
 @dataclass(frozen=True)
@@ -163,7 +163,7 @@ def bedside_numbers(frame: TelemetryFrame, ctx: Ctx | None = None) -> str:
                           f"Pretty much where {ctx.p.lower()} was, MAP {v.mean_arterial_pressure}, heart rate {v.heart_rate}."), ctx.turn)
         else:
             rest = "" if len(changes) >= 3 else _pick((" Everything else is about the same.", " Rest is unchanged.", ""), ctx.turn)
-            line = f"{_cap(changes[0])}{(', and ' + changes[1][:1].lower() + changes[1][1:]) if len(changes) > 1 else ''} since {when}.{rest}"
+            line = f"{_cap(changes[0])}{(', and ' + changes[1][:1].lower() + changes[1][1:]) if len(changes) > 1 else ''} {since(when)}.{rest}"
             if len(changes) > 2:
                 line += " " + _cap("; ".join(changes[2:])) + "."
         return " ".join(p for p in (line, drip_now) if p)

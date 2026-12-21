@@ -1070,7 +1070,7 @@ def circuit_check_line(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] 
     usual range (described, not interpreted), else that the rest is unremarkable. Starts with "Circuit's"."""
     e, o = frame.ecmo, frame.oxygenation
     assert e is not None
-    from .recall import diff, remember
+    from .recall import diff, remember, since
 
     cur = {"rpm": e.rpm, "flow": round(e.flow_lpm, 1), "pven": e.p_ven, "dp": e.transmembrane_pressure,
            "pre": round(100 * (o.pre_oxygenator_saturation or 0)), "post": round(100 * (o.post_oxygenator_saturation or 0))}
@@ -1082,7 +1082,7 @@ def circuit_check_line(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] 
         changes, when = d
         if not changes:
             return f"Circuit's the same as {when}, {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres."
-        return f"Circuit's changed since {when}: {'; '.join(c[:1].lower() + c[1:] if not c.startswith(('RPM', 'Delta')) else c for c in changes)}."
+        return f"Circuit's changed {since(when)}: {'; '.join(c[:1].lower() + c[1:] if not c.startswith(('RPM', 'Delta')) else c for c in changes)}."
     text = f"Circuit's running {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres, venous pressure {e.p_ven:.0f}."
     pre, post = o.pre_oxygenator_saturation, o.post_oxygenator_saturation
     notes = []
@@ -1110,7 +1110,7 @@ def ventilator_summary(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] 
         return "Vent's disconnected from the tube, no exhaled volume."
     setting = f"volume control {v.set_tidal_volume_ml}" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
     f = lambda x, d=0: "n/a" if x is None else f"{x:.{d}f}"  # noqa: E731
-    from .recall import diff, remember
+    from .recall import diff, remember, since
 
     cur = {"setting": setting, "peep": v.peep, "fio2": round(v.fio2 * 100), "peak": v.peak_pressure, "plat": v.plateau_pressure,
            "vte": v.exhaled_tidal_volume_ml}
@@ -1122,7 +1122,7 @@ def ventilator_summary(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] 
         changes, when = d
         if not changes:
             return f"Vent's the same as {when}, peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
-        return f"Vent's changed since {when}: {'; '.join(changes)}."
+        return f"Vent's changed {since(when)}: {'; '.join(changes)}."
     text = f"Vent's on {setting}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. Peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
     notes = []
     if v.driving_pressure is not None and v.driving_pressure > 15:

@@ -117,12 +117,12 @@ def test_asking_again_gets_what_changed_not_the_full_readout() -> None:
     first = _say(a, "how's he doing?")[0].speech
     assert "CVP" in first
     again = _say(a, "how's he doing now?")[0].speech
-    assert ("same" in again.lower() or "change" in again.lower() or "since" in again) and "CVP" not in again, again
+    assert ("same" in again.lower() or "change" in again.lower() or "last" in again) and "CVP" not in again, again
     # The patient moves: the nurse says what moved, from what, and since when.
     f = r.last_frame
     r.last_frame = f.model_copy(update={"sim_time_s": f.sim_time_s + 60, "vitals": f.vitals.model_copy(update={"mean_arterial_pressure": f.vitals.mean_arterial_pressure + 6})})
     moved = _say(a, "how's he doing?")[0].speech
-    assert f"from {f.vitals.mean_arterial_pressure} to {f.vitals.mean_arterial_pressure + 6}" in moved and "a minute ago" in moved, moved
+    assert f"from {f.vitals.mean_arterial_pressure} to {f.vitals.mean_arterial_pressure + 6}" in moved and "over the last minute" in moved, moved
     perf = r.cast.members["ai_perfusionist"].first_name
     assert _say(a, f"{perf}, how's the circuit?")[0].speech.startswith("Circuit's running")
     assert _say(a, f"{perf}, how's the circuit?")[0].speech.startswith("Circuit's the same")
