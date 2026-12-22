@@ -8,3 +8,7 @@ node_modules/
 sessions/
 backend/sessions/
 backend/*.egg-info/
+# API keys kept as text files next to the project
+*API_KEY*
+*api_key*
+*.env.txt
