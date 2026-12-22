@@ -210,3 +210,37 @@ def test_infusion_units_and_limits() -> None:
         sim.drugs.set_rate(Drug.FUROSEMIDE, 100.0)
     with pytest.raises(ValueError):
         sim.drugs.give_dose(DoseDrug.HYDROXOCOBALAMIN, 50.0)
+
+
+# ------------------------------------------- catecholamine resistance / vasoplegia case
+def test_catecholamine_resistance_blunts_noradrenaline_and_a_rescue_agent_restores_it() -> None:
+    sim = _vasoplegic()
+    sim.apply_command(SetPatient(catecholamine_resistance=0.85))
+    sim.apply_command(SetInfusion(drug="norepinephrine", rate=0.2))
+    sim.run(180.0)
+    blunted = sim.frame().vitals.mean_arterial_pressure
+    sim.apply_command(SetInfusion(drug="norepinephrine", rate=0.8))
+    sim.run(240.0)
+    # Four times the dose on resistant vessels does very little.
+    assert sim.frame().vitals.mean_arterial_pressure < blunted + 8
+    sim.apply_command(AdministerDrugDose(drug="methylene_blue", dose=1.5))
+    sim.run(900.0)
+    assert sim.frame().vitals.mean_arterial_pressure > blunted + 12
+
+
+def test_vasoplegia_case_is_warm_shock_that_answers_a_rescue_agent() -> None:
+    r = build_simulation(load_scenario("postcardiotomy_vasoplegia"))
+    r.run(20.0)
+    v = r.sim.frame().vitals
+    assert 50 <= v.mean_arterial_pressure <= 70  # hypotensive
+    assert v.cardiac_index >= 3.5  # but high output
+    assert v.svr <= 620  # with a low calculated resistance
+    assert r.sim.frame().renal.urine_ml_h < 50  # oliguric
+    r.run(200.0)  # the deterioration fires at 120 s: more noradrenaline, no better
+    assert r.sim.frame().vitals.mean_arterial_pressure <= v.mean_arterial_pressure + 6
+    before = r.sim.frame().vitals.mean_arterial_pressure
+    r.sim.apply_command(AdministerDrugDose(drug="methylene_blue", dose=1.5))
+    r.run(900.0)
+    after = r.sim.frame()
+    assert after.vitals.mean_arterial_pressure > before + 10
+    assert after.vitals.spo2 < 95 and r.sim.gas.spo2_upper > 0.95  # dye artifact only

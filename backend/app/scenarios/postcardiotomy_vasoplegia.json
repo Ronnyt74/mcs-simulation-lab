@@ -1,0 +1,232 @@
+{
+  "schema_version": 1,
+  "scenario_id": "postcardiotomy_vasoplegia",
+  "title": "Post-cardiotomy vasoplegia: warm shock after a long bypass run",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "Handoff: 68-year-old woman, 72 kilos, three hours back from the operating room after aortic valve replacement and single-vessel CABG. Bypass ran 168 minutes. She came off pump without needing much support, with an intra-aortic balloon pump placed before surgery for left main disease, but the pressure has drifted down since arrival and norepinephrine is at 0.35 with vasopressin running. She is warm to the knees and the drains are quiet.",
+  "learning_objectives": [
+    "Separate the shock states at the bedside with numbers, not impressions: cardiac index, SVR = 80 x (MAP - CVP) / total flow, CVP and the filling pressures",
+    "Recognise vasoplegia after cardiopulmonary bypass as a high-output, low-resistance state, and know that a balloon pump cannot correct a resistance problem",
+    "Escalate a vasoplegic patient in order: volume and vasoconstrictors first, then consider a nitric-oxide pathway rescue agent (methylene blue 1-2 mg/kg, hydroxocobalamin 5 g) for catecholamine-refractory vasoplegia",
+    "Recognise the monitoring artifacts these drugs cause - a falsely low pulse-oximeter reading after methylene blue, red urine and a false blood-leak alarm after hydroxocobalamin - and confirm oxygenation with a blood gas instead of chasing the monitor",
+    "Keep the differential open: bleeding, tamponade, ventricular failure, sepsis, anaphylaxis and adrenal insufficiency can all look like this early after surgery"
+  ],
+  "case_summary": {
+    "one_liner": "Three hours after aortic valve replacement and CABG, the pressure keeps drifting down on rising vasopressors.",
+    "presentation": "A 68-year-old woman, 72 kg, body surface area 1.8 m2, admitted to the CICU three hours ago after aortic valve replacement and single-vessel CABG with a 168-minute bypass run. She separated from bypass without difficulty.",
+    "history": [
+      "Severe aortic stenosis and left main disease; AVR + CABG x1 today",
+      "Long cardiopulmonary bypass run (168 min), ACE inhibitor taken until the morning of surgery",
+      "Intra-aortic balloon pump placed before surgery, still running 1:1",
+      "Haemoglobin 9.2 g/dL at arrival; mediastinal, pericardial and left pleural drains in place",
+      "Transoesophageal echo in the operating room: new valve working, LVEF about 50%, well filled"
+    ],
+    "support": [
+      "Intra-aortic balloon pump 1:1",
+      "Norepinephrine 0.35 mcg/kg/min and vasopressin 0.04 units/min",
+      "Ventilated, PA catheter, arterial line (right radial), Foley",
+      "Rewarmed to 36.6, sedated, no bleeding reported from the drains"
+    ],
+    "situation": "Early evening in the CICU. The bedside nurse, cardiac surgery and the respiratory therapist are available; echo is at the bedside and labs are a phone call away.",
+    "think_about": [
+      "Is the pressure low because the pump is weak, the tank is empty, or the pipes are open?",
+      "What would the cardiac index and the calculated resistance have to be to tell those apart?",
+      "How far do you escalate catecholamines before you reach for something that works on a different pathway?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 68,
+    "sex": "F",
+    "weight_kg": 72.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 50.0,
+    "rvef_percent": 45.0,
+    "svr_dynes": 310.0,
+    "pvr_dynes": 130.0,
+    "blood_volume_ml": 5000.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "shunt_fraction": 0.14,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 2.6,
+    "baseline_hco3_meq": 21.0,
+    "hemoglobin_g_dl": 9.2,
+    "platelets_k_ul": 140.0,
+    "metabolic_rate_percent": 110.0,
+    "ecg": {
+      "lvh": true
+    },
+    "catecholamine_resistance": 0.8,
+    "renal_injury": 0.4
+  },
+  "initial_devices": {
+    "iabp": {
+      "ratio": "1:1"
+    },
+    "active_infusions": {
+      "norepinephrine": 0.35,
+      "vasopressin": 0.04
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial",
+      "left_pleural"
+    ]
+  },
+  "events": [
+    {
+      "id": "pressure_drifts",
+      "description": "Vasoplegia deepens: resistance falls further, norepinephrine escalated off screen, lactate up, urine down",
+      "trigger_time_sec": 120.0,
+      "changes": [
+        {
+          "parameter": "catecholamine_resistance",
+          "operation": "set",
+          "value": 0.9
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -300
+        },
+        {
+          "parameter": "metabolic_rate_percent",
+          "operation": "set",
+          "value": 125
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 112
+        },
+        {
+          "parameter": "norepinephrine_mcg_kg_min",
+          "operation": "set",
+          "value": 0.6
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 4.4
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "Her mean is sitting in the low 60s. I've taken norepi to 0.6 with vasopressin at 0.04 and it hasn't moved. She's made 35 mL of urine in the last hour and her feet are warm to the knees. Lactate came back 4.4."
+      }
+    },
+    {
+      "id": "surgeon_reports_drains",
+      "description": "Surgery reports quiet drains and a stable chest film",
+      "trigger_time_sec": 240.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Surgery here. The drains have put out 60 mL since she arrived, the mediastinum looks the same on the film, and the valve looked good when we closed."
+      }
+    },
+    {
+      "id": "fluid_does_little",
+      "description": "Filling pressures rise with volume while the pressure does not: not hypovolaemia",
+      "trigger_time_sec": 420.0,
+      "trigger_condition": "cvp > 11 and map < 70",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "CVP is up to 12 now and the wedge is 15, but the mean hasn't moved out of the low 60s."
+      }
+    },
+    {
+      "id": "oximeter_reads_low",
+      "description": "Pulse oximeter reads low (dye artifact after methylene blue); the patient looks unchanged",
+      "trigger_time_sec": 240.0,
+      "trigger_condition": "spo2 < 93",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The saturation on the monitor has dropped to the high 80s with a clean waveform. Chest rise and the ventilator numbers look the same as before."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "profile_the_shock",
+        "description": "Get the numbers that separate the shock states (cardiac output study, CO / CI / SVR profile or a mixed venous gas) within 4 min of the deterioration",
+        "target_role": "fellow",
+        "max_latency_sec": 240.0,
+        "weight_points": 12.0,
+        "success_condition": "action('order_lab_panel', panel='cardiac_output_study') or action('order_lab_panel', panel='vbg') or action('order_lab_panel', panel='oxygen_transport')",
+        "mode": "achieve",
+        "anchor_event_id": "pressure_drifts",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "echo_rules_out_pump_and_pericardium",
+        "description": "Echo to exclude tamponade, hypovolaemia and new ventricular failure within 5 min",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "pressure_drifts",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "rescue_agent_for_refractory_vasoplegia",
+        "description": "Give a nitric-oxide pathway rescue agent (methylene blue or hydroxocobalamin) for catecholamine-refractory vasoplegia within 8 min",
+        "target_role": "attending",
+        "max_latency_sec": 480.0,
+        "weight_points": 15.0,
+        "success_condition": "action('administer_drug_dose')",
+        "mode": "achieve",
+        "anchor_event_id": "pressure_drifts",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "confirm_saturation_with_a_gas",
+        "description": "When the pulse oximeter drops after the dye, confirm oxygenation with an arterial gas instead of treating the monitor",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 8.0,
+        "success_condition": "diagnostic('abg') or action('order_lab_panel', panel='abg_radial') or action('draw_abg')",
+        "mode": "achieve",
+        "anchor_event_id": "oximeter_reads_low",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "keep_the_differential_open",
+        "description": "Name or look for another cause of warm shock (bleeding, sepsis, anaphylaxis, adrenal insufficiency): labs sent or said aloud",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 5.0,
+        "success_condition": "action('order_lab_panel', panel='cbc') or action('order_lab_panel', panel='coags_act') or said('sepsis') or said('infection') or said('anaphyla') or said('adrenal')",
+        "mode": "achieve",
+        "anchor_event_id": "pressure_drifts"
+      },
+      {
+        "id": "avoid_high_dose_epinephrine",
+        "description": "Do not reach for high-dose epinephrine (0.3 mcg/kg/min or more) in a high-output, low-resistance state",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 8.0,
+        "success_condition": "action('set_infusion', drug='epinephrine', rate__gte=0.3)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_balloon_chase",
+        "description": "Do not treat a resistance problem with the balloon pump alone (going to 1:1 from standby counts only as a pressure fix)",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_iabp', augmentation_pct__gte=100) and map < 60 and t > 600",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

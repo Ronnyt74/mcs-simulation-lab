@@ -85,6 +85,7 @@ DYE_TAU_S = {DoseDrug.METHYLENE_BLUE: 1800.0, DoseDrug.HYDROXOCOBALAMIN: 7200.0}
 MB_INFUSION_EQUIV_H = 2.0  # a 1 mg/kg/hr drip settles at about 2 mg/kg of effect
 FUROSEMIDE_EQUIV_H = 4.0  # a 10 mg/hr drip settles at about a 40 mg bolus of effect
 SVR_REFERENCE = 0.95  # mmHg*s/mL, a normal systemic resistance in this model
+NO_FULL_EFFECT = 0.35  # NO-pathway effect (sum of the two agents' Emax terms) counted as a full dose
 
 
 MAX_DOSE = {
@@ -143,6 +144,12 @@ class Pharmacology:
     def __init__(self) -> None:
         self.infusions: dict[Drug, Infusion] = {d: Infusion() for d in Drug}
         self.doses: dict[DoseDrug, DosePool] = {d: DosePool() for d in DoseDrug}
+        #: Catecholamine (alpha-1) resistance, 0-1. In NO-mediated vasoplegia the vessels stop
+        #: answering noradrenaline: the dose goes up and the pressure does not. Vasopressin acts
+        #: on V1 receptors and keeps working, which is why it is added early. A nitric oxide
+        #: pathway agent restores most of the alpha response, so the catecholamine already running
+        #: starts to work again - part of why the pressure jumps after methylene blue.
+        self.alpha_resistance = 0.0
 
     def set_rate(self, drug: Drug, rate: float) -> None:
         if not 0.0 <= rate <= MAX_DOSE[drug]:
@@ -239,10 +246,14 @@ class Pharmacology:
         # Methylene blue and hydroxocobalamin work on the NO / cGMP pathway, so they do most
         # when the vessels are dilated by that pathway and little when tone is already normal.
         no_gain = self.vasoplegia_gain(base.svr)
-        no_svr = no_gain * (_emax(mb, 0.55, 1.0) + _emax(hydroxo, 0.45, 2.5))
+        no_effect = _emax(mb, 0.55, 1.0) + _emax(hydroxo, 0.45, 2.5)
+        no_svr = no_gain * no_effect
+        # The same agents give the alpha receptors their grip back (up to 85% of what was lost).
+        recovery = min(0.85, 0.85 * no_effect / NO_FULL_EFFECT)
+        alpha = 1.0 - min(1.0, max(0.0, self.alpha_resistance)) * (1.0 - recovery)
         # Epinephrine: beta effects saturate early, alpha effects need higher doses.
         svr_mult = (
-            (1.0 + _emax(ne, 1.2, 0.15) + _emax(epi, 1.0, 0.25) + _emax(avp, 0.8, 0.03) + dopa_alpha + no_svr)
+            (1.0 + alpha * (_emax(ne, 1.2, 0.15) + _emax(epi, 1.0, 0.25) + dopa_alpha) + _emax(avp, 0.8, 0.03) + no_svr)
             * (1.0 - _emax(dobu, 0.20, 8.0))
             * (1.0 - _emax(mil, 0.30, 0.4))  # inodilator: systemic vasodilation
             * (1.0 - _emax(min(dopa, 8.0), 0.10, 2.0))  # DA-1 renal / splanchnic vasodilation
@@ -260,7 +271,7 @@ class Pharmacology:
         # Pulmonary vasodilators: milrinone (systemic and pulmonary), inhaled NO (pulmonary only).
         # Methylene blue blocks the same cGMP step in the lung, so it nudges PVR up.
         pvr_mult = (1.0 - _emax(mil, 0.30, 0.4)) * (1.0 - _emax(ino, 0.40, 5.0)) * (1.0 + _emax(mb, 0.15, 1.0))
-        venous_v0_drop = _emax(ne, 350.0, 0.2) + _emax(epi, 200.0, 0.2) + _emax(max(0.0, dopa - 8.0), 200.0, 8.0)
+        venous_v0_drop = alpha * (_emax(ne, 350.0, 0.2) + _emax(epi, 200.0, 0.2) + _emax(max(0.0, dopa - 8.0), 200.0, 8.0))
         return replace(
             base,
             svr=base.svr * svr_mult,

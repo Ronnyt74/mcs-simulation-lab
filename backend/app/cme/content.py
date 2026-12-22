@@ -83,6 +83,11 @@ REFERENCES: dict[str, str] = {
     "recover_right": "Anderson MB, Goldstein J, Milano C, et al. Benefits of a novel percutaneous ventricular "
     "assist device for right heart failure: the prospective RECOVER RIGHT study. J Heart Lung "
     "Transplant. 2015;34(12):1549-1560.",
+    "levin_mb": "Levin RL, Degrange MA, Bruno GF, et al. Methylene blue reduces mortality and morbidity in vasoplegic "
+    "patients after cardiac surgery. Ann Thorac Surg. 2004;77(2):496-499.",
+    "charles_b12": "Charles FG, Murray LJ, Giordano C, et al. Vitamin B12 for the treatment of vasoplegia in cardiac "
+    "surgery and liver transplantation: a narrative review of cases and potential biochemical mechanisms. "
+    "Can J Anaesth. 2019;66(12):1501-1513.",
     "trost_iabp": "Trost JC, Hillis LD. Intra-aortic balloon counterpulsation. Am J Cardiol. "
     "2006;97(9):1391-1398.",
     "aissaoui_wean": "Aissaoui N, Luyt CE, Leprince P, et al. Predictors of successful extracorporeal membrane "
@@ -170,6 +175,13 @@ TOPIC_GAPS: dict[str, Gap] = {
         "K/C: recognise RV failure (CVP to wedge relation, echo, low flow) and escalate inotropes, pulmonary "
         "vasodilators or RV support.",
         ("ishlt_2023", "recover_right")),
+    "Shock states & vasoactive drugs": Gap(
+        "Teams often escalate catecholamines without separating the shock states, so high-output vasoplegic shock "
+        "after cardiopulmonary bypass is treated as pump failure, and rescue agents that act on the nitric oxide "
+        "pathway are either not considered or their monitoring artifacts are mistaken for deterioration.",
+        "K/C: classify shock from cardiac index, filling pressures and calculated resistance, escalate vasoactive "
+        "therapy in order, and anticipate the artifacts of methylene blue and hydroxocobalamin.",
+        ("scai_2022", "levin_mb", "charles_b12")),
     "Post-cardiotomy": Gap(
         "Post-cardiotomy shock requires fast integration of surgical, device and pharmacological causes, and teams "
         "often address them sequentially rather than in parallel.",
@@ -399,6 +411,31 @@ ITEM_BANK: dict[str, tuple[Item, ...]] = {
            ("Biventricular failure with severe hypoxaemia", "Isolated acute RV failure with adequate oxygenation",
             "LV failure with a normal RV", "Severe aortic stenosis"),
            1, "An RA-to-PA pump supports the RV only and has no oxygenator.", ("recover_right", "ishlt_2023")),
+    ),
+    "Shock states & vasoactive drugs": (
+        _I("vas1", "Three hours after a 170-minute bypass run the patient has a mean pressure of 58 mmHg, a cardiac index of "
+           "4.8 L/min/m2, a CVP of 10 mmHg and a calculated systemic vascular resistance of 480 dyn·s·cm⁻⁵ on rising "
+           "noradrenaline. Which shock state is this?",
+           ("Cardiogenic shock", "Vasoplegic (distributive) shock", "Hypovolaemic shock", "Obstructive shock from tamponade"),
+           1, "A high cardiac index with a low calculated resistance and adequate filling pressures is vasoplegia; the pump "
+           "and the pericardium are not the problem, so more inotrope or counterpulsation will not correct it.",
+           ("scai_2022",)),
+        _I("vas2", "Which agent is a reasonable rescue for catecholamine-refractory vasoplegia after cardiopulmonary bypass?",
+           ("Dobutamine 10 mcg/kg/min", "Methylene blue 1-2 mg/kg", "Nitroglycerin infusion", "A further 1 litre of crystalloid"),
+           1, "Methylene blue inhibits soluble guanylate cyclase and raises systemic resistance in NO-mediated vasoplegia; "
+           "hydroxocobalamin, which scavenges nitric oxide, is a reported alternative.", ("levin_mb", "charles_b12")),
+        _I("vas3", "Shortly after methylene blue is given, the pulse oximeter reads 84% while the patient looks unchanged. "
+           "What is the next step?",
+           ("Increase FiO2 to 100% and recruit", "Check an arterial blood gas: the dye interferes with the oximeter",
+            "Assume pulmonary oedema and give a diuretic", "Treat as methaemoglobinaemia with more methylene blue"),
+           1, "Methylene blue absorbs light at the wavelengths the oximeter uses, so the displayed saturation falls while "
+           "the measured arterial saturation is unchanged. Confirm with a gas before treating the number.", ("levin_mb",)),
+        _I("vas4", "After hydroxocobalamin 5 g, the continuous renal replacement machine alarms for a blood leak and the urine "
+           "is dark red. What is the most likely explanation?",
+           ("Haemolysis in the circuit", "Filter rupture", "Red discolouration of plasma and urine interfering with the "
+            "optical blood-leak detector", "Massive transfusion reaction"),
+           2, "Hydroxocobalamin colours plasma and urine deep red; the effluent looks blood-stained to the optical detector "
+           "and can shut the machine down. Chromaturia is expected and harmless.", ("charles_b12",)),
     ),
     "Post-cardiotomy": (
         _I("pcs1", "Persistent shock after cardiac surgery on central VA-ECMO with a distended LV and no aortic valve "
