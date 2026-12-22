@@ -392,6 +392,21 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
             return (await bridge.administer_diuretic(drug, dose_mg, confirmed)).for_llm()  # type: ignore[arg-type]
 
         @function_tool()
+        async def administer_drug_dose(self, drug: str, dose: float | None = None, confirmed: bool = False) -> str:
+            """RN. A drug given as a dose over minutes rather than titrated: methylene blue (1-2 mg/kg over ~30 min)
+            or hydroxocobalamin (5 g over ~15 min).
+
+            Args:
+                drug: methylene_blue or hydroxocobalamin
+                dose: mg/kg for methylene blue, g for hydroxocobalamin; omit for the usual dose
+                confirmed: true only after the clinician confirmed a flagged order
+            """
+            name = drug.strip().lower().replace(" ", "_")
+            if name not in ("methylene_blue", "hydroxocobalamin"):
+                return f"NOT executed. {drug} is not available as a dose here; ask which drug."
+            return (await bridge.administer_drug_dose(name, dose, confirmed)).for_llm()  # type: ignore[arg-type]
+
+        @function_tool()
         async def relieve_tamponade(self, method: str = "surgical_reexploration", confirmed: bool = False) -> str:
             """RN, on the physician's order. Call cardiac surgery for bedside re-exploration, or set up pericardiocentesis.
 
@@ -492,16 +507,17 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
 
         @function_tool()
         async def titrate_infusion(self, drug_name: str, rate: float, confirmed: bool = False) -> str:
-            """RN. Set an infusion rate; 0 stops it. Units: norepinephrine, dobutamine and epinephrine in mcg/kg/min;
-            vasopressin in units/min; heparin in units/kg/hr; bivalirudin in mg/kg/hr.
+            """RN. Set an infusion rate; 0 stops it. Units: norepinephrine, dobutamine, epinephrine and dopamine in mcg/kg/min;
+            vasopressin in units/min; heparin in units/kg/hr; bivalirudin in mg/kg/hr; furosemide in mg/hr; methylene blue in mg/kg/hr.
 
             Args:
-                drug_name: norepinephrine, dobutamine, epinephrine, vasopressin, milrinone, esmolol, inhaled_nitric_oxide, heparin or bivalirudin
+                drug_name: norepinephrine, dobutamine, epinephrine, dopamine, vasopressin, milrinone, esmolol, inhaled_nitric_oxide, furosemide, methylene_blue, heparin or bivalirudin
                 rate: the new rate in the drug's unit
                 confirmed: true only after the clinician confirmed a flagged order
             """
             drug = drug_name.strip().lower()
-            if drug not in ("norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin"):
+            if drug not in ("norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin",
+                            "dopamine", "furosemide", "methylene_blue"):
                 return f"NOT executed. {drug_name} is not available; ask which drug."
             return (await bridge.titrate_infusion(drug, rate, confirmed)).for_llm()  # type: ignore[arg-type]
 

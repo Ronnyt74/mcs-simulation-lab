@@ -160,6 +160,7 @@ function OxygenationBar() {
               {renal.net_balance_ml >= 0 ? "+" : "−"}
               {Math.abs(Math.round(renal.net_balance_ml))} mL net
             </div>
+            {renal.urine_appearance && <div className="text-xs text-amber-300">{renal.urine_appearance} urine</div>}
           </div>
         )}
         {v && (

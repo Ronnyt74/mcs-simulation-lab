@@ -30,6 +30,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+from app.engine.pharmacology import FUROSEMIDE_EQUIV_H, Drug
 from app.models.telemetry import RenalStatus
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -44,6 +45,7 @@ INJURY_RECOVERY = 0.00003  # per second when perfused
 DIURETIC_TAU_S = 900.0
 DIURETIC_EC50 = 40.0  # mg furosemide-equivalent
 DIURETIC_MAX = 3.0  # urine x (1 + 3) at full effect with normal GFR
+DOPAMINE_URINE_MAX = 0.5  # low-dose dopamine: more urine, no more filtration
 
 
 def _smoothstep(x: float) -> float:
@@ -56,6 +58,9 @@ class RenalModel:
         self.injury = injury
         self.injury_floor = 0.0
         self.diuretic_mg = 0.0
+        self.infusion_pool_mg = 0.0  # furosemide-equivalent effect from a continuous infusion
+        self.dopamine_urine = 0.0  # DA-1 natriuresis / diuresis (no change in GFR or injury)
+        self.urine_appearance: str | None = None
         self.gfr = GFR_NORMAL
         self.rpp = 80.0
         self.urine_ml_h: float | None = None
@@ -89,12 +94,14 @@ class RenalModel:
 
     @property
     def diuretic_effect(self) -> float:
-        d = self.diuretic_mg
+        d = self.diuretic_mg + self.infusion_pool_mg
         return d / (d + DIURETIC_EC50) if d > 0 else 0.0
 
     def target_urine_ml_h(self) -> float:
         g = self.gfr / GFR_NORMAL
         boost = DIURETIC_MAX * self.diuretic_effect * (1.0 - self.injury) * min(1.0, g * 1.5)
+        # Low-dose ("renal dose") dopamine: the urimeter fills faster, the kidney is no better off.
+        boost += self.dopamine_urine * (1.0 - self.injury) * min(1.0, g * 1.5)
         return URINE_PER_GFR * self.gfr * (1.0 + boost)
 
     def update(self, sim: "MCSSimulation", dt: float) -> float:
@@ -125,6 +132,7 @@ class RenalModel:
             self.injury = max(self.injury_floor, self.injury - INJURY_RECOVERY * dt)
 
         self.diuretic_mg *= math.exp(-dt / DIURETIC_TAU_S)
+        self._update_drips(sim, dt)
         target = self.target_urine_ml_h()
         if self.urine_ml_h is None:
             self.urine_ml_h = target
@@ -138,6 +146,18 @@ class RenalModel:
         self.urine_ml += urine
         self.intake_ml += maint
         return maint - urine
+
+    def _update_drips(self, sim: "MCSSimulation", dt: float) -> None:
+        """Continuous furosemide, low-dose dopamine and dye in the urine, read off the drips."""
+        drips = sim.drugs
+        rate = drips.infusions[Drug.FUROSEMIDE].rate
+        # A continuous infusion settles at FUROSEMIDE_EQUIV_H hours' worth of bolus-equivalent effect,
+        # reached with the same time constant as a bolus wears off.
+        steady = rate * FUROSEMIDE_EQUIV_H
+        self.infusion_pool_mg += (steady - self.infusion_pool_mg) * (1.0 - math.exp(-dt / DIURETIC_TAU_S))
+        dopa = drips.infusions[Drug.DOPAMINE].effect
+        self.dopamine_urine = DOPAMINE_URINE_MAX * min(dopa, 5.0) / (min(dopa, 5.0) + 2.5) if dopa > 0 else 0.0
+        self.urine_appearance = drips.urine_appearance()
 
     def status(self, crrt_net_uf_ml_h: float = 0.0, iap: float = 7.0) -> RenalStatus:
         uo = self.urine_ml_h or 0.0
@@ -156,5 +176,6 @@ class RenalModel:
             intra_abdominal_pressure=round(iap, 1),
             injury=round(self.injury, 2),
             diuretic_effect=round(self.diuretic_effect, 2),
+            urine_appearance=self.urine_appearance,
             time_scale=FLUID_TIME_SCALE,
         )

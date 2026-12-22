@@ -588,6 +588,7 @@ export interface RenalStatus {
   intra_abdominal_pressure?: number;
   injury: number;
   diuretic_effect: number;
+  urine_appearance?: string | null;
   time_scale: number;
   weight_kg?: number;
 }
@@ -1054,7 +1055,11 @@ export type ServerMessage =
 export type RemovableDevice = "iabp" | "impella" | "impella_rp" | "rvad" | "temp_lvad" | "pacemaker" | "lv_vent" | "ecmo";
 
 export type Drug =
-  | "norepinephrine" | "dobutamine" | "epinephrine" | "vasopressin" | "milrinone" | "esmolol" | "inhaled_nitric_oxide" | "heparin" | "bivalirudin";
+  | "norepinephrine" | "dobutamine" | "epinephrine" | "dopamine" | "vasopressin" | "milrinone" | "esmolol" | "inhaled_nitric_oxide"
+  | "furosemide" | "methylene_blue" | "heparin" | "bivalirudin";
+
+/** Drugs given as a dose over minutes rather than titrated as a drip. */
+export type DoseDrug = "methylene_blue" | "hydroxocobalamin";
 
 export type BedsideCareAction =
   | "fever_control" | "deepen_sedation" | "neuromuscular_blockade" | "measure_bladder_pressure" | "abdominal_decompression";
@@ -1086,6 +1091,7 @@ export type Command =
   | { type: "order_ecg" }
   | { type: "set_monitor_lead"; lead: string }
   | { type: "administer_diuretic"; drug: "furosemide" | "bumetanide"; dose_mg: number }
+  | { type: "administer_drug_dose"; drug: DoseDrug; dose?: number }
   | { type: "connect_pacemaker"; lead_type: "epicardial" | "transvenous"; mode?: PacingMode; rate?: number; atrial_wires?: boolean }
   | ({ type: "set_pacemaker" } & PacemakerChanges)
   | { type: "pacemaker_action"; action: PacemakerActionName; chamber?: "A" | "V" }
@@ -1128,12 +1134,21 @@ export const DRUG_LIMITS: Record<Drug, { max: number; step: number; label: strin
   epinephrine: { max: 0.5, step: 0.01, label: "Epinephrine", unit: "mcg/kg/min" },
   vasopressin: { max: 0.1, step: 0.01, label: "Vasopressin", unit: "units/min" },
   dobutamine: { max: 20, step: 0.5, label: "Dobutamine", unit: "mcg/kg/min" },
+  dopamine: { max: 20, step: 0.5, label: "Dopamine", unit: "mcg/kg/min" },
   milrinone: { max: 0.75, step: 0.125, label: "Milrinone", unit: "mcg/kg/min" },
   esmolol: { max: 300, step: 25, label: "Esmolol", unit: "mcg/kg/min" },
   inhaled_nitric_oxide: { max: 40, step: 5, label: "Inhaled nitric oxide", unit: "ppm" },
   heparin: { max: 40, step: 1, label: "Heparin", unit: "units/kg/hr" },
   bivalirudin: { max: 0.5, step: 0.01, label: "Bivalirudin", unit: "mg/kg/hr" },
+  furosemide: { max: 40, step: 1, label: "Furosemide", unit: "mg/hr" },
+  methylene_blue: { max: 1, step: 0.1, label: "Methylene blue", unit: "mg/kg/hr" },
 };
+
+/** Doses the bedside can give in one step, with the usual dose and how long it runs in. */
+export const DOSE_DRUGS: { drug: DoseDrug; label: string; dose: number; unit: string; over: string }[] = [
+  { drug: "methylene_blue", label: "Methylene blue", dose: 1.5, unit: "mg/kg", over: "over ~30 min" },
+  { drug: "hydroxocobalamin", label: "Hydroxocobalamin", dose: 5, unit: "g", over: "over ~15 min" },
+];
 
 export const DRUGS = Object.keys(DRUG_LIMITS) as Drug[];
 

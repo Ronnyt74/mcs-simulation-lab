@@ -92,6 +92,7 @@ def opener(ctx: Ctx, actor: Actor, body: str) -> str:
 SHORT_DRUG = {
     "norepinephrine": "norepi", "epinephrine": "epi", "vasopressin": "vaso", "dobutamine": "dobutamine",
     "milrinone": "milrinone", "esmolol": "esmolol", "inhaled_nitric_oxide": "nitric", "bivalirudin": "bival",
+    "dopamine": "dopamine", "furosemide": "a furosemide drip", "methylene_blue": "methylene blue",
 }
 
 

@@ -25,6 +25,7 @@ from app.engine.pharmacology import Drug
 from app.models.commands import (
     AdministerBolus,
     AdministerDiuretic,
+    AdministerDrugDose,
     CRRTAction,
     ConnectPacemaker,
     PacemakerAction,
@@ -58,11 +59,15 @@ from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, ECHO_REPORT, A
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
 
-from .describe import DRUG_LABEL, FLUID_LABEL, describe_cannula_change, fdo2_pct, fmt_rate
+from app.engine.pharmacology import DOSE_DEFAULT, DOSE_UNITS, DoseDrug
+
+from .describe import DOSE_DRUG_LABEL, DRUG_LABEL, FLUID_LABEL, describe_cannula_change, fdo2_pct, fmt_rate
 from .guardrails import has_alarm, review
 
 ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai", "report"]
-DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin"]
+DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin",
+                   "dopamine", "furosemide", "methylene_blue"]
+DoseDrugName = Literal["methylene_blue", "hydroxocobalamin"]
 LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport", "cardiac_output_study"]
 BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
 FluidType = Literal["crystalloid", "albumin", "prbc"]
@@ -101,6 +106,7 @@ TOOL_OWNER: dict[str, Actor] = {
     "relieve_tamponade": AI_NURSE,
     "adjust_crrt": AI_NURSE,
     "administer_diuretic": AI_NURSE,
+    "administer_drug_dose": AI_NURSE,
     "request_diagnostic_update:renal_check": AI_NURSE,
     "request_diagnostic_update:cxr": AI_NURSE,
     "request_diagnostic_update:ecg": AI_NURSE,
@@ -977,6 +983,19 @@ class ToolBridge:
             return await self._say("clarify", self._invalid(owner, exc))
         return await self._run("administer_diuretic", {"drug": drug, "dose_mg": dose_mg}, [cmd], f"{drug.capitalize()} {dose_mg:g} mg IV going in now.", confirmed, owner)
 
+    async def administer_drug_dose(self, drug: DoseDrugName, dose: float | None = None, confirmed: bool = False) -> ToolResult:
+        """RN: a drug given as a dose over minutes (methylene blue mg/kg, hydroxocobalamin g)."""
+        owner = TOOL_OWNER["administer_drug_dose"]
+        try:
+            cmd = AdministerDrugDose(drug=drug, dose=dose)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        given = dose if dose is not None else DOSE_DEFAULT[DoseDrug(drug)]
+        unit = DOSE_UNITS[DoseDrug(drug)]
+        over = "over about 30 minutes" if drug == "methylene_blue" else "over about 15 minutes"
+        readback = f"{DOSE_DRUG_LABEL[drug]} {given:g} {unit}, running in {over}."
+        return await self._run("administer_drug_dose", {"drug": drug, "dose": given}, [cmd], readback, confirmed, owner)
+
     async def adjust_ventilator(
         self,
         mode: Literal["VC", "PC"] | None = None,
@@ -1412,6 +1431,10 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "description": "Bedside RN. IV loop diuretic bolus (furosemide or bumetanide, mg).",
         "parameters": {"drug": "furosemide|bumetanide", "dose_mg": "number", "confirmed": "boolean"},
     },
+    "administer_drug_dose": {
+        "description": "Bedside RN. A drug given as a dose over minutes rather than titrated: methylene blue (1-2 mg/kg over ~30 min) or hydroxocobalamin (5 g over ~15 min).",
+        "parameters": {"drug": "methylene_blue|hydroxocobalamin", "dose": "number (mg/kg for methylene blue, g for hydroxocobalamin; omit for the usual dose)", "confirmed": "boolean"},
+    },
     "adjust_iabp_settings": {
         "description": "Bedside RN. IABP assist ratio, inflation/deflation timing offsets (ms around the dicrotic notch / systolic upstroke, negative = earlier, -100..100), standby or resume.",
         "parameters": {
@@ -1431,8 +1454,8 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"volume_ml": "number 50-1000", "fluid_type": "crystalloid|albumin|prbc", "confirmed": "boolean"},
     },
     "titrate_infusion": {
-        "description": "Bedside RN. Set an infusion rate. Units: norepinephrine/dobutamine/epinephrine mcg/kg/min, vasopressin units/min, heparin units/kg/hr, bivalirudin mg/kg/hr. 0 stops it.",
-        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|heparin|bivalirudin", "rate": "number", "confirmed": "boolean"},
+        "description": "Bedside RN. Set an infusion rate. Units: norepinephrine/dobutamine/epinephrine/dopamine mcg/kg/min, vasopressin units/min, heparin units/kg/hr, bivalirudin mg/kg/hr, furosemide mg/hr, methylene blue mg/kg/hr. 0 stops it.",
+        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|dopamine|heparin|bivalirudin|milrinone|esmolol|inhaled_nitric_oxide|furosemide|methylene_blue", "rate": "number", "confirmed": "boolean"},
     },
     "order_lab_panel": {
         "description": "RN sends labs (the RT runs arterial / venous gases, Perfusion the circuit gases): abg_radial, abg_left_radial, abg_femoral, vbg (PA gas), ecmo_circuit_gas (pre/post oxygenator), oxygen_transport (DO2/VO2 calculation), cardiac_output_study (PA catheter thermodilution x3 + estimated Fick + CI/SVR/PVR/CPO profile), cbc, coags_act (ACT, aPTT, anti-Xa, INR, fibrinogen), hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K). Gases are point-of-care; the rest take 1-2 min unless stat.",

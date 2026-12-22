@@ -16,6 +16,7 @@ import type {
   ECGStudy,
   Command,
   Drug,
+  DoseDrug,
   Hm3Changes,
   HumanRole,
   IabpChanges,
@@ -122,6 +123,7 @@ interface SimState {
   send: (cmd: Command) => string | null;
   giveBolus: (ml?: number) => string | null;
   setInfusion: (drug: Drug, rate: number) => string | null;
+  giveDrugDose: (drug: DoseDrug, dose?: number) => string | null;
   setEcmo: (changes: { rpm?: number; sweep_lpm?: number; fio2?: number }) => string | null;
   setEcmoClamp: (clamped: boolean) => string | null;
   setImpellaPLevel: (pLevel: number, device?: ImpellaDevice) => string | null;
@@ -224,6 +226,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   send: (cmd) => get().sender?.(cmd) ?? null,
   giveBolus: (ml = 500) => get().send({ type: "administer_bolus", fluid: "crystalloid", ml }),
   setInfusion: (drug, rate) => get().send({ type: "set_infusion", drug, rate }),
+  giveDrugDose: (drug, dose) => get().send({ type: "administer_drug_dose", drug, dose }),
   setEcmo: (changes) => get().send({ type: "set_ecmo", ...changes }),
   setPacemaker: (changes) => get().send({ type: "set_pacemaker", ...changes }),
   pacemakerAction: (action, chamber = "V") => get().send({ type: "pacemaker_action", action, chamber }),

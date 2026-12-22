@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from app.engine.pharmacology import UNITS, Drug
+from app.engine.pharmacology import DOSE_DEFAULT, DOSE_UNITS, UNITS, DoseDrug, Drug
 from app.models.commands import (
+    AdministerDrugDose,
     ChestTube,
     BedsideCare,
     SetVentilator,
@@ -48,7 +49,11 @@ DRUG_LABEL = {
     "milrinone": "Milrinone",
     "esmolol": "Esmolol",
     "inhaled_nitric_oxide": "Inhaled nitric oxide",
+    "dopamine": "Dopamine",
+    "furosemide": "Furosemide infusion",
+    "methylene_blue": "Methylene blue infusion",
 }
+DOSE_DRUG_LABEL = {"methylene_blue": "Methylene blue", "hydroxocobalamin": "Hydroxocobalamin"}
 FLUID_LABEL = {"crystalloid": "crystalloid", "albumin": "5% albumin", "prbc": "packed red cells"}
 POSITION_LABEL = {
     "correct": "correct position",
@@ -64,7 +69,7 @@ def fmt_rate(drug: str, rate: float) -> str:
     unit = UNITS[Drug(drug)]
     if drug == "vasopressin":
         num = f"{rate:.2f}".rstrip("0").rstrip(".") if rate else "0"
-    elif drug in ("dobutamine", "heparin", "esmolol", "inhaled_nitric_oxide"):
+    elif drug in ("dobutamine", "heparin", "esmolol", "inhaled_nitric_oxide", "dopamine", "furosemide"):
         num = f"{rate:g}"
     elif drug == "bivalirudin":
         num = f"{rate:g}"
@@ -213,6 +218,9 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
         case SetInfusion():
             label = DRUG_LABEL[cmd.drug]
             return f"{label} stopped" if cmd.dose == 0 else f"{label} at {fmt_rate(cmd.drug, cmd.dose)}"
+        case AdministerDrugDose():
+            dose = cmd.dose if cmd.dose is not None else DOSE_DEFAULT[DoseDrug(cmd.drug)]
+            return f"{DOSE_DRUG_LABEL[cmd.drug]} {dose:g} {DOSE_UNITS[DoseDrug(cmd.drug)]} IV"
         case SetPatient():
             fields = [k for k, v in cmd.model_dump(exclude={"type"}).items() if v is not None]
             if fields == ["ventilator_fio2"]:

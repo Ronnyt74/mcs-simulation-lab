@@ -208,6 +208,18 @@ class AdministerDiuretic(_Cmd):
     dose_mg: float = Field(gt=0, le=250)
 
 
+class AdministerDrugDose(_Cmd):
+    """A drug given as a dose over minutes rather than as a titrated drip.
+
+    Methylene blue: 1-2 mg/kg over 20-30 min (``dose`` in mg/kg).
+    Hydroxocobalamin: 5 g over 15 min (``dose`` in g).
+    """
+
+    type: Literal["administer_drug_dose"] = "administer_drug_dose"
+    drug: Literal["methylene_blue", "hydroxocobalamin"]
+    dose: float | None = Field(default=None, gt=0, le=10, description="mg/kg (methylene blue) or g (hydroxocobalamin); default is the usual dose.")
+
+
 class SetIABP(_Cmd):
     """Console timing offsets are relative to the ideal landmarks (dicrotic notch for inflation,
     just before the systolic upstroke for deflation); negative = earlier. The console range is
@@ -327,14 +339,15 @@ class SetInfusion(_Cmd):
     """Start, titrate or stop (rate 0) an infusion.
 
     ``rate`` is in the drug's own unit: mcg/kg/min (norepinephrine 0-1, dobutamine 0-20,
-    epinephrine 0-0.5, milrinone 0-0.75, esmolol 0-300), units/min (vasopressin 0-0.1), units/kg/hr (heparin 0-40),
-    mg/kg/hr (bivalirudin 0-0.5) or ppm (inhaled nitric oxide 0-40).
+    epinephrine 0-0.5, milrinone 0-0.75, esmolol 0-300, dopamine 0-20), units/min (vasopressin 0-0.1),
+    units/kg/hr (heparin 0-40), mg/kg/hr (bivalirudin 0-0.5, methylene blue 0-1), mg/hr (furosemide 0-40)
+    or ppm (inhaled nitric oxide 0-40).
     ``rate_mcg_kg_min`` is the older name, still accepted.
     """
 
     type: Literal["set_infusion"] = "set_infusion"
     drug: Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin",
-                  "milrinone", "esmolol", "inhaled_nitric_oxide"]
+                  "milrinone", "esmolol", "inhaled_nitric_oxide", "dopamine", "furosemide", "methylene_blue"]
     rate: float | None = Field(default=None, ge=0, le=300)
     rate_mcg_kg_min: float | None = Field(default=None, ge=0, le=20)
 
@@ -521,6 +534,7 @@ Command = Annotated[
     | SetCRRT
     | CRRTAction
     | AdministerDiuretic
+    | AdministerDrugDose
     | SetIABP
     | InsertIABP
     | ChestTube

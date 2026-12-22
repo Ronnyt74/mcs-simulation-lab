@@ -95,6 +95,8 @@ class CRRT:
         self.return_occlusion = 0.0
         self.lines_reversed = False
         self.air = False
+        # A red-dyed plasma (hydroxocobalamin) reads as haemolysis to the optical blood-leak detector.
+        self.blood_leak = False
         self.filter_hours = 0.0
         self.net_removed_ml = 0.0  # net UF delivered so far, time-compressed like the fluid balance
         self._access_low_s = 0.0
@@ -290,6 +292,8 @@ class CRRT:
             out.append(Alarm(code="crrt.clotted", message="CRRT filter clotted: blood pump stopped.", priority=AlarmPriority.HIGH, source=src))
         if self.air:
             out.append(Alarm(code="crrt.air", message="CRRT air detector: blood pump stopped.", priority=AlarmPriority.HIGH, source=src))
+        if self.running and self.blood_leak:
+            out.append(Alarm(code="crrt.blood_leak", message="CRRT blood leak detected in the effluent.", priority=AlarmPriority.HIGH, source=src))
         if self.state == "paused" and self.pause_reason == "access pressure extremely negative":
             out.append(Alarm(code="crrt.access_low", message=f"CRRT access pressure {self.p_access:.0f} mmHg: blood pump stopped.", priority=AlarmPriority.HIGH, source=src))
         elif self.running and self.p_access < -200.0:

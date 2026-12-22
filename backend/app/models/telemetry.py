@@ -378,6 +378,7 @@ class RenalStatus(_Frozen):
     intra_abdominal_pressure: float = Field(default=7.0, description="Bladder pressure, mmHg (ground truth; learners measure it).")
     injury: float = Field(description="Acute kidney injury 0-0.95 (ground truth).")
     diuretic_effect: float
+    urine_appearance: str | None = Field(default=None, description="Unusual urine colour, e.g. after a dye-coloured drug.")
     time_scale: float = Field(description="Fluid balance and renal time course run this many times faster than real time.")
     weight_kg: float = 80.0
 
