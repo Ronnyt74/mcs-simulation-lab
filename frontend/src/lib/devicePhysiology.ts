@@ -1,0 +1,284 @@
+import snapshots from "@/data/deviceSnapshots.json";
+
+/**
+ * Text of the "Device physiology" page (/devices). Numbers and charts are not written here: they come
+ * from deviceSnapshots.json, recorded from the engine by backend/app/engine/device_snapshots.py.
+ * Learner-facing text uses generic device names only (no trade names).
+ */
+export type SnapshotKey = keyof typeof snapshots;
+export type Snapshot = (typeof snapshots)[SnapshotKey];
+export const SNAPSHOTS = snapshots as Record<SnapshotKey, Snapshot>;
+
+export type Direction = "up" | "down" | "same";
+export type Effect = { what: string; dir: Direction; why: string };
+/** One before / after comparison. `notice` says what to look for in the charts. */
+export type Comparison = { label: string; before: SnapshotKey; after: SnapshotKey; beforeLabel: string; afterLabel: string; patient: string; notice: string };
+export type NumberKey = "map" | "pulse_pressure" | "pcwp" | "cvp" | "native_co" | "total_flow" | "sao2" | "paco2" | "svo2";
+
+export type Device = {
+  id: string;
+  name: string;
+  short: string;
+  /** Case library family, for the practice link. */
+  family: string;
+  line: string;
+  path: string[];
+  effects: Effect[];
+  comparisons: Comparison[];
+  numbers: NumberKey[];
+  dependsOn: string;
+  console: string;
+  watch: { see: string; think: string }[];
+  caution: string;
+  check: { q: string; a: string };
+};
+
+const SHOCK = "Virtual patient in cardiogenic shock, both ventricles weak";
+const HEART: NumberKey[] = ["map", "pulse_pressure", "pcwp", "cvp", "native_co", "total_flow"];
+
+export const DEVICES: Device[] = [
+  {
+    id: "va-ecmo",
+    name: "VA-ECMO",
+    short: "VA-ECMO",
+    family: "VA-ECMO",
+    line: "Takes over the heart and the lungs, but makes the left ventricle push against more pressure.",
+    path: ["Right atrium", "Pump", "Oxygenator", "Femoral artery"],
+    effects: [
+      { what: "Systemic flow", dir: "up", why: "The pump adds its flow to whatever the heart still ejects." },
+      { what: "LV afterload", dir: "up", why: "Blood returned to the femoral artery runs back up the aorta toward the aortic valve." },
+      { what: "LV filling pressure", dir: "up", why: "A weak LV cannot eject against that pressure, so blood backs up into the lungs." },
+      { what: "RV preload", dir: "down", why: "Blood is drained before it reaches the RV." },
+      { what: "Oxygen delivery", dir: "up", why: "The circuit has an oxygenator: FdO₂ sets oxygen, sweep gas clears CO₂." },
+    ],
+    comparisons: [
+      {
+        label: "Starting VA-ECMO", before: "shock", after: "va_ecmo", beforeLabel: "No device", afterLabel: "VA-ECMO", patient: SHOCK,
+        notice: "The loop moves up and to the right and gets narrow. MAP and total flow are better, yet the wedge is higher and the pulse pressure is smaller.",
+      },
+      {
+        label: "Adding an LV vent", before: "va_ecmo", after: "va_ecmo_vented", beforeLabel: "VA-ECMO alone", afterLabel: "VA-ECMO + microaxial pump", patient: `${SHOCK}, already on VA-ECMO`,
+        notice: "Same ECMO speed. The microaxial pump empties the LV, so the loop moves back to the left and the wedge falls. The arterial line goes flat because the pumps now carry all the flow.",
+      },
+    ],
+    numbers: HEART,
+    dependsOn: "Venous drainage. The pump can only return what it can drain, so an empty patient, tamponade or a kinked cannula drops the flow.",
+    console: "RPM is what you set and flow is what you get. Flow falls when drainage is poor or when arterial pressure is high.",
+    watch: [
+      { see: "Pulse pressure under about 10 mmHg, wedge rising, aortic valve barely opening", think: "LV distension. Can ECMO flow come down? Does the LV need a vent?" },
+      { see: "Right hand saturation low, leg saturation normal", think: "Differential hypoxemia. The heart is recovering and ejecting blood from sick lungs to the brain. Always sample the right radial." },
+      { see: "Drainage line shaking, flow dropping", think: "Chatter: not enough blood to drain. Look for the cause before adding RPM." },
+      { see: "Cannulated leg cold or pale", think: "Limb ischemia. Check for a distal perfusion cannula and its flow." },
+    ],
+    caution: "Significant aortic regurgitation (the returned flow fills the LV), aortic dissection, or no route to recovery, transplant or durable support.",
+    check: { q: "You raise ECMO flow and MAP improves. Why might the chest X-ray get worse?", a: "Higher aortic pressure is higher afterload. If the LV cannot eject against it, LV and left atrial pressure climb and fluid moves into the lungs." },
+  },
+  {
+    id: "vv-ecmo",
+    name: "VV-ECMO",
+    short: "VV-ECMO",
+    family: "VV-ECMO",
+    line: "Supports the lungs only. The heart still does all the pumping.",
+    path: ["Vena cava", "Pump", "Oxygenator", "Right atrium"],
+    effects: [
+      { what: "Arterial oxygen", dir: "up", why: "Blood reaches the lungs already oxygenated. The share matters: ECMO flow compared with cardiac output." },
+      { what: "PaCO₂", dir: "down", why: "Controlled by sweep gas. More sweep, less CO₂." },
+      { what: "Systemic flow", dir: "same", why: "Blood is taken from and returned to the venous side, so no flow is added." },
+      { what: "LV and RV load", dir: "same", why: "Little direct change. Better oxygen and gentler ventilation can help the RV indirectly." },
+    ],
+    comparisons: [
+      {
+        label: "Starting VV-ECMO", before: "ards", after: "vv_ecmo", beforeLabel: "Ventilator only", afterLabel: "VV-ECMO", patient: "Virtual patient with severe ARDS and a normal heart",
+        notice: "The loop and the arterial line hardly move. The gases are what change.",
+      },
+    ],
+    numbers: ["sao2", "paco2", "svo2", "map", "total_flow"],
+    dependsOn: "The patient's own heart. If the heart fails, VV-ECMO delivers no extra pressure or flow.",
+    console: "Low oxygen: think ECMO flow, cardiac output and hemoglobin. High CO₂: think sweep gas. Read the pressure drop across the oxygenator as its health.",
+    watch: [
+      { see: "Pre-oxygenator saturation rising while the patient's saturation falls", think: "Recirculation: the drainage cannula is taking back oxygenated blood. Check cannula position. More RPM can make it worse." },
+      { see: "Pressure drop across the oxygenator climbing, post-oxygenator gas worsening", think: "The membrane is clotting. Plan an exchange." },
+      { see: "Saturation falls while the circuit looks unchanged", think: "Cardiac output may have gone up (fever, sepsis), so ECMO now covers a smaller share of it." },
+    ],
+    caution: "Shock from a failing heart. That patient needs circulatory support, not only gas exchange.",
+    check: { q: "The PaCO₂ is 70 on VV-ECMO. Which control do you reach for first?", a: "Sweep gas. CO₂ removal follows sweep. Oxygenation follows blood flow. Bring CO₂ down gradually." },
+  },
+  {
+    id: "microaxial",
+    name: "Microaxial pump (left-sided)",
+    short: "Microaxial pump",
+    family: "Microaxial pump",
+    line: "Sits across the aortic valve and moves blood out of the LV into the aorta. It supports flow and unloads the LV at the same time.",
+    path: ["Left ventricle", "Pump across the aortic valve", "Ascending aorta"],
+    effects: [
+      { what: "LV filling pressure", dir: "down", why: "The pump draws from the LV through the whole beat, not only in systole." },
+      { what: "LV work and oxygen demand", dir: "down", why: "The loop shifts left and its area shrinks." },
+      { what: "Systemic flow", dir: "up", why: "Depends on P-level and on the pressure difference between aorta and LV." },
+      { what: "Pulse pressure", dir: "down", why: "The more the pump does, the less the aortic valve opens. Flat is expected at high support." },
+      { what: "RV preload", dir: "up", why: "More flow out means more blood returning to the right side. A weak RV may not cope." },
+    ],
+    comparisons: [
+      { label: "Percutaneous", before: "shock", after: "microaxial", beforeLabel: "No device", afterLabel: "Percutaneous pump", patient: SHOCK, notice: "The right edge of the loop moves left (the LV is less full) and the square corners go, because the pump removes blood even while the valves are closed. The wedge falls as MAP rises." },
+      { label: "Surgical (larger)", before: "shock", after: "microaxial_surgical", beforeLabel: "No device", afterLabel: "Surgical pump", patient: SHOCK, notice: "Same patient, bigger pump: more flow, lower wedge, and the aortic valve stays shut." },
+    ],
+    numbers: HEART,
+    dependsOn: "A filled LV. That needs volume and an RV able to send blood across the lungs. It does not oxygenate.",
+    console: "Placement signal shows where the pump sits. Motor current should pulse with the heartbeat. Purge fluid keeps blood out of the motor, so watch purge flow and pressure.",
+    watch: [
+      { see: "Suction alarm, flow drops", think: "The inlet has run out of blood. Lower the P-level, then ask why: volume, RV failure, tamponade or position." },
+      { see: "Ventricular waveform on the placement signal, or a flat motor current with a pulsing patient", think: "The pump has moved. Confirm with echo before repositioning." },
+      { see: "Dark urine, rising plasma free hemoglobin", think: "Hemolysis. Check position, suction and P-level." },
+      { see: "CVP rising while pump flow falls", think: "The RV cannot fill the LV. The problem is on the right side." },
+    ],
+    caution: "LV thrombus, a mechanical aortic valve, or severe aortic stenosis or regurgitation.",
+    check: { q: "Suction alarm at P8 with a CVP of 18. Is fluid the answer?", a: "Probably not. A high CVP with an empty LV points to RV failure or tamponade. Lower the P-level, get an echo and treat the right side." },
+  },
+  {
+    id: "iabp",
+    name: "Intra-aortic balloon pump",
+    short: "IABP",
+    family: "IABP",
+    line: "A balloon in the descending aorta that inflates in diastole and deflates just before systole. It helps the heart but does not replace it.",
+    path: ["Inflates at the dicrotic notch", "Pushes blood to the coronaries", "Deflates before systole", "Lower afterload"],
+    effects: [
+      { what: "Diastolic pressure", dir: "up", why: "Inflation raises pressure when the coronary arteries fill." },
+      { what: "LV afterload", dir: "down", why: "Deflation leaves a lower pressure for the next beat to eject against." },
+      { what: "Systemic flow", dir: "up", why: "Modest: usually about 0.5 L/min, up to 1." },
+      { what: "LV filling pressure", dir: "down", why: "A small fall, because the LV empties a little better." },
+    ],
+    comparisons: [
+      { label: "Starting the balloon 1:1", before: "shock", after: "iabp", beforeLabel: "No device", afterLabel: "IABP", patient: SHOCK, notice: "Look at the arterial line first: a second peak appears in diastole. The loop gets slightly shorter and wider, a small change next to the pumps." },
+    ],
+    numbers: HEART,
+    dependsOn: "A heart that still ejects and a rhythm the console can follow. With no native output there is nothing to assist.",
+    console: "Trigger, ratio and timing. Switch to 1:2 to check timing, so you can compare an assisted beat with an unassisted one.",
+    watch: [
+      { see: "Diastolic peak starts before the notch", think: "Early inflation: the aortic valve is forced shut and stroke volume falls." },
+      { see: "Diastolic peak starts well after the notch", think: "Late inflation: less augmentation." },
+      { see: "Next systolic upstroke is slow and its peak is high", think: "Late deflation: the heart is ejecting against a full balloon. The most harmful error." },
+      { see: "Gas loss alarm, or blood in the helium line", think: "Balloon rupture. Stop pumping and call for removal." },
+    ],
+    caution: "Significant aortic regurgitation (inflation pushes blood back into the LV), aortic dissection, or severe peripheral artery disease.",
+    check: { q: "Why is the balloon harmful in aortic regurgitation?", a: "It raises aortic pressure in diastole, exactly when the leaking valve lets blood fall back into the LV." },
+  },
+  {
+    id: "durable-lvad",
+    name: "Durable LVAD",
+    short: "Durable LVAD",
+    family: "Durable LVAD",
+    line: "An implanted pump from the LV apex to the aorta. The patient goes home with it, often with little or no pulse.",
+    path: ["LV apex", "Centrifugal pump", "Outflow graft", "Ascending aorta"],
+    effects: [
+      { what: "LV filling pressure", dir: "down", why: "Continuous drainage from the apex." },
+      { what: "Systemic flow", dir: "up", why: "Rises with speed, falls when the aortic pressure is high." },
+      { what: "Pulse pressure", dir: "down", why: "Use a Doppler opening pressure or an arterial line. A cuff may not read." },
+      { what: "RV preload", dir: "up", why: "The RV must now handle the full pump output with no help of its own." },
+    ],
+    comparisons: [
+      { label: "Pump running", before: "advanced_hf", after: "durable_lvad", beforeLabel: "No device", afterLabel: "Durable LVAD", patient: "Virtual patient with advanced heart failure and a working RV", notice: "The loop shifts left and turns into a triangle: blood leaves through the pump for the whole beat, not only in systole. The small ripples on the arterial line come from the pump's own speed changes, not from the heart." },
+    ],
+    numbers: HEART,
+    dependsOn: "LV preload in, reasonable pressure out. It is preload dependent and afterload sensitive.",
+    console: "Speed is set. Power is measured. Flow is estimated from speed and power, so it can be wrong. Pulsatility index (PI) shows how much the LV still fills and squeezes.",
+    watch: [
+      { see: "Low flow, low PI", think: "Not enough filling: bleeding, dehydration, RV failure, tamponade or suction." },
+      { see: "Low flow with a high MAP", think: "Afterload. Treat the blood pressure." },
+      { see: "Power climbing or spiking, estimated flow falsely high, dark urine", think: "Pump thrombosis." },
+      { see: "Flow and PI drifting down over weeks", think: "Outflow graft obstruction or twist. Needs imaging." },
+    ],
+    caution: "Do not judge perfusion by the pulse. Check MAP, mental status, skin, lactate and the controller. Ask for help early.",
+    check: { q: "The controller shows flow of 8 L/min and high power, but the patient looks poorly perfused. Do you trust the flow?", a: "No. Flow is calculated from power. If clot makes the motor work harder, power rises and the displayed flow is falsely high." },
+  },
+  {
+    id: "temporary-vad",
+    name: "Temporary VADs and right-sided support",
+    short: "Temporary VAD",
+    family: "Temporary VAD / BiVAD",
+    line: "Short-term pumps for one ventricle or both. Decide which side is failing before choosing.",
+    path: ["RVAD: right atrium → pulmonary artery", "LVAD: left atrium or LV → aorta", "BiVAD: both"],
+    effects: [
+      { what: "RVAD: CVP", dir: "down", why: "Blood is taken from the right atrium past the failing RV." },
+      { what: "RVAD: LV preload", dir: "up", why: "Blood finally reaches the left side. Good if the LV works, flooding if it does not." },
+      { what: "LVAD: LV filling pressure", dir: "down", why: "Drains the left side directly." },
+      { what: "LVAD: RV preload", dir: "up", why: "Extra venous return can unmask RV failure." },
+      { what: "Oxygen", dir: "same", why: "No change unless an oxygenator is added, usually on the RVAD circuit." },
+    ],
+    comparisons: [
+      { label: "RVAD", before: "rv_infarct", after: "rvad", beforeLabel: "No device", afterLabel: "RVAD", patient: "Virtual patient with isolated RV failure and a good LV", notice: "This is the LV loop. The LV was healthy but empty. Once the RVAD delivers blood to it, the loop widens and pressure returns." },
+      { label: "Right-sided microaxial", before: "rv_infarct", after: "right_microaxial", beforeLabel: "No device", afterLabel: "Right-sided microaxial pump", patient: "Virtual patient with isolated RV failure and a good LV", notice: "Same route (right atrium to pulmonary artery) and the same physiology as the RVAD, with the pump on a catheter." },
+      { label: "LVAD from the LV", before: "shock", after: "temp_lvad", beforeLabel: "No device", afterLabel: "Temporary LVAD", patient: SHOCK, notice: "Strong unloading. The loop moves left, the wedge falls, and the aortic valve stays shut." },
+    ],
+    numbers: HEART,
+    dependsOn: "The other ventricle. An RVAD needs a left side that can accept the flow. An LVAD needs an RV that can supply it.",
+    console: "RPM and flow for each pump. With a BiVAD, keep right flow at or a little below left flow.",
+    watch: [
+      { see: "RVAD flow turned up, wedge rising, pink frothy secretions", think: "The left side cannot keep up. Lower the RVAD or support the LV." },
+      { see: "LVAD chatter with a high CVP", think: "RV failure or tamponade, not low volume." },
+      { see: "Both pumps losing flow after surgery, CVP high", think: "Tamponade until proven otherwise. Echo and call the surgeon." },
+      { see: "Pump stops", think: "Clamp, hand crank, call for help. A stopped pump lets blood run backward." },
+    ],
+    caution: "Fixed high pulmonary vascular resistance (the RVAD pushes against it), or severe tricuspid or pulmonary valve disease for catheter-based pumps.",
+    check: { q: "CVP 20, wedge 6, MAP 55. Which side needs help?", a: "The right. High pressure before the RV and low pressure after it means blood is not crossing. LV support alone would only cause suction." },
+  },
+  {
+    id: "la-fa",
+    name: "Percutaneous LA-FA VAD",
+    short: "LA-FA VAD",
+    family: "LA-FA VAD",
+    line: "Drains the left atrium through a hole made in the atrial septum and returns blood to the femoral artery. It bypasses the LV instead of emptying it directly.",
+    path: ["Left atrium (transseptal cannula)", "Pump", "Femoral artery"],
+    effects: [
+      { what: "Left atrial pressure", dir: "down", why: "Drained directly, so the lungs decompress." },
+      { what: "LV afterload", dir: "up", why: "Femoral return raises aortic pressure, as with VA-ECMO." },
+      { what: "Systemic flow", dir: "up", why: "Up to about 4 to 5 L/min." },
+      { what: "Flow through the aortic valve", dir: "down", why: "Less blood reaches the LV and the pressure it faces is higher." },
+      { what: "Oxygen", dir: "same", why: "It pumps blood already oxygenated by the lungs. No oxygenator unless added." },
+    ],
+    comparisons: [
+      { label: "Starting LA-FA support", before: "shock", after: "la_fa", beforeLabel: "No device", afterLabel: "LA-FA VAD", patient: SHOCK, notice: "Compare with VA-ECMO: both raise MAP and narrow the loop, but here the wedge falls because the left atrium is being drained." },
+    ],
+    numbers: HEART,
+    dependsOn: "A working RV and working lungs. The pump moves only what reaches the left atrium.",
+    console: "RPM, flow and the pump infusate. Look at the color of the inflow blood: it should be bright red.",
+    watch: [
+      { see: "Inflow blood turns dark, saturation falls, wedge rises", think: "The cannula has slipped back into the right atrium and is sending venous blood to the body. Lower the speed and reposition under imaging." },
+      { see: "Chatter, low flow", think: "Empty left atrium: volume or RV failure. More speed will not help." },
+      { see: "Cannulated leg cold, NIRS falling", think: "Limb ischemia." },
+    ],
+    caution: "Left atrial thrombus, severe RV failure, significant aortic regurgitation, or severe peripheral artery disease.",
+    check: { q: "Both VA-ECMO and LA-FA return blood to the femoral artery. Why does the wedge behave differently?", a: "VA-ECMO drains the right atrium, so the left side has no direct outlet. LA-FA drains the left atrium itself." },
+  },
+];
+
+/** At-a-glance table. Flows are usual clinical ranges, not model output. */
+export const GLANCE: { id: string; name: string; from: string; flow: string; lvFilling: Direction; afterload: Direction; rv: string; gas: string; snapshot?: SnapshotKey }[] = [
+  { id: "iabp", name: "IABP", from: "Balloon in the aorta", flow: "+0.5 to 1", lvFilling: "down", afterload: "down", rv: "No", gas: "No", snapshot: "iabp" },
+  { id: "microaxial", name: "Microaxial, percutaneous", from: "LV → aorta", flow: "up to about 4", lvFilling: "down", afterload: "same", rv: "No", gas: "No", snapshot: "microaxial" },
+  { id: "microaxial", name: "Microaxial, surgical", from: "LV → aorta", flow: "up to about 5.5", lvFilling: "down", afterload: "same", rv: "No", gas: "No", snapshot: "microaxial_surgical" },
+  { id: "la-fa", name: "LA-FA VAD", from: "LA → femoral artery", flow: "4 to 5", lvFilling: "down", afterload: "up", rv: "No", gas: "Only if added", snapshot: "la_fa" },
+  { id: "va-ecmo", name: "VA-ECMO", from: "RA → femoral artery", flow: "3 to 6", lvFilling: "up", afterload: "up", rv: "Yes, bypasses it", gas: "Yes", snapshot: "va_ecmo" },
+  { id: "temporary-vad", name: "Temporary LVAD", from: "LA or LV → aorta", flow: "4 to 6", lvFilling: "down", afterload: "up", rv: "No", gas: "No", snapshot: "temp_lvad" },
+  { id: "temporary-vad", name: "RVAD / right-sided microaxial", from: "RA → pulmonary artery", flow: "up to about 4 to 5", lvFilling: "up", afterload: "same", rv: "Yes", gas: "RVAD: if added" },
+  { id: "durable-lvad", name: "Durable LVAD", from: "LV apex → aorta", flow: "4 to 6", lvFilling: "down", afterload: "up", rv: "No", gas: "No" },
+  { id: "vv-ecmo", name: "VV-ECMO", from: "Vena cava → RA", flow: "3 to 6, none added", lvFilling: "same", afterload: "same", rv: "No", gas: "Yes" },
+];
+
+export const NUMBER_LABELS: Record<NumberKey, { label: string; unit: string }> = {
+  map: { label: "MAP", unit: "mmHg" },
+  pulse_pressure: { label: "Pulse pressure", unit: "mmHg" },
+  pcwp: { label: "Wedge (PCWP)", unit: "mmHg" },
+  cvp: { label: "CVP", unit: "mmHg" },
+  native_co: { label: "Flow through aortic valve", unit: "L/min" },
+  total_flow: { label: "Total flow to the body", unit: "L/min" },
+  sao2: { label: "Arterial saturation", unit: "%" },
+  paco2: { label: "PaCO₂", unit: "mmHg" },
+  svo2: { label: "Venous saturation (SvO₂)", unit: "%" },
+};
+
+export const REFERENCES = [
+  "Burkhoff D, Sayer G, Doshi D, Uriel N. Hemodynamics of Mechanical Circulatory Support. J Am Coll Cardiol. 2015;66(23):2663-2674.",
+  "Wong ASK, Sin SWC. Short-term mechanical circulatory support (intra-aortic balloon pump, Impella, extracorporeal membrane oxygenation, TandemHeart): a review. Ann Transl Med. 2020;8(13):829.",
+  "Lorusso R, Shekar K, MacLaren G, et al. ELSO Interim Guidelines for Venoarterial Extracorporeal Membrane Oxygenation in Adult Cardiac Patients. ASAIO J. 2021;67(8):827-844.",
+  "Tonna JE, Abrams D, Brodie D, et al. Management of Adult Patients Supported with Venovenous Extracorporeal Membrane Oxygenation (VV ECMO): Guideline from the Extracorporeal Life Support Organization (ELSO). ASAIO J. 2021;67(6):601-610.",
+  "Saeed D, Feldman D, El Banayosy A, et al. The 2023 International Society for Heart and Lung Transplantation Guidelines for Mechanical Circulatory Support: A 10-Year Update. J Heart Lung Transplant. 2023;42(7):e1-e222.",
+];

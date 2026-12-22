@@ -11,6 +11,7 @@ export default function SiteFooter() {
         </div>
         <div className="flex gap-4">
           <Link href="/cases" className="hover:text-white">Cases</Link>
+          <Link href="/devices" className="hover:text-white">Device physiology</Link>
           <Link href="/guide" className="hover:text-white">How to use</Link>
           <Link href="/cme" className="hover:text-white">Continuing education</Link>
           <span>Zero-PHI · virtual patients</span>
