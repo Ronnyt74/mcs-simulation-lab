@@ -94,3 +94,8 @@ body {
     opacity: 0.6;
   }
 }
+
+/* Blood moving through the device illustrations on /devices. */
+.device-flow { animation: device-flow 0.7s linear infinite; }
+@keyframes device-flow { to { stroke-dashoffset: -28; } }
+@media (prefers-reduced-motion: reduce) { .device-flow { animation: none; } }

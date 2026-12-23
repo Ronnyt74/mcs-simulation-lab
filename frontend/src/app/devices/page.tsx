@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import DeviceFigure from "@/components/devices/DeviceFigure";
+import DeviceIllustration from "@/components/devices/DeviceIllustration";
 import DevicePhotos from "@/components/devices/DevicePhotos";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteNav from "@/components/site/SiteNav";
 import { DEVICES, GLANCE, REFERENCES, SNAPSHOTS, type Device, type Direction } from "@/lib/devicePhysiology";
+import { DEVICE_ART } from "@/lib/deviceArt";
 import { DEVICE_PHOTOS } from "@/lib/devicePhotos";
 import { loadScenarios } from "@/lib/scenarios";
 
@@ -51,7 +53,7 @@ function DeviceSection({ d, cases }: { d: Device; cases: number }) {
         ))}
       </ol>
 
-      <DevicePhotos name={d.name} photos={DEVICE_PHOTOS[d.id] ?? []} />
+      {DEVICE_ART[d.id] ? <DeviceIllustration id={d.id} art={DEVICE_ART[d.id]} /> : <DevicePhotos name={d.name} photos={DEVICE_PHOTOS[d.id] ?? []} />}
 
       <div className="mt-6"><DeviceFigure name={d.name} comparisons={d.comparisons} numbers={d.numbers} /></div>
 
@@ -193,7 +195,7 @@ export default async function DevicesPage() {
             <section className="border-t border-white/10 pt-8 text-xs leading-relaxed text-white/50">
               <h2 className="text-sm font-semibold text-white/80">Sources and limits</h2>
               <p className="mt-2 max-w-3xl">
-                Loops, traces and before / after numbers come from this lab&apos;s physiology model, not from patients. Real responses vary. Photos and X-rays are real, published by clinicians under open licenses (credit under each one); trade names were removed from labels and some were cropped. Hardware differs between hospitals and changes over time. For education only, not for clinical decisions.
+                Loops, traces and before / after numbers come from this lab&apos;s physiology model, not from patients. Real responses vary. Illustrations are 3D renders of simplified devices placed in the heart and vessels of the HuBMAP Human Reference Atlas (Visible Human male, CC BY 4.0); access vessels in the legs were added by hand. Photos and X-rays are real, published by clinicians under open licenses (credit under each one); trade names were removed from labels and some were cropped. Hardware differs between hospitals and changes over time. For education only, not for clinical decisions.
               </p>
               <ul className="mt-2 max-w-3xl list-disc space-y-1 pl-5">{REFERENCES.map((r) => <li key={r}>{r}</li>)}</ul>
             </section>
