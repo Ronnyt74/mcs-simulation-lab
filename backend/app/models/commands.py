@@ -381,6 +381,7 @@ class SetPatient(_Cmd):
     variability: float | None = Field(default=None, ge=0, le=2, description="Physiological HR/BP variability (0 = metronome, 1 = default).")
     metabolic_rate: float | None = Field(default=None, ge=0.5, le=2.5, description="O2 consumption / CO2 production vs rest (1 = 250 / 200 mL/min).")
     hemoglobin_g_dl: float | None = Field(default=None, ge=4, le=18, description="Set haemoglobin at constant blood volume (instructor / scripted).")
+    catecholamine_resistance: float | None = Field(default=None, ge=0, le=1, description="Alpha-1 catecholamine resistance (0-1): vasoplegia in which noradrenaline stops raising the pressure.")
     structural_mr: float | None = Field(default=None, ge=0, le=1, description="Primary (structural) mitral regurgitation, e.g. papillary muscle rupture: 0 none / repaired, 1 flail.")
     vsd_severity: float | None = Field(default=None, ge=0, le=1, description="Ventricular septal defect size, 0 closed to 1 very large (post-MI septal rupture).")
     aortic_regurgitation: float | None = Field(default=None, ge=0, le=1, description="Aortic regurgitation severity, 0 competent / replaced to 1 torrential.")

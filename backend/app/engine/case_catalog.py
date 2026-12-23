@@ -44,6 +44,7 @@ TOPICS: tuple[str, ...] = (
     "Valve & structural lesions",
     "Kidneys & CRRT",
     "Pacing & rhythm",
+    "Shock states & vasoactive drugs",
     "Orientation",
 )
 
@@ -93,6 +94,7 @@ CASE_TAGS: dict[str, CaseTags] = {
     "vv_drainage_chatter_volume_vs_abdomen": _T("advanced", ("Suction & preload", "Oxygenator & circuit")),
     "vv_recirculation_or_high_output": _T("advanced", ("Recirculation", "Oxygenation & CO2")),
     "vv_ecmo_oxygen_content_transfer_delivery": _T("advanced", ("Oxygenation & CO2",)),
+    "postcardiotomy_vasoplegia": _T("advanced", ("Shock states & vasoactive drugs", "Post-cardiotomy"), ("IABP",)),
     # ---------------------------------------------------------------- team crisis
     # Evolving cases built for the whole team: recognise, escalate, coordinate, debrief.
     "ecpella_shock": _T("team_crisis", ("LV distension & venting",), ("Microaxial pump",)),

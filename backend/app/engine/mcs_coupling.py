@@ -1824,6 +1824,9 @@ class MCSSimulation:
                 if cmd.hemoglobin_g_dl is not None:
                     self.labs.set_hemoglobin(cmd.hemoglobin_g_dl)
                     r.hemoglobin = self.labs.hemoglobin
+                if cmd.catecholamine_resistance is not None:
+                    self.drugs.alpha_resistance = cmd.catecholamine_resistance
+                    self.circ.params = self._effective_params()
                 if cmd.structural_mr is not None:
                     self._set_baseline(structural_mr=cmd.structural_mr)
                 if cmd.aortic_regurgitation is not None:
