@@ -165,7 +165,7 @@ export interface ECMOStatus {
   /** Blood flow through each oxygenator, L/min. */
   flow_per_oxygenator_lpm?: number;
   /** Off-pump circuit procedure in progress: oxygenator exchange or splicing a second oxygenator. */
-  exchange_kind?: "exchange" | "splice" | null;
+  exchange_kind?: "exchange" | "splice" | "cannula" | null;
   /** Surgical LV/LA/PA vent joined to the venous line, if placed. */
   surgical_vent?: SurgicalVentStatus | null;
   /** Cannulae, circuit nodes and the aortic mixing zone (patient & circuit map). */
@@ -174,7 +174,25 @@ export interface ECMOStatus {
 
 export type EcmoCircuitActionName = "exchange_oxygenator" | "deair_circuit" | "add_parallel_oxygenator" | "remove_parallel_oxygenator" | "check_gas_supply";
 
-export type CannulaConfiguration = "VA_Femoral" | "VA_Central" | "V_AV_Hybrid" | "VV_Fem_Jugular" | "VV_Dual_Lumen";
+export type CannulaConfiguration = "VA_Femoral" | "VA_Central" | "V_AV_Hybrid" | "VV_Fem_Jugular" | "VV_Fem_Fem" | "VV_Dual_Lumen";
+
+/** A cannula change being carried out: the new cannula goes in with the pump running, then the lines are clamped. */
+export interface CannulaProcedureOut {
+  kind: string;
+  label: string;
+  phase: "placing" | "off_pump";
+  remaining_s: number;
+}
+
+export type CannulaRole = "drainage" | "return" | "second_drainage" | "dual_lumen" | "dpc";
+export type CannulaSiteKey = "r_fem_vein" | "l_fem_vein" | "rij" | "ra" | "l_fem_art" | "r_fem_art" | "r_axillary" | "aorta";
+export interface ChangeCannulaArgs {
+  action: "exchange" | "add" | "remove" | "cancel";
+  cannula?: CannulaRole;
+  site?: CannulaSiteKey | null;
+  size_fr?: number | null;
+  with_dpc?: boolean;
+}
 
 export interface CannulaOut {
   site: string;
@@ -187,6 +205,8 @@ export interface CannulaOut {
 export interface CannulaeOut {
   configuration: CannulaConfiguration;
   drainage: CannulaOut;
+  /** Second drainage cannula joined to the venous line with a Y. */
+  drainage2?: CannulaOut | null;
   ret: CannulaOut;
   dpc: { present: boolean; size_fr: number; patent: boolean } | null;
   drainage_max_flow_lpm: number;
@@ -196,6 +216,8 @@ export interface CannulaeOut {
   vent_limb_flow_lpm: number | null;
   /** Surgical vent site when vent_limb is "surgical". */
   vent_site?: VentSite | null;
+  /** Cannula change in progress. */
+  procedure?: CannulaProcedureOut | null;
 }
 
 export interface CircuitNodes {
@@ -1069,6 +1091,7 @@ export type Command =
   | ({ type: "set_ventilator" } & VentChanges)
   | { type: "adjust_cannula"; cannula: "venous" | "return" | "dpc"; action: "advance_2cm" | "pullback_2cm" | "flush_dpc" }
   | { type: "ecmo_circuit_action"; action: EcmoCircuitActionName }
+  | ({ type: "change_cannula" } & ChangeCannulaArgs)
   | { type: "bedside_care"; action: BedsideCareAction; method?: DecompressionMethod }
   | { type: "set_impella_purge"; purge_resistance?: number; purge_leak?: boolean };
 

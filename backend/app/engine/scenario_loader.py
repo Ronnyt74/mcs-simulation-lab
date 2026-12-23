@@ -284,6 +284,7 @@ def apply_cannulae(sim: MCSSimulation, spec, recirculation: float | None = None)
         ret=Cannula(spec.ret.site, spec.ret.size_fr, spec.ret.tip),
         dpc=DistalPerfusionCannula(dpc.present, dpc.size_fr, dpc.patent) if dpc else None,
         tip_separation_cm=spec.tip_separation_cm if spec.tip_separation_cm is not None else 12.0,
+        drainage2=Cannula(spec.drainage2.site, spec.drainage2.size_fr, spec.drainage2.tip) if spec.drainage2 else None,
     )
     if recirculation is not None:
         e.base_recirculation = recirculation

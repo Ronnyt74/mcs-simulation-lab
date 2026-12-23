@@ -76,7 +76,11 @@ RATED_SAT_OUT = 0.95
 GAS_PO2_PER_FDO2 = 450.0  # effective gas-side PO2 at the fibre wall, mmHg per unit FDO2
 _EXCHANGER_STEPS = 40
 
-CONFIGURATIONS = ("VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Dual_Lumen")
+CONFIGURATIONS = ("VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Fem_Fem", "VV_Dual_Lumen")
+# A dual-lumen VV cannula is sized by its outer diameter; each lumen behaves like a smaller single cannula.
+DUAL_LUMEN_DRAIN_FRACTION = 0.82
+DUAL_LUMEN_RETURN_FRACTION = 0.70
+FEM_FEM_RECIRC_EXTRA = 0.05  # femoro-femoral VV: both cannulae in the IVC, more streaming back to the drainage holes
 
 
 @dataclass
@@ -101,6 +105,27 @@ class CannulaSet:
     ret: Cannula
     dpc: DistalPerfusionCannula | None = None
     tip_separation_cm: float = 12.0  # VV only: distance between drainage and return tips
+    drainage2: Cannula | None = None  # optional second drainage cannula joined to the venous line with a Y
+
+    @property
+    def drain_sizes_eff(self) -> list[float]:
+        """Effective single-lumen size of each drainage path (dual-lumen: the drainage lumen)."""
+        main = self.drainage.size_fr * (DUAL_LUMEN_DRAIN_FRACTION if self.configuration == "VV_Dual_Lumen" else 1.0)
+        return [main] + ([self.drainage2.size_fr] if self.drainage2 is not None else [])
+
+    @property
+    def return_size_eff(self) -> float:
+        if self.configuration == "VV_Dual_Lumen":
+            return self.drainage.size_fr * DUAL_LUMEN_RETURN_FRACTION
+        return self.ret.size_fr
+
+    @property
+    def femoral_drain_share(self) -> float:
+        """Share of drainage conductance through femoral (abdominal IVC) cannulae."""
+        sizes = [(self.drainage, self.drain_sizes_eff[0])] + ([(self.drainage2, self.drainage2.size_fr)] if self.drainage2 else [])
+        total = sum(fr**4 for _, fr in sizes)
+        fem = sum(fr**4 for c, fr in sizes if "femoral" in c.site.lower() and self.configuration != "VV_Dual_Lumen")
+        return fem / total if total else 0.0
 
     @staticmethod
     def default(mode: str, return_site: str = "femoral") -> "CannulaSet":
@@ -126,6 +151,21 @@ class CannulaSet:
             ret=Cannula(site, 17.0, tip),
             dpc=None,
         )
+
+
+@dataclass
+class CannulaProcedure:
+    """A bedside cannula change. ``prep_remaining_s``: the new cannula is being placed with the pump still running
+    (a new site under ultrasound / fluoroscopy); then ``off_pump_s`` with the lines clamped while the circuit is
+    switched over and de-aired (or, for an exchange at the same site over a wire, the whole procedure)."""
+
+    kind: str  # exchange_drainage | exchange_return | dual_lumen | add_drainage | remove_drainage | insert_dpc | remove_dpc
+    label: str
+    new_set: CannulaSet
+    prep_remaining_s: float
+    off_pump_s: float
+    blood_loss_ml: float = 0.0
+    return_site: str | None = None
 
 
 @dataclass
@@ -266,7 +306,8 @@ class ECMOCircuit:
         self.cannulae = CannulaSet.default(mode.value)
         self.air_in_circuit = False
         self.exchange_remaining_s = 0.0
-        self._exchange_kind = "exchange"  # or "splice" (second oxygenator being added)
+        self._exchange_kind = "exchange"  # or "splice" (second oxygenator being added) or "cannula"
+        self.cannula_procedure: "CannulaProcedure | None" = None  # bedside cannula change being carried out
         self.sweep_delivery_loss = 0.0  # 0-1: share of set sweep lost before the fibres (kinked line, condensate)
         self._vein_open = 1.0  # low-pass drainage fraction (vein wall dynamics)
         self.extrinsic_compression = 0.0  # mmHg added to the drainage vein's collapse pressure (raised abdominal pressure)
@@ -306,7 +347,7 @@ class ECMOCircuit:
         """VV positional recirculation from the tip-to-tip separation (0.05 well apart, 0.35 tips together)."""
         sep = self.cannulae.tip_separation_cm
         frac = min(1.0, max(0.0, (SEP_OK_CM - sep) / (SEP_OK_CM - SEP_MIN_CM)))
-        extra = 0.0
+        extra = FEM_FEM_RECIRC_EXTRA if self.cannulae.configuration == "VV_Fem_Fem" else 0.0
         if self.cannulae.configuration == "VV_Dual_Lumen":
             extra = 0.0 if abs(self.cannulae.drainage.depth_offset_cm) < 2.0 else 0.08 * abs(self.cannulae.drainage.depth_offset_cm) / 2.0
             frac = 0.0
@@ -320,10 +361,11 @@ class ECMOCircuit:
             self.cannulae.tip_separation_cm = round(self.cannulae.tip_separation_cm, 2)
 
     def _drain_scale(self) -> float:
-        return (REF_DRAIN_FR / self.cannulae.drainage.size_fr) ** 4
+        # Drainage cannulae in parallel: conductances (size^4) add.
+        return REF_DRAIN_FR**4 / sum(fr**4 for fr in self.cannulae.drain_sizes_eff)
 
     def _return_scale(self) -> float:
-        return (REF_RETURN_FR[self.mode.value] / self.cannulae.ret.size_fr) ** 4
+        return (REF_RETURN_FR[self.mode.value] / self.cannulae.return_size_eff) ** 4
 
     @property
     def r_drain(self) -> float:
@@ -346,6 +388,9 @@ class ECMOCircuit:
         """A drainage tip pulled back into the infrahepatic IVC sucks onto the wall earlier."""
         c = self.cannulae
         shallow = max(0.0, -c.drainage.depth_offset_cm + VA_DRAIN_SHALLOW_CM) if self.mode is ECMOMode.VA else 0.0
+        if c.drainage2 is not None:
+            # A second drainage site keeps pulling when the first sucks onto the wall.
+            shallow *= c.femoral_drain_share
         return self.params.collapse_pressure + 2.0 * shallow + self.extrinsic_compression
 
     def max_drainage_flow_lpm(self) -> float:
@@ -415,10 +460,24 @@ class ECMOCircuit:
         self._exchange_kind = "exchange"
 
     def finish_exchange(self) -> None:
-        """Called when the off-pump period ends: an exchange replaces every membrane with a clean one."""
+        """Called when the off-pump period ends: an exchange replaces every membrane with a clean one; a cannula
+        procedure puts the new cannula set in place."""
+        if self._exchange_kind == "cannula" and self.cannula_procedure is not None:
+            self.apply_cannula_procedure()
+            return
         if self._exchange_kind == "exchange":
             for m in self.membranes:
                 m.clean()
+
+    def apply_cannula_procedure(self) -> None:
+        proc = self.cannula_procedure
+        assert proc is not None
+        self.cannulae = proc.new_set
+        if proc.return_site is not None:
+            self._return_site = proc.return_site
+        self.cannula_malposition = self.mode is ECMOMode.VV and self.cannulae.configuration != "VV_Dual_Lumen" and self.cannulae.tip_separation_cm < SEP_OK_CM - 1e-6
+        self._vein_open = 1.0
+        self.cannula_procedure = None
 
     def _membrane_r(self, m: Membrane) -> float:
         return self.params.r_membrane * (1.0 + 8.0 * m.clot + THROMBUS_R_GAIN * m.thrombus)
@@ -501,6 +560,12 @@ class ECMOCircuit:
         # Venous collapse limits drainage as the drainage site empties.
         x = (p_drain_site - self.collapse_pressure) / p.collapse_width
         fraction = 1.0 if x >= 1.0 else (0.0 if x <= 0.0 else x * x * (3.0 - 2.0 * x))
+        share = self.cannulae.femoral_drain_share
+        if self.cannulae.drainage2 is not None and share < 1.0 and self.extrinsic_compression > 0.0:
+            # A jugular (SVC) drainage cannula is outside the abdomen: only the femoral share sees the squeezed IVC.
+            x2 = (p_drain_site - (self.collapse_pressure - self.extrinsic_compression)) / p.collapse_width
+            open2 = 1.0 if x2 >= 1.0 else (0.0 if x2 <= 0.0 else x2 * x2 * (3.0 - 2.0 * x2))
+            fraction = share * fraction + (1.0 - share) * open2
         if dt is not None:
             # The vein wall does not snap shut and open within a heartbeat: it collapses and refills over about a second,
             # which keeps a suction-limited circuit at a chattering, partly collapsed operating point instead of
@@ -703,7 +768,13 @@ class ECMOCircuit:
             out.append(Alarm(code="ecmo.high_delta_p", message=f"Transmembrane pressure {self.transmembrane_pressure:.0f} mmHg.", priority=AlarmPriority.MEDIUM, source="ecmo"))
         if self.air_in_circuit:
             out.append(Alarm(code="ecmo.air", message="Air in the circuit: flow stopped.", priority=AlarmPriority.HIGH, source="ecmo"))
-        if self.exchange_remaining_s > 0.0:
+        proc = self.cannula_procedure
+        if proc is not None and proc.prep_remaining_s > 0.0:
+            out.append(Alarm(code="ecmo.cannula_procedure", message=f"{proc.label}: pump running, switch-over in {proc.prep_remaining_s:.0f} s.", priority=AlarmPriority.ADVISORY, source="ecmo"))
+        if self.exchange_remaining_s > 0.0 and self._exchange_kind == "cannula":
+            label = proc.label if proc is not None else "Cannula change"
+            out.append(Alarm(code="ecmo.cannula_procedure", message=f"{label}: off pump {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source="ecmo"))
+        elif self.exchange_remaining_s > 0.0:
             what = "Second oxygenator being spliced in" if self._exchange_kind == "splice" else "Oxygenator exchange in progress"
             out.append(Alarm(code="ecmo.oxygenator_exchange", message=f"{what}: off pump {self.exchange_remaining_s:.0f} s.", priority=AlarmPriority.HIGH, source="ecmo"))
         if self.limb_nirs is not None and self.limb_nirs < 45.0:

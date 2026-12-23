@@ -4,6 +4,7 @@ import { create } from "zustand";
 import type {
   CareTeamCast,
   EcmoCircuitActionName,
+  ChangeCannulaArgs,
   BedsideCareAction,
   DecompressionMethod,
   AbgSite,
@@ -149,6 +150,7 @@ interface SimState {
   setVav: (fraction: number) => string | null;
   adjustCannula: (cannula: "venous" | "return" | "dpc", action: "advance_2cm" | "pullback_2cm" | "flush_dpc") => string | null;
   ecmoCircuitAction: (action: EcmoCircuitActionName) => string | null;
+  changeCannula: (args: ChangeCannulaArgs) => string | null;
   bedsideCare: (action: BedsideCareAction, method?: DecompressionMethod) => string | null;
   toggleMute: () => void;
   setProfileOpen: (open: boolean) => void;
@@ -251,6 +253,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   setVav: (fraction) => get().send({ type: "set_ecmo", venous_return_fraction: fraction }),
   adjustCannula: (cannula, action) => get().send({ type: "adjust_cannula", cannula, action }),
   ecmoCircuitAction: (action) => get().send({ type: "ecmo_circuit_action", action }),
+  changeCannula: (args) => get().send({ type: "change_cannula", ...args }),
   bedsideCare: (action, method) => get().send(method ? { type: "bedside_care", action, method } : { type: "bedside_care", action }),
   toggleMute: () => set((s) => ({ muted: !s.muted })),
   setProfileOpen: (profileOpen) => set({ profileOpen }),

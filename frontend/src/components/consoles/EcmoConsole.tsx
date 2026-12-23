@@ -5,6 +5,7 @@ import ConsoleAlarmBanner from "@/components/consoles/ConsoleAlarmBanner";
 import type { SurgicalVentStatus, VentSite } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 import { postOrder } from "@/components/comms/useVoiceLink";
+import CannulaChangePanel from "@/components/consoles/CannulaChangePanel";
 
 const ALARM_TITLES: Record<string, string> = {
   "ecmo.retrograde_flow": "Retrograde flow",
@@ -12,6 +13,8 @@ const ALARM_TITLES: Record<string, string> = {
   "ecmo.high_delta_p": "High ΔP (oxygenator)",
   "ecmo.low_flow": "Low flow",
   "ecmo.oxygenator_exchange": "Off pump: circuit procedure",
+  "ecmo.cannula_procedure": "Cannula procedure",
+  "ecmo.limb_ischemia": "Cannulated limb NIRS",
 };
 
 const MAX_RPM = 5000;
@@ -427,9 +430,10 @@ export default function EcmoConsole() {
         exchanging={!!ecmo.exchange_kind}
         deltaP={ecmo.transmembrane_pressure}
         flow={Math.max(0, ecmo.flow_lpm)}
-        remaining={ecmo.circuit?.nodes?.exchange_remaining_s ?? (ecmo.exchange_kind ? 1 : 0)}
+        remaining={ecmo.exchange_kind === "cannula" ? 0 : ecmo.circuit?.nodes?.exchange_remaining_s ?? (ecmo.exchange_kind ? 1 : 0)}
         kind={ecmo.exchange_kind}
       />
+      <CannulaChangePanel ecmo={ecmo} />
       {ecmo.mode === "VA" && <VavControl key={ecmo.venous_return_fraction} fraction={ecmo.venous_return_fraction} site={ecmo.return_site} />}
       {ecmo.mode === "VA" && (
         <SurgicalVentPanel key={ecmo.surgical_vent ? `${ecmo.surgical_vent.site}-${ecmo.surgical_vent.open_pct}` : "none"} vent={ecmo.surgical_vent} pumpFlow={ecmo.flow_lpm} central={ecmo.return_site === "central"} />

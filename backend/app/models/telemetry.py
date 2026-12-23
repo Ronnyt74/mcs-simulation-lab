@@ -82,9 +82,17 @@ class DistalPerfusionOut(_Frozen):
     patent: bool
 
 
+class CannulaProcedureOut(_Frozen):
+    kind: str
+    label: str
+    phase: Literal["placing", "off_pump"] = Field(description="placing: new cannula going in with the pump running; off_pump: lines clamped for the switch-over.")
+    remaining_s: float
+
+
 class CannulaeOut(_Frozen):
-    configuration: Literal["VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Dual_Lumen"]
+    configuration: Literal["VA_Femoral", "VA_Central", "V_AV_Hybrid", "VV_Fem_Jugular", "VV_Fem_Fem", "VV_Dual_Lumen"]
     drainage: CannulaOut
+    drainage2: CannulaOut | None = Field(default=None, description="Second drainage cannula joined to the venous line with a Y.")
     ret: CannulaOut = Field(description="Return cannula (arterial on VA, venous on VV).")
     dpc: DistalPerfusionOut | None
     drainage_max_flow_lpm: float = Field(description="Flow ceiling of the drainage cannula (chatter beyond it).")
@@ -93,6 +101,7 @@ class CannulaeOut(_Frozen):
     vent_limb: Literal["v_av", "impella", "surgical"] | None = None
     vent_site: Literal["lv_apex", "rspv_lv", "la", "pa"] | None = Field(default=None, description="Surgical vent site when vent_limb is 'surgical'.")
     vent_limb_flow_lpm: float | None = None
+    procedure: CannulaProcedureOut | None = Field(default=None, description="Cannula change being carried out.")
 
 
 class CircuitNodes(_Frozen):
@@ -186,7 +195,7 @@ class ECMOStatus(_Frozen):
     oxygenator_count: int = Field(default=1, description="Oxygenators in the circuit (2 = parallel pair, flow split between them).")
     rated_flow_lpm: float = Field(default=7.0, description="Rated blood flow of one oxygenator, L/min.")
     flow_per_oxygenator_lpm: float = Field(default=0.0, description="Blood flow through each oxygenator, L/min.")
-    exchange_kind: Literal["exchange", "splice"] | None = Field(default=None, description="Off-pump circuit procedure in progress, if any.")
+    exchange_kind: Literal["exchange", "splice", "cannula"] | None = Field(default=None, description="Off-pump circuit procedure in progress, if any.")
     surgical_vent: SurgicalVentStatus | None = Field(default=None, description="Surgical LV/LA/PA vent joined to the venous line, if placed.")
     circuit: ECMOCircuitMap | None = None
 

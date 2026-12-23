@@ -651,6 +651,48 @@ def _lv_vent(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     return Clarify(AI_PERFUSIONIST, "How far open do you want the vent clamp, in percent?" + now)
 
 
+_SITE_WORDS = (
+    (r"\baxillary\b", "r_axillary"),
+    (r"\b(ascending )?aort(a|ic)\b|\bcentral\b", "aorta"),
+    (r"\bright femoral arter", "r_fem_art"),
+    (r"\bleft femoral arter", "l_fem_art"),
+    (r"\bleft femoral vein\b|\bleft fem(oral)? ?vein\b", "l_fem_vein"),
+    (r"\bright femoral vein\b", "r_fem_vein"),
+    (r"\b(jugular|ij|rij)\b", "rij"),
+    (r"\bright atri(um|al)\b", "ra"),
+)
+
+
+def _cannula_change(clause: str) -> Intent | None:
+    """Cannula exchange / upsizing, a second drainage cannula, dual-lumen conversion, placing or removing a DPC."""
+    m = re.search(r"\b(\d{1,2})\s*(fr\b|french\b)?", clause)
+    size = float(m.group(1)) if m and 6 <= float(m.group(1)) <= 32 else None
+    site = next((key for pat, key in _SITE_WORDS if re.search(pat, clause)), None)
+    if re.search(r"\bdual[- ]?lumen\b", clause) and re.search(r"\b(convert|change|switch|exchange|swap|upsize|downsize|place|put)\b", clause):
+        return ToolIntent("change_cannula", {"action": "exchange", "cannula": "dual_lumen", "size_fr": size})
+    if re.search(r"\b(second|another|additional|extra)\b.*\b(drainage|venous|inflow)\b.*\bcannula", clause):
+        if re.search(r"\b(remove|pull|take out|clamp out)\b", clause):
+            return ToolIntent("change_cannula", {"action": "remove", "cannula": "second_drainage"})
+        if re.search(r"\b(add|place|put in|insert|need)\b", clause):
+            return ToolIntent("change_cannula", {"action": "add", "cannula": "second_drainage", "site": site if site in ("rij", "r_fem_vein", "l_fem_vein") else None, "size_fr": size})
+    if re.search(r"\b(dpc|distal perfusion|reperfusion) (cannula|catheter)?", clause) and re.search(r"\b(place|put in|insert|add|remove|pull)\b", clause):
+        action = "remove" if re.search(r"\b(remove|pull)\b", clause) else "add"
+        return ToolIntent("change_cannula", {"action": action, "cannula": "dpc"})
+    if re.search(r"\bcancel\b.*\bcannula|\bstop the cannula", clause):
+        return ToolIntent("change_cannula", {"action": "cancel"})
+    if re.search(r"\b(upsize|downsize|exchange|swap|replace|change( out)?|move|recannulate|re-cannulate)\b", clause) and re.search(r"\bcannula|\breturn\b|\bdrainage\b", clause):
+        if re.search(r"\b(return|arterial|reinfusion)\b", clause) or site in ("r_axillary", "aorta", "r_fem_art", "l_fem_art"):
+            which = "return"
+        elif re.search(r"\b(drainage|venous|inflow)\b", clause):
+            which = "drainage"
+        else:
+            return Clarify(AI_PERFUSIONIST, "Which cannula, the drainage or the return, and to what size and site?")
+        if size is None and site is None:
+            return Clarify(AI_PERFUSIONIST, f"What size and site for the new {which} cannula?")
+        return ToolIntent("change_cannula", {"action": "exchange", "cannula": which, "site": site, "size_fr": size})
+    return None
+
+
 def _cannula(clause: str) -> Intent | None:
     """Cannula inspection, 2 cm moves, DPC flush, oxygenator exchange, de-air."""
     if re.search(r"\b(exchange|change out|swap|replace)\b.*\b(oxygenator|membrane|oxy)\b", clause):
@@ -659,6 +701,9 @@ def _cannula(clause: str) -> Intent | None:
         return ToolIntent("ecmo_circuit_procedure", {"action": "deair_circuit"})
     if re.search(r"\bflush\b.*\b(dpc|distal perfusion|reperfusion)\b|\b(dpc|distal perfusion)\b.*\bflush\b", clause):
         return ToolIntent("adjust_cannula_position", {"cannula": "dpc", "action": "flush_dpc"})
+    changed = _cannula_change(clause)
+    if changed is not None:
+        return changed
     if re.search(r"\b(cannula|cannulae|cannulas)\b", clause):
         move = None
         if re.search(r"\b(pull|withdraw|back)\b", clause):

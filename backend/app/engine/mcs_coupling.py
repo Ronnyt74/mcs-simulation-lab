@@ -40,12 +40,14 @@ from app.engine.pharmacology import Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
 from app.engine.hemodynamic_profile import compute_profile
 from app.engine.pv_loop import PVLoopRecorder
+from app.engine.devices.ecmo_cannulation import describe_timing, plan_cannula_change
 from app.engine.oxygenation import GasExchange, GasExchangeInputs, RespiratoryParams, content, po2_from_content, saturation
 from app.engine.renal import FLUID_TIME_SCALE, RenalModel
 from app.engine.pulse_wrapper import PhysiologyBackend, create_physiology_backend
 from app.engine.ventilator import LungMechanics, VentilatorModel, VentSettings
 from app.models.commands import (
     AdjustCannula,
+    ChangeCannula,
     BedsideCare,
     AdministerBolus,
     EcmoCircuitAction,
@@ -89,6 +91,7 @@ from app.models.telemetry import (
     AlarmPriority,
     BloodGas,
     CannulaeOut,
+    CannulaProcedureOut,
     CannulaOut,
     CircuitNodes,
     CRRTLimb,
@@ -253,6 +256,7 @@ class MCSSimulation:
         self.patient_age = 58
         self._refill_pending_ml = 0.0
         self.last_cannula_change: str | None = None
+        self.cannula_events: list[str] = []  # cannula procedure milestones for the timeline (drained by the runner)
         self.pending_results: list[str] = []  # bedside findings to put on the timeline after the action
         self.intra_abdominal_pressure = 6.0  # mmHg (bladder pressure); > 12 = intra-abdominal hypertension
         self._chemo_hr = 0.0  # sympathetic heart-rate rise from hypercapnic acidaemia (bpm), low-passed
@@ -806,12 +810,22 @@ class MCSSimulation:
         assert e is not None
         self._lv_output_lpm = lv_output_lpm
         # Raised intra-abdominal pressure squeezes the infrahepatic IVC around a femoral drainage cannula.
-        femoral = "femoral" in e.cannulae.drainage.site.lower() and e.cannulae.configuration != "VV_Dual_Lumen"
+        # Raised abdominal pressure squeezes the infrahepatic IVC around femoral drainage (a jugular drainage cannula
+        # is spared: ECMOCircuit.compute_flow weights the collapse by the femoral share of drainage).
+        femoral = e.cannulae.femoral_drain_share > 0.0
         e.extrinsic_compression = IAP_COLLAPSE_GAIN * max(0.0, self.intra_abdominal_pressure - IAP_NORMAL) if femoral else 0.0
+        proc = e.cannula_procedure
+        if proc is not None and proc.prep_remaining_s > 0.0 and e.exchange_remaining_s <= 0.0:
+            proc.prep_remaining_s = max(0.0, proc.prep_remaining_s - elapsed_s)
+            if proc.prep_remaining_s == 0.0:
+                self._cannula_switch_over()
         if e.exchange_remaining_s > 0.0:
             e.exchange_remaining_s = max(0.0, e.exchange_remaining_s - elapsed_s)
             if e.exchange_remaining_s == 0.0:
+                done = e.cannula_procedure if e._exchange_kind == "cannula" else None
                 e.finish_exchange()
+                if done is not None:
+                    self.cannula_events.append(f"{done.label}: lines unclamped, flow back on. {self._cannula_line()}")
         # Cannulated-limb NIRS (femoral VA): a large arterial cannula without a patent DPC starves the leg.
         c = e.cannulae
         if e.mode is ECMOMode.VA and e.return_site == "femoral":
@@ -831,6 +845,47 @@ class MCSSimulation:
             e.limb_nirs += (target - e.limb_nirs) * (1.0 - math.exp(-elapsed_s / 60.0))
         else:
             e.limb_nirs = None
+
+    def _cannula_procedure_out(self) -> CannulaProcedureOut | None:
+        e = self.ecmo
+        p = e.cannula_procedure if e is not None else None
+        if e is None or p is None:
+            return None
+        off = e.exchange_remaining_s > 0.0 and e._exchange_kind == "cannula"
+        return CannulaProcedureOut(kind=p.kind, label=p.label, phase="off_pump" if off else "placing",
+                                   remaining_s=round(e.exchange_remaining_s if off else p.prep_remaining_s))
+
+    def _cannula_line(self) -> str:
+        e = self.ecmo
+        assert e is not None
+        c = e.cannulae
+        parts = [f"Drainage {c.drainage.size_fr:.0f} Fr {c.drainage.site.lower()}"]
+        if c.drainage2 is not None:
+            parts.append(f"second drainage {c.drainage2.size_fr:.0f} Fr {c.drainage2.site.lower()}")
+        if c.configuration != "VV_Dual_Lumen":
+            parts.append(f"return {c.ret.size_fr:.0f} Fr {c.ret.site.lower()}")
+        else:
+            parts[0] = f"Dual-lumen {c.drainage.size_fr:.0f} Fr right internal jugular"
+        if c.dpc is not None and c.dpc.present:
+            parts.append(f"DPC {c.dpc.size_fr:.0f} Fr")
+        return ", ".join(parts) + "."
+
+    def _cannula_switch_over(self) -> None:
+        """The new cannula is in: clamp and switch the circuit over (or finish at once when no clamp is needed)."""
+        e = self.ecmo
+        assert e is not None and e.cannula_procedure is not None
+        proc = e.cannula_procedure
+        if proc.blood_loss_ml > 0.0:
+            self.circ.add_volume(-proc.blood_loss_ml)
+            self.labs.on_volume_change(-proc.blood_loss_ml, "blood", self.circ.total_volume)
+            self.renal.other_out_ml += proc.blood_loss_ml
+        if proc.off_pump_s > 0.0:
+            e.exchange_remaining_s = proc.off_pump_s
+            e._exchange_kind = "cannula"
+            self.cannula_events.append(f"{proc.label}: lines clamped for the switch-over, off pump about {proc.off_pump_s:.0f} s.")
+        else:
+            e.apply_cannula_procedure()
+            self.cannula_events.append(f"{proc.label}: done. {self._cannula_line()}")
 
     def _ventilator_beat(self) -> None:
         """Recompute the steady breath if anything changed and push its effects into gas exchange and the circulation."""
@@ -959,6 +1014,8 @@ class MCSSimulation:
             vent_limb=vent,  # type: ignore[arg-type]
             vent_limb_flow_lpm=vent_flow,
             vent_site=vent_site,  # type: ignore[arg-type]
+            drainage2=CannulaOut(site=c.drainage2.site, size_fr=c.drainage2.size_fr, tip=c.drainage2.tip, depth_offset_cm=c.drainage2.depth_offset_cm) if c.drainage2 else None,
+            procedure=self._cannula_procedure_out(),
         )
         nodes = CircuitNodes(
             venous_p=round(e.mean_inlet, 1), venous_so2=None if pre is None else round(pre, 3),
@@ -1436,10 +1493,34 @@ class MCSSimulation:
                 if self.ecmo is None:
                     raise ValueError("No ECMO circuit attached")
                 self.last_cannula_change = self.ecmo.adjust_cannula(cmd.cannula, cmd.action)
+            case ChangeCannula():
+                if self.ecmo is None:
+                    raise ValueError("No ECMO circuit attached")
+                e = self.ecmo
+                if cmd.action == "cancel":
+                    if e.cannula_procedure is None:
+                        raise ValueError("No cannula procedure in progress")
+                    if e.exchange_remaining_s > 0.0:
+                        raise ValueError("The lines are already clamped for the switch-over: finish it")
+                    self.last_cannula_change = f"{e.cannula_procedure.label}: stopped before the switch-over."
+                    e.cannula_procedure = None
+                else:
+                    if e.exchange_remaining_s > 0.0 or e.cannula_procedure is not None:
+                        raise ValueError("A circuit procedure is already in progress")
+                    proc = plan_cannula_change(e, cmd.action, cmd.cannula, cmd.site, cmd.size_fr, cmd.with_dpc)
+                    timing = describe_timing(proc)
+                    e.cannula_procedure = proc
+                    if proc.prep_remaining_s <= 0.0:
+                        self._cannula_switch_over()
+                        self.pending_results.extend(self.cannula_events)  # same moment as the order
+                        self.cannula_events.clear()
+                    else:
+                        self.pending_results.append(f"{proc.label}: {timing}.")
+                    self.last_cannula_change = self.pending_results[-1]
             case EcmoCircuitAction():
                 if self.ecmo is None:
                     raise ValueError("No ECMO circuit attached")
-                if cmd.action in ("exchange_oxygenator", "add_parallel_oxygenator") and self.ecmo.exchange_remaining_s > 0:
+                if cmd.action in ("exchange_oxygenator", "add_parallel_oxygenator") and (self.ecmo.exchange_remaining_s > 0 or self.ecmo.cannula_procedure is not None):
                     raise ValueError("A circuit procedure is already in progress")
                 if cmd.action == "exchange_oxygenator":
                     self.ecmo.exchange_oxygenator()
