@@ -21,6 +21,8 @@ export type Device = {
   short: string;
   /** Case library family, for the practice link. */
   family: string;
+  /** Narrows the practice link to cases that list this device (library search text). */
+  caseSearch?: string;
   line: string;
   path: string[];
   effects: Effect[];
@@ -134,6 +136,38 @@ export const DEVICES: Device[] = [
     check: { q: "Suction alarm at P8 with a CVP of 18. Is fluid the answer?", a: "Probably not. A high CVP with an empty LV points to RV failure or tamponade. Lower the P-level, get an echo and treat the right side." },
   },
   {
+    id: "right-microaxial",
+    name: "Right-sided microaxial pump",
+    short: "RV microaxial pump",
+    family: "Microaxial pump",
+    caseSearch: "Right-sided microaxial pump",
+    line: "The same idea turned around for the RV: a pump on a venous catheter takes blood before the right ventricle and delivers it into the pulmonary artery.",
+    path: ["Inferior vena cava / right atrium", "Pump across the tricuspid and pulmonary valves", "Pulmonary artery"],
+    effects: [
+      { what: "CVP", dir: "down", why: "Blood leaves the right atrium without needing the RV, so the liver and kidneys decongest." },
+      { what: "RV work", dir: "down", why: "The RV has less to pump while it recovers." },
+      { what: "LV preload", dir: "up", why: "Blood finally crosses the lungs. The LV can only pump what reaches it." },
+      { what: "Systemic flow", dir: "up", why: "Indirectly: the pump feeds the LV, and the LV does the rest. Pulse pressure rises too, unlike with left-sided pumps." },
+      { what: "Oxygen", dir: "same", why: "No oxygenator. Sick lungs still need another plan." },
+    ],
+    comparisons: [
+      { label: "RV failure, good LV", before: "rv_infarct", after: "right_microaxial", beforeLabel: "No device", afterLabel: "Right-sided pump", patient: "Virtual patient with isolated RV failure and a good LV", notice: "This is the LV loop. The LV was healthy but empty. With the pump feeding it, the loop widens, MAP and pulse pressure rise, and CVP falls. The wedge goes up, but only from very low to normal." },
+      { label: "Weak LV as well", before: "shock", after: "right_microaxial_weak_lv", beforeLabel: "No device", afterLabel: "Right-sided pump alone", patient: SHOCK, notice: "Same pump, wrong patient. The weak LV cannot pass the extra blood on, so flow and MAP hardly change while the wedge climbs. This patient needs the left side supported first, or both sides." },
+    ],
+    numbers: HEART,
+    dependsOn: "Volume in the right atrium, lungs that let blood through, and an LV that can accept the flow.",
+    console: "Same console as the left-sided pump: P-level, flow, motor current and purge. The displayed flow is an estimate and has been wrong when the pump's sensor drifts, so check it against the patient and imaging.",
+    watch: [
+      { see: "Pump flow turned up, wedge rising, oxygen falling, pink frothy secretions", think: "The LV cannot keep up. Lower the P-level and support the left side." },
+      { see: "Suction alarm with a low CVP", think: "The right atrium is empty. Lower the P-level and give volume if the patient needs it." },
+      { see: "Pump runs but CVP climbs and MAP falls", think: "The outlet may have slipped back into the RV. Check position with echo or X-ray." },
+      { see: "Dark urine, rising plasma free hemoglobin", think: "Hemolysis. Check position, suction and P-level." },
+      { see: "CVP low, pulse pressure good, flow steady at a low P-level", think: "The RV may be recovering. Discuss a wean." },
+    ],
+    caution: "Clot in the right atrium or vena cava, a mechanical right-sided valve, severe tricuspid or pulmonary valve disease, or a vena cava filter in the way of a femoral pump. Meant for days, labeled up to 14. The femoral version keeps the patient in bed. The jugular version leaves the legs free.",
+    check: { q: "After an inferior infarct: CVP 18, wedge 5, MAP 54, clear lungs. Why would a left-sided pump disappoint here?", a: "The LV is empty because the RV is not filling it. A left-sided pump would only suck down on an empty chamber. Support the right side and the LV has blood to pump." },
+  },
+  {
     id: "iabp",
     name: "Intra-aortic balloon pump",
     short: "IABP",
@@ -191,7 +225,7 @@ export const DEVICES: Device[] = [
   },
   {
     id: "temporary-vad",
-    name: "Temporary VADs and right-sided support",
+    name: "Temporary VADs (RVAD, LVAD, BiVAD)",
     short: "Temporary VAD",
     family: "Temporary VAD / BiVAD",
     line: "Short-term pumps for one ventricle or both. Decide which side is failing before choosing.",
@@ -205,7 +239,6 @@ export const DEVICES: Device[] = [
     ],
     comparisons: [
       { label: "RVAD", before: "rv_infarct", after: "rvad", beforeLabel: "No device", afterLabel: "RVAD", patient: "Virtual patient with isolated RV failure and a good LV", notice: "This is the LV loop. The LV was healthy but empty. Once the RVAD delivers blood to it, the loop widens and pressure returns." },
-      { label: "Right-sided microaxial", before: "rv_infarct", after: "right_microaxial", beforeLabel: "No device", afterLabel: "Right-sided microaxial pump", patient: "Virtual patient with isolated RV failure and a good LV", notice: "Same route (right atrium to pulmonary artery) and the same physiology as the RVAD, with the pump on a catheter." },
       { label: "LVAD from the LV", before: "shock", after: "temp_lvad", beforeLabel: "No device", afterLabel: "Temporary LVAD", patient: SHOCK, notice: "Strong unloading. The loop moves left, the wedge falls, and the aortic valve stays shut." },
     ],
     numbers: HEART,
@@ -217,7 +250,7 @@ export const DEVICES: Device[] = [
       { see: "Both pumps losing flow after surgery, CVP high", think: "Tamponade until proven otherwise. Echo and call the surgeon." },
       { see: "Pump stops", think: "Clamp, hand crank, call for help. A stopped pump lets blood run backward." },
     ],
-    caution: "Fixed high pulmonary vascular resistance (the RVAD pushes against it), or severe tricuspid or pulmonary valve disease for catheter-based pumps.",
+    caution: "Fixed high pulmonary vascular resistance (the RVAD pushes against it), or severe tricuspid or pulmonary valve disease when the cannula has to cross those valves.",
     check: { q: "CVP 20, wedge 6, MAP 55. Which side needs help?", a: "The right. High pressure before the RV and low pressure after it means blood is not crossing. LV support alone would only cause suction." },
   },
   {
@@ -258,7 +291,8 @@ export const GLANCE: { id: string; name: string; from: string; flow: string; lvF
   { id: "la-fa", name: "LA-FA VAD", from: "LA → femoral artery", flow: "4 to 5", lvFilling: "down", afterload: "up", rv: "No", gas: "Only if added", snapshot: "la_fa" },
   { id: "va-ecmo", name: "VA-ECMO", from: "RA → femoral artery", flow: "3 to 6", lvFilling: "up", afterload: "up", rv: "Yes, bypasses it", gas: "Yes", snapshot: "va_ecmo" },
   { id: "temporary-vad", name: "Temporary LVAD", from: "LA or LV → aorta", flow: "4 to 6", lvFilling: "down", afterload: "up", rv: "No", gas: "No", snapshot: "temp_lvad" },
-  { id: "temporary-vad", name: "RVAD / right-sided microaxial", from: "RA → pulmonary artery", flow: "up to about 4 to 5", lvFilling: "up", afterload: "same", rv: "Yes", gas: "RVAD: if added" },
+  { id: "right-microaxial", name: "Microaxial, right-sided", from: "RA → pulmonary artery", flow: "up to about 4", lvFilling: "up", afterload: "same", rv: "Yes", gas: "No" },
+  { id: "temporary-vad", name: "RVAD", from: "RA → pulmonary artery", flow: "up to about 5", lvFilling: "up", afterload: "same", rv: "Yes", gas: "Only if added" },
   { id: "durable-lvad", name: "Durable LVAD", from: "LV apex → aorta", flow: "4 to 6", lvFilling: "down", afterload: "up", rv: "No", gas: "No" },
   { id: "vv-ecmo", name: "VV-ECMO", from: "Vena cava → RA", flow: "3 to 6, none added", lvFilling: "same", afterload: "same", rv: "No", gas: "Yes" },
 ];

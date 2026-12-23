@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import DeviceFigure from "@/components/devices/DeviceFigure";
+import DevicePhotos from "@/components/devices/DevicePhotos";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteNav from "@/components/site/SiteNav";
 import { DEVICES, GLANCE, REFERENCES, SNAPSHOTS, type Device, type Direction } from "@/lib/devicePhysiology";
+import { DEVICE_PHOTOS } from "@/lib/devicePhotos";
 import { loadScenarios } from "@/lib/scenarios";
 
 export const metadata: Metadata = { title: "Device physiology · MCS Simulation Lab" };
@@ -49,6 +51,8 @@ function DeviceSection({ d, cases }: { d: Device; cases: number }) {
         ))}
       </ol>
 
+      <DevicePhotos name={d.name} photos={DEVICE_PHOTOS[d.id] ?? []} />
+
       <div className="mt-6"><DeviceFigure name={d.name} comparisons={d.comparisons} numbers={d.numbers} /></div>
 
       <div className="mt-6 grid gap-x-10 gap-y-6 md:grid-cols-2">
@@ -87,7 +91,7 @@ function DeviceSection({ d, cases }: { d: Device; cases: number }) {
           <summary className="cursor-pointer font-medium text-white">Check yourself: {d.check.q}</summary>
           <p className="mt-2 leading-relaxed text-white/75">{d.check.a}</p>
         </details>
-        <Link href={`/cases?device=${encodeURIComponent(d.family)}`} className="shrink-0 rounded-xl border border-sky-400/40 px-4 py-3 text-sm font-semibold text-sky-200 hover:bg-sky-400/10">
+        <Link href={`/cases?device=${encodeURIComponent(d.family)}${d.caseSearch ? `&q=${encodeURIComponent(d.caseSearch)}` : ""}`} className="shrink-0 rounded-xl border border-sky-400/40 px-4 py-3 text-sm font-semibold text-sky-200 hover:bg-sky-400/10">
           {cases ? `Practice: ${cases} ${cases === 1 ? "case" : "cases"}` : "Practice cases"} →
         </Link>
       </div>
@@ -98,7 +102,8 @@ function DeviceSection({ d, cases }: { d: Device; cases: number }) {
 /** Short reference for trainees: what each support device does to the circulation, with before / after data from the engine. */
 export default async function DevicesPage() {
   const scenarios = await loadScenarios();
-  const count = (family: string) => scenarios.filter((s) => s.device_families?.includes(family)).length;
+  const count = (d: Device) =>
+    scenarios.filter((s) => s.device_families?.includes(d.family) && (!d.caseSearch || s.devices?.includes(d.caseSearch))).length;
   const base = SNAPSHOTS.shock;
   return (
     <>
@@ -107,7 +112,7 @@ export default async function DevicesPage() {
         <header className="pt-14">
           <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-white">Device physiology</h1>
           <p className="mt-4 max-w-3xl text-lg text-white/70">
-            What each support device does to the heart and lungs, and what to look for at the bedside. Read the one you will meet today, then practice it in a case.
+            What each support device looks like, what it does to the heart and lungs, and what to look for at the bedside. Read the one you will meet today, then practice it in a case.
           </p>
         </header>
 
@@ -183,12 +188,12 @@ export default async function DevicesPage() {
               <p className="mt-2 text-xs text-white/50">↑ rises, ↓ falls, ↔ little change. Flow ranges are typical clinical values. n/a: the device is meant for a different kind of patient, shown in its own section.</p>
             </section>
 
-            {DEVICES.map((d) => <DeviceSection key={d.id} d={d} cases={count(d.family)} />)}
+            {DEVICES.map((d) => <DeviceSection key={d.id} d={d} cases={count(d)} />)}
 
             <section className="border-t border-white/10 pt-8 text-xs leading-relaxed text-white/50">
               <h2 className="text-sm font-semibold text-white/80">Sources and limits</h2>
               <p className="mt-2 max-w-3xl">
-                Loops, traces and before / after numbers come from this lab&apos;s physiology model, not from patients. Real responses vary. For education only, not for clinical decisions.
+                Loops, traces and before / after numbers come from this lab&apos;s physiology model, not from patients. Real responses vary. Photos and X-rays are real, published by clinicians under open licenses (credit under each one); trade names were removed from labels and some were cropped. Hardware differs between hospitals and changes over time. For education only, not for clinical decisions.
               </p>
               <ul className="mt-2 max-w-3xl list-disc space-y-1 pl-5">{REFERENCES.map((r) => <li key={r}>{r}</li>)}</ul>
             </section>

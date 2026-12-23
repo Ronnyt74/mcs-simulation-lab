@@ -61,6 +61,12 @@ def test_right_sided_support_fills_the_lv(data: dict[str, dict], key: str) -> No
     assert on["map"] > off["map"] and _width(on) > _width(off)
 
 
+def test_right_sided_pump_alone_floods_a_weak_lv(data: dict[str, dict]) -> None:
+    off, on = data["shock"], data["right_microaxial_weak_lv"]
+    assert on["pcwp"] >= off["pcwp"] + 4
+    assert on["map"] <= off["map"] + 5 and on["total_flow"] <= off["total_flow"] + 0.5
+
+
 def test_durable_lvad_unloads(data: dict[str, dict]) -> None:
     off, on = data["advanced_hf"], data["durable_lvad"]
     assert on["pcwp"] < off["pcwp"] and on["total_flow"] > off["total_flow"]
@@ -74,6 +80,18 @@ def test_vv_ecmo_changes_gases_not_haemodynamics(data: dict[str, dict]) -> None:
 
 
 def test_page_text_uses_generic_device_names() -> None:
-    text = (OUTPUT.parents[1] / "lib" / "devicePhysiology.ts").read_text()
+    lib = OUTPUT.parents[1] / "lib"
+    text = (lib / "devicePhysiology.ts").read_text()
     text = text.split("export const REFERENCES")[0]  # published titles keep their wording
+    text += (lib / "devicePhotos.ts").read_text()
     assert not [n for n in TRADE_NAMES if re.search(re.escape(n), text, re.I)]
+
+
+def test_every_device_has_credited_photos_on_disk() -> None:
+    lib, public = OUTPUT.parents[1] / "lib", OUTPUT.parents[2] / "public" / "devices"
+    ids = set(re.findall(r'^    id: "([\w-]+)"', (lib / "devicePhysiology.ts").read_text(), re.M))
+    photos = (lib / "devicePhotos.ts").read_text()
+    assert ids and all(re.search(rf'^  "?{re.escape(i)}"?: \[', photos, re.M) for i in ids)
+    files = re.findall(r'file: "([\w-]+)"', photos)
+    assert files and {f.stem for f in public.glob("*.jpg")} == set(files)
+    assert len(re.findall(r"credit: [A-Z]{3,}", photos)) == len(files)

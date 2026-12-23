@@ -106,6 +106,7 @@ SETUPS: dict[str, Setup] = {
     "durable_lvad": Setup("advanced_hf", lambda s: s.attach_heartmate3(5400), "5,400 RPM"),
     "rv_infarct": Setup("rv_infarct", None, "No device"),
     "right_microaxial": Setup("rv_infarct", _right_microaxial, "P8"),
+    "right_microaxial_weak_lv": Setup("shock", _right_microaxial, "P8"),
     "rvad": Setup("rv_infarct", lambda s: s.attach_temporary_vad("RVAD", 3000), "3,000 RPM"),
     "ards": Setup("ards", None, "No device"),
     "vv_ecmo": Setup("ards", lambda s: s.attach_ecmo(ECMOMode.VV, 3400), "3,400 RPM, sweep 3 L/min"),
