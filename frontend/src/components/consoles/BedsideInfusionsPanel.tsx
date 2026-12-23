@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DRUG_LIMITS, DRUGS, type BedsideCareAction, type DecompressionMethod, type Drug } from "@/lib/telemetry";
+import { DOSE_DRUGS, DRUG_LIMITS, DRUGS, type BedsideCareAction, type DecompressionMethod, type Drug } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 
 function InfusionRow({ drug }: { drug: Drug }) {
@@ -52,6 +52,29 @@ function InfusionRow({ drug }: { drug: Drug }) {
       >
         {running === 0 && draft > 0 ? "Start" : draft === 0 && running > 0 ? "Stop" : "Titrate"}
       </button>
+    </div>
+  );
+}
+
+function DoseRow({ connected }: { connected: boolean }) {
+  const giveDrugDose = useSimStore((s) => s.giveDrugDose);
+  return (
+    <div className="space-y-2 border-t border-white/10 pt-3">
+      <span className="text-sm font-semibold">Give as a dose</span>
+      <div className="flex flex-wrap gap-2">
+        {DOSE_DRUGS.map((d) => (
+          <button
+            key={d.drug}
+            disabled={!connected}
+            title={`${d.dose} ${d.unit}, ${d.over}`}
+            onClick={() => giveDrugDose(d.drug, d.dose)}
+            className="rounded bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white enabled:hover:bg-sky-600 disabled:opacity-40"
+          >
+            {d.label} {d.dose} {d.unit}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-white/50">Runs in over 15-30 minutes, like at the bedside.</p>
     </div>
   );
 }
@@ -135,6 +158,7 @@ export default function BedsideInfusionsPanel() {
           {DRUGS.map((d) => (
             <InfusionRow key={d} drug={d} />
           ))}
+          <DoseRow connected={connected} />
           <BedsideCareRow connected={connected} />
           {lastReply && (
             <p className={`text-sm ${lastReply.ok ? "text-emerald-400" : "text-red-400"}`}>

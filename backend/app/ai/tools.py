@@ -25,6 +25,7 @@ from app.engine.pharmacology import Drug
 from app.models.commands import (
     AdministerBolus,
     AdministerDiuretic,
+    AdministerDrugDose,
     CRRTAction,
     ConnectPacemaker,
     PacemakerAction,
@@ -58,11 +59,15 @@ from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, ECHO_REPORT, A
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
 
-from .describe import DRUG_LABEL, FLUID_LABEL, describe_cannula_change, fdo2_pct, fmt_rate
+from app.engine.pharmacology import DOSE_DEFAULT, DOSE_UNITS, DoseDrug
+
+from .describe import DOSE_DRUG_LABEL, DRUG_LABEL, FLUID_LABEL, describe_cannula_change, fdo2_pct, fmt_rate
 from .guardrails import has_alarm, review
 
 ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai", "report"]
-DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin"]
+DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin",
+                   "dopamine", "furosemide", "methylene_blue"]
+DoseDrugName = Literal["methylene_blue", "hydroxocobalamin"]
 LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport", "cardiac_output_study"]
 BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
 FluidType = Literal["crystalloid", "albumin", "prbc"]
@@ -101,6 +106,7 @@ TOOL_OWNER: dict[str, Actor] = {
     "relieve_tamponade": AI_NURSE,
     "adjust_crrt": AI_NURSE,
     "administer_diuretic": AI_NURSE,
+    "administer_drug_dose": AI_NURSE,
     "request_diagnostic_update:renal_check": AI_NURSE,
     "request_diagnostic_update:cxr": AI_NURSE,
     "request_diagnostic_update:ecg": AI_NURSE,
@@ -176,6 +182,7 @@ class ToolBridge:
         self.channel = channel
         self.log_speech = log_speech
         self.last: ToolResult | None = None
+        self.memory: dict[str, dict[str, Any]] = {}  # teammates' last reports (recall.py), shared with chat
 
     # ------------------------------------------------------------ plumbing
     async def _say(self, kind: EntryKind, result: ToolResult) -> ToolResult:
@@ -630,7 +637,7 @@ class ToolBridge:
         if e is None and support:
             return await self._say("result", ToolResult("info", owner, support))
         if e is not None:
-            text = circuit_check_line(frame)
+            text = circuit_check_line(frame, self.memory)
             if e.oxygenator_count >= 2:
                 text += f" Two oxygenators in parallel, about {e.flow_per_oxygenator_lpm:.1f} litres through each."
             elif e.flow_lpm > e.rated_flow_lpm:
@@ -977,6 +984,19 @@ class ToolBridge:
             return await self._say("clarify", self._invalid(owner, exc))
         return await self._run("administer_diuretic", {"drug": drug, "dose_mg": dose_mg}, [cmd], f"{drug.capitalize()} {dose_mg:g} mg IV going in now.", confirmed, owner)
 
+    async def administer_drug_dose(self, drug: DoseDrugName, dose: float | None = None, confirmed: bool = False) -> ToolResult:
+        """RN: a drug given as a dose over minutes (methylene blue mg/kg, hydroxocobalamin g)."""
+        owner = TOOL_OWNER["administer_drug_dose"]
+        try:
+            cmd = AdministerDrugDose(drug=drug, dose=dose)
+        except ValidationError as exc:
+            return await self._say("clarify", self._invalid(owner, exc))
+        given = dose if dose is not None else DOSE_DEFAULT[DoseDrug(drug)]
+        unit = DOSE_UNITS[DoseDrug(drug)]
+        over = "over about 30 minutes" if drug == "methylene_blue" else "over about 15 minutes"
+        readback = f"{DOSE_DRUG_LABEL[drug]} {given:g} {unit}, running in {over}."
+        return await self._run("administer_drug_dose", {"drug": drug, "dose": given}, [cmd], readback, confirmed, owner)
+
     async def adjust_ventilator(
         self,
         mode: Literal["VC", "PC"] | None = None,
@@ -1033,7 +1053,7 @@ class ToolBridge:
         frame = self.port.frame()
         if frame is None or frame.ventilator is None:
             return await self._say("result", ToolResult("info", owner, "No ventilator reading yet."))
-        return await self._say("result", ToolResult("info", owner, ventilator_summary(frame)))
+        return await self._say("result", ToolResult("info", owner, ventilator_summary(frame, self.memory)))
 
     async def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
         fn = getattr(self, tool, None)
@@ -1091,11 +1111,24 @@ def vent_context(frame: TelemetryFrame) -> str:
     return f" That's on {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%{mv}."
 
 
-def circuit_check_line(frame: TelemetryFrame) -> str:
+def circuit_check_line(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] | None = None) -> str:
     """Perfusionist's circuit check, said like a person: the three core numbers, then only what's out of the
     usual range (described, not interpreted), else that the rest is unremarkable. Starts with "Circuit's"."""
     e, o = frame.ecmo, frame.oxygenation
     assert e is not None
+    from .recall import diff, remember, since
+
+    cur = {"rpm": e.rpm, "flow": round(e.flow_lpm, 1), "pven": e.p_ven, "dp": e.transmembrane_pressure,
+           "pre": round(100 * (o.pre_oxygenator_saturation or 0)), "post": round(100 * (o.post_oxygenator_saturation or 0))}
+    d = diff(memory.get("circuit") if memory else None, cur,
+             (("flow", "Flow", 0.2), ("rpm", "RPM", 100), ("pven", "Venous pressure", 15), ("dp", "Delta-P", 8),
+              ("pre", "Pre-oxygenator sat", 4), ("post", "Post-oxygenator sat", 3)), frame.sim_time_s)
+    remember(memory, "circuit", cur, frame.sim_time_s)
+    if d is not None:
+        changes, when = d
+        if not changes:
+            return f"Circuit's the same as {when}, {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres."
+        return f"Circuit's changed {since(when)}: {'; '.join(c[:1].lower() + c[1:] if not c.startswith(('RPM', 'Delta')) else c for c in changes)}."
     text = f"Circuit's running {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres, venous pressure {e.p_ven:.0f}."
     pre, post = o.pre_oxygenator_saturation, o.post_oxygenator_saturation
     notes = []
@@ -1112,7 +1145,7 @@ def circuit_check_line(frame: TelemetryFrame) -> str:
     return text
 
 
-def ventilator_summary(frame: TelemetryFrame) -> str:
+def ventilator_summary(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] | None = None) -> str:
     """RN / RT spoken ventilator readout (starts with "Vent's" for the debrief): settings, peak and plateau,
     then only the mechanics that are out of the usual range, the way an RT reports at the bedside."""
     v = frame.ventilator
@@ -1123,6 +1156,19 @@ def ventilator_summary(frame: TelemetryFrame) -> str:
         return "Vent's disconnected from the tube, no exhaled volume."
     setting = f"volume control {v.set_tidal_volume_ml}" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
     f = lambda x, d=0: "n/a" if x is None else f"{x:.{d}f}"  # noqa: E731
+    from .recall import diff, remember, since
+
+    cur = {"setting": setting, "peep": v.peep, "fio2": round(v.fio2 * 100), "peak": v.peak_pressure, "plat": v.plateau_pressure,
+           "vte": v.exhaled_tidal_volume_ml}
+    prev = memory.get("vent") if memory else None
+    d = diff(prev, cur, (("peak", "Peak", 3), ("plat", "Plateau", 2), ("vte", "Exhaled volume", 40), ("peep", "PEEP", 1),
+                         ("fio2", "FiO2", 5)), frame.sim_time_s) if prev is None or prev.get("setting") == setting else None
+    remember(memory, "vent", cur, frame.sim_time_s)
+    if d is not None:
+        changes, when = d
+        if not changes:
+            return f"Vent's the same as {when}, peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
+        return f"Vent's changed {since(when)}: {'; '.join(changes)}."
     text = f"Vent's on {setting}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. Peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
     notes = []
     if v.driving_pressure is not None and v.driving_pressure > 15:
@@ -1412,6 +1458,10 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "description": "Bedside RN. IV loop diuretic bolus (furosemide or bumetanide, mg).",
         "parameters": {"drug": "furosemide|bumetanide", "dose_mg": "number", "confirmed": "boolean"},
     },
+    "administer_drug_dose": {
+        "description": "Bedside RN. A drug given as a dose over minutes rather than titrated: methylene blue (1-2 mg/kg over ~30 min) or hydroxocobalamin (5 g over ~15 min).",
+        "parameters": {"drug": "methylene_blue|hydroxocobalamin", "dose": "number (mg/kg for methylene blue, g for hydroxocobalamin; omit for the usual dose)", "confirmed": "boolean"},
+    },
     "adjust_iabp_settings": {
         "description": "Bedside RN. IABP assist ratio, inflation/deflation timing offsets (ms around the dicrotic notch / systolic upstroke, negative = earlier, -100..100), standby or resume.",
         "parameters": {
@@ -1431,8 +1481,8 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
         "parameters": {"volume_ml": "number 50-1000", "fluid_type": "crystalloid|albumin|prbc", "confirmed": "boolean"},
     },
     "titrate_infusion": {
-        "description": "Bedside RN. Set an infusion rate. Units: norepinephrine/dobutamine/epinephrine mcg/kg/min, vasopressin units/min, heparin units/kg/hr, bivalirudin mg/kg/hr. 0 stops it.",
-        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|heparin|bivalirudin", "rate": "number", "confirmed": "boolean"},
+        "description": "Bedside RN. Set an infusion rate. Units: norepinephrine/dobutamine/epinephrine/dopamine mcg/kg/min, vasopressin units/min, heparin units/kg/hr, bivalirudin mg/kg/hr, furosemide mg/hr, methylene blue mg/kg/hr. 0 stops it.",
+        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|dopamine|heparin|bivalirudin|milrinone|esmolol|inhaled_nitric_oxide|furosemide|methylene_blue", "rate": "number", "confirmed": "boolean"},
     },
     "order_lab_panel": {
         "description": "RN sends labs (the RT runs arterial / venous gases, Perfusion the circuit gases): abg_radial, abg_left_radial, abg_femoral, vbg (PA gas), ecmo_circuit_gas (pre/post oxygenator), oxygen_transport (DO2/VO2 calculation), cardiac_output_study (PA catheter thermodilution x3 + estimated Fick + CI/SVR/PVR/CPO profile), cbc, coags_act (ACT, aPTT, anti-Xa, INR, fibrinogen), hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K). Gases are point-of-care; the rest take 1-2 min unless stat.",

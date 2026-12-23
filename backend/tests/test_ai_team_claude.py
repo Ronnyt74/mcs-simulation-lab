@@ -82,3 +82,10 @@ def test_agent_uses_claude_and_falls_back_offline(monkeypatch: pytest.MonkeyPatc
     n = len(calls)
     rep = asyncio.run(a.handle("start norepinephrine at 0.05", DR))
     assert len(calls) == n and "orepinephrine" in rep[-1].speech
+
+
+def test_self_introductions_are_stripped_because_the_app_adds_them() -> None:
+    out = claude_team.parse_reply("Perfusion: Hi, Nadia on the pump. I'm at 4300 RPM getting 3.6 litres.", ALL, "ai_nurse")
+    assert out[0].text == "Hi. I'm at 4300 RPM getting 3.6 litres."
+    assert claude_team.parse_reply("RN: This is Keisha, RN. MAP's 42.", ALL, "ai_nurse")[0].text == "MAP's 42."
+    assert claude_team.parse_reply("RN: I'm good, thanks. Busy one.", ALL, "ai_nurse")[0].text == "I'm good, thanks. Busy one."

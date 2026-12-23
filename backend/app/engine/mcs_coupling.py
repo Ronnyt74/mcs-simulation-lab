@@ -36,7 +36,7 @@ from app.engine.devices.surgical_vent import INSERT_CLOSED_CHEST_S, INSERT_OPEN_
 from app.engine.devices.percutaneous_lvad import PercutaneousLAFAVAD
 from app.engine.devices.temporary_vad import TemporaryVAD
 from app.engine.devices.va_vv_ecmo import CHATTER_PVEN, CAVITATION_PVEN, ECMOCircuit, ECMOCircuitParams, ECMOMode, aortic_watershed
-from app.engine.pharmacology import Drug, Pharmacology
+from app.engine.pharmacology import DOSE_DEFAULT, DoseDrug, Drug, Pharmacology
 from app.engine.labs_and_oxygenation import PRODUCT_ML, LabEngine, LabReport
 from app.engine.hemodynamic_profile import compute_profile
 from app.engine.pv_loop import PVLoopRecorder
@@ -85,6 +85,7 @@ from app.models.commands import (
     SetCRRT,
     CRRTAction,
     AdministerDiuretic,
+    AdministerDrugDose,
 )
 from app.models.telemetry import (
     Alarm,
@@ -1172,8 +1173,10 @@ class MCSSimulation:
 
     def _update_drugs_and_fluids(self, elapsed_s: float) -> None:
         self._update_care(elapsed_s)
-        if self.drugs.active:
+        if self.drugs.pending:
             self.drugs.advance(elapsed_s)
+        if self.crrt is not None:
+            self.crrt.blood_leak = self.drugs.red_dye() > 0.25
         self._update_chemoreflex(elapsed_s)
         self.circ.params = self._effective_params()
         if self._crystalloid_excess_ml > 0.5:
@@ -1238,11 +1241,20 @@ class MCSSimulation:
         keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "impella_rp_motor_current", "impella_rp_placement_signal", "rvad_flow", "temp_lvad_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "ra_volume", "la_volume", "tricuspid_flow", "pulmonic_flow", "paw", "vent_flow", "vent_volume", "la_pressure", "aortic_root_pressure", "mitral_regurgitant_flow", "pulmonary_vein_flow", "systemic_vein_flow", "vsd_flow", "lv_device_flow"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
+    @property
+    def displayed_spo2_upper(self) -> float:
+        """Right radial saturation as the pulse oximeter reads it (dye artifact included)."""
+        return max(0.0, self.gas.spo2_upper - self.drugs.pulse_ox_bias())
+
+    @property
+    def displayed_spo2_lower(self) -> float:
+        return max(0.0, self.gas.spo2_lower - self.drugs.pulse_ox_bias())
+
     def oxygenation(self) -> Oxygenation:
         g = self.gas
         return Oxygenation(
-            spo2_right_radial=round(g.spo2_upper, 4),
-            spo2_lower_body=round(g.spo2_lower, 4),
+            spo2_right_radial=round(self.displayed_spo2_upper, 4),
+            spo2_lower_body=round(self.displayed_spo2_lower, 4),
             pao2_right_radial=round(g.po2_upper, 1),
             pao2_lower_body=round(g.po2_lower, 1),
             paco2=round(g.paco2, 1),
@@ -1295,8 +1307,8 @@ class MCSSimulation:
             pa_mean=round(h.pa_mean),
             cvp=round(h.cvp),
             pcwp=round(h.pcwp),
-            spo2=round(100 * g.spo2_upper),
-            spo2_lower_body=round(100 * g.spo2_lower),
+            spo2=round(100 * self.displayed_spo2_upper),
+            spo2_lower_body=round(100 * self.displayed_spo2_lower),
             svo2=round(100 * self.pa_catheter_so2),
             cardiac_output_lpm=round(h.total_systemic_flow, 1),
             cardiac_index=round(h.total_systemic_flow / max(self.labs.bsa, 0.5), 1),
@@ -1336,8 +1348,9 @@ class MCSSimulation:
                     out.append(Alarm(code="patient.av_closed", message="Aortic valve not opening.", priority=AlarmPriority.HIGH, source="patient"))
             if h.pcwp > 25.0:
                 out.append(Alarm(code="patient.pcwp_high", message=f"PCWP {h.pcwp:.0f} mmHg.", priority=AlarmPriority.MEDIUM, source="patient"))
-        if self.gas.spo2_upper < 0.88:
-            out.append(Alarm(code="patient.spo2_low", message=f"Right radial SpO2 {self.gas.spo2_upper * 100:.0f}%", priority=AlarmPriority.HIGH, source="patient"))
+        if self.displayed_spo2_upper < 0.88:
+            # The monitor alarms on what the oximeter reads, artifact included.
+            out.append(Alarm(code="patient.spo2_low", message=f"Right radial SpO2 {self.displayed_spo2_upper * 100:.0f}%", priority=AlarmPriority.HIGH, source="patient"))
         if h is not None:
             if h.heart_rate == 0.0:
                 out.append(Alarm(code="patient.asystole", message="ASYSTOLE: no ventricular complexes.", priority=AlarmPriority.HIGH, source="patient"))
@@ -1811,6 +1824,9 @@ class MCSSimulation:
                 if cmd.hemoglobin_g_dl is not None:
                     self.labs.set_hemoglobin(cmd.hemoglobin_g_dl)
                     r.hemoglobin = self.labs.hemoglobin
+                if cmd.catecholamine_resistance is not None:
+                    self.drugs.alpha_resistance = cmd.catecholamine_resistance
+                    self.circ.params = self._effective_params()
                 if cmd.structural_mr is not None:
                     self._set_baseline(structural_mr=cmd.structural_mr)
                 if cmd.aortic_regurgitation is not None:
@@ -1886,6 +1902,9 @@ class MCSSimulation:
                     self._circuit_held_ml = 0.0
             case AdministerDiuretic():
                 self.renal.give_diuretic(cmd.dose_mg * (40.0 if cmd.drug == "bumetanide" else 1.0))
+            case AdministerDrugDose():
+                drug = DoseDrug(cmd.drug)
+                self.drugs.give_dose(drug, cmd.dose if cmd.dose is not None else DOSE_DEFAULT[drug])
             case InjectFault():
                 self._inject_fault(cmd)
 

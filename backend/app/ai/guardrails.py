@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.engine.pharmacology import MAX_DOSE, Drug
-from app.models.commands import ConnectPacemaker, PacemakerAction, SetPacemaker, AdministerBolus, AdministerDiuretic, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, ChangeCannula, EcmoCircuitAction, SetLVVent
+from app.models.commands import ConnectPacemaker, PacemakerAction, SetPacemaker, AdministerBolus, AdministerDiuretic, AdministerDrugDose, CRRTAction, SetCRRT, StartCRRT, Command, SetECMO, SetHeartMate3, SetIABP, SetImpella, SetInfusion, SetTemporaryVAD, SetVentilator, TransfuseBloodProduct, AdjustCannula, ChangeCannula, EcmoCircuitAction, SetLVVent
 from app.models.telemetry import TelemetryFrame
 
 from .describe import DRUG_LABEL, fmt_rate
@@ -33,6 +33,9 @@ HIGH_DOSE = {  # above this the AI asks for confirmation ("that's a big dose")
     "milrinone": 0.5,
     "esmolol": 200.0,
     "inhaled_nitric_oxide": 20.0,
+    "dopamine": 10.0,
+    "furosemide": 20.0,
+    "methylene_blue": 0.5,
 }
 MAX_STEP = {  # single titration step that warrants a double-check
     "norepinephrine": 0.2,
@@ -44,7 +47,12 @@ MAX_STEP = {  # single titration step that warrants a double-check
     "milrinone": 0.25,
     "esmolol": 100.0,
     "inhaled_nitric_oxide": 20.0,
+    "dopamine": 5.0,
+    "furosemide": 20.0,
+    "methylene_blue": 0.5,
 }
+MB_USUAL_MG_KG = 2.0  # 1-2 mg/kg is the usual rescue dose
+HYDROXO_USUAL_G = 5.0
 
 
 @dataclass(frozen=True)
@@ -289,6 +297,13 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             mg = cmd.dose_mg * (40.0 if cmd.drug == "bumetanide" else 1.0)
             if mg > 200:
                 return Concern("confirm", f"That is about {mg:.0f} mg of furosemide equivalent in one dose. Confirm?")
+        case AdministerDrugDose():
+            dose = cmd.dose
+            if cmd.drug == "methylene_blue":
+                if dose is not None and dose > MB_USUAL_MG_KG:
+                    return Concern("confirm", f"{dose:g} mg/kg is above the usual 1 to 2 mg/kg of methylene blue, and high doses carry a serotonin-syndrome and haemolysis risk. Confirm?")
+            elif dose is not None and dose > HYDROXO_USUAL_G:
+                return Concern("confirm", f"{dose:g} g is above the usual 5 g of hydroxocobalamin. Confirm?")
         case TransfuseBloodProduct():
             hgb = frame.labs.hgb if frame and frame.labs else None
             if cmd.product == "prbc" and hgb is not None and hgb >= 10.0:

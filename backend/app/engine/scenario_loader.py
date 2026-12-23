@@ -317,6 +317,9 @@ def prepare_simulation(sim: MCSSimulation, defn: ScenarioDefinition) -> None:
         sim.gas.params.vo2_ml_min = 2.5 * b.metabolic_rate_percent
         sim.gas.params.vco2_ml_min = 2.0 * b.metabolic_rate_percent
     sim.intra_abdominal_pressure = b.intra_abdominal_pressure_mmhg
+    sim.drugs.alpha_resistance = b.catecholamine_resistance
+    if b.renal_injury:
+        sim.renal.set_injury(b.renal_injury)
     sim.labs.seed_hemolysis(b.plasma_free_hb_mg_dl, b.ldh_u_l)
     # Anticoagulant levels start at the steady state of the running infusion (not from zero).
     sim.labs.anti_xa = 0.028 * defn.initial_devices.active_infusions.heparin
@@ -495,6 +498,8 @@ class DefinitionRuntime:
                 return [SetPatient(pvr=_clamp(dynes_to_engine(new(p.pvr * DYNES_PER_ENGINE_R)), 0.01, 2))]
             case "structural_mr":
                 return [SetPatient(structural_mr=float(ch.value))]  # type: ignore[arg-type]
+            case "catecholamine_resistance":
+                return [SetPatient(catecholamine_resistance=_clamp(new(sim.drugs.alpha_resistance), 0.0, 1.0))]
             case "aortic_regurgitation":
                 return [SetPatient(aortic_regurgitation=float(ch.value))]  # type: ignore[arg-type]
             case "lvot_obstruction":
@@ -590,7 +595,7 @@ class DefinitionRuntime:
                     raise ValueError("no ECMO")
                 return [SetECMO(rpm=_clamp(new(sim.ecmo.rpm), 1000, 5000))]
             case ("heparin_units_kg_hr" | "norepinephrine_mcg_kg_min" | "vasopressin_units_min" | "dobutamine_mcg_kg_min"
-                  | "epinephrine_mcg_kg_min" | "milrinone_mcg_kg_min"):
+                  | "epinephrine_mcg_kg_min" | "milrinone_mcg_kg_min" | "dopamine_mcg_kg_min" | "furosemide_mg_hr"):
                 from app.engine.pharmacology import MAX_DOSE, Drug as _Drug
 
                 drug = _Drug(ch.parameter.split("_")[0])

@@ -71,6 +71,10 @@ HARD RULES (this is a training drill):
    value. Never say you did something, are doing it, or will do it.
 5. Stay in the simulation. No real-world medical advice.
 
+INTRODUCTIONS are added by the app ("This is Joanna, RN." before a teammate's first line), so never introduce
+yourself or say your own name or role ("Hi, Nadia on the pump" is wrong).
+At most three numbers per line: pick the ones that answer the question.
+
 FORMAT: one line per speaker, starting with the speaker's tag "RN:", "Perfusion:" or "RT:" (the tag picks the
 voice and is not read aloud). Usually ONE speaker answers: the one addressed by name or role, otherwise the one
 whose area the question is about, otherwise the RN. Use a second speaker only if the question really covers both
@@ -136,6 +140,18 @@ def build_user_message(text: str, speaker: Actor, frame: TelemetryFrame | None, 
     return "\n\n".join(p for p in parts if p)
 
 
+_SELF_INTRO = re.compile(r"^(hi|hey|hello)?[,!. ]*(this is|it'?s|i'?m)?\s*\w+,? (here|on the (pump|vent|bedside)|from (perfusion|respiratory)|"
+                         r"(the |your )?(rn|nurse|perfusionist|perfusion|rt|respiratory therapist))[.,!]\s*", re.I)
+
+
+def _strip_self_intro(body: str, role: str) -> str:
+    """Drop a self-introduction ("This is Nadia, perfusionist." / "Hi, Nadia on the pump."): the app adds one."""
+    stripped = _SELF_INTRO.sub("", body, count=1)
+    if stripped != body and re.match(r"^(hi|hey|hello)\b", body, re.I):
+        stripped = body.split(",")[0].strip().capitalize() + ". " + stripped if stripped else ""
+    return stripped.strip()
+
+
 def parse_reply(raw: str, allowed: set[str], fallback_role: str) -> list[ChatReply] | None:
     """Tagged lines -> replies. None when the reply breaks a training rule (then the offline answer is used)."""
     raw = raw.strip()
@@ -150,6 +166,9 @@ def parse_reply(raw: str, allowed: set[str], fallback_role: str) -> list[ChatRep
         role = role or fallback_role
         body = body.strip().strip('"').strip()
         if not body or role not in allowed:
+            continue
+        body = _strip_self_intro(body, role)
+        if not body:
             continue
         if LEADING.search(body) or ECHO_ONLY.search(body):
             log.info("AI team reply dropped (training rule): %s", body)

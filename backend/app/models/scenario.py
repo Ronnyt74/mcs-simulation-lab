@@ -66,6 +66,7 @@ class PatientBaseline(_Strict):
     vsd_severity: float = Field(default=0.0, ge=0, le=1, description="Ventricular septal defect size (0-1), e.g. post-infarct septal rupture; flow follows the LV-RV pressure difference.")
     aortic_regurgitation: float = Field(default=0.0, ge=0, le=1, description="Aortic regurgitation severity (0-1; ~0.6+ = acute severe, e.g. endocarditic leaflet destruction).")
     lvot_obstruction: float = Field(default=0.0, ge=0, le=1, description="Dynamic LVOT obstruction substrate with SAM (0-1): worse with inotropes, low preload and low afterload.")
+    catecholamine_resistance: float = Field(default=0.0, ge=0, le=1, description="Alpha-1 catecholamine resistance (0-1): in NO-mediated vasoplegia noradrenaline stops working, vasopressin still does, and a nitric oxide pathway agent restores most of the response.")
     lv_diastolic_stiffness: float = Field(default=1.0, ge=0.5, le=3.0, description="LV diastolic stiffness vs normal (1): >1 = small stiff LV (hypertrophy, myocardial oedema), filling pressure rises at small volumes.")
     # Pulmonary & metabolic
     lung_compliance_ml_cmh2o: float = Field(ge=10, le=100)
@@ -80,6 +81,7 @@ class PatientBaseline(_Strict):
     hemoglobin_g_dl: float = Field(default=12.0, ge=5, le=18, description="Starting haemoglobin; feeds O2 content, DO2 and lactate.")
     platelets_k_ul: float = Field(default=220.0, ge=10, le=600, description="Starting platelet count, x10^3/uL.")
     metabolic_rate_percent: float = Field(default=100.0, ge=50, le=250, description="O2 consumption and CO2 production vs a resting adult (fever, sepsis, shivering raise it).")
+    renal_injury: float = Field(default=0.0, ge=0, le=0.95, description="Acute kidney injury already established at the start (0 none, 0.95 anuric).")
     intra_abdominal_pressure_mmhg: float = Field(default=7.0, ge=0, le=40, description="Bladder pressure; > 12 = intra-abdominal hypertension (squeezes the IVC around a femoral drainage cannula, kidneys).")
     plasma_free_hb_mg_dl: float | None = Field(default=None, ge=0, le=300, description="Starting plasma-free Hb when haemolysis is already under way (default normal).")
     ldh_u_l: float | None = Field(default=None, ge=100, le=5000, description="Starting LDH (default normal).")
@@ -198,6 +200,8 @@ class ActiveInfusions(_Strict):
     vasopressin: float = Field(default=0, ge=0, le=0.1, description="units/min")
     heparin: float = Field(default=0, ge=0, le=40, description="units/kg/hr")
     milrinone: float = Field(default=0, ge=0, le=0.75, description="mcg/kg/min")
+    dopamine: float = Field(default=0, ge=0, le=20, description="mcg/kg/min")
+    furosemide: float = Field(default=0, ge=0, le=40, description="mg/hr (continuous loop diuretic)")
     esmolol: float = Field(default=0, ge=0, le=300, description="mcg/kg/min")
     inhaled_nitric_oxide: float = Field(default=0, ge=0, le=40, description="ppm")
 
@@ -238,8 +242,8 @@ EventParameter = Literal[
     "hit_onset",
     "intra_abdominal_pressure_mmhg", "lactate_mmol", "oxygenator_thrombosis_delta_p", "oxygenator_co2_failure", "sweep_delivery_loss",
     "heparin_units_kg_hr", "ecmo_rpm", "norepinephrine_mcg_kg_min", "vasopressin_units_min", "dobutamine_mcg_kg_min",
-    "epinephrine_mcg_kg_min", "milrinone_mcg_kg_min",
-    "structural_mr", "vsd_severity", "aortic_regurgitation", "lvot_obstruction",
+    "epinephrine_mcg_kg_min", "milrinone_mcg_kg_min", "dopamine_mcg_kg_min", "furosemide_mg_hr",
+    "structural_mr", "vsd_severity", "catecholamine_resistance", "aortic_regurgitation", "lvot_obstruction",
     # Staged cases: a time jump where the team has already placed a device (no-op if it is already in).
     "start_va_ecmo_rpm", "start_impella_p_level", "start_impella55_p_level", "impella_p_level", "start_rvad_rpm", "rvad_rpm",
     "start_lv_vent_open_pct", "lv_vent_open_pct", "start_iabp", "remove_device",
@@ -274,7 +278,8 @@ class ParameterChange(_Strict):
     sweep_delivery_loss (0-1) is set sweep lost before the oxygenator (kinked line, condensate: the gas check fixes it);
     intra_abdominal_pressure_mmhg is bladder pressure; lactate_mmol resets arterial lactate (a time jump), after which it follows O2 delivery; heparin_units_kg_hr changes the heparin infusion; ecmo_rpm is a scripted
     pump-speed change made off screen (e.g. the night team turned the pump up before the handoff); norepinephrine_mcg_kg_min,
-    vasopressin_units_min, dobutamine_mcg_kg_min, epinephrine_mcg_kg_min and milrinone_mcg_kg_min are drip changes made
+    vasopressin_units_min, dobutamine_mcg_kg_min, epinephrine_mcg_kg_min, milrinone_mcg_kg_min, dopamine_mcg_kg_min
+    and furosemide_mg_hr are drip changes made
     off screen. structural_mr (0-1, flail leaflet; 0 = valve replaced) and vsd_severity (0-1 septal rupture; 0 = closed)
     are structural lesions, as are aortic_regurgitation (0 = valve replaced) and lvot_obstruction (dynamic SAM substrate). Staged cases: start_va_ecmo_rpm (femoral VA-ECMO at that speed), start_impella_p_level
     (percutaneous microaxial pump; start_impella55_p_level = surgical microaxial pump, replacing a CP), start_rvad_rpm (temporary RVAD), start_lv_vent_open_pct (RSPV surgical vent; needs ECMO) and start_iabp (flag, 1:1 balloon pump) start a

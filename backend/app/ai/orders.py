@@ -70,7 +70,14 @@ DRUGS: dict[str, str] = {
     "milrinone": r"milrinone|\bmilri\b|primacor",
     "esmolol": r"esmolol|brevibloc",
     "inhaled_nitric_oxide": r"nitric oxide|\bi-?no\b|inhaled no\b",
+    "dopamine": r"dopamine|\bdopa\b|intropin",
 }
+# Given as a dose over minutes, not titrated: "methylene blue 2 mig per kig", "5 grams of hydroxocobalamin".
+DOSE_DRUGS: dict[str, str] = {
+    "methylene_blue": r"methylene blue|methyline blue|\bmethylene\b",
+    "hydroxocobalamin": r"hydroxo-?cobalamin|hydroxy-?cobalamin|cyanokit|hydroxo\b",
+}
+INFUSION_WORDS = r"\b(drip|infusion|infuse|continuous|gtt|per hour|an hour|/hr|/hour|mg ?/ ?h|hourly)\b"
 GENERIC_PRESSOR = r"\b(pressors?|vasopressors?|inotropes?|drips?|the pressure med)\b"
 UP = r"\b(up|increase|increasing|higher|bump|titrate up|go up|turn up|raise|more)\b"
 DOWN = r"\b(down|decrease|decreasing|lower|wean|reduce|titrate down|go down|turn down|less)\b"
@@ -734,6 +741,26 @@ def _after_word(clause: str, pattern: str) -> float | None:
 CRRT_WORDS = r"\b(crrt|cvvh\w*|scuf|dialysis|dialyze|dialyse|renal replacement|hemofiltration|haemofiltration|the filter|filter set|net uf|ultrafiltration|uf)\b"
 
 
+def _dose_drug(clause: str, frame: TelemetryFrame | None) -> Intent | None:
+    """Methylene blue and hydroxocobalamin: a dose over minutes (methylene blue can also run as a drip)."""
+    drug = next((d for d, pat in DOSE_DRUGS.items() if re.search(pat, clause)), None)
+    if drug is None:
+        return None
+    if drug == "methylene_blue" and re.search(INFUSION_WORDS, clause):
+        running = (frame.infusions if frame else {}).get("methylene_blue", 0.0)
+        if re.search(STOP, clause) and _num(clause) is None:
+            return ToolIntent("titrate_infusion", {"drug_name": "methylene_blue", "rate": 0.0})
+        rate, _how = _target(clause, running)
+        if rate is None:
+            return Clarify(AI_NURSE, "Methylene blue drip at how many mg per kg per hour?")
+        return ToolIntent("titrate_infusion", {"drug_name": "methylene_blue", "rate": round(max(0.0, rate), 3)})
+    args: dict[str, Any] = {"drug": drug}
+    dose = _num(clause)
+    if dose is not None:
+        args["dose"] = dose
+    return ToolIntent("administer_drug_dose", args)
+
+
 def _crrt(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     """CRRT machine (bedside RN), loop diuretics and urine output / fluid balance questions."""
     if re.search(r"\b(12[- ]?leads?|twelve[- ]leads?|(an? |the )?(ekg|ecg)s?|electrocardiograms?)\b", clause) and not re.search(r"\b(monitor|leads? off|telemetry)\b", clause):
@@ -743,6 +770,14 @@ def _crrt(clause: str, frame: TelemetryFrame | None) -> Intent | None:
     m = re.search(r"\b(furosemide|lasix|bumetanide|bumex)\b", clause)
     if m:
         drug = "bumetanide" if m.group(1) in ("bumetanide", "bumex") else "furosemide"
+        if drug == "furosemide" and re.search(INFUSION_WORDS, clause):
+            running = (frame.infusions if frame else {}).get("furosemide", 0.0)
+            if re.search(STOP, clause) and _num(clause) is None:
+                return ToolIntent("titrate_infusion", {"drug_name": "furosemide", "rate": 0.0})
+            rate, _how = _target(clause[m.end():] if _num(clause[m.end():]) is not None else clause, running)
+            if rate is None:
+                return Clarify(AI_NURSE, "Furosemide drip at how many milligrams an hour?")
+            return ToolIntent("titrate_infusion", {"drug_name": "furosemide", "rate": round(max(0.0, rate), 3)})
         dose = _num(clause[m.end():]) or _num(clause[:m.start()])
         if dose is None:
             return Clarify(AI_NURSE, f"How much {drug}, in milligrams?")
@@ -924,6 +959,7 @@ def interpret(text: str, frame: TelemetryFrame | None, names: dict[str, str] | N
     for clause in split_clauses(t):
         intent = (
             _pacer(clause, frame)
+            or _dose_drug(clause, frame)
             or _crrt(clause, frame)
             or _la_fa(clause, frame)
             or _oxy_rvad(clause, frame)

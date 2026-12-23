@@ -208,6 +208,18 @@ class AdministerDiuretic(_Cmd):
     dose_mg: float = Field(gt=0, le=250)
 
 
+class AdministerDrugDose(_Cmd):
+    """A drug given as a dose over minutes rather than as a titrated drip.
+
+    Methylene blue: 1-2 mg/kg over 20-30 min (``dose`` in mg/kg).
+    Hydroxocobalamin: 5 g over 15 min (``dose`` in g).
+    """
+
+    type: Literal["administer_drug_dose"] = "administer_drug_dose"
+    drug: Literal["methylene_blue", "hydroxocobalamin"]
+    dose: float | None = Field(default=None, gt=0, le=10, description="mg/kg (methylene blue) or g (hydroxocobalamin); default is the usual dose.")
+
+
 class SetIABP(_Cmd):
     """Console timing offsets are relative to the ideal landmarks (dicrotic notch for inflation,
     just before the systolic upstroke for deflation); negative = earlier. The console range is
@@ -327,14 +339,15 @@ class SetInfusion(_Cmd):
     """Start, titrate or stop (rate 0) an infusion.
 
     ``rate`` is in the drug's own unit: mcg/kg/min (norepinephrine 0-1, dobutamine 0-20,
-    epinephrine 0-0.5, milrinone 0-0.75, esmolol 0-300), units/min (vasopressin 0-0.1), units/kg/hr (heparin 0-40),
-    mg/kg/hr (bivalirudin 0-0.5) or ppm (inhaled nitric oxide 0-40).
+    epinephrine 0-0.5, milrinone 0-0.75, esmolol 0-300, dopamine 0-20), units/min (vasopressin 0-0.1),
+    units/kg/hr (heparin 0-40), mg/kg/hr (bivalirudin 0-0.5, methylene blue 0-1), mg/hr (furosemide 0-40)
+    or ppm (inhaled nitric oxide 0-40).
     ``rate_mcg_kg_min`` is the older name, still accepted.
     """
 
     type: Literal["set_infusion"] = "set_infusion"
     drug: Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "heparin", "bivalirudin",
-                  "milrinone", "esmolol", "inhaled_nitric_oxide"]
+                  "milrinone", "esmolol", "inhaled_nitric_oxide", "dopamine", "furosemide", "methylene_blue"]
     rate: float | None = Field(default=None, ge=0, le=300)
     rate_mcg_kg_min: float | None = Field(default=None, ge=0, le=20)
 
@@ -368,6 +381,7 @@ class SetPatient(_Cmd):
     variability: float | None = Field(default=None, ge=0, le=2, description="Physiological HR/BP variability (0 = metronome, 1 = default).")
     metabolic_rate: float | None = Field(default=None, ge=0.5, le=2.5, description="O2 consumption / CO2 production vs rest (1 = 250 / 200 mL/min).")
     hemoglobin_g_dl: float | None = Field(default=None, ge=4, le=18, description="Set haemoglobin at constant blood volume (instructor / scripted).")
+    catecholamine_resistance: float | None = Field(default=None, ge=0, le=1, description="Alpha-1 catecholamine resistance (0-1): vasoplegia in which noradrenaline stops raising the pressure.")
     structural_mr: float | None = Field(default=None, ge=0, le=1, description="Primary (structural) mitral regurgitation, e.g. papillary muscle rupture: 0 none / repaired, 1 flail.")
     vsd_severity: float | None = Field(default=None, ge=0, le=1, description="Ventricular septal defect size, 0 closed to 1 very large (post-MI septal rupture).")
     aortic_regurgitation: float | None = Field(default=None, ge=0, le=1, description="Aortic regurgitation severity, 0 competent / replaced to 1 torrential.")
@@ -521,6 +535,7 @@ Command = Annotated[
     | SetCRRT
     | CRRTAction
     | AdministerDiuretic
+    | AdministerDrugDose
     | SetIABP
     | InsertIABP
     | ChestTube
