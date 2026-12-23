@@ -37,6 +37,7 @@ from app.models.timeline import (
     AI_NURSE,
     AI_PERFUSIONIST,
     AI_RT,
+    RADIOLOGY_REPORT,
     SYSTEM_ACTOR,
     Actor,
     Channel,
@@ -45,6 +46,7 @@ from app.models.timeline import (
     TimelineMessage,
 )
 from app.scenarios.loader import ScenarioRunner, build_simulation, load_scenario
+from app.ai.cast import build_cast, cast_role_for, introduction
 
 log = logging.getLogger(__name__)
 
@@ -142,6 +144,8 @@ class SimRunner:
         self.paused = False
         self.scenario = load_scenario(scenario_id)
         self.scenario_runner: ScenarioRunner = build_simulation(self.scenario)
+        self.cast = build_cast(self.scenario.id)  # AI teammates' names, genders and voices for this case
+        self._introduced: set[str] = set()  # cast roles that have already said who they are
         self.scenario_runner.sim.clear_waveforms()
         self.last_frame = self.sim.frame()  # latest telemetry, read by the in-process AI team
         self.tick_index = 0
@@ -182,14 +186,32 @@ class SimRunner:
         while self.sim.pending_results:
             self.record("result", who, self.sim.pending_results.pop(0), channel)
         if rt_line is not None and self.ai_covers(AI_RT):
-            self.record("speech", AI_RT, rt_line, "ai")
+            self.record("speech", AI_RT, rt_line, "ai", unprompted=True)
         return self.tick_index
+
+    def _intro(self, kind: EntryKind, actor: Actor, text: str, unprompted: bool) -> str | None:
+        """AI teammates say who they are the first time they speak in a case, and when they start a report
+        nobody asked for. Kept apart from the text so result prefixes the debrief reads stay intact."""
+        if actor.kind != "ai" or kind not in ("readback", "clarify", "callout", "result", "speech"):
+            return None
+        role = cast_role_for(actor.role, actor.name)
+        member = self.cast.get(role) if role else None
+        if member is None:
+            return None
+        if text.lstrip().lower().startswith("this is "):
+            self._introduced.add(role)  # the voice model introduced itself
+            return None
+        if role in self._introduced and not unprompted:
+            return None
+        self._introduced.add(role)
+        return introduction(member)
 
     def record(
         self, kind: EntryKind, actor: Actor, text: str, channel: Channel = "ui", command: dict | None = None,
-        to: Actor | None = None, ref: str | None = None,
+        to: Actor | None = None, ref: str | None = None, unprompted: bool = False,
     ) -> TimelineEntry:
         """Append a timeline entry and push it to the room's clients (Redis on the next flush)."""
+        intro = self._intro(kind, actor, text, unprompted)
         self._seq += 1
         entry = TimelineEntry(
             seq=self._seq,
@@ -202,6 +224,7 @@ class SimRunner:
             command=command,
             to=to,
             ref=ref,
+            intro=intro,
         )
         self.timeline.append(entry)
         self.events.on_timeline(entry)
@@ -232,7 +255,7 @@ class SimRunner:
                 cmd = _command_adapter.dump_python(ev.command, mode="json") if ev.command is not None else None
                 self.record("scenario", SYSTEM_ACTOR, ev.note, "scenario", cmd)
             if ev.callout:
-                self.record("speech", callout_actor(ev.callout_role), ev.callout, "ai")
+                self.record("speech", callout_actor(ev.callout_role), ev.callout, "ai", unprompted=True)
         self._announce_lab_results()
         self._announce_cxr()
         self._announce_ecg()
@@ -240,10 +263,10 @@ class SimRunner:
         self.last_frame = frame
         self.events.on_frame(self.tick_index * TICK_S, frame)
         for callout in self.escalator.observe(frame, self.ai_covers):
-            self.record("callout", callout.actor, callout.text, "ai")
+            self.record("callout", callout.actor, callout.text, "ai", unprompted=not callout.repeat)
         for line in self.rt.observe(frame):
             if self.ai_covers(AI_RT):
-                self.record("result", AI_RT, line, "ai")
+                self.record("result", AI_RT, line, "ai", unprompted=True)
         return SimTick(room_id=self.room_id, tick=self.tick_index, frame=frame)
 
     def _announce_lab_results(self) -> None:
@@ -269,8 +292,8 @@ class SimRunner:
             if sid in self._cxr_announced or ready > sim.time:
                 continue
             self._cxr_announced.add(sid)
-            actor = AI_NURSE if self.ai_covers(AI_NURSE) else SYSTEM_ACTOR
-            self.record("result", actor, f"CXR #{sid}: " + " ".join(findings.impression[:3]), "ai" if actor is AI_NURSE else "scenario")
+            # Official radiology read, posted for the team to review (not read out by a teammate).
+            self.record("result", RADIOLOGY_REPORT, f"CXR #{sid} report: " + " ".join(findings.impression[:3]), "scenario")
 
     def _announce_ecg(self) -> None:
         """A printed 12-lead lands on the timeline with rhythm and rate only: the team reads the tracing.
@@ -344,6 +367,7 @@ class SimRunner:
             tick=self.tick_index,
             timeline=self.timeline[-200:],
             paused=self.paused,
+            cast=self.cast,
         )
 
     async def set_paused(self, paused: bool, actor: Actor | None = None) -> None:

@@ -217,7 +217,7 @@
       "trigger_time_sec": 760.0,
       "trigger_condition": "pcwp > 20 and map < 72",
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "MAP only in the sixties on two pressors, the wedge is near 30 and the PA pressures are climbing. Echo: the new valve is fine, no leak, but the LV ejection fraction looks far worse than before surgery."
       }
     }

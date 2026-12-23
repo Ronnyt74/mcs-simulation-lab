@@ -5,6 +5,9 @@ condition that persists for ``ESCALATE_AFTER_S`` without a relevant intervention
 produces a callout from the team member who would notice it at the bedside; it
 repeats every ``REPEAT_S`` while still unaddressed (at most ``MAX_CALLOUTS``).
 Any relevant command restarts the clock, giving the treatment time to work.
+
+Callouts describe what the teammate sees (alarm, numbers, what is running) and never name a
+diagnosis or suggest the fix: recognising the problem and choosing the treatment is the learners' job.
 """
 
 from __future__ import annotations
@@ -38,28 +41,38 @@ def _codes(f: TelemetryFrame) -> set[str]:
 
 def _suction_msg(f: TelemetryFrame) -> str:
     imp = f.impella
-    flow = f"flow down to {imp.flow_lpm:.1f} L/min at P{imp.p_level}" if imp else "flow is dropping"
-    cvp = f", CVP {f.vitals.cvp}" if f.vitals else ""
-    return f"Doctor, microaxial pump suction alarm for over 20 seconds, {flow}{cvp}. Do you want me to lower the P-level or give volume?"
+    flow = f"flow {imp.flow_lpm:.1f} L/min at P{imp.p_level}" if imp else "flow dropping"
+    v = f.vitals
+    nums = f", MAP {v.mean_arterial_pressure}, CVP {v.cvp}" if v else ""
+    return f"Microaxial pump suction alarm for over 20 seconds: {flow}{nums}."
 
 
 def _av_msg(f: TelemetryFrame) -> str:
-    h = f.hemodynamics
-    pcwp = f"PCWP is {h.pcwp:.0f} and pulse pressure {h.pulse_pressure:.0f}" if h else "the LV is distending"
-    if f.temp_lvad is not None and f.temp_lvad.inflow_site == "la":
-        return (f"Aortic valve still not opening with the LVAD draining the left atrium, {pcwp}; the LV is static, thrombus risk. "
-                "Do you want inotropy to get some ejection, or anticoagulation reviewed?")
-    return f"Aortic valve still not opening and {pcwp}, the LV is distending on full flow. Should we vent the LV or come down on flow?"
+    h, v = f.hemodynamics, f.vitals
+    nums = []
+    if h is not None:
+        nums += [f"pulse pressure {h.pulse_pressure:.0f}", f"PCWP {h.pcwp:.0f}"]
+    if v is not None:
+        nums.append(f"MAP {v.mean_arterial_pressure}")
+    if f.ecmo is not None:
+        nums.append(f"ECMO {f.ecmo.flow_lpm:.1f} litres")
+    elif f.temp_lvad is not None:
+        nums.append(f"LVAD {f.temp_lvad.flow_lpm:.1f} litres")
+    return "Arterial line has gone flat" + (": " + ", ".join(nums) if nums else "") + "."
 
 
 def _helium_msg(f: TelemetryFrame) -> str:
-    return "Balloon pump helium leak alarm still active, possible balloon rupture. The balloon needs to stop and come out, please advise now."
+    b = f.iabp
+    state = (" Console is " + ("still pumping" if b.pumping else "in standby") + ".") if b is not None else ""
+    return f"Balloon pump helium leak alarm, still active.{state}"
 
 
 def _map_msg(f: TelemetryFrame) -> str:
+    from .chat import drips
+
     m = f.vitals.mean_arterial_pressure if f.vitals else 0
-    drips = ", ".join(f"{k} {v:g}" for k, v in sorted(f.infusions.items()) if k != "heparin") or "no pressors running"
-    return f"Doctor, MAP has been {m} for over 20 seconds, {drips}. What do you want for pressure?"
+    on = drips(f)
+    return f"MAP's been {m} for over 20 seconds, " + (f"on {on}." if on else "nothing running.")
 
 
 def _vent_numbers(f: TelemetryFrame) -> str:
@@ -72,27 +85,27 @@ def _vent_numbers(f: TelemetryFrame) -> str:
 
 def _disconnect_msg(f: TelemetryFrame) -> str:
     sat = f" Sats {f.vitals.spo2}%." if f.vitals else ""
-    return f"Vent disconnect alarm, no exhaled volume.{sat} Do you want me to reconnect the circuit?"
+    return f"Vent disconnect alarm, no exhaled volume.{sat}"
 
 
 def _high_peak_msg(f: TelemetryFrame) -> str:
     v = f.ventilator
     res = f", resistance {v.resistance:.0f}" if v is not None and v.resistance is not None else ""
-    return f"High airway pressure on the vent: {_vent_numbers(f)}{res}. Do you want me to suction the tube or give an inline bronchodilator?"
+    return f"High airway pressure alarm: {_vent_numbers(f)}{res}."
 
 
 def _plateau_msg(f: TelemetryFrame) -> str:
     v = f.ventilator
     dp = f", driving pressure {v.driving_pressure:.0f}" if v is not None and v.driving_pressure is not None else ""
     vt = f" on a set volume of {v.set_tidal_volume_ml} mL" if v is not None and v.mode == "VC" else ""
-    return f"Plateau above 30: {_vent_numbers(f)}{dp}{vt}. What do you want for tidal volume or pressure?"
+    return f"Plateau above 30: {_vent_numbers(f)}{dp}{vt}."
 
 
 def _auto_peep_msg(f: TelemetryFrame) -> str:
     v = f.ventilator
     ap = f"{v.auto_peep:.0f}" if v is not None and v.auto_peep is not None else "some"
     rate = f" at a rate of {v.set_rate}, I:E {v.ie_ratio}" if v is not None else ""
-    return f"Flow isn't returning to zero before the next breath: auto-PEEP {ap}{rate}. Do you want the rate or inspiratory time changed?"
+    return f"Expiratory flow isn't reaching zero before the next breath: auto-PEEP {ap}{rate}."
 
 
 def _vent_alarm(code: str) -> Callable[[TelemetryFrame], bool]:
@@ -142,6 +155,7 @@ class Callout:
     key: str
     actor: Actor
     text: str
+    repeat: bool = False  # same alarm again: no re-introduction
 
 
 @dataclass
@@ -185,5 +199,10 @@ class AlarmEscalator:
             if t >= due:
                 st.last_callout = t
                 st.count += 1
-                out.append(Callout(w.key, w.actor, w.message(frame)))
+                text = w.message(frame)
+                if st.count > 1:  # say it differently the second and third time
+                    text = text.replace(" for over 20 seconds", "")
+                    lead = text[0].lower() + text[1:] if text[1:2].islower() else text  # keep "MAP", "ECMO"
+                    text = ("Still the same: " if st.count == 2 else "Again: ") + lead
+                out.append(Callout(w.key, w.actor, text, repeat=st.count > 1))
         return out

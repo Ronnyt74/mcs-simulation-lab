@@ -414,7 +414,7 @@ class TemporaryPacemaker:
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
         if self.battery_pct < 15.0:
-            out.append(Alarm(code="pacer.low_battery", message=f"Temporary pacemaker battery low ({self.battery_pct:.0f}%): change the battery.",
+            out.append(Alarm(code="pacer.low_battery", message=f"Temporary pacemaker battery low ({self.battery_pct:.0f}%).",
                              priority=AlarmPriority.ADVISORY if self.battery_pct > 0 else AlarmPriority.HIGH, source="pacemaker"))
         if not self.placed:
             out.append(Alarm(code="pacer.placing", message=f"Transvenous wire being floated: {self.placement_done_at - self._now:.0f} s.",

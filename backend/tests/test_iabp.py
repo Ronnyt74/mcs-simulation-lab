@@ -98,7 +98,7 @@ def test_helium_leak_alarm_and_augmentation_plateau_drop() -> None:
     sim.run(6)
     alarms = {a.code: a for a in sim.alarms()}
     assert alarms["iabp.helium_leak"].priority is AlarmPriority.HIGH
-    assert "remove" in alarms["iabp.helium_leak"].message.lower()
+    assert "helium leak" in alarms["iabp.helium_leak"].message.lower() and "remove" not in alarms["iabp.helium_leak"].message.lower()
     assert sim.iabp.helium_volume < 0.9 * sim.iabp.nominal_volume
     assert _m(sim)["diastolic_augmentation"] < aug_before - 2  # partly filled balloon
     sim.run(6)

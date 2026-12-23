@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import ConsoleAlarmBanner from "@/components/consoles/ConsoleAlarmBanner";
 import ScrollingTrace from "@/components/consoles/ScrollingTrace";
 import type { Ventilator, VentChanges } from "@/lib/telemetry";
+import { spokenText } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 import { postOrder } from "@/components/comms/useVoiceLink";
 
@@ -179,6 +180,7 @@ function RtStrip() {
     for (let i = s.timeline.length - 1; i >= 0; i--) if (s.timeline[i].actor.role === "ai_rt") return s.timeline[i];
     return null;
   });
+  const rtName = useSimStore((s) => s.cast?.members.ai_rt?.name);
   const [err, setErr] = useState<string | null>(null);
   const ask = (text: string) => {
     if (!roomId) return;
@@ -188,9 +190,9 @@ function RtStrip() {
   const btn = "rounded border border-emerald-500/40 px-2 py-0.5 text-emerald-200 hover:bg-emerald-500/15 disabled:opacity-40";
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-white/10 bg-emerald-950/20 px-3 py-1.5 text-xs" aria-label="AI Respiratory Therapist">
-      <span className="rounded bg-emerald-700/60 px-1.5 py-0.5 font-bold text-emerald-50">AI RT</span>
-      <span className="min-w-0 flex-1 truncate text-white/75" title={last?.text}>
-        {last ? last.text : "Respiratory therapist at the vent. Say or type \"RT, …\" to give vent orders."}
+      <span className="rounded bg-emerald-700/60 px-1.5 py-0.5 font-bold text-emerald-50">{rtName ? `${rtName} · RT (AI)` : "AI RT"}</span>
+      <span className="min-w-0 flex-1 truncate text-white/75" title={last ? spokenText(last) : undefined}>
+        {last ? spokenText(last) : "Respiratory therapist at the vent. Say or type \"RT, …\" to give vent orders."}
       </span>
       <button disabled={!connected} onClick={() => ask("RT, vent check")} className={btn}>Read mechanics</button>
       <button disabled={!connected} onClick={() => ask("RT, draw an ABG")} className={btn}>Blood gas</button>

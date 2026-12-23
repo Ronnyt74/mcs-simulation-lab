@@ -1,4 +1,4 @@
-"""LiveKit realtime voice worker: AI Perfusionist + AI Bedside ICU Nurse.
+"""LiveKit realtime voice worker: AI Perfusionist + AI Bedside ICU Nurse + AI Respiratory Therapist.
 
 Run as its own process (docker-compose service ``voice-worker``)::
 
@@ -20,6 +20,10 @@ How it fits together
   persona ownership) and reach the simulator via ``POST /api/rooms/{room_id}/commands``
   with the AI team member as actor, so they appear on the room timeline and every
   monitor in the room updates on the next 30 Hz tick.
+* Voices: each teammate has the name, gender and voice of the case's cast (``cast.py``). With
+  OpenAI the realtime model answers in text and a TTS voice per teammate reads it (the reply's
+  "RN:" / "Perfusion:" / "RT:" tag picks the voice and is not spoken); MCS_MULTI_VOICE=0, or
+  Gemini, keeps one realtime voice for the whole team.
 * Escalation: the backend raises callouts for alarms ignored > 20 s; the worker
   speaks each one verbatim.
 * Transcripts: final user transcripts and the AI's spoken replies are logged on the
@@ -44,6 +48,7 @@ from app.models.commands import Command
 from app.models.telemetry import BloodGas, CommandAck, LabReportOut, PacemakerStatus, TelemetryFrame
 from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor, Channel, EntryKind, TimelineEntry
 
+from .cast import CareTeamCast, build_cast, prompt_roster, split_speaker
 from .livekit_token import AGENT_NAME_DEFAULT, livekit_config, llm_provider
 from .prompts import SYSTEM_PROMPT, telemetry_summary
 from .tools import ToolBridge
@@ -88,6 +93,7 @@ class RemoteRoomPort:
         self.latest: TelemetryFrame | None = None
         self.roles = {"ai_perfusionist": True, "ai_nurse": True, "ai_rt": True}
         self.timeline_listeners: list[Any] = []
+        self.cast: CareTeamCast = build_cast("ecpella_shock")  # replaced by the room's cast on the first poll
 
     # RoomPort
     def frame(self) -> TelemetryFrame | None:
@@ -172,15 +178,37 @@ class RemoteRoomPort:
                 async with self.http.get(f"{self.base}/ai-roles") as resp:
                     if resp.status == 200:
                         self.roles = await resp.json()
+                async with self.http.get(f"{self.base}/cast") as resp:
+                    if resp.status == 200:
+                        self.cast = CareTeamCast.model_validate(await resp.json())
             await asyncio.sleep(ROLES_REFRESH_S)
 
 
 # ------------------------------------------------------------------ LiveKit glue
+def multi_voice() -> bool:
+    """One voice per teammate (OpenAI only): the realtime model answers in text and a TTS voice
+    picked from the case's cast reads each reply. MCS_MULTI_VOICE=0 keeps the single realtime voice."""
+    return llm_provider() == "openai" and os.environ.get("MCS_MULTI_VOICE", "1") != "0"
+
+
+TTS_INSTRUCTIONS = ("Calm, experienced ICU clinician at the bedside. Clear, matter-of-fact, unhurried; "
+                    "report numbers plainly without dramatic emphasis.")
+
+
+def build_tts() -> Any:
+    from livekit.plugins import openai as oai
+
+    return oai.TTS(model=os.environ.get("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"), voice="marin", instructions=TTS_INSTRUCTIONS)
+
+
 def build_realtime_model() -> Any:
     provider = llm_provider()
     if provider == "openai":
         from livekit.plugins.openai import realtime
 
+        if multi_voice():
+            return realtime.RealtimeModel(
+                model=os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime"), modalities=["text"], temperature=0.6)
         return realtime.RealtimeModel(
             model=os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime"),
             voice=os.environ.get("OPENAI_REALTIME_VOICE", "marin"),
@@ -202,7 +230,39 @@ def build_agent(bridge: ToolBridge, port: RemoteRoomPort) -> Any:
 
     class CareTeamVoiceAgent(Agent):
         def __init__(self) -> None:
-            super().__init__(instructions=SYSTEM_PROMPT + "\n" + telemetry_summary(port.frame()))
+            super().__init__(instructions=SYSTEM_PROMPT + "\n" + prompt_roster(port.cast) + "\n" + telemetry_summary(port.frame()))
+            self.speaker = "ai_nurse"  # who spoke last: an untagged reply keeps that voice
+
+        async def tts_node(self, text: Any, model_settings: Any) -> Any:
+            """Multi-voice mode: read the role tag at the start of a reply, switch to that teammate's
+            voice, and speak the reply without the tag."""
+            tts = getattr(self.session, "tts", None)
+
+            async def untagged() -> Any:
+                head, decided = "", False
+                async for chunk in text:
+                    if decided:
+                        yield chunk
+                        continue
+                    head += chunk
+                    if len(head) < 24 and ":" not in head:
+                        continue
+                    role, rest = split_speaker(head)
+                    if role is None and bridge.last is not None:
+                        role = bridge.last.actor.role
+                    self.speaker = role or self.speaker
+                    member = port.cast.get(self.speaker)
+                    if tts is not None and member is not None:
+                        with contextlib.suppress(Exception):
+                            tts.update_options(voice=member.openai_voice)
+                    decided = True
+                    if rest:
+                        yield rest
+                if not decided and head:
+                    yield split_speaker(head)[1]
+
+            async for frame in Agent.default.tts_node(self, untagged(), model_settings):
+                yield frame
 
         @function_tool()
         async def adjust_ecmo_settings(
@@ -614,7 +674,7 @@ async def entrypoint(ctx: Any) -> None:  # livekit.agents.JobContext
     bridge = ToolBridge(port, channel="voice", log_speech=False)
     tasks = [asyncio.create_task(port.follow()), asyncio.create_task(port.poll_roles())]
 
-    session = AgentSession(llm=build_realtime_model())
+    session = AgentSession(llm=build_realtime_model(), tts=build_tts()) if multi_voice() else AgentSession(llm=build_realtime_model())
     agent = build_agent(bridge, port)
 
     @session.on("user_input_transcribed")
@@ -641,12 +701,16 @@ async def entrypoint(ctx: Any) -> None:  # livekit.agents.JobContext
         kind: EntryKind = "readback" if last and last.status == "done" else "clarify" if last else "speech"
         if last and last.status == "info":
             kind = "result"
+        if last and last.status == "report":  # imaging report is posted, not spoken: anything said is the RN's aside
+            actor, kind = AI_NURSE, "speech"
         bridge.last = None
         asyncio.create_task(port.log(kind, actor, text, "ai"))
 
     def _on_timeline(entry: TimelineEntry) -> None:
         if entry.kind == "callout" and entry.actor.kind == "ai":
-            session.generate_reply(instructions=f"Escalate now. As {entry.actor.name}, say exactly: \"{entry.text}\"")
+            tag = {"ai_perfusionist": "Perfusion", "ai_rt": "RT"}.get(entry.actor.role, "RN")
+            said = f"{entry.intro} {entry.text}" if entry.intro else entry.text
+            session.generate_reply(instructions=f"Escalate now. Reply with exactly: \"{tag}: {said}\"")
 
     port.timeline_listeners.append(_on_timeline)
 
@@ -663,7 +727,7 @@ async def entrypoint(ctx: Any) -> None:  # livekit.agents.JobContext
         while True:
             await asyncio.sleep(STATUS_REFRESH_S)
             with contextlib.suppress(Exception):
-                await agent.update_instructions(SYSTEM_PROMPT + "\n" + telemetry_summary(port.frame()))
+                await agent.update_instructions(SYSTEM_PROMPT + "\n" + prompt_roster(port.cast) + "\n" + telemetry_summary(port.frame()))
 
     tasks.append(asyncio.create_task(refresh_status()))
 
@@ -674,7 +738,7 @@ async def entrypoint(ctx: Any) -> None:  # livekit.agents.JobContext
 
     ctx.add_shutdown_callback(cleanup)
     await session.start(agent, room=ctx.room)
-    await session.generate_reply(instructions="In one short sentence, say Perfusion and RN are at the bedside and ready.")
+    await session.generate_reply(instructions="RN: in one short sentence, say the team is at the bedside and ready.")
 
 
 def main() -> int:

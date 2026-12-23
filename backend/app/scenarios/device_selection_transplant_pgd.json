@@ -223,7 +223,7 @@
       "trigger_time_sec": 600.0,
       "trigger_condition": "has_ecmo and ecmo_flow < 2.0",
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "At the low flow the CVP and PA pressures jumped, the wedge fell, and the MAP and mixed venous dropped. TEE: the RV is ballooning."
       }
     },

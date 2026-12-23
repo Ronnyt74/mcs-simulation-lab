@@ -81,7 +81,7 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 if cmd.rpm > e.rpm and h is not None and h.lv_stasis and e.mode == "VA":
                     return Concern(
                         "confirm",
-                        "The aortic valve is already not opening; more VA flow adds LV afterload and distension. Confirm, or should we vent the LV first?",
+                        f"Pulse pressure is {h.pulse_pressure:.0f}, PCWP {h.pcwp:.0f}. Confirm going to {cmd.rpm:.0f} RPM?",
                     )
             if cmd.sweep_lpm is not None and cmd.sweep_lpm == 0 and e.flow_lpm > 0.5:
                 return Concern("confirm", "Sweep off means no gas exchange across the membrane. Confirm sweep to zero?")
@@ -95,7 +95,7 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 if cmd.p_level > imp.p_level and imp.suction:
                     return Concern(
                         "confirm",
-                        f"We are in suction at P{imp.p_level}; going up will make it worse. I suggest lower P-level and check volume and position. Still go to P{cmd.p_level}?",
+                        f"Suction alarm is on at P{imp.p_level}, flow {imp.flow_lpm:.1f}. Confirm P{cmd.p_level}?",
                     )
                 if cmd.p_level == 0:
                     where = "from the PA back into the right atrium" if cmd.device == "impella_rp" else "backwards across it"
@@ -111,7 +111,7 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 if cmd.open_pct <= 0 and v.open_pct > 0:
                     return Concern("confirm", "Clamping the vent stops LV decompression and a stagnant vent line clots. Confirm clamp?")
                 if cmd.open_pct > v.open_pct and v.suction:
-                    return Concern("confirm", f"The vent is already sucking the chamber down at {v.open_pct}% open; opening it further risks entraining air. Volume first? Still go to {cmd.open_pct:.0f}%?")
+                    return Concern("confirm", f"Vent line is chattering at {v.open_pct}% open, {v.flow_lpm:.1f} L/min. Confirm {cmd.open_pct:.0f}%?")
         case SetTemporaryVAD():
             vad = (frame.rvad if cmd.vad == "rvad" else frame.temp_lvad) if frame else None
             name = "RVAD" if cmd.vad == "rvad" else "temporary LVAD"
@@ -121,7 +121,9 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             if pc is not None:
                 name = "LA-FA pump"
                 if cmd.speed_rpm is not None and pc.inflow_position != "la" and cmd.speed_rpm > vad.speed_set_rpm:
-                    return Concern("confirm", "The transseptal cannula is drawing from the right atrium: more speed pumps more venous blood into the femoral artery (right-to-left shunt). Turn it down and reposition first? Still go up?")
+                    sat = f"{round(pc.inflow_saturation * 100)}%" if pc.inflow_saturation is not None else "n/a"
+                    spo2 = f", SpO2 {frame.vitals.spo2}%" if frame is not None and frame.vitals is not None else ""
+                    return Concern("confirm", f"Inflow line blood looks dark, inflow sat {sat}{spo2}. Confirm going up to {cmd.speed_rpm:.0f} RPM?")
                 if cmd.infusate_rate_ml_h is not None and cmd.infusate_rate_ml_h < 5:
                     return Concern("confirm", f"Infusate under 5 mL/h leaves the pump seal under-lubricated; clot builds in the housing. Confirm {cmd.infusate_rate_ml_h:g} mL/h?")
             if cmd.speed_rpm is not None:
@@ -129,12 +131,13 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                     return Concern("confirm", f"Zero RPM on a centrifugal {name} lets blood run backwards through the pump unless the line is clamped. Confirm?")
                 up = cmd.speed_rpm > vad.speed_set_rpm
                 if up and vad.chatter:
-                    return Concern("confirm", f"The {name} inflow is chattering at {vad.speed_set_rpm:.0f} RPM; more speed sucks the chamber down further. Volume and a look for bleeding or tamponade first? Still go to {cmd.speed_rpm:.0f}?")
+                    return Concern("confirm", f"The {name} inflow line is chattering at {vad.speed_set_rpm:.0f} RPM, {vad.flow_lpm:.1f} L/min. Confirm {cmd.speed_rpm:.0f}?")
                 if abs(cmd.speed_rpm - vad.speed_set_rpm) > MAX_TVAD_STEP:
                     return Concern("confirm", f"That is {abs(cmd.speed_rpm - vad.speed_set_rpm):.0f} RPM in one step; we usually go 200 to 300 at a time. Confirm?")
                 lv = frame.temp_lvad if frame else None
                 if up and cmd.vad == "rvad" and lv is not None and vad.flow_lpm >= lv.flow_lpm - 0.3:
-                    return Concern("confirm", f"RVAD flow {vad.flow_lpm:.1f} is already at the LVAD flow {lv.flow_lpm:.1f}; pushing the right side harder floods the left atrium (pulmonary oedema). Raise the LVAD first, or confirm?")
+                    pcwp = f", PCWP {h.pcwp:.0f}" if h is not None else ""
+                    return Concern("confirm", f"RVAD flow {vad.flow_lpm:.1f} is already at the LVAD flow {lv.flow_lpm:.1f}{pcwp}. Confirm {cmd.speed_rpm:.0f} RPM on the RVAD?")
             if cmd.oxygenator and frame is not None and frame.ecmo is not None:
                 return Concern("refuse", "The patient is already on ECMO; that membrane does the gas exchange.")
             if cmd.oxygenator is False and vad.oxygenator and (vad.sweep_lpm or 0) > 0.2:
@@ -149,7 +152,7 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             if b is None:
                 return Concern("refuse", "There is no balloon pump in place.")
             if cmd.pumping is True and b.gas_loss:
-                return Concern("refuse", "The console detected gas loss; that balloon cannot pump again. It needs to come out.")
+                return Concern("refuse", "The console detected gas loss and won't restart that balloon.")
             if cmd.pumping is False and b.pumping and not has_alarm(frame, "iabp.helium_leak"):
                 return Concern("confirm", "In standby the balloon sits still in the aorta and can clot within minutes. Confirm standby?")
         case SetVentilator():
@@ -160,13 +163,14 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             if v is not None and not v.intubated and cmd.intubate is not True and (settings or cmd.reconnect or cmd.suction_ett or cmd.bronchodilator):
                 return Concern("refuse", "The patient is not intubated, so there is no ventilator to set. Intubate first, or I can change the supplemental oxygen (FiO2).")
             if cmd.tidal_volume_ml is not None and cmd.tidal_volume_ml > 600:
-                return Concern("confirm", f"{cmd.tidal_volume_ml:.0f} mL is well above 6 to 8 mL/kg for most adults; it risks overdistension. Confirm?")
+                return Concern("confirm", f"Tidal volume {cmd.tidal_volume_ml:.0f} mL. Confirm?")
             if cmd.fio2 is not None and v is not None and cmd.fio2 < v.fio2 - 0.25 and has_alarm(frame, "patient.spo2_low"):
-                return Concern("confirm", f"Saturations are low; dropping FiO2 from {round(v.fio2 * 100)}% to {round(cmd.fio2 * 100)}% will make them worse. Confirm?")
+                spo2 = f"Sats are {frame.vitals.spo2}%" if frame is not None and frame.vitals is not None else "Low sat alarm is on"
+                return Concern("confirm", f"{spo2}. Confirm FiO2 from {round(v.fio2 * 100)}% to {round(cmd.fio2 * 100)}%?")
             if cmd.inspiratory_pressure is not None and v is not None and cmd.inspiratory_pressure + (cmd.peep if cmd.peep is not None else v.peep) > 35:
                 return Concern("confirm", "That puts peak pressure above 35 cmH2O. Confirm?")
             if cmd.rate is not None and cmd.rate > 30:
-                return Concern("confirm", f"A rate of {cmd.rate:.0f} leaves little time to exhale; watch for auto-PEEP. Confirm?")
+                return Concern("confirm", f"Rate {cmd.rate:.0f}. Confirm?")
         case SetHeartMate3():
             m = frame.heartmate3 if frame else None
             if m is None:
@@ -176,7 +180,7 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 if up and (has_alarm(frame, "hm3.suction") or (m.ramp is not None and m.ramp.state == "stopped_suction" and m.flow_lpm < m.low_flow_alarm_lpm)):
                     return Concern(
                         "confirm",
-                        f"We are getting suction events at {m.speed_set_rpm:.0f}; more speed will suck the LV down further. Check volume and the RV first. Still go to {cmd.speed_rpm:.0f}?",
+                        f"Suction events at {m.speed_set_rpm:.0f}, flow {m.flow_lpm:.1f}, PI {m.pulsatility_index:.1f}. Confirm {cmd.speed_rpm:.0f} RPM?",
                     )
                 if abs(cmd.speed_rpm - m.speed_set_rpm) > MAX_LVAD_STEP:
                     return Concern("confirm", f"That is {abs(cmd.speed_rpm - m.speed_set_rpm):.0f} RPM in one step; we usually change LVAD speed 100 to 200 at a time. Confirm?")
@@ -187,13 +191,13 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             if h is not None and h.pcwp > PCWP_FLUID_CAUTION:
                 reasons.append(f"PCWP is {h.pcwp:.0f}")
             if h is not None and h.lv_stasis:
-                reasons.append("the aortic valve is not opening")
+                reasons.append(f"pulse pressure is {h.pulse_pressure:.0f}")
             if has_alarm(frame, "patient.spo2_low"):
                 reasons.append("saturations are low")
             if reasons and not has_alarm(frame, "impella.suction") and not has_alarm(frame, "ecmo.low_venous_pressure"):
                 return Concern(
                     "confirm",
-                    f"Heads up, {' and '.join(reasons)}; fluid may worsen pulmonary oedema. Confirm the {cmd.ml:.0f} mL bolus?",
+                    f"Heads up, {' and '.join(reasons)}. Confirm the {cmd.ml:.0f} mL bolus?",
                 )
         case SetInfusion():
             drug = cmd.drug
@@ -226,8 +230,8 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
                 if e is not None and e.oxygenator_count >= 2:
                     return Concern("refuse", "There are already two oxygenators running in parallel.")
                 if e is not None and post is not None and post >= 0.99 and e.flow_lpm < e.rated_flow_lpm - 0.3:
-                    return Concern("confirm", f"Post-oxygenator sat is {post * 100:.0f}% at {e.flow_lpm:.1f} litres, under the {e.rated_flow_lpm:.0f}-litre rating, "
-                                              "so a second oxygenator won't add much oxygen, and splicing it takes us off pump about 30 seconds. Still want it?")
+                    return Concern("confirm", f"Post-oxygenator sat is {post * 100:.0f}% at {e.flow_lpm:.1f} litres; this oxygenator is rated to {e.rated_flow_lpm:.0f}. "
+                                              "Splicing one in takes us off pump about 30 seconds. Confirm?")
                 return Concern("confirm", "Splicing in a second oxygenator takes us off pump for about 30 seconds. Ventilator ready? Confirm.")
         case StartCRRT() | SetCRRT():
             if isinstance(cmd, StartCRRT) and cmd.access == "ecmo" and (frame is None or frame.ecmo is None):
@@ -256,13 +260,13 @@ def review(cmd: Command, frame: TelemetryFrame | None) -> Concern | None:  # noq
             pm = frame.pacemaker if frame else None
             hr = frame.vitals.heart_rate if frame and frame.vitals else None
             if cmd.pacing_on is False and pm is not None and pm.v_paced_percent >= 50:
-                return Concern("confirm", f"She is {pm.v_paced_percent}% paced; pausing the pacer may leave no rhythm. Confirm, with atropine and the external pads ready?")
+                return Concern("confirm", f"Monitor shows {pm.v_paced_percent}% ventricular paced. Confirm pausing the pacer?")
             if cmd.mode in ("AOO", "VOO", "DOO") and hr is not None and pm is not None and hr > (cmd.rate or pm.rate) + 5 and pm.v_paced_percent < 50:
-                return Concern("confirm", f"Her own rate is {hr}: asynchronous pacing will compete with it (R-on-T risk). Confirm?")
+                return Concern("confirm", f"Monitor heart rate is {hr}, above the pacing rate. Confirm asynchronous {cmd.mode}?")
             if cmd.mode == "AAI" and frame and frame.vitals and frame.vitals.rhythm in ("complete_heart_block", "afib_rvr"):
-                return Concern("confirm", "AAI only paces the atrium: with this rhythm it will not reach the ventricles. Confirm?")
+                return Concern("confirm", f"Monitor heart rate {frame.vitals.heart_rate}. AAI paces the atrial wires only. Confirm AAI?")
             if cmd.v_output_ma is not None and pm is not None and cmd.v_output_ma < pm.v_output_ma and cmd.v_output_ma < 3:
-                return Concern("confirm", f"Ventricular output down to {cmd.v_output_ma:g} mA could lose capture. Is this a threshold test? Confirm.")
+                return Concern("confirm", f"Ventricular output from {pm.v_output_ma:g} to {cmd.v_output_ma:g} mA. Confirm?")
             if cmd.rate is not None and (cmd.rate > 120 or cmd.rate < 50):
                 return Concern("confirm", f"Pacing rate {cmd.rate:g} is outside the usual 60-110. Confirm?")
         case ConnectPacemaker():

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { castDisplayName, spokenText } from "@/lib/telemetry";
 import type { AiRole, HumanRole, TimelineEntry } from "@/lib/telemetry";
 import { ROLE_LABEL, restoreMe, useSimStore } from "@/store/useSimStore";
 import { CalloutMenu, ROLE_COLOR, TeamAlerts, TeamRoster, memberLabel } from "./TeamComms";
@@ -124,9 +125,13 @@ function useAiRoles(roomId: string) {
 
 function Transcript({ showScenario }: { showScenario: boolean }) {
   const timeline = useSimStore((s) => s.timeline);
+  const cast = useSimStore((s) => s.cast);
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const rows = showScenario ? timeline : timeline.filter((e) => e.kind !== "scenario");
+  // An AI read-back is followed by the executed action saying the same thing: show it once (the action stays in the debrief log).
+  const rows = (showScenario ? timeline : timeline.filter((e) => e.kind !== "scenario")).filter(
+    (e, i, all) => !(e.kind === "action" && e.actor.kind === "ai" && i > 0 && all[i - 1].kind === "readback" && all[i - 1].actor.role === e.actor.role),
+  );
   useEffect(() => {
     const el = box.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
@@ -150,7 +155,7 @@ function Transcript({ showScenario }: { showScenario: boolean }) {
         >
           <span className="text-white/40">{mmss(e.sim_time_s)}</span>
           <span className="truncate" style={{ color: actorColor(e) }} title={e.actor.name}>
-            {e.actor.name}
+            {castDisplayName(e.actor, cast)}
           </span>
           <span className="text-[11px] tracking-wide text-white/45">
             {e.kind === "speech" && e.channel === "team" ? "TEAM VOICE" : KIND_LABEL[e.kind]}
@@ -158,7 +163,7 @@ function Transcript({ showScenario }: { showScenario: boolean }) {
           </span>
           <span className={KIND_STYLE[e.kind]}>
             {e.to ? <span className="mr-1 font-normal text-white/50">→ {e.to.name}:</span> : null}
-            {e.text}
+            {spokenText(e)}
           </span>
         </div>
       ))}
@@ -221,6 +226,7 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
     return null;
   });
   const { roles, toggle } = useAiRoles(roomId);
+  const cast = useSimStore((s) => s.cast);
   const [open, setOpen] = useState(true);
   const [showScenario, setShowScenario] = useState(false);
   const [draft, setDraft] = useState("");
@@ -333,8 +339,8 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
               } ${roles[a.role] ? "" : "opacity-50"}`}
             >
               <div className="leading-tight">
-                <div className="text-xs font-semibold" style={{ color: a.color }}>
-                  {a.label}
+                <div className="text-xs font-semibold" style={{ color: a.color }} title={a.label}>
+                  {cast?.members[a.role] ? `${cast.members[a.role].name} · ${a.short} (AI)` : a.label}
                 </div>
                 <button onClick={() => toggle(a.role)} className="text-[11px] text-white/50 hover:text-white" title="Switch off when a person staffs this role">
                   {roles[a.role] ? "AI covering ✓" : "staffed by a person"}
@@ -347,7 +353,9 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
 
         <CalloutMenu />
 
-        <form onSubmit={submit} className="flex min-w-[22rem] flex-1 items-center gap-2">
+        {/* Typed chat gets its own full-width line so it is always visible (noisy rooms, accents, no mic). */}
+        <form onSubmit={submit} className="order-last flex w-full basis-full items-center gap-2 rounded-md border border-sky-500/40 bg-sky-950/30 px-2 py-1.5">
+          <span className="shrink-0 text-sm font-semibold text-sky-200" aria-hidden>💬 Type</span>
           <select
             value={sendTo}
             onChange={(e) => setSendTo(e.target.value)}
@@ -382,9 +390,9 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
                   ? asOrder
                     ? `Order for ${toMember.name}, e.g. "increase microaxial pump to P6"`
                     : `Message ${toMember.name}`
-                  : 'Type an order, e.g. "norepi to 0.1", "perfusion, RPM 3800" or "RT, PEEP 12"'
+                  : `Type to the AI team instead of talking, e.g. "how's she doing?", "norepi to 0.1", "${cast?.members.ai_perfusionist?.first_name ?? "perfusion"}, how's the circuit?" (Enter to send)`
             }
-            className="min-w-0 flex-1 rounded bg-zinc-800 px-3 py-1.5 text-sm placeholder:text-white/35"
+            className="min-w-0 flex-1 rounded bg-zinc-800 px-3 py-2 text-base placeholder:text-white/40 focus:outline focus:outline-2 focus:outline-sky-400"
             aria-label={sendTo === "ai" ? "Order to the AI team" : "Message to the team"}
             disabled={!connected}
           />
@@ -420,7 +428,7 @@ export default function VoiceCommsBar({ roomId }: { roomId: string }) {
           {err && <span className="text-red-400">Order not delivered: {err}</span>}
           {!open && lastAi && !link.interim && (
             <span>
-              <span style={{ color: actorColor(lastAi) }}>{lastAi.actor.name}:</span> <span className={KIND_STYLE[lastAi.kind]}>{lastAi.text}</span>
+              <span style={{ color: actorColor(lastAi) }}>{castDisplayName(lastAi.actor, cast)}:</span> <span className={KIND_STYLE[lastAi.kind]}>{spokenText(lastAi)}</span>
             </span>
           )}
         </div>

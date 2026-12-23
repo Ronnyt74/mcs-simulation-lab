@@ -195,7 +195,7 @@
       "trigger_condition": "has_ecmo and not has_rvad and ecmo_flow >= 2.2",
       "callout": {
         "role": "perfusionist",
-        "text": "Trial turndown to about one and a half litres. Watching the CVP and the RV."
+        "text": "Trial turndown to about one and a half litres. Watching the CVP and the MAP."
       }
     },
     {
@@ -211,7 +211,7 @@
       "trigger_time_sec": 640.0,
       "trigger_condition": "has_ecmo and ecmo_flow < 2.2",
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "As the flow came down the CVP climbed and the MAP fell. The LV looks fine; the RV is ballooning again."
       }
     },

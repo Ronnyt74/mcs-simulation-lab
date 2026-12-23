@@ -273,16 +273,16 @@ class IABP:
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
         if self.helium_volume < GAS_LOSS_ALARM_FRACTION * self.nominal_volume or self.gas_loss:
-            msg = "Helium leak / gas loss (check tubing for blood): pumping stopped, remove or replace the balloon, escalate." if self.gas_loss else "Helium leak / loss of shuttle gas: stop pumping, remove or replace balloon, escalate."
+            msg = "Helium leak / gas loss: pumping stopped." if self.gas_loss else "Helium leak / loss of shuttle gas."
             out.append(Alarm(code="iabp.helium_leak", message=msg, priority=AlarmPriority.HIGH, source="iabp"))
         if self.trigger_lost:
             src = "ECG signal lost (lead off)" if self.trigger == "ecg" else "no detectable arterial pulse"
-            out.append(Alarm(code="iabp.trigger_lost", message=f"Trigger lost: {src}. Balloon not inflating; check leads or change trigger source.", priority=AlarmPriority.HIGH, source="iabp"))
+            out.append(Alarm(code="iabp.trigger_lost", message=f"Trigger lost: {src}. Balloon not inflating.", priority=AlarmPriority.HIGH, source="iabp"))
         if self.pumping and self.timing_assessment != "correct":
             # Consoles cannot name the timing error; trainees must read it off the waveform.
-            out.append(Alarm(code="iabp.timing", message="Check IABP timing against the arterial waveform.", priority=AlarmPriority.ADVISORY, source="iabp"))
+            out.append(Alarm(code="iabp.timing", message="IABP timing alarm.", priority=AlarmPriority.ADVISORY, source="iabp"))
         if not self.pumping and not self.gas_loss:
-            out.append(Alarm(code="iabp.standby", message="IABP in standby: balloon immobile, thrombosis risk.", priority=AlarmPriority.ADVISORY, source="iabp"))
+            out.append(Alarm(code="iabp.standby", message="IABP in standby.", priority=AlarmPriority.ADVISORY, source="iabp"))
         return out
 
     def status(self) -> IABPStatus:

@@ -211,7 +211,7 @@
       "trigger_time_sec": 600.0,
       "trigger_condition": "has_ecmo and ecmo_flow < 2.0",
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "At the low flow the CVP has jumped, the wedge hasn't followed it, the MAP has sagged and the mixed venous is falling. Echo: the RV is big and the LV looks small."
       }
     },

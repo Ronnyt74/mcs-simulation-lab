@@ -245,21 +245,21 @@ class Impella:
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
         if self.suction:
-            out.append(Alarm(code=f"{self.tag}.suction", message=("Suction: reduce P-level, check RA filling (volume), tamponade and inflow position (echo)." if self.model is ImpellaModel.RP else "Suction: reduce P-level, assess volume/RV function/position (echo)."), priority=AlarmPriority.HIGH, source=self.tag))
+            out.append(Alarm(code=f"{self.tag}.suction", message="Suction.", priority=AlarmPriority.HIGH, source=self.tag))
         if self.position in (ImpellaPosition.TOO_DEEP, ImpellaPosition.IN_AORTA, ImpellaPosition.OUTLET_IN_RV):
-            out.append(Alarm(code=f"{self.tag}.position", message=f"{self.label} position wrong: check placement signal and reposition under imaging.", priority=AlarmPriority.HIGH, source=self.tag))
+            out.append(Alarm(code=f"{self.tag}.position", message=f"{self.label} position alarm.", priority=AlarmPriority.HIGH, source=self.tag))
         if self.p_level == 0:
-            out.append(Alarm(code=f"{self.tag}.p0", message=f"{self.label} at P0 in patient: retrograde flow across pump.", priority=AlarmPriority.HIGH, source=self.tag))
+            out.append(Alarm(code=f"{self.tag}.p0", message=f"{self.label} at P0: retrograde flow.", priority=AlarmPriority.HIGH, source=self.tag))
         if self.purge_pressure > 1100.0:
             blocked = self.purge_flow <= 2.0 and self.purge_pressure >= 1500.0
             if blocked:
-                out.append(Alarm(code=f"{self.tag}.purge_blocked", message="Purge system blocked: replace purge cassette/tubing now.", priority=AlarmPriority.HIGH, source=self.tag))
+                out.append(Alarm(code=f"{self.tag}.purge_blocked", message="Purge system blocked.", priority=AlarmPriority.HIGH, source=self.tag))
             elif self._purge_high_s > 60.0:
-                out.append(Alarm(code=f"{self.tag}.purge_pressure_high", message="Purge pressure high for >60 s: escalate, check tubing and purge solution.", priority=AlarmPriority.HIGH, source=self.tag))
+                out.append(Alarm(code=f"{self.tag}.purge_pressure_high", message="Purge pressure high for >60 s.", priority=AlarmPriority.HIGH, source=self.tag))
             else:
                 out.append(Alarm(code=f"{self.tag}.purge_pressure_high", message="Purge pressure high (>1100 mmHg).", priority=AlarmPriority.MEDIUM, source=self.tag))
         elif self.purge_pressure < 300.0:
-            out.append(Alarm(code=f"{self.tag}.purge_pressure_low", message="Purge pressure low: check for purge leak.", priority=AlarmPriority.MEDIUM, source=self.tag))
+            out.append(Alarm(code=f"{self.tag}.purge_pressure_low", message="Purge pressure low.", priority=AlarmPriority.MEDIUM, source=self.tag))
         return out
 
     def status(self) -> ImpellaStatus:

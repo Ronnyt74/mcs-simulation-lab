@@ -53,14 +53,14 @@ from app.models.commands import (
 )
 from app.engine.labs_and_oxygenation import PANEL_LABEL, TURNAROUND_S
 from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, TelemetryFrame
-from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor, Channel, EntryKind
+from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, ECHO_REPORT, Actor, Channel, EntryKind
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
 
 from .describe import DRUG_LABEL, FLUID_LABEL, fdo2_pct, fmt_rate
 from .guardrails import has_alarm, review
 
-ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai"]
+ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai", "report"]
 DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin"]
 LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport", "cardiac_output_study"]
 BloodProduct = Literal["prbc", "platelets", "ffp", "cryo"]
@@ -154,6 +154,8 @@ class ToolResult:
             "refused": "NOT executed. Tell the team:",
             "info": "Report this result in at most two short sentences:",
             "not_ai": "NOT executed, a human team member holds this role. Tell the team:",
+            "report": "The official report is now posted for the team to review. Do NOT read it out or summarise it; "
+                      "at most say the report is up. For your own reference only:",
         }[self.status]
         return f"{hint} {self.speech}"
 
@@ -172,6 +174,7 @@ class ToolBridge:
         self.channel = channel
         self.log_speech = log_speech
         self.last: ToolResult | None = None
+        self.memory: dict[str, dict[str, Any]] = {}  # teammates' last reports (recall.py), shared with chat
 
     # ------------------------------------------------------------ plumbing
     async def _say(self, kind: EntryKind, result: ToolResult) -> ToolResult:
@@ -603,7 +606,7 @@ class ToolBridge:
                 else:
                     extra += ", draining well."
                 if vent.chamber == "la" and h.lv_stasis:
-                    extra += " The LV itself is not washed by an LA vent."
+                    extra += " Smoke in the LV."
             extra += right_heart_echo(frame)
             if h.pericardial_pressure > 5:
                 extra += " Pericardial collection with clot compressing the atria" + (", chambers collapsing in diastole." if h.pericardial_pressure > 10 else ".")
@@ -614,7 +617,8 @@ class ToolBridge:
                 if hm.ramp is not None and hm.ramp.state == "running":
                     extra += f" Ramp step {hm.ramp.step} of {hm.ramp.steps} at {hm.ramp.target_rpm:.0f} RPM."
             text = f"Echo: {av}, LV {size} and {function}.{extra}"
-            return await self._say("result", ToolResult("info", owner, text.strip()))
+            # The official read is posted for the team; no teammate reads it aloud.
+            return await self._say("result", ToolResult("report", ECHO_REPORT, text.strip()))
         if type == "renal_check":
             return await self._say("result", ToolResult("info", owner, renal_summary(frame)))
         # circuit_check
@@ -625,17 +629,11 @@ class ToolBridge:
         if e is None and support:
             return await self._say("result", ToolResult("info", owner, support))
         if e is not None:
-            text = (
-                f"Circuit: {e.rpm:.0f} RPM, {e.flow_lpm:.1f} L/min, venous {e.p_ven:.0f}, delta-P {e.transmembrane_pressure:.0f}, "
-                f"pre {_pct(frame.oxygenation.pre_oxygenator_saturation)} post {_pct(frame.oxygenation.post_oxygenator_saturation)}, "
-                f"sweep {e.sweep_lpm:g} at {fdo2_pct(e.fio2)}."
-            )
+            text = circuit_check_line(frame, self.memory)
             if e.oxygenator_count >= 2:
                 text += f" Two oxygenators in parallel, about {e.flow_per_oxygenator_lpm:.1f} litres through each."
             elif e.flow_lpm > e.rated_flow_lpm:
                 text += f" We're above this oxygenator's rated flow of {e.rated_flow_lpm:.0f} litres."
-            if e.transmembrane_pressure > 50:
-                text += " Delta-P is high, the membrane may be clotting."
             if e.surgical_vent is not None:
                 text += " " + surgical_vent_summary(e.surgical_vent, e.flow_lpm)
             if support:
@@ -1009,7 +1007,7 @@ class ToolBridge:
         frame = self.port.frame()
         if frame is None or frame.ventilator is None:
             return await self._say("result", ToolResult("info", owner, "No ventilator reading yet."))
-        return await self._say("result", ToolResult("info", owner, ventilator_summary(frame)))
+        return await self._say("result", ToolResult("info", owner, ventilator_summary(frame, self.memory)))
 
     async def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
         fn = getattr(self, tool, None)
@@ -1067,25 +1065,82 @@ def vent_context(frame: TelemetryFrame) -> str:
     return f" That's on {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%{mv}."
 
 
-def ventilator_summary(frame: TelemetryFrame) -> str:
-    """RN / RT spoken ventilator readout (starts with 'Vent:' for the debrief)."""
+def circuit_check_line(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] | None = None) -> str:
+    """Perfusionist's circuit check, said like a person: the three core numbers, then only what's out of the
+    usual range (described, not interpreted), else that the rest is unremarkable. Starts with "Circuit's"."""
+    e, o = frame.ecmo, frame.oxygenation
+    assert e is not None
+    from .recall import diff, remember, since
+
+    cur = {"rpm": e.rpm, "flow": round(e.flow_lpm, 1), "pven": e.p_ven, "dp": e.transmembrane_pressure,
+           "pre": round(100 * (o.pre_oxygenator_saturation or 0)), "post": round(100 * (o.post_oxygenator_saturation or 0))}
+    d = diff(memory.get("circuit") if memory else None, cur,
+             (("flow", "Flow", 0.2), ("rpm", "RPM", 100), ("pven", "Venous pressure", 15), ("dp", "Delta-P", 8),
+              ("pre", "Pre-oxygenator sat", 4), ("post", "Post-oxygenator sat", 3)), frame.sim_time_s)
+    remember(memory, "circuit", cur, frame.sim_time_s)
+    if d is not None:
+        changes, when = d
+        if not changes:
+            return f"Circuit's the same as {when}, {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres."
+        return f"Circuit's changed {since(when)}: {'; '.join(c[:1].lower() + c[1:] if not c.startswith(('RPM', 'Delta')) else c for c in changes)}."
+    text = f"Circuit's running {e.rpm:.0f} RPM for {e.flow_lpm:.1f} litres, venous pressure {e.p_ven:.0f}."
+    pre, post = o.pre_oxygenator_saturation, o.post_oxygenator_saturation
+    notes = []
+    if e.transmembrane_pressure > 40:
+        notes.append(f"delta-P is up at {e.transmembrane_pressure:.0f}")
+    if pre is not None and (pre > 0.80 or pre < 0.60):
+        notes.append(f"sats going in are {_pct(pre)}")
+    if post is not None and post < 0.95:
+        notes.append(f"only {_pct(post)} coming out of the oxygenator")
+    if notes:
+        text += " " + _cap(notes[0]) + (", " + ", ".join(notes[1:-1]) if len(notes) > 2 else "") + (f" and {notes[-1]}" if len(notes) > 1 else "") + "."
+    else:
+        text += f" Delta-P {e.transmembrane_pressure:.0f}, gases across the oxygenator look normal."
+    return text
+
+
+def ventilator_summary(frame: TelemetryFrame, memory: dict[str, dict[str, Any]] | None = None) -> str:
+    """RN / RT spoken ventilator readout (starts with "Vent's" for the debrief): settings, peak and plateau,
+    then only the mechanics that are out of the usual range, the way an RT reports at the bedside."""
     v = frame.ventilator
     assert v is not None
     if not v.intubated:
-        return f"Vent: not intubated, breathing on their own with FiO2 about {round(v.fio2 * 100)}%."
+        return f"Vent's not on, not intubated. Breathing on their own with about {round(v.fio2 * 100)}% oxygen."
     if v.disconnected:
-        return "Vent: circuit disconnected, no exhaled volume."
-    setting = f"volume control {v.set_tidal_volume_ml} mL" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
+        return "Vent's disconnected from the tube, no exhaled volume."
+    setting = f"volume control {v.set_tidal_volume_ml}" if v.mode == "VC" else f"pressure control {v.inspiratory_pressure:g} over PEEP"
     f = lambda x, d=0: "n/a" if x is None else f"{x:.{d}f}"  # noqa: E731
-    text = (f"Vent: {setting}, rate {v.set_rate}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. "
-            f"Peak {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}, driving pressure {f(v.driving_pressure)}, "
-            f"exhaled tidal volume {f(v.exhaled_tidal_volume_ml)}, minute ventilation {f(v.minute_ventilation_lpm, 1)} litres. "
-            f"Static compliance {f(v.static_compliance)}, dynamic {f(v.dynamic_compliance)}")
-    if v.resistance is not None:
-        text += f", resistance {f(v.resistance)}"
-    text += "."
+    from .recall import diff, remember, since
+
+    cur = {"setting": setting, "peep": v.peep, "fio2": round(v.fio2 * 100), "peak": v.peak_pressure, "plat": v.plateau_pressure,
+           "vte": v.exhaled_tidal_volume_ml}
+    prev = memory.get("vent") if memory else None
+    d = diff(prev, cur, (("peak", "Peak", 3), ("plat", "Plateau", 2), ("vte", "Exhaled volume", 40), ("peep", "PEEP", 1),
+                         ("fio2", "FiO2", 5)), frame.sim_time_s) if prev is None or prev.get("setting") == setting else None
+    remember(memory, "vent", cur, frame.sim_time_s)
+    if d is not None:
+        changes, when = d
+        if not changes:
+            return f"Vent's the same as {when}, peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
+        return f"Vent's changed {since(when)}: {'; '.join(changes)}."
+    text = f"Vent's on {setting}, PEEP {v.peep:g}, FiO2 {round(v.fio2 * 100)}%. Peaks {f(v.peak_pressure)}, plateau {f(v.plateau_pressure)}."
+    notes = []
+    if v.driving_pressure is not None and v.driving_pressure > 15:
+        notes.append(f"driving pressure {f(v.driving_pressure)}")
+    if v.exhaled_tidal_volume_ml is not None and v.mode == "VC" and v.exhaled_tidal_volume_ml < 0.85 * v.set_tidal_volume_ml:
+        notes.append(f"only getting {f(v.exhaled_tidal_volume_ml)} back")
+    elif v.mode == "PC" and v.exhaled_tidal_volume_ml is not None:
+        notes.append(f"getting {f(v.exhaled_tidal_volume_ml)} back")
+    if v.resistance is not None and v.resistance > 20:
+        notes.append(f"resistance {f(v.resistance)}")
+    if v.static_compliance is not None and v.static_compliance < 30:
+        notes.append(f"compliance {f(v.static_compliance)}")
     if v.auto_peep is not None and v.auto_peep >= 2:
-        text += f" Auto-PEEP {v.auto_peep:.0f}."
+        notes.append(f"auto-PEEP {v.auto_peep:.0f}")
+    if notes:
+        text += " " + _cap(", ".join(notes)) + "."
+    else:
+        text += " Volumes are coming back fine."
     return text
 
 
@@ -1100,9 +1155,7 @@ def surgical_vent_summary(v: Any, pump_flow_lpm: float) -> str:
         return f"{where} vent is clamped."
     text = f"{where} vent {v.flow_lpm:.1f} L/min of the {pump_flow_lpm:.1f}, clamp {v.open_pct}% open, vent line {v.line_pressure:.0f}."
     if v.suction:
-        text += " Vent flow is chattering, the chamber is sucking down on it."
-    elif v.flow_lpm < 0.5:
-        text += " Vent flow is low, the line may be clotting or kinked."
+        text += " Vent line is chattering."
     return text
 
 
@@ -1116,16 +1169,14 @@ def circuit_summary(frame: TelemetryFrame) -> str:
              + f"; {c.ret.size_fr:.0f} French {c.ret.site.lower()} return, tip at {c.ret.tip}"
              + (f" ({c.ret.depth_offset_cm:+.0f} cm)" if c.ret.depth_offset_cm else "") + "."]
     if c.tip_separation_cm is not None:
-        parts.append(f"Tips about {c.tip_separation_cm:.0f} cm apart, recirculation about {round(e.recirculation_fraction * 100)}%.")
+        parts.append(f"Tips about {c.tip_separation_cm:.0f} cm apart.")
     if c.dpc is not None:
-        parts.append(f"Distal perfusion cannula {c.dpc.size_fr:.0f} French, {'patent' if c.dpc.patent else 'NOT flowing, clotted or kinked'}.")
+        parts.append(f"Distal perfusion cannula {c.dpc.size_fr:.0f} French, {'flowing' if c.dpc.patent else 'NOT flowing'}.")
     if c.limb_nirs is not None:
         parts.append(f"Cannulated leg NIRS {c.limb_nirs:.0f}%.")
     parts.append(f"Flow {n.pump_flow_lpm:.1f} at {n.pump_rpm:.0f} RPM, venous pressure {n.venous_p:.0f}"
                  + (" with line chatter" if n.chatter else "") + f", drainage cannula good for about {c.drainage_max_flow_lpm:.1f} litres.")
     parts.append(f"Delta-P {n.delta_p:.0f}" + (", fibrin on the membrane" if n.clot else "") + ".")
-    if e.circuit.mixing is not None:
-        parts.append(f"Mixing zone in the {e.circuit.mixing.label.split(' (')[0].lower()}.")
     if n.air:
         parts.append("AIR IN THE CIRCUIT, pump de-primed.")
     return " ".join(parts)
@@ -1155,7 +1206,7 @@ def crrt_summary(frame: TelemetryFrame) -> str:
             f"dialysate {c.dialysate_ml_h}, replacement {c.replacement_ml_h} {c.replacement_site}, net UF {c.net_uf_ml_h} mL/h, "
             f"dose {c.dose_ml_kg_h:.0f} mL/kg/h. Access {c.p_access}, return {c.p_return}, pre-filter {c.p_prefilter}, TMP {c.tmp}.")
     if c.tmp > 200 or c.filter_drop > 150:
-        text += " Filter pressures climbing, it is clotting."
+        text += " Filter pressures climbing."
     return text
 
 
@@ -1289,7 +1340,7 @@ def support_summary(frame: TelemetryFrame) -> str:
             if pc.infusate_rate_ml_h < 2:
                 inf += ", NOT FLOWING"
             elif pc.infusate_pressure_mmhg > 1100:
-                inf += ", pressure HIGH, line occluded"
+                inf += ", pressure HIGH"
             parts.append(inf + "." + colour + leg + (" Repositioning under way." if pc.reposition_remaining_s else ""))
         if v.oxygenator:
             if v.oxygenator_exchange_remaining_s:
@@ -1299,11 +1350,10 @@ def support_summary(frame: TelemetryFrame) -> str:
                 if v.pre_oxygenator_saturation is not None and v.post_oxygenator_saturation is not None:
                     sats = f", pre {round(v.pre_oxygenator_saturation * 100)}% post {round(v.post_oxygenator_saturation * 100)}%"
                 parts.append(f"{name} oxygenator: sweep {v.sweep_lpm:g} L/min, FdO2 {round((v.fio2 or 0) * 100)}%, delta-P {v.transmembrane_pressure_mmhg or 0:.0f}{sats}"
-                             + (", delta-P high, membrane clotting" if (v.transmembrane_pressure_mmhg or 0) > 50 else "")
                              + (", SWEEP OFF" if (v.sweep_lpm or 0) < 0.2 else "") + ".")
     r, lv, h = frame.rvad, frame.temp_lvad, frame.hemodynamics
     if r is not None and lv is not None and h is not None and r.flow_lpm >= lv.flow_lpm - 0.3 and h.pcwp > 20:
-        parts.append(f"RVAD flow is up to the LVAD flow with PCWP {h.pcwp:.0f}: the left side is not keeping up.")
+        parts.append(f"RVAD flow {r.flow_lpm:.1f} with LVAD flow {lv.flow_lpm:.1f}, PCWP {h.pcwp:.0f}.")
     return ("Temporary support: " + " ".join(parts)) if parts else ""
 
 

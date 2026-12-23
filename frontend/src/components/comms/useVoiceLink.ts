@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { castRoleFor } from "@/lib/telemetry";
+import { speechFor } from "@/lib/speech";
 import type { AiRole, TimelineEntry } from "@/lib/telemetry";
+import { pickVoice } from "@/lib/voices";
 import { useSimStore } from "@/store/useSimStore";
 
 /**
@@ -356,11 +359,15 @@ export function useVoiceLink(roomId: string): VoiceLink {
     const speak = (e: TimelineEntry) => {
       const role = e.actor.role as AiRole;
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      const u = new SpeechSynthesisUtterance(e.text);
-      const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-      if (voices.length) u.voice = voices[role === "ai_perfusionist" ? 0 : role === "ai_rt" ? Math.min(2, voices.length - 1) : Math.min(1, voices.length - 1)];
-      u.pitch = role === "ai_perfusionist" ? 0.85 : role === "ai_rt" ? 1.0 : 1.15;
-      u.rate = 1.05;
+      const u = new SpeechSynthesisUtterance(speechFor(e));
+      // Each teammate speaks in the voice of their gender from the case's cast (same character, same voice).
+      const { cast } = useSimStore.getState();
+      const key = castRoleFor(e.actor);
+      const pick = pickVoice(key && cast ? cast.members[key] : undefined, window.speechSynthesis.getVoices(),
+        role === "ai_perfusionist" ? 0 : role === "ai_rt" ? 2 : 1);
+      if (pick.voice) u.voice = pick.voice;
+      u.pitch = pick.pitch;
+      u.rate = pick.rate;
       u.onstart = () => {
         speakingRef.current = { ...speakingRef.current, [role]: true };
         setSpeaking({ ...speakingRef.current });

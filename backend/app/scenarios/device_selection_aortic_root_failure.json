@@ -131,7 +131,7 @@
       "trigger_time_sec": 280.0,
       "trigger_condition": "has_ecmo and not has_lv_vent and not has_impella and pcwp > 28",
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "The wedge keeps climbing and the arterial line is almost flat. TEE says the LV is getting bigger and the valve barely opens."
       }
     },
@@ -208,7 +208,7 @@
       ],
       "trigger_time_sec": 720.0,
       "callout": {
-        "role": "perfusionist",
+        "role": "attending",
         "text": "Twelve hours on: the CVP has climbed into the high teens while the wedge has come down. TEE: the RV is big and barely moving, and there's a small clot collection behind the heart."
       }
     },

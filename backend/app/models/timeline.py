@@ -37,6 +37,9 @@ SYSTEM_ACTOR = Actor(name="Simulator", role="system", kind="system")
 AI_PERFUSIONIST = Actor(name="AI Perfusionist", role="ai_perfusionist", kind="ai")
 AI_NURSE = Actor(name="AI Bedside RN", role="ai_nurse", kind="ai")
 AI_RT = Actor(name="AI Respiratory Therapist", role="ai_rt", kind="ai")
+# Official imaging reports: posted for the team to read, never spoken by a teammate.
+ECHO_REPORT = Actor(name="Echo report", role="system", kind="system")
+RADIOLOGY_REPORT = Actor(name="Radiology report", role="system", kind="system")
 
 
 class TimelineEntry(_Frozen):
@@ -50,6 +53,7 @@ class TimelineEntry(_Frozen):
     command: dict | None = Field(default=None, description="Executed simulator command (kind='action').")
     to: Actor | None = Field(default=None, description="Addressee of a directed team order, chat or voice line.")
     ref: str | None = Field(default=None, description="Team order / callout id this entry belongs to.")
+    intro: str | None = Field(default=None, description="AI teammate's self-introduction spoken before the text, e.g. 'This is Joanna, RN.'")
 
 
 class TimelineMessage(_Frozen):

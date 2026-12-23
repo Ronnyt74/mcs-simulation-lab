@@ -287,23 +287,23 @@ class CRRT:
         out: list[Alarm] = []
         src = "crrt"
         if self.state == "clotted":
-            out.append(Alarm(code="crrt.clotted", message="CRRT filter clotted: circuit blood lost. Change the filter set; review anticoagulation.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code="crrt.clotted", message="CRRT filter clotted: blood pump stopped.", priority=AlarmPriority.HIGH, source=src))
         if self.air:
-            out.append(Alarm(code="crrt.air", message="CRRT air detector: blood pump stopped. Clear the air from the return line before resuming.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code="crrt.air", message="CRRT air detector: blood pump stopped.", priority=AlarmPriority.HIGH, source=src))
         if self.state == "paused" and self.pause_reason == "access pressure extremely negative":
-            out.append(Alarm(code="crrt.access_low", message=f"CRRT access pressure {self.p_access:.0f} mmHg: pump stopped. Check the catheter (position, kinks), reverse lines, lower blood flow or give volume.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code="crrt.access_low", message=f"CRRT access pressure {self.p_access:.0f} mmHg: blood pump stopped.", priority=AlarmPriority.HIGH, source=src))
         elif self.running and self.p_access < -200.0:
-            out.append(Alarm(code="crrt.access_low", message=f"CRRT access pressure {self.p_access:.0f} mmHg: catheter not drawing well.", priority=AlarmPriority.MEDIUM, source=src))
+            out.append(Alarm(code="crrt.access_low", message=f"CRRT access pressure {self.p_access:.0f} mmHg.", priority=AlarmPriority.MEDIUM, source=src))
         if self.state == "paused" and self.pause_reason == "return pressure too high":
-            out.append(Alarm(code="crrt.return_high", message=f"CRRT return pressure {self.p_return:.0f} mmHg: pump stopped. Check the return line for kinks or clot.", priority=AlarmPriority.HIGH, source=src))
+            out.append(Alarm(code="crrt.return_high", message=f"CRRT return pressure {self.p_return:.0f} mmHg: blood pump stopped.", priority=AlarmPriority.HIGH, source=src))
         if self.running and self.access == "ecmo":
             out.append(Alarm(code="crrt.ecmo_positive_access", message="CRRT in line with ECMO: access pressure positive, alarm limits set for ECMO connection.", priority=AlarmPriority.ADVISORY, source=src))
         if self.running and (self.tmp > TMP_HIGH or self.filter_drop > FILTER_DROP_HIGH):
-            out.append(Alarm(code="crrt.filter_clotting", message=f"CRRT filter clotting: TMP {self.tmp:.0f}, filter pressure drop {self.filter_drop:.0f} mmHg. Return the blood and change the filter before it clots.", priority=AlarmPriority.MEDIUM, source=src))
+            out.append(Alarm(code="crrt.filter_clotting", message=f"CRRT TMP {self.tmp:.0f}, filter pressure drop {self.filter_drop:.0f} mmHg.", priority=AlarmPriority.MEDIUM, source=src))
         if self.running and self.filtration_fraction > FF_HIGH:
-            out.append(Alarm(code="crrt.ff_high", message=f"Filtration fraction {self.filtration_fraction * 100:.0f}%: blood concentrating in the filter. Raise blood flow or use pre-dilution.", priority=AlarmPriority.ADVISORY, source=src))
+            out.append(Alarm(code="crrt.ff_high", message=f"Filtration fraction {self.filtration_fraction * 100:.0f}%.", priority=AlarmPriority.ADVISORY, source=src))
         if self.state == "paused" and self.pause_reason == "paused by the operator":
-            out.append(Alarm(code="crrt.paused", message="CRRT paused: no clearance or fluid removal; the circuit clots if left stopped.", priority=AlarmPriority.ADVISORY, source=src))
+            out.append(Alarm(code="crrt.paused", message="CRRT paused.", priority=AlarmPriority.ADVISORY, source=src))
         return out
 
     def status(self, hct: float = 0.3) -> CRRTStatus:

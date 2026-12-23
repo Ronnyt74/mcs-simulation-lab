@@ -127,7 +127,7 @@
       "trigger_time_sec": 60.0,
       "trigger_condition": "has_ecmo and not has_impella and pcwp > 29 and pulse_pressure < 9",
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "MAP looks better, but the pulse pressure has collapsed to almost nothing and the wedge is in the low thirties now. The secretions are pink and frothy. Echo says the LV is bigger and the valve is opening only now and then."
       }
     },
@@ -179,7 +179,7 @@
       "trigger_time_sec": 680.0,
       "trigger_condition": "has_impella and impella_p >= 8 and spo2 < 97",
       "callout": {
-        "role": "nurse",
+        "role": "attending",
         "text": "The right radial sat keeps drifting down, but the femoral gas is 100% and the post-oxygenator gas is perfect. Echo shows a small LV, and the flow across the defect looks different."
       }
     }
