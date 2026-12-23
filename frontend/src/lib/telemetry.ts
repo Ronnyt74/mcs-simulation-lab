@@ -457,6 +457,13 @@ export interface WaveformChunk {
   paw?: number[];
   vent_flow?: number[];
   vent_volume?: number[];
+  la_pressure?: number[];
+  aortic_root_pressure?: number[];
+  mitral_regurgitant_flow?: number[];
+  pulmonary_vein_flow?: number[];
+  systemic_vein_flow?: number[];
+  vsd_flow?: number[];
+  lv_device_flow?: number[];
 }
 
 /** Lab-engine ground truth (instructor / debrief). Learners see only ordered results. */

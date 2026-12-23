@@ -413,6 +413,13 @@ class WaveformChunk(_Frozen):
     paw: list[float] = Field(default_factory=list, description="Ventilator airway pressure, cmH2O.")
     vent_flow: list[float] = Field(default_factory=list, description="Ventilator flow, L/min (+ inspiratory).")
     vent_volume: list[float] = Field(default_factory=list, description="Ventilator volume above end-expiration, mL.")
+    la_pressure: list[float] = Field(default_factory=list, description="Left atrial pressure, mmHg (Doppler: MR jet by Bernoulli).")
+    aortic_root_pressure: list[float] = Field(default_factory=list, description="Aortic root pressure, mmHg (Doppler: AR jet).")
+    mitral_regurgitant_flow: list[float] = Field(default_factory=list, description="Mitral regurgitant flow LV -> LA, mL/s.")
+    pulmonary_vein_flow: list[float] = Field(default_factory=list, description="Pulmonary venous inflow to the LA, mL/s (may reverse).")
+    systemic_vein_flow: list[float] = Field(default_factory=list, description="Caval / hepatic venous inflow to the RA, mL/s (may reverse).")
+    vsd_flow: list[float] = Field(default_factory=list, description="Ventricular septal defect shunt LV -> RV, mL/s (negative = right-to-left).")
+    lv_device_flow: list[float] = Field(default_factory=list, description="Flow drawn from the LV by devices (microaxial pump, LVAD), mL/s.")
 
 
 class Vitals(_Frozen):

@@ -570,6 +570,14 @@ class MCSSimulation:
             w["la_volume"].append(round(c.v[LA], 1))
             w["tricuspid_flow"].append(round(f.tricuspid, 1))
             w["pulmonic_flow"].append(round(f.pulmonic, 1))
+            # Doppler echo: pressures across valves (Bernoulli jets) and the flows the 2D model does not show
+            w["la_pressure"].append(round(pr.la, 1))
+            w["aortic_root_pressure"].append(round(pr.ao, 1))
+            w["mitral_regurgitant_flow"].append(round(f.mitral_regurgitation, 1))
+            w["pulmonary_vein_flow"].append(round(f.la_inflow, 1))
+            w["systemic_vein_flow"].append(round(f.ra_inflow, 1))
+            w["vsd_flow"].append(round(f.vsd, 1))
+            w["lv_device_flow"].append(round(ext.lv_to_sa, 1))
             self.pv.sample(v_lv, pr.lv, f.mitral, f.aortic, c.rv_volume(), pr.rv, f.tricuspid + ext.ra_to_rv, f.pulmonic)
             if self.impella is not None:
                 w["impella_motor_current"].append(round(self.impella.motor_current, 0))
@@ -1227,7 +1235,7 @@ class MCSSimulation:
         self._reset_waveforms()
 
     def _reset_waveforms(self) -> None:
-        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "impella_rp_motor_current", "impella_rp_placement_signal", "rvad_flow", "temp_lvad_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "ra_volume", "la_volume", "tricuspid_flow", "pulmonic_flow", "paw", "vent_flow", "vent_volume"]
+        keys = ["ecg", "abp", "pap", "cvp", "lvp", "impella_motor_current", "impella_placement_signal", "iabp_balloon_volume", "iabp_balloon_pressure", "hm3_flow", "hm3_power", "impella_rp_motor_current", "impella_rp_placement_signal", "rvad_flow", "temp_lvad_flow", "lv_volume", "rv_volume", "rv_pressure", "aortic_flow", "mitral_flow", "ra_volume", "la_volume", "tricuspid_flow", "pulmonic_flow", "paw", "vent_flow", "vent_volume", "la_pressure", "aortic_root_pressure", "mitral_regurgitant_flow", "pulmonary_vein_flow", "systemic_vein_flow", "vsd_flow", "lv_device_flow"]
         self._wave = {k: deque(maxlen=self._wave_max) for k in keys}
 
     def oxygenation(self) -> Oxygenation:
@@ -1378,6 +1386,13 @@ class MCSSimulation:
             paw=list(w["paw"]),
             vent_flow=list(w["vent_flow"]),
             vent_volume=list(w["vent_volume"]),
+            la_pressure=list(w["la_pressure"]),
+            aortic_root_pressure=list(w["aortic_root_pressure"]),
+            mitral_regurgitant_flow=list(w["mitral_regurgitant_flow"]),
+            pulmonary_vein_flow=list(w["pulmonary_vein_flow"]),
+            systemic_vein_flow=list(w["systemic_vein_flow"]),
+            vsd_flow=list(w["vsd_flow"]),
+            lv_device_flow=list(w["lv_device_flow"]),
         )
         self._reset_waveforms()
         g = self.gas

@@ -25,6 +25,21 @@ export interface ImagerFrame {
   haze: number;
   /** Seconds, drives speckle decorrelation and blood flicker. */
   time: number;
+  /** Colour-flow Doppler inside a sector box (angles in rad, depths as fractions of the display depth). */
+  color?: ColorFlow | null;
+}
+
+export interface ColorFlow {
+  th0: number;
+  th1: number;
+  r0: number;
+  r1: number;
+  /** Nyquist velocity, cm/s */
+  nyquist: number;
+  /** cm/s per level of the velocity map (see paintJets) */
+  vScale: number;
+  /** colour gain, dB */
+  gainDb: number;
 }
 
 const LINES = 176;
@@ -112,11 +127,19 @@ function speckleField(nl: number, ns: number, seed: number, sigLat: (k: number) 
   return out;
 }
 
+import { colorOf } from "./doppler";
+
 export class UltrasoundImager {
   readonly halfAngle: number;
   /** Acoustic property map (cm space). */
   readonly map: HTMLCanvasElement;
   readonly mg: CanvasRenderingContext2D;
+  /** Colour-flow velocity map (same geometry as the property map): R,G = velocity, B = turbulence. */
+  readonly flow: HTMLCanvasElement;
+  readonly fg: CanvasRenderingContext2D;
+  private readonly colV = new Float32Array(LINES * SAMPLES);
+  private readonly colT = new Float32Array(LINES * SAMPLES);
+  private readonly colOn = new Uint8Array(LINES * SAMPLES);
   /** Pixels per cm in the map, for the current depth. */
   pxPerCm = 1;
   depthCm = 16;
@@ -162,6 +185,10 @@ export class UltrasoundImager {
     this.map.width = this.MW;
     this.map.height = this.MH;
     this.mg = this.map.getContext("2d", { willReadFrequently: true })!;
+    this.flow = document.createElement("canvas");
+    this.flow.width = this.MW;
+    this.flow.height = this.MH;
+    this.fg = this.flow.getContext("2d", { willReadFrequently: true })!;
     this.out = document.createElement("canvas");
     this.out.width = this.OW;
     this.out.height = this.OH;
@@ -223,6 +250,73 @@ export class UltrasoundImager {
     g.fillRect(0, 0, this.MW, this.MH);
     g.setTransform(this.pxPerCm, 0, 0, this.pxPerCm, this.MW / 2, 0);
     return g;
+  }
+
+  /** Clear the colour-flow velocity map; same centimetre transform as begin(). */
+  beginFlow(): CanvasRenderingContext2D {
+    const g = this.fg;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, this.MW, this.MH);
+    g.setTransform(this.pxPerCm, 0, 0, this.pxPerCm, this.MW / 2, 0);
+    return g;
+  }
+
+  /** Map pixel -> beam angle (rad, + = right) and depth as a fraction of the display depth. */
+  polar(x: number, y: number): { th: number; r: number } {
+    const s = Math.sin(this.halfAngle);
+    const dx = ((x - this.MW / 2) * 2 * s) / this.MW;
+    const dy = (y * 2 * s) / this.MW;
+    return { th: Math.atan2(dx, dy), r: Math.hypot(dx, dy) };
+  }
+
+  /** Displayed (log-compressed) echo along a beam angle, probe to full depth: the M-mode line. */
+  lineAt(th: number): Float32Array {
+    const fl = clampN(((th + this.halfAngle) / (2 * this.halfAngle)) * LINES - 0.5, 0, LINES - 1.001);
+    const l0 = Math.floor(fl);
+    const f = fl - l0;
+    const out = new Float32Array(SAMPLES);
+    const D = this.disp;
+    for (let k = 0; k < SAMPLES; k++) out[k] = D[l0 * SAMPLES + k] * (1 - f) + D[(l0 + 1) * SAMPLES + k] * f;
+    return out;
+  }
+
+  /** Colour-flow estimate on a coarse polar grid (ensembles), with aliasing, noise and tissue priority. */
+  private colorPass(c: ColorFlow) {
+    this.colOn.fill(0);
+    const fd = this.fg.getImageData(0, 0, this.MW, this.MH).data;
+    const D = this.disp;
+    const nyq = c.nyquist;
+    const gain = Math.pow(10, c.gainDb / 20);
+    const lo = Math.max(0, Math.floor(((c.th0 + this.halfAngle) / (2 * this.halfAngle)) * LINES));
+    const hi = Math.min(LINES - 1, Math.ceil(((c.th1 + this.halfAngle) / (2 * this.halfAngle)) * LINES));
+    const k0 = Math.max(0, Math.floor(c.r0 * SAMPLES));
+    const k1 = Math.min(SAMPLES - 1, Math.ceil(c.r1 * SAMPLES));
+    const gauss = () => Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(2 * Math.PI * Math.random());
+    for (let l = lo; l <= hi; l++) {
+      const th = -this.halfAngle + (2 * this.halfAngle * (l + 0.5)) / LINES;
+      const sx = Math.sin(th);
+      const sy = Math.cos(th);
+      for (let k = k0 - (k0 % 2); k <= k1; k += 2) {
+        const i = l * SAMPLES + k;
+        const mi = this.mapIndex[i];
+        if (mi < 0 || fd[mi + 3] < 100) continue;
+        if (D[i] > 0.4 + 0.08 * Math.log10(gain)) continue; // tissue wins the write priority
+        const vx = (fd[mi] - 128) * c.vScale;
+        const vy = (fd[mi + 1] - 128) * c.vScale;
+        const turb = fd[mi + 2] / 255;
+        let v = -(vx * sx + vy * sy) + gauss() * (1.5 + turb * 0.9 * nyq);
+        if (Math.abs(v) < 0.05 * nyq) continue; // wall filter
+        if (Math.random() > Math.min(1, 0.96 * gain)) continue; // dropout at low colour gain
+        v = ((((v + nyq) % (2 * nyq)) + 2 * nyq) % (2 * nyq)) - nyq;
+        for (let dk = 0; dk < 2 && k + dk < SAMPLES; dk++) {
+          const j = l * SAMPLES + k + dk;
+          this.colV[j] = v / nyq;
+          this.colT[j] = turb * (0.4 + 0.6 * Math.random());
+          this.colOn[j] = 1;
+        }
+      }
+    }
   }
 
   /** Trace the lines, add speckle and artefacts, compress and scan-convert. */
@@ -311,6 +405,8 @@ export class UltrasoundImager {
       }
     }
     this.hasPrev = true;
+    const color = f.color ?? null;
+    if (color) this.colorPass(color);
     // scan conversion
     const px = this.img.data;
     const n = this.OW * this.OH;
@@ -324,6 +420,17 @@ export class UltrasoundImager {
       }
       const fl = this.lutFl[p];
       const fk = this.lutFk[p];
+      if (color) {
+        const j = i + (fl > 0.5 ? SAMPLES : 0) + (fk > 0.5 ? 1 : 0);
+        if (this.colOn[j]) {
+          const [r, g, b] = colorOf(this.colV[j], this.colT[j]);
+          px[o] = r;
+          px[o + 1] = g;
+          px[o + 2] = b;
+          px[o + 3] = 255;
+          continue;
+        }
+      }
       const a = D[i] * (1 - fk) + D[i + 1] * fk;
       const b = D[i + SAMPLES] * (1 - fk) + D[i + SAMPLES + 1] * fk;
       let v = a * (1 - fl) + b * fl;
@@ -337,6 +444,10 @@ export class UltrasoundImager {
     this.og.putImageData(this.img, 0, 0);
     return this.out;
   }
+}
+
+function clampN(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v));
 }
 
 /** Paint helpers for the acoustic property map (all sizes in cm). */
