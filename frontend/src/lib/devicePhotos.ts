@@ -28,7 +28,7 @@ const GIUSTINO: PhotoCredit = { by: "Giustino G, et al.", journal: "J Soc Cardio
 /** Keyed by device id. The first photo is the one that best answers "what does it look like?". */
 export const DEVICE_PHOTOS: Record<string, DevicePhoto[]> = {
   "va-ecmo": [
-    { file: "va-ecmo-bedside", width: 666, height: 500, credit: WILCOX, changes: "cropped", alt: "ICU bedside with an ECMO console, pump head, diamond-shaped oxygenator full of blood and a balloon pump console", caption: "ECMO at the bedside. Console in front with RPM and flow, silver pump head at left center, diamond-shaped oxygenator above it. The screen on the blue-gray cart behind is a balloon pump console: this patient has both." },
+    { file: "va-ecmo-bedside", width: 666, height: 500, credit: WILCOX, changes: "cropped, a phone label blurred", alt: "ICU bedside with an ECMO console, pump head, diamond-shaped oxygenator full of blood and a balloon pump console", caption: "ECMO at the bedside. Console in front with RPM and flow, silver pump head at left center, diamond-shaped oxygenator above it. The screen on the blue-gray cart behind is a balloon pump console: this patient has both." },
     { file: "ecmo-groin", width: 401, height: 354, credit: RAMAN, changes: "cropped", alt: "Right groin with ECMO cannulae and a thin distal perfusion cannula", caption: "Groin cannulation. The small extra line is the distal perfusion cannula, which keeps blood going to the leg." },
     { file: "ecmo-pump-head", width: 289, height: 369, credit: RAMAN, changes: "cropped", alt: "Close view of an ECMO pump motor and blood-filled tubing", caption: "Close view of a circuit. The ribbed metal motor spins the clear pump head below it. The thin lines were added for hemofiltration." },
   ],
