@@ -111,14 +111,14 @@ export default async function DevicesPage() {
           </p>
         </header>
 
-        <nav aria-label="Devices" className="mt-6 flex flex-wrap gap-2 lg:hidden">
+        <nav aria-label="Devices" className="mt-6 flex flex-wrap gap-2 xl:hidden">
           {DEVICES.map((d) => (
             <a key={d.id} href={`#${d.id}`} className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/80 hover:bg-white/5">{d.short}</a>
           ))}
         </nav>
 
-        <div className="mt-10 grid gap-12 lg:grid-cols-[170px_minmax(0,1fr)]">
-          <nav aria-label="On this page" className="hidden lg:block">
+        <div className="mt-10 grid gap-12 xl:grid-cols-[170px_minmax(0,1fr)]">
+          <nav aria-label="On this page" className="hidden xl:block">
             <ul className="sticky top-24 space-y-1.5 border-l border-white/10 text-sm">
               {[["basics", "Three ideas"], ["compare", "Compare"], ...DEVICES.map((d) => [d.id, d.short])].map(([id, label]) => (
                 <li key={id}>
@@ -149,6 +149,7 @@ export default async function DevicesPage() {
               <p className="mt-2 max-w-3xl text-sm leading-relaxed text-white/70">
                 The last three columns put each temporary left-sided or full-support device into the same virtual patient in cardiogenic shock, who starts with MAP {base.map}, wedge {base.pcwp} and flow {base.total_flow} L/min.
               </p>
+              <p className="mt-3 text-xs text-white/60 min-[900px]:hidden">Swipe or scroll the table sideways to see MAP, wedge and total flow →</p>
               <div className="relative mt-4 overflow-x-auto rounded-xl border border-white/10" tabIndex={0} role="region" aria-label="Device comparison table">
                 <table className="w-full min-w-[860px] text-sm">
                   <thead className="bg-white/5 text-left text-xs text-white/60">
