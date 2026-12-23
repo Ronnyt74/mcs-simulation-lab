@@ -83,15 +83,13 @@ def test_page_text_uses_generic_device_names() -> None:
     lib = OUTPUT.parents[1] / "lib"
     text = (lib / "devicePhysiology.ts").read_text()
     text = text.split("export const REFERENCES")[0]  # published titles keep their wording
-    text += (lib / "devicePhotos.ts").read_text()
+    text += (lib / "deviceArt.ts").read_text()
     assert not [n for n in TRADE_NAMES if re.search(re.escape(n), text, re.I)]
 
 
-def test_every_device_has_credited_photos_on_disk() -> None:
-    lib, public = OUTPUT.parents[1] / "lib", OUTPUT.parents[2] / "public" / "devices"
+def test_every_device_has_an_illustration_on_disk() -> None:
+    lib, public = OUTPUT.parents[1] / "lib", OUTPUT.parents[2] / "public" / "devices" / "art"
     ids = set(re.findall(r'^    id: "([\w-]+)"', (lib / "devicePhysiology.ts").read_text(), re.M))
-    photos = (lib / "devicePhotos.ts").read_text()
-    assert ids and all(re.search(rf'^  "?{re.escape(i)}"?: \[', photos, re.M) for i in ids)
-    files = re.findall(r'file: "([\w-]+)"', photos)
-    assert files and {f.stem for f in public.glob("*.jpg")} == set(files)
-    assert len(re.findall(r"credit: [A-Z]{3,}", photos)) == len(files)
+    art = (lib / "deviceArt.ts").read_text()
+    assert ids == set(re.findall(r'^  "?([\w-]+)"?: \{$', art, re.M))
+    assert set(re.findall(r'art\("([\w-]+)"\)', art)) == {f.stem for f in public.glob("*.webp")}

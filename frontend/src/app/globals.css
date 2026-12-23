@@ -95,7 +95,16 @@ body {
   }
 }
 
-/* Blood moving through the device illustrations on /devices. */
+/* Blood moving through the device illustrations on /devices, and the balloon that follows the heartbeat (slowed down). */
 .device-flow { animation: device-flow 0.7s linear infinite; }
 @keyframes device-flow { to { stroke-dashoffset: -28; } }
-@media (prefers-reduced-motion: reduce) { .device-flow { animation: none; } }
+.device-diastole { animation: device-phase 3.2s ease-in-out infinite; }
+.device-systole { animation: device-phase 3.2s ease-in-out -1.6s infinite; }
+@keyframes device-phase { 0%, 44% { opacity: 1; } 50%, 94% { opacity: 0; } 100% { opacity: 1; } }
+.device-diastole-tag { animation: device-tag 3.2s ease-in-out infinite; }
+.device-systole-tag { animation: device-tag 3.2s ease-in-out -1.6s infinite; }
+@keyframes device-tag { 0%, 44% { background: rgba(253, 224, 71, 0.2); } 50%, 94% { background: transparent; } 100% { background: rgba(253, 224, 71, 0.2); } }
+@media (prefers-reduced-motion: reduce) {
+  .device-flow, .device-diastole, .device-diastole-tag, .device-systole-tag { animation: none; }
+  .device-systole { animation: none; opacity: 0; }
+}

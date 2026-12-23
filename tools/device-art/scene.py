@@ -8,7 +8,7 @@ def base(P,vkeys=('aort','cava','pulmonary','coronary','marginal_branch','right_
     for n in list(H):
         if n in muscle: H.pop(n)
         elif 'papillary' in n: bpy.data.objects.remove(H.pop(n))
-    H['v']=v; setmat(v,M['my']); r=join([H['right_cardiac_atrium']],'ra',.04); H['right_cardiac_atrium']=r
+    H['v']=v; setmat(v,M['my']); r=join([H['right_cardiac_atrium']],'ra',.03); H['right_cardiac_atrium']=r
     for n,o in H.items():
         if n!='v': setmat(o,M['valve'] if 'valve' in n else M['at'])
     cor=[]
