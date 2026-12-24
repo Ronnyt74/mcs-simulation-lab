@@ -186,7 +186,7 @@ export const DEVICES: Device[] = [
       { label: "RV failure, good LV", before: "rv_infarct", after: "rvad", beforeLabel: "No device", afterLabel: "Dual-lumen RVAD", patient: "Virtual patient with isolated RV failure and a good LV", notice: "This is the LV loop. The LV was healthy but empty. Once the pump delivers blood across the lungs, the loop widens, MAP and pulse pressure rise, and CVP falls. The wedge goes from very low to normal." },
       { label: "Adding an oxygenator", before: "rvad_sick_lungs", after: "rvad_oxygenator", beforeLabel: "RVAD alone", afterLabel: "RVAD + oxygenator", patient: "Same RV failure, now with sick lungs too, already on the RVAD", notice: "Same speed. Saturation rises and PaCO₂ falls because blood is oxygenated before it reaches the lungs. Flow and MAP drop slightly because the oxygenator adds resistance, so the speed may need to go up." },
     ],
-    numbers: ["map", "pcwp", "cvp", "total_flow", "sao2", "paco2"],
+    numbers: ["map", "pulse_pressure", "pcwp", "cvp", "total_flow", "sao2", "paco2"],
     dependsOn: "Volume in the right atrium, the tip staying in the main pulmonary artery, lungs that let blood through, and an LV that can accept the flow.",
     console: "RPM is what you set and flow is what you get, usually up to about 4.5 L/min. With an oxygenator, sweep gas controls CO₂. Note the cannula depth at the neck every shift.",
     watch: [
