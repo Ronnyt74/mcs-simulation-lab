@@ -1,0 +1,222 @@
+{
+  "schema_version": 1,
+  "scenario_id": "impella_trap_normal_pump_inadequate_support",
+  "title": "Hard case 2: every pump number is normal and the patient is still dying",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 70-year-old man with ischaemic cardiomyopathy is on a percutaneous left-sided microaxial pump at P7 after PCI. Eighteen hours of stability, and now: flow 3.4 L/min, an aortic placement signal, a properly pulsatile motor current and no alarms - with a mean pressure of 71, a CVP of 20, PA 37/30, a wedge of 20, lactate up from 2.2 to 4.0 and urine down to 15 mL an hour. Echo: position appropriate, a markedly dilated ventricle with severe systolic dysfunction, a valve that opens only intermittently, moderate to severe functional mitral regurgitation, a mildly impaired right ventricle and no pericardial collection. The nurse asks whether this could just be vasodilatation.",
+  "learning_objectives": [
+    "Separate 'the pump is working' from 'the support is adequate'",
+    "Read a rising wedge, a dilated ventricle, an intermittently opening valve, rising lactate and falling urine as inadequate unloading",
+    "Escalate support stepwise, watching for inlet obstruction, haemolysis, arrhythmia and chamber size rather than jumping to maximum",
+    "Hold the alternative open: if escalation does not work, this patient needs a different or additional device"
+  ],
+  "synthetic_patient": {
+    "age_years": 70,
+    "sex": "M",
+    "weight_kg": 84.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 20.0,
+    "rvef_percent": 36.0,
+    "svr_dynes": 1000.0,
+    "pvr_dynes": 260.0,
+    "blood_volume_ml": 6300.0,
+    "native_rhythm": "sinus",
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "old",
+      "conduction": "normal",
+      "lvh": false,
+      "myocarditis": false,
+      "pericarditis": false
+    },
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.5,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.3,
+    "lung_compliance_ml_cmh2o": 40.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.18,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 4.0,
+    "baseline_hco3_meq": 20.0,
+    "hemoglobin_g_dl": 10.0,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.45,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "impella": {
+      "model": "CP",
+      "p_level": 7,
+      "malpositioned": false,
+      "inlet_proximity": 0.0,
+      "purge_pressure_mmhg": 600.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.1,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports a normal console and an abnormal patient",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The pump reads 3.4 at P7, the placement signal is aortic, the motor current is pulsatile and there are no alarms. But the mean is 71 on noradrenaline, CVP 20, wedge 20, the last lactate is 4.0 from 2.2 and he's made 15 mL this hour."
+      }
+    },
+    {
+      "id": "nurse_asks_vasodilation",
+      "description": "The team offers a reassuring explanation",
+      "trigger_time_sec": 100.0,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "All the pump numbers look normal. Could this just be vasodilatation?"
+      }
+    },
+    {
+      "id": "echo_dilated_lv",
+      "description": "Echo: a dilated ventricle that is barely ejecting",
+      "trigger_time_sec": 170.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: position is appropriate. The ventricle is markedly dilated with severe systolic dysfunction, the aortic valve opens only every third or fourth beat, there is moderate to severe functional mitral regurgitation, and the right ventricle is only mildly impaired."
+      }
+    },
+    {
+      "id": "better_with_more_support",
+      "description": "More unloading: the wedge falls and perfusion improves",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "impella_p >= 8",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 3.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "Since the increase the wedge has come down and the repeat lactate is 3.0. Flow is 4.0 and steady, no alarms."
+      }
+    },
+    {
+      "id": "worse_if_support_reduced",
+      "description": "Less unloading: congestion worsens",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "impella_p <= 5",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 5.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "At the lower setting the wedge is higher, the repeat lactate is 5.0 and there is no urine."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "escalate_support",
+        "description": "Increase the performance level: this is the case where more support is right",
+        "target_role": "attending",
+        "max_latency_sec": 420.0,
+        "weight_points": 18.0,
+        "success_condition": "action('set_impella', p_level__gte=8)",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "say_support_is_inadequate",
+        "description": "Say that pump function is normal but the support is inadequate for this ventricle",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 12.0,
+        "success_condition": "said('not enough') or said('inadequate') or said('more support') or said('undersupport') or said('unload')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_asks_vasodilation",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "reassess_after_escalating",
+        "description": "Reassess after escalating: chamber size, wedge, haemolysis and alarms",
+        "target_role": "fellow",
+        "max_latency_sec": 600.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee') or diagnostic('labs') or action('order_lab_panel', panel='hemolysis_bmp')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "avoid_reducing_support",
+        "description": "Do not reduce support in a congested, under-supported ventricle",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_impella', p_level__lte=5)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_volume",
+        "description": "Do not give volume with a CVP of 20 and a congested left side",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('administer_bolus', ml__gte=500)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Eighteen hours of stability, then rising lactate and falling urine with a console that reads normal.",
+    "presentation": "A 70-year-old man, 84 kg, body surface area 2.0 m2, with ischaemic cardiomyopathy supported with a percutaneous left-sided microaxial pump after high-risk PCI.",
+    "history": [
+      "Ischaemic cardiomyopathy, left main and three-vessel disease, PCI two days ago",
+      "Ejection fraction about 15-20%, markedly dilated ventricle",
+      "Lactate 2.2 eighteen hours ago, 4.0 now; urine falling",
+      "Haemoglobin 10.0 g/dL"
+    ],
+    "support": [
+      "Percutaneous left-sided microaxial pump at P7",
+      "Noradrenaline 0.10 mcg/kg/min, heparin running",
+      "Ventilated, FiO2 40%, PEEP 8",
+      "Arterial line, PA catheter and Foley"
+    ],
+    "situation": "Evening in the CICU. The bedside nurse, perfusion and the fellow are at the bedside; echo is available.",
+    "think_about": [
+      "What does a normal console actually tell you?",
+      "Which numbers here describe the patient rather than the pump?",
+      "If the pump is fine and the patient is not, what is left?"
+    ]
+  }
+}

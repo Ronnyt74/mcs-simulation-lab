@@ -164,6 +164,14 @@ class ImpellaState(_Strict):
     purge_pressure_mmhg: float = Field(default=600, ge=300, le=1500)
 
 
+class ImpellaRPState(_Strict):
+    """Right-sided microaxial pump (RA/IVC -> PA) running at the start."""
+
+    p_level: int = Field(ge=0, le=9)
+    outlet_in_rv: bool = Field(default=False, description="Outlet has fallen back across the pulmonic valve into the RV.")
+    inlet_proximity: float = Field(default=0.0, ge=0, le=1, description="How close the inflow region sits to the IVC / RA wall: 0 = free in the blood column, 1 = abutting it.")
+
+
 class IABPState(_Strict):
     ratio: Literal["1:1", "1:2", "1:3"] = "1:1"
     inflation_offset_ms: float = Field(default=0, ge=-250, le=250, description="0 = dicrotic notch; negative = early inflation.")
@@ -213,6 +221,7 @@ class InitialDeviceState(_Strict):
     impella: ImpellaState | None = None
     iabp: IABPState | None = None
     heartmate3: HeartMate3State | None = None
+    impella_rp: ImpellaRPState | None = Field(default=None, description="Percutaneous right-sided microaxial pump (RA/IVC -> PA) running at the start.")
     temporary_rvad: TemporaryVADState | None = Field(default=None, description="Surgical temporary centrifugal RVAD (RA -> PA) running at the start.")
     temporary_lvad: TemporaryVADState | None = Field(default=None, description="Surgical temporary centrifugal LVAD (LA / LV -> aorta) running at the start.")
     chest_tubes: list[Literal["mediastinal", "pericardial", "left_pleural", "right_pleural"]] = Field(
@@ -238,6 +247,7 @@ EventParameter = Literal[
     "metabolic_rate_percent", "hemoglobin_g_dl", "vent_rate_bpm", "vent_tidal_volume_ml",
     "ecmo_delta_p", "vv_recirculation_fraction",
     "impella_malpositioned", "impella_position", "impella_inlet_proximity", "impella_thrombosis", "impella_purge_pressure_mmhg",
+    "impella_rp_p_level", "impella_rp_position", "impella_rp_inlet_proximity", "start_impella_rp_p_level",
     "iabp_helium_leak", "iabp_trigger_loss", "iabp_inflation_offset_ms", "iabp_deflation_offset_ms",
     "hm3_outflow_obstruction", "hm3_thrombosis", "hm3_driveline_disconnect",
     "hit_onset",
@@ -253,12 +263,14 @@ FLAG_PARAMETERS = {"start_iabp", "impella_malpositioned", "iabp_helium_leak", "i
 SEVERITY_PARAMETERS = {"impella_thrombosis", "hm3_outflow_obstruction", "hm3_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
                        "aortic_regurgitation", "lvot_obstruction"}
 REMOVABLE_DEVICES = ("ecmo", "impella", "lv_vent", "rvad", "temp_lvad", "iabp", "impella_rp")
-STARTS_DEVICE = {"start_va_ecmo_rpm": "ecmo", "start_impella_p_level": "impella", "start_impella55_p_level": "impella", "start_rvad_rpm": "rvad", "start_lv_vent_open_pct": "lv_vent", "start_iabp": "iabp"}
+STARTS_DEVICE = {"start_va_ecmo_rpm": "ecmo", "start_impella_p_level": "impella", "start_impella55_p_level": "impella", "start_rvad_rpm": "rvad", "start_lv_vent_open_pct": "lv_vent", "start_iabp": "iabp",
+                                 "start_impella_rp_p_level": "impella_rp"}
 DEVICE_OF_PARAMETER = {
     "ecmo_delta_p": "ecmo", "vv_recirculation_fraction": "vv_ecmo",
     "oxygenator_thrombosis_delta_p": "ecmo", "ecmo_rpm": "ecmo", "oxygenator_co2_failure": "ecmo", "sweep_delivery_loss": "ecmo",
     "impella_malpositioned": "impella", "impella_position": "impella", "impella_inlet_proximity": "impella",
     "impella_thrombosis": "impella",
+    "impella_rp_p_level": "impella_rp", "impella_rp_position": "impella_rp", "impella_rp_inlet_proximity": "impella_rp",
     "impella_purge_pressure_mmhg": "impella",
     "iabp_helium_leak": "iabp", "iabp_trigger_loss": "iabp", "iabp_inflation_offset_ms": "iabp", "iabp_deflation_offset_ms": "iabp",
     "hm3_outflow_obstruction": "heartmate3", "hm3_thrombosis": "heartmate3", "hm3_driveline_disconnect": "heartmate3",
@@ -298,6 +310,10 @@ class ParameterChange(_Strict):
     @model_validator(mode="after")
     def _value_kind(self) -> ParameterChange:
         p, v = self.parameter, self.value
+        if p == "impella_rp_position":
+            if self.operation != "set" or self.value not in ("correct", "outlet_in_rv", "inlet_against_wall"):
+                raise ValueError("impella_rp_position needs operation 'set' and one of correct, outlet_in_rv, inlet_against_wall")
+            return self
         if p == "impella_position":
             if v not in ("correct", "inlet_against_wall", "too_deep", "in_aorta") or self.operation != "set":
                 raise ValueError("impella_position needs operation 'set' and one of correct, inlet_against_wall, too_deep, in_aorta")

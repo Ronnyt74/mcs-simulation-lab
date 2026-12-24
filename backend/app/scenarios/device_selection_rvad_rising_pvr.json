@@ -1,0 +1,245 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_rvad_rising_pvr",
+  "title": "Device choice 4: the right-sided flow is falling and the speed is unchanged",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 35,
+  "clinical_vignette": "A 52-year-old has severe right ventricular failure after heart transplantation and a temporary surgical right-sided bypass (right atrium to pulmonary artery) was implanted. Early improvement, then six hours later the flow falls from 4.2 to 2.6 L/min at an unchanged 3,200 rpm. CVP 12 to 15, PA pressure 35/18 to 62/38, wedge 14 to 13, mean 72 to 61, lactate 2.1 to 4.0. PaO2 58, PaCO2 62, pH 7.19, PEEP 14. The cannula position is appropriate and there is no circuit obstruction or tamponade. The perfusionist suggests more revolutions. After the gases are corrected the flow recovers only to 3.0 L/min, the PA pressure is still 55/32, the mean is 58, the lactate is 5.2 and the PaO2 is 54 on an FiO2 of 1.0 - with a normal-sized left ventricle at an ejection fraction of 55% and a severely impaired native right ventricle.",
+  "learning_objectives": [
+    "Explain why a centrifugal pump delivers less flow at a fixed speed when its pressure head rises",
+    "Treat hypoxaemia, hypercapnia, acidaemia and high airway pressure as reversible pulmonary vascular load before changing the speed",
+    "Look for the cause of abrupt pulmonary hypertension rather than accept it",
+    "Choose between adding an oxygenator to the right-sided circuit and moving to extracorporeal support, knowing which problem each one solves"
+  ],
+  "synthetic_patient": {
+    "age_years": 52,
+    "sex": "M",
+    "weight_kg": 78.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 100.0,
+    "lvef_percent": 55.0,
+    "rvef_percent": 12.0,
+    "svr_dynes": 900.0,
+    "pvr_dynes": 820.0,
+    "blood_volume_ml": 5800.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 26.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.42,
+    "vent_fio2": 0.8,
+    "vent_peep_cmh2o": 14.0,
+    "baseline_lactate_mmol": 4.0,
+    "baseline_hco3_meq": 16.0,
+    "hemoglobin_g_dl": 9.8,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.4,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "temporary_rvad": {
+      "speed_rpm": 3200.0
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ],
+    "active_infusions": {
+      "norepinephrine": 0.12,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 10.0,
+      "milrinone": 0.25,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "perfusion_reports",
+      "description": "Perfusion reports the falling flow at an unchanged speed",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Still 3,200 rpm and the flow has gone from 4.2 to 2.6. Cannula position is fine on the film and there is no obstruction in the circuit. PA pressure is 62 over 38, CVP 15."
+      }
+    },
+    {
+      "id": "gas_back",
+      "description": "The gas comes back",
+      "trigger_time_sec": 80.0,
+      "changes": [],
+      "callout": {
+        "role": "respiratory_therapist",
+        "text": "Gas: oxygen 58, CO2 62, pH 7.19 on 80% with PEEP 14. Compliance is poor."
+      }
+    },
+    {
+      "id": "perfusion_suggests_rpm",
+      "description": "Perfusion offers more revolutions",
+      "trigger_time_sec": 140.0,
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Flow is 2.6 litres at 3,200 revolutions. The pump will run up to 4,500."
+      }
+    },
+    {
+      "id": "load_corrected",
+      "description": "Correcting the gas lowers the pulmonary load and the flow partly recovers",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "paco2 < 50 and spo2 > 90",
+      "changes": [
+        {
+          "parameter": "pvr_dynes",
+          "operation": "percent",
+          "value": -30.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 5.2
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Flow is 3.0 at the same revolutions and the PA pressure is 55 over 32. Mean 58, and the repeat lactate is 5.2."
+      }
+    },
+    {
+      "id": "still_hypoxaemic",
+      "description": "The oxygenation does not follow",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "paco2 < 50 and spo2 > 90",
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the left ventricle is normal in size with an ejection fraction near 55%; the native right ventricle is severely impaired. The oxygen is 54 on 100%."
+      }
+    },
+    {
+      "id": "gas_exchange_added",
+      "description": "Extracorporeal gas exchange",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "oxygenators >= 1 or has_ecmo",
+      "changes": [
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.2
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 3.4
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "With the membrane in the circuit the saturation is 96 and the post-membrane gas is good. Mean 68 and the repeat lactate is 3.4."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "correct_the_reversible_load",
+        "description": "Correct hypoxaemia, hypercapnia and acidaemia and review the ventilator before changing the speed",
+        "target_role": "attending",
+        "max_latency_sec": 480.0,
+        "weight_points": 20.0,
+        "success_condition": "action('set_ventilator', fio2__gte=0.9) or action('set_ventilator', rate_bpm__gte=20) or action('set_infusion', drug='inhaled_nitric_oxide', rate__gte=5)",
+        "mode": "achieve",
+        "anchor_event_id": "gas_back",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "explain_the_pressure_head",
+        "description": "Explain that a centrifugal pump delivers less flow as its pressure head rises",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "said('pressure head') or said('afterload') or said('pvr') or said('pulmonary vascular') or said('centrifugal')",
+        "mode": "achieve",
+        "anchor_event_id": "perfusion_suggests_rpm",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "add_gas_exchange",
+        "description": "Add extracorporeal gas exchange once the patient stays hypoxaemic",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 18.0,
+        "success_condition": "action('set_temporary_vad', vad='rvad', oxygenator=True) or action('initiate_ecmo', mode='VA') or action('initiate_ecmo', mode='VV')",
+        "mode": "achieve",
+        "anchor_event_id": "still_hypoxaemic",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "look_for_the_cause",
+        "description": "Look for a cause of the abrupt pulmonary hypertension",
+        "target_role": "fellow",
+        "max_latency_sec": 600.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('cxr') or diagnostic('tee') or diagnostic('abg')",
+        "mode": "achieve",
+        "anchor_event_id": "perfusion_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "avoid_rpm_first",
+        "description": "Do not answer rising pulmonary resistance with revolutions alone",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1500.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_temporary_vad', vad='rvad', speed_rpm__gte=4200)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_volume",
+        "description": "Do not give two litres of fluid for the falling flow",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('administer_bolus', ml__gte=500)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Right-sided flow falling at an unchanged speed, with a pulmonary artery pressure that has doubled.",
+    "presentation": "A 52-year-old, 78 kg, body surface area 1.9 m2, with severe right ventricular failure after orthotopic heart transplantation, supported with a temporary surgical right-sided bypass from the right atrium to the pulmonary artery.",
+    "history": [
+      "Orthotopic heart transplant two days ago; severe early right ventricular failure",
+      "Temporary surgical right-sided bypass implanted, initially 4.2 L/min at 3,200 rpm",
+      "Over six hours the flow has fallen to about 2.6 L/min at the same speed",
+      "Gas: PaO2 58, PaCO2 62, pH 7.19 on PEEP 14"
+    ],
+    "support": [
+      "Temporary surgical right-sided bypass (right atrium to pulmonary artery), 3,200 rpm",
+      "Noradrenaline and milrinone running, heparin running",
+      "Ventilated, FiO2 80%, PEEP 14",
+      "Arterial line, PA catheter, Foley and mediastinal drains"
+    ],
+    "situation": "Night in the cardiac ICU, with perfusion, the nurse, the fellow and the transplant attending at the bedside.",
+    "think_about": [
+      "What is the pressure head this pump works against, and what happened to it?",
+      "Which three findings on the gas raise pulmonary vascular tone?",
+      "Would an oxygenator in this circuit fix the resistance, or the oxygenation?"
+    ]
+  }
+}

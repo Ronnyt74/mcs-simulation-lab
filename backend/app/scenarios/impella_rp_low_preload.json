@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "scenario_id": "impella_rp_low_preload",
+  "title": "Right-sided pump 3: low flow with a CVP of 5",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 52-year-old man with acute right ventricular failure after durable left ventricular assist device implantation is on a percutaneous right-sided microaxial pump at high support. The displayed flow is 2.2 L/min, the CVP is 5, the PA pressure is 24/12, the wedge is 12, the mean pressure is 58, the lactate is 4.4 and the urine is falling. Echo: the right ventricle is still moderately dysfunctional, the device looks well positioned, there is no pericardial collection, and the inferior vena cava is small and collapsible. There is no hypoxaemia, hypercapnia or acidosis. The bedside team wonder whether the pulmonary vascular resistance is too high.",
+  "learning_objectives": [
+    "Separate the two reasons a right-sided pump delivers less than expected: nothing to pump, or too much to pump against",
+    "Use the CVP, the PA pressure and the inferior vena cava to tell them apart",
+    "Work out why venous return is low - volume, bleeding, diuresis, vasodilatation, venous obstruction or a competing drain - before raising the speed",
+    "Consider device-device interaction: aggressive left-sided support makes a circulation unusually preload-sensitive"
+  ],
+  "synthetic_patient": {
+    "age_years": 52,
+    "sex": "M",
+    "weight_kg": 84.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 100.0,
+    "lvef_percent": 45.0,
+    "rvef_percent": 25.0,
+    "svr_dynes": 780.0,
+    "pvr_dynes": 180.0,
+    "blood_volume_ml": 4700.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.35,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 4.4,
+    "baseline_hco3_meq": 20.0,
+    "hemoglobin_g_dl": 10.0,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.4,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "impella_rp": {
+      "p_level": 8,
+      "outlet_in_rv": false,
+      "inlet_proximity": 0.5
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.06,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports the console and the pressures",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The right-sided pump is at high support and the flow is swinging around 2.5. Mean 58, CVP 3, PA 14 over 12, wedge 4. Lactate 4.4 and the urine is falling."
+      }
+    },
+    {
+      "id": "team_blames_pvr",
+      "description": "The bedside explanation",
+      "trigger_time_sec": 100.0,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "The flow is low. Maybe the pulmonary vascular resistance is too high?"
+      }
+    },
+    {
+      "id": "echo_small_ivc",
+      "description": "Echo: a small, collapsible inferior vena cava",
+      "trigger_time_sec": 170.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the right ventricle is moderately dysfunctional, the device looks well positioned, there is no pericardial collection, and the inferior vena cava is small and collapses completely."
+      }
+    },
+    {
+      "id": "volume_helps",
+      "description": "Restoring venous return: the flow steadies",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "cvp > 7",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The flow has steadied around 3.4 and the alarm has stopped. Mean 68, CVP 8."
+      }
+    },
+    {
+      "id": "worse_with_more_speed",
+      "description": "More speed against an empty inlet",
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "rv_support_flow < 2.0",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The flow is swinging more now and dropping below 1 at times."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "restore_venous_return",
+        "description": "Restore venous return (volume, stop the diuresis) rather than raise the speed",
+        "target_role": "attending",
+        "max_latency_sec": 360.0,
+        "weight_points": 18.0,
+        "success_condition": "action('administer_bolus', ml__gte=250) or action('transfuse_blood_product', product='prbc') or action('administer_diuretic', dose_mg=0)",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_low_preload",
+        "description": "Name low preload as the limiter, using the CVP, the PA pressure and the vena cava",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 15.0,
+        "success_condition": "said('preload') or said('hypovol') or said('empty') or said('ivc') or said('venous return')",
+        "mode": "achieve",
+        "anchor_event_id": "team_blames_pvr",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "look_for_the_cause",
+        "description": "Look for why venous return is low: bleeding, diuresis, vasodilatation, obstruction",
+        "target_role": "fellow",
+        "max_latency_sec": 480.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('labs') or action('order_lab_panel', panel='cbc') or diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "avoid_more_speed",
+        "description": "Do not raise the speed against an underfilled inlet",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_impella', device='impella_rp', p_level__gte=9)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "The same low flow as the high-afterload case, with the opposite filling pressures.",
+    "presentation": "A 52-year-old man, 84 kg, body surface area 2.0 m2, with acute right ventricular failure after durable left ventricular assist device implantation, supported with a percutaneous right-sided microaxial pump.",
+    "history": [
+      "Durable left ventricular assist device implanted four days ago for end-stage cardiomyopathy",
+      "Right ventricular failure on day two, device placed then",
+      "Diuresed hard over the last 24 hours; no bleeding seen",
+      "Haemoglobin 10.0 g/dL; no hypoxaemia, hypercapnia or acidosis"
+    ],
+    "support": [
+      "Durable left ventricular assist device and a percutaneous right-sided microaxial pump at high support",
+      "Noradrenaline low dose, heparin running",
+      "Extubated, on oxygen by mask",
+      "Arterial line, PA catheter and Foley"
+    ],
+    "situation": "Morning in the cardiac ICU. The nurse, perfusion, the fellow and echo are at the bedside.",
+    "think_about": [
+      "Compare these filling pressures with the high-afterload case.",
+      "What does a small, collapsible inferior vena cava tell you?",
+      "What does very aggressive left-sided support do to a circulation's preload sensitivity?"
+    ]
+  }
+}

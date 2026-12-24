@@ -4,7 +4,7 @@
   "title": "Suction drill A: the alarm with a CVP of 3",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 15,
-  "clinical_vignette": "A 72-year-old with ischaemic cardiomyopathy on a percutaneous left-sided microaxial pump at P8. The flow oscillates 3.4, 2.1, 3.2, 1.8 L/min with repeated inlet alarms and an erratic motor current; the placement signal is still aortic. Mean pressure 61, CVP 3, wedge 6, heart rate 112. Echo shows a very small left ventricle, a small right ventricle, no pericardial collection and a well-positioned device. Run this drill back to back with suction drill B.",
+  "clinical_vignette": "A 72-year-old with ischaemic cardiomyopathy on a percutaneous left-sided microaxial pump at P8. The flow oscillates 3.4, 2.1, 3.2, 1.8 L/min with repeated inlet alarms and an erratic motor current; the placement signal is still aortic. Mean pressure 61, CVP 3, wedge 6, heart rate 112. Echo shows a very small left ventricle, a small right ventricle, no pericardial collection and a well-positioned device. Run this drill back to back with drill B.",
   "learning_objectives": [
     "Read an inlet alarm with a low CVP and a low wedge as global under-filling against excessive unloading",
     "State the relationship that matters: pump demand against ventricular filling",

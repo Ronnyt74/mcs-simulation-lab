@@ -69,6 +69,7 @@ from app.scenarios.loader import (
     HeartMate3Config,
     IABPConfig,
     ImpellaConfig,
+    ImpellaRPConfig,
     PacemakerConfig,
     PatientOverrides,
     Scenario,
@@ -232,6 +233,7 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
                         deflate_offset_ms=d.iabp.deflation_offset_ms) if d.iabp else None,
         heartmate3=HeartMate3Config(speed_rpm=d.heartmate3.rpm) if d.heartmate3 else None,
         pacemaker=PacemakerConfig(**d.temporary_pacemaker.model_dump()) if d.temporary_pacemaker else None,
+        impella_rp=ImpellaRPConfig(p_level=d.impella_rp.p_level) if d.impella_rp else None,
         temporary_rvad=TemporaryVADConfig(speed_rpm=d.temporary_rvad.speed_rpm) if d.temporary_rvad else None,
         temporary_lvad=TemporaryVADConfig(speed_rpm=d.temporary_lvad.speed_rpm, inflow_site=d.temporary_lvad.inflow_site or "la",
                                           cannula="surgical") if d.temporary_lvad else None,
@@ -269,6 +271,11 @@ def initial_commands(defn: ScenarioDefinition) -> list[Command]:
         r = purge_resistance_for(d.impella.purge_pressure_mmhg)
         if r > 1.0:
             out.append(SetImpellaPurge(purge_resistance=round(r, 2)))
+    if d.impella_rp:
+        if d.impella_rp.outlet_in_rv:
+            out.append(SetImpella(device="impella_rp", position="outlet_in_rv"))
+        elif d.impella_rp.inlet_proximity > 0:
+            out.append(SetImpella(device="impella_rp", inlet_proximity=d.impella_rp.inlet_proximity))
     if d.heartmate3 and d.heartmate3.outflow_obstruction_severity > 0:
         out.append(InjectFault(fault="hm3_outflow_twist", severity=d.heartmate3.outflow_obstruction_severity))
     return out
@@ -615,6 +622,25 @@ class DefinitionRuntime:
                 if sim.impella is None:
                     raise ValueError("no microaxial pump")
                 return [SetImpella(inlet_proximity=_clamp(new(sim.impella.inlet_proximity), 0.0, 1.0))]
+            case "start_impella_rp_p_level":
+                lvl = int(_clamp(float(ch.value), 0, 9))  # type: ignore[arg-type]
+                if sim.impella_rp is not None:
+                    return [SetImpella(device="impella_rp", p_level=lvl)]
+                if sim.rvad is not None:
+                    return []  # the team already supports the RV with a surgical RVAD
+                return [InsertImpella(model="RP", p_level=lvl)]
+            case "impella_rp_p_level":
+                if sim.impella_rp is None:
+                    return []  # the team took it out before this stage
+                return [SetImpella(device="impella_rp", p_level=int(_clamp(new(sim.impella_rp.p_level), 0, 9)))]
+            case "impella_rp_position":
+                if sim.impella_rp is None:
+                    raise ValueError("no right-sided microaxial pump")
+                return [SetImpella(device="impella_rp", position=str(ch.value))]  # type: ignore[arg-type]
+            case "impella_rp_inlet_proximity":
+                if sim.impella_rp is None:
+                    raise ValueError("no right-sided microaxial pump")
+                return [SetImpella(device="impella_rp", inlet_proximity=_clamp(new(sim.impella_rp.inlet_proximity), 0.0, 1.0))]
             case "impella_thrombosis":
                 if sim.impella is None:
                     raise ValueError("no microaxial pump")

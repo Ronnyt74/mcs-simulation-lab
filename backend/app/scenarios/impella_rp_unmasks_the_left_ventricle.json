@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "scenario_id": "impella_rp_unmasks_the_left_ventricle",
+  "title": "Right-sided pump 2: it worked, and now the lungs are wet",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 30,
+  "clinical_vignette": "A 59-year-old woman developed profound right ventricular failure after cardiac surgery: mean pressure 55, CVP 24, PA 31/18, wedge 10, index 1.5, mixed venous 48%, lactate 5.2, with a massively dilated right ventricle, a small left ventricle and an ejection fraction of 30-35%. A percutaneous right-sided microaxial pump was placed and brought up to effective support. Two hours later: flow 4.0 L/min, mean 72, CVP 13, index 2.6, mixed venous 67%, lactate falling. Then the wedge climbs from 10 to 25, the oxygenation deteriorates, there is new bilateral pulmonary oedema, the left ventricle dilates and moderate functional mitral regurgitation appears. The fellow says the oedema means the pump is not working and wants more flow.",
+  "learning_objectives": [
+    "Recognise successful right-sided support that has delivered more preload than the left ventricle can handle",
+    "Read falling CVP with a rising wedge during isolated right-sided support as the bottleneck moving from right to left",
+    "Reduce right-sided flow as tolerated and arrange left-sided or biventricular support rather than raising the speed",
+    "Ask before placing an isolated right-sided device: if we restore right ventricular output, can this left ventricle accommodate it?"
+  ],
+  "synthetic_patient": {
+    "age_years": 59,
+    "sex": "F",
+    "weight_kg": 72.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 22.0,
+    "rvef_percent": 14.0,
+    "svr_dynes": 900.0,
+    "pvr_dynes": 220.0,
+    "blood_volume_ml": 6000.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.4,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.5,
+    "lung_compliance_ml_cmh2o": 35.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.22,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 3.4,
+    "baseline_hco3_meq": 20.0,
+    "hemoglobin_g_dl": 10.2,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.3,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "impella_rp": {
+      "p_level": 8,
+      "outlet_in_rv": false,
+      "inlet_proximity": 0.0
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ],
+    "active_infusions": {
+      "norepinephrine": 0.1,
+      "dobutamine": 5.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports the change since the device went in",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Since the device went in the CVP has come down from 24 to 14 and the index is up to 2.5 with mixed venous 66. But the wedge has gone from 10 to 24, her oxygen requirement is climbing and the film shows new bilateral oedema."
+      }
+    },
+    {
+      "id": "fellow_wants_more_flow",
+      "description": "The fellow reads the oedema as inadequate support",
+      "trigger_time_sec": 110.0,
+      "changes": [],
+      "callout": {
+        "role": "fellow",
+        "text": "The pulmonary oedema means the right-sided pump is not keeping up. Shall we take the flow up?"
+      }
+    },
+    {
+      "id": "more_flow_worsens",
+      "description": "More right-sided flow: more congestion behind a ventricle that cannot eject it",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "rv_support_flow > 4.2",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 200.0
+        },
+        {
+          "parameter": "structural_mr",
+          "operation": "set",
+          "value": 0.45
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "At the higher flow the wedge is 28, her saturations are worse and the oedema on the film has increased."
+      }
+    },
+    {
+      "id": "eased_and_unloaded",
+      "description": "Less right-sided flow: left-sided congestion settles",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "rv_support_flow < 3.0 or has_impella or has_lv_vent",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -200.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "The wedge has come down to 19 and her saturations are better."
+      }
+    },
+    {
+      "id": "echo_lv_dilating",
+      "description": "Echo: the left ventricle is the new problem",
+      "trigger_time_sec": 190.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the right ventricle is smaller and the septum has come back towards normal. The left ventricle is dilating, the ejection fraction looks nearer 25%, and there is new moderate functional mitral regurgitation."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "read_the_divergence",
+        "description": "Read the falling CVP with the rising wedge as the bottleneck moving to the left side",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 18.0,
+        "success_condition": "said('left ventric') or said('cannot accommodate') or said('wedge') or said('unmask') or said('bottleneck')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "reduce_right_sided_flow",
+        "description": "Reduce right-sided flow as tolerated rather than increase it",
+        "target_role": "attending",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_impella', device='impella_rp', p_level__lte=5)",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "arrange_left_sided_support",
+        "description": "Arrange left-sided unloading or biventricular support",
+        "target_role": "attending",
+        "max_latency_sec": 720.0,
+        "weight_points": 18.0,
+        "success_condition": "action('insert_impella', model='CP') or action('insert_impella', model='5.5') or action('insert_lv_vent') or action('insert_temporary_vad', config='LVAD') or action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_more_right_sided_flow",
+        "description": "Do not raise right-sided flow for the pulmonary oedema",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_impella', device='impella_rp', p_level__gte=9)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_volume",
+        "description": "Do not give volume because the CVP fell",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('administer_bolus', ml__gte=500)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Right-sided support fixed the right side, and the left side could not keep up.",
+    "presentation": "A 59-year-old woman, 72 kg, body surface area 1.8 m2, with profound right ventricular failure after cardiac surgery, now supported with a percutaneous right-sided microaxial pump.",
+    "history": [
+      "Mitral valve surgery two days ago, difficult separation from bypass",
+      "Before the device: CVP 24, wedge 10, index 1.5, mixed venous 48%, lactate 5.2",
+      "Left ventricular ejection fraction 30-35%, left ventricle small",
+      "Haemoglobin 10.2 g/dL"
+    ],
+    "support": [
+      "Percutaneous right-sided microaxial pump at effective support, flow about 4 L/min",
+      "Noradrenaline and dobutamine running, heparin running",
+      "Ventilated, FiO2 50%, PEEP 8",
+      "Arterial line, PA catheter, Foley and mediastinal drains"
+    ],
+    "situation": "Two hours after the device went in, in the cardiac ICU. The nurse, perfusion, the fellow and echo are at the bedside.",
+    "think_about": [
+      "Which filling pressure fell and which one rose?",
+      "Where is the blood the right-sided pump is delivering going?",
+      "What did the left ventricle look like before the device went in, and why did that matter?"
+    ]
+  }
+}
