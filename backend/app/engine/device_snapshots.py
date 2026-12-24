@@ -56,6 +56,12 @@ def _rv_infarct() -> MCSSimulation:
     return sim
 
 
+def _rv_infarct_sick_lungs() -> MCSSimulation:
+    sim = _rv_infarct()
+    sim.gas.params.shunt_fraction = 0.35
+    return sim
+
+
 def _ards() -> MCSSimulation:
     p = PRESETS["severe_ards"]()
     p.respiratory.shunt_fraction = 0.5
@@ -68,6 +74,7 @@ PATIENTS: dict[str, Callable[[], MCSSimulation]] = {
     "shock": _shock,
     "advanced_hf": _advanced_hf,
     "rv_infarct": _rv_infarct,
+    "rv_infarct_sick_lungs": _rv_infarct_sick_lungs,
     "ards": _ards,
 }
 
@@ -79,6 +86,17 @@ def _va(sim: MCSSimulation) -> None:
 def _va_vented(sim: MCSSimulation) -> None:
     _va(sim)
     sim.attach_impella("5.5", 6)
+
+
+def _rvad(sim: MCSSimulation) -> None:
+    sim.attach_temporary_vad("RVAD", 3000)
+
+
+def _rvad_oxygenator(sim: MCSSimulation) -> None:
+    _rvad(sim)
+    assert sim.rvad is not None
+    sim.rvad.set_oxygenator(True)
+    sim.rvad.set_sweep(2.0)
 
 
 def _right_microaxial(sim: MCSSimulation) -> None:
@@ -107,7 +125,9 @@ SETUPS: dict[str, Setup] = {
     "rv_infarct": Setup("rv_infarct", None, "No device"),
     "right_microaxial": Setup("rv_infarct", _right_microaxial, "P8"),
     "right_microaxial_weak_lv": Setup("shock", _right_microaxial, "P8"),
-    "rvad": Setup("rv_infarct", lambda s: s.attach_temporary_vad("RVAD", 3000), "3,000 RPM"),
+    "rvad": Setup("rv_infarct", _rvad, "3,000 RPM"),
+    "rvad_sick_lungs": Setup("rv_infarct_sick_lungs", _rvad, "3,000 RPM, no oxygenator"),
+    "rvad_oxygenator": Setup("rv_infarct_sick_lungs", _rvad_oxygenator, "3,000 RPM, sweep 2 L/min"),
     "ards": Setup("ards", None, "No device"),
     "vv_ecmo": Setup("ards", lambda s: s.attach_ecmo(ECMOMode.VV, 3400), "3,400 RPM, sweep 3 L/min"),
 }

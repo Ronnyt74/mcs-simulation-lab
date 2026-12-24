@@ -73,3 +73,16 @@ if __name__=='__main__':
         dacron(G,0,G.L,.72,X['graft']); 
         D=Path([pc+ax*1.0+V((1.0,0,.6)),pc+ax*2.0+V((1.4,-.3,.3)),pc+V((4.0,-.5,-3.4)),pc+V((3.0,-.5,-6))]); tube(D.seg(0,D.L),.2,X['white'])
         finish('hm',(1.9,-3,47.2),20.5,hi,dict(inflow=tip+ax*.2,pump=pc+V((0,-2,0)),graft=G.at(G.L*.55),anast=G.at(G.L-.3),drive=D.at(3.5)),[G.at(G.L*i/24) for i in range(25)])
+
+    if name=='dl': # dual-lumen RA-to-PA cannula from the right internal jugular vein
+        PL=((0,-4.5,48),(0,-1,0)); H,W,M=base(PL); X=mats(); cut(W['pulmonary_trunk'],(0,-2.9,0),(0,-1,0),M['face'])
+        for n in W:
+            if 'cava' in n or 'brachiocephalic_vein' in n: setmat(W[n],glassy('vg'+n,(.12,.22,.75),.10,.85))
+        P=Path([(2.45,-2.5,53.2),(1.9,-3.2,52.2),(1.7,-3.9,50.8),(1.6,-4.6,49.0),(1.4,-4.9,47.5),(.6,-4.9,46.4),(-.5,-4.5,46.2),(-1.6,-3.7,46.9),(-2.3,-2.9,48.4),(-2.6,-2.4,50.2),(-2.75,-2.1,52),(-2.7,-2.0,54),(-2.65,-2.2,56),(-3.0,-2.5,58.5)])
+        inn=mat('inn',(.42,.55,.92),.25,coat=.6); out=glassy('outl',(.72,.82,1),.22,.95); e=9.3 # outer sleeve ends in the right atrium
+        tube(P.seg(0,P.L),.27,inn); wire(P,.9,P.L,.265,X,X['steel'],.014,.16); holes(P,.18,.8,.27,X['hole'],.3,.07); tube([P.at(0)-P.tan(0)*.02,P.at(0)+P.tan(0)*.05],.22,X['hole'])
+        tube([P.at(e-.5+.05*i) for i in range(11)],lambda k:.28+.21*k,X['white']); tube(P.seg(e,P.L),.5,out,caps=False); wire(P,e+2.6,P.L,.5,X,X['steel'],.016,.2); holes(P,e+.25,e+2.4,.5,X['hole'],.45,.11); ringat(P,e+.02,.51,X['steel'],.08)
+        print('LEN',P.L); u=V((-.33,0,0)); L=P.L
+        A=dict(tip=P.at(.4),pv=P.at(3.3),tv=(-.4,-4.5,46.1),ports=P.at(e+1.3)+u,sleeve=P.at(L-3.2),ra=(-3,-1,48),svc=(-2.7,-3,54))
+        A.update({f'a{i:02d}':P.at(e+.9+(L-e-.9)*i/12)+u for i in range(13)}); A.update({f'b{i:02d}':P.at(L*(1-i/20)) for i in range(21)})
+        finish('dl',(1.0,-3,49.4),16.2,hi,A)

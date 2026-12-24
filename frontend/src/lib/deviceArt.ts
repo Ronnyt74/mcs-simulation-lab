@@ -105,6 +105,24 @@ export const DEVICE_ART: Record<string, DeviceArt> = {
       { from: [632, 172], via: [690, 150], to: [735, 185] },
     ],
   },
+  "dual-lumen-rvad": {
+    image: art("dual-lumen-rvad"),
+    alt: "Heart cut open from the front. One cannula comes down the superior vena cava. Its wide outer channel ends in the right atrium with side holes, and a thinner inner channel continues through the tricuspid valve, right ventricle and pulmonary valve into the pulmonary artery.",
+    detail: { image: art("dual-lumen-rvad-route"), title: "How it gets there", alt: "Body outline with one cannula entering the right side of the neck and two tubes connecting it to a pump outside the chest", caption: "In through the right internal jugular vein, then two tubes to and from the pump. The groins stay free. An oxygenator can be added." },
+    fn: "Takes blood from the right atrium and returns it to the pulmonary artery through the same cannula, so blood goes around a failing right ventricle.",
+    labels: [
+      { text: "Dual lumen", sub: "narrow channel inside a wide one", at: [276, 129], side: "left", y: 110, tone: "device" },
+      { text: "Superior vena cava", at: [232, 262], side: "left", y: 330 },
+      { text: "Blood in", sub: "side holes in the right atrium", at: [318, 645], side: "left", y: 600, tone: "flow" },
+      { text: "Tricuspid valve", at: [438, 822], side: "left", y: 860 },
+      { text: "Blood out", sub: "main pulmonary artery", at: [579, 283], side: "right", y: 130, tone: "flow" },
+      { text: "Pulmonary valve", at: [542, 443], side: "right", y: 400 },
+      { text: "Inner channel", sub: "passes through the RV", at: [530, 600], side: "right", y: 550, tone: "device" },
+    ],
+    chambers: [{ text: "RA", at: [250, 720] }, { text: "RV", at: [525, 800] }, { text: "LV", at: [735, 720] }, { text: "Aorta", at: [470, 130] }],
+    flow: flow["dual-lumen-rvad"],
+    arrows: [{ from: [268, 780], via: [272, 730], to: [310, 690] }],
+  },
   iabp: {
     image: art("iabp-deflated"),
     alt: "See-through heart and aorta. A long balloon lies in the descending aorta behind the heart, from just below the arch to just above the kidney arteries.",
@@ -146,7 +164,7 @@ export const DEVICE_ART: Record<string, DeviceArt> = {
   "temporary-vad": {
     image: art("temporary-vad"),
     alt: "Heart cut open from the front with four cannulas. Blue: right atrium to pulmonary artery. Red: left ventricle to ascending aorta.",
-    detail: { image: art("temporary-vad-route"), title: "Where the pumps are", alt: "Body outline with two pumps outside the body, one for each side of the heart", caption: "The pumps stay outside the body, one per side. This is a BiVAD placed at surgery. An RVAD or LVAD alone uses only its own pair of cannulas." },
+    detail: { image: art("temporary-vad-route"), title: "Where the pumps are", alt: "Body outline with two pumps outside the body, one for each side of the heart", caption: "The pumps stay outside the body, one per side. This is a surgical BiVAD. An RVAD can also be a single cannula from the neck (see Dual-lumen RVAD)." },
     fn: "An RVAD (blue) moves blood from the right atrium to the pulmonary artery. An LVAD (red) moves it from the left ventricle to the aorta. Together they are a BiVAD.",
     labels: [
       { text: "RVAD in", sub: "drains the right atrium", at: [310, 530], side: "left", y: 480, tone: "flow" },

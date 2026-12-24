@@ -61,6 +61,12 @@ def test_right_sided_support_fills_the_lv(data: dict[str, dict], key: str) -> No
     assert on["map"] > off["map"] and _width(on) > _width(off)
 
 
+def test_oxygenator_on_the_rvad_supports_the_lungs(data: dict[str, dict]) -> None:
+    off, on = data["rvad_sick_lungs"], data["rvad_oxygenator"]
+    assert on["sao2"] > off["sao2"] + 10 and on["paco2"] < off["paco2"] - 10
+    assert off["total_flow"] - 0.6 <= on["total_flow"] < off["total_flow"]  # the membrane adds resistance
+
+
 def test_right_sided_pump_alone_floods_a_weak_lv(data: dict[str, dict]) -> None:
     off, on = data["shock"], data["right_microaxial_weak_lv"]
     assert on["pcwp"] >= off["pcwp"] + 4
