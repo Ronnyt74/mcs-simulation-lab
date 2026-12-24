@@ -23,7 +23,14 @@ RV_FAILURE = "impella_trap_rv_failure_starves_the_pump"
 FLAT_LINE = "impella_trap_flat_line_good_perfusion"
 HEMOLYSIS = "impella_trap_hemolysis_on_support"
 TWO_PUMPS = "impella_trap_two_pumps_one_circulation"
-SERIES = (LOW_FLOW, RV_FAILURE, FLAT_LINE, HEMOLYSIS, TWO_PUMPS)
+TWO_PUMPS_ = TWO_PUMPS
+SIGNAL_NORMAL = "impella_console_signal_normal"
+TOO_DEEP = "impella_console_too_deep"
+BACKED_OUT = "impella_console_backed_out"
+SUCTION_EMPTY = "preset_impella_suction_empty_patient"
+SUCTION_RV = "preset_impella_suction_rv_failure"
+SERIES = (LOW_FLOW, RV_FAILURE, FLAT_LINE, HEMOLYSIS, TWO_PUMPS,
+          SIGNAL_NORMAL, TOO_DEEP, BACKED_OUT, SUCTION_EMPTY, SUCTION_RV)
 
 # The cases were calibrated on the app patient, who has physiological variability switched on.
 pytestmark = pytest.mark.variability
@@ -153,3 +160,81 @@ def test_two_pump_case_volume_does_not_fix_the_imbalance() -> None:
     r.run(180)
     assert r.sim.hemodynamics.cvp > before_cvp
     assert r.sim.impella is not None and r.sim.impella.flow_lpm < 3.4
+
+
+# ------------------------------------------------------------------ reading the console
+def test_correct_position_shows_an_aortic_signal_with_a_pulsatile_motor_current() -> None:
+    r = build_simulation(load_scenario(SIGNAL_NORMAL))
+    r.run(50)
+    imp, h = r.sim.impella, r.sim.hemodynamics
+    assert imp is not None
+    s = imp.status()
+    # The placement signal is the aortic trace, well below the ventricle's systolic pressure.
+    assert s.placement_signal_systolic < h.lv_peak_systolic_pressure - 5, (s.placement_signal_systolic, h.lv_peak_systolic_pressure)
+    assert s.placement_signal_diastolic >= 40, s.placement_signal_diastolic
+    assert s.motor_current_max_ma - s.motor_current_min_ma >= 60, "the motor current should pulse"
+    assert not imp.suction
+    assert 10 <= h.pulse_pressure <= 35, h.pulse_pressure
+
+
+def test_too_deep_ventricularises_the_placement_signal_and_flattens_the_motor_current() -> None:
+    r = build_simulation(load_scenario(TOO_DEEP))
+    r.run(40)
+    imp = r.sim.impella
+    assert imp is not None
+    before = imp.status()
+    assert before.motor_current_max_ma - before.motor_current_min_ma >= 40
+
+    r.run(60)  # the scripted turn displaces the catheter at t = 45 s
+    after = imp.status()
+    assert after.placement_signal_diastolic < before.placement_signal_diastolic - 10, (before, after)
+    assert after.motor_current_max_ma - after.motor_current_min_ma < 10, "pulsatility should be lost"
+
+    r.sim.apply_command(SetImpella(position="correct"))
+    r.run(40)
+    back = imp.status()
+    assert back.placement_signal_diastolic > after.placement_signal_diastolic + 10
+    assert back.motor_current_max_ma - back.motor_current_min_ma >= 40
+
+
+def test_backed_out_reads_a_high_flat_flow_while_the_patient_gets_worse() -> None:
+    r = build_simulation(load_scenario(BACKED_OUT))
+    r.run(50)
+    imp, sim = r.sim.impella, r.sim
+    assert imp is not None
+    before = imp.status()
+    map_before = sim.hemodynamics.mean_arterial_pressure
+
+    r.run(70)  # the catheter backs into the aorta at t = 60 s
+    after = imp.status()
+    assert after.flow_lpm > before.flow_lpm, "the displayed flow should read higher"
+    assert after.flow_max_lpm - after.flow_min_lpm < 0.2, "and completely steady"
+    assert after.motor_current_max_ma - after.motor_current_min_ma < 10
+    assert sim.hemodynamics.mean_arterial_pressure < map_before, "with no useful support the pressure falls"
+    assert sim.hemodynamics.pcwp > 17, "and the ventricle is no longer unloaded"
+
+
+# ------------------------------------------------------------------ the two suction drills
+def test_the_two_suction_drills_look_the_same_on_the_console_and_differ_in_filling_pressures() -> None:
+    empty = build_simulation(load_scenario(SUCTION_EMPTY))
+    rv = build_simulation(load_scenario(SUCTION_RV))
+    for r in (empty, rv):
+        r.run(50)
+        imp = r.sim.impella
+        assert imp is not None
+        assert imp.suction, "both drills should be alarming at the inlet"
+        assert imp.status().placement_signal_diastolic >= 35, "with a still-aortic placement signal"
+
+    assert empty.sim.hemodynamics.cvp <= 6
+    assert rv.sim.hemodynamics.cvp >= 18
+    assert rv.sim.hemodynamics.cvp > rv.sim.hemodynamics.pcwp
+    assert empty.sim.hemodynamics.cvp < empty.sim.hemodynamics.pcwp
+
+
+def test_suction_drill_a_settles_with_less_support_and_volume() -> None:
+    r = build_simulation(load_scenario(SUCTION_EMPTY))
+    r.run(50)
+    r.sim.apply_command(SetImpella(p_level=4))
+    r.sim.apply_command(AdministerBolus(ml=500))
+    r.run(90)
+    assert r.sim.impella is not None and not r.sim.impella.suction

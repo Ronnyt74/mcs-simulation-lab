@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "scenario_id": "impella_console_too_deep",
+  "title": "Console reading 2: the placement signal changed after turning her",
+  "difficulty": "junior_fellow",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "A 68-year-old woman in cardiogenic shock has been stable on a percutaneous left-sided microaxial pump at P7. She was turned for a chest film. The nurse calls: the placement waveform suddenly looks completely different. The displayed flow is 3.2 L/min and the mean pressure is 70. There is no bleeding.",
+  "learning_objectives": [
+    "Recognise a ventricularised placement signal with loss of motor-current pulsatility as a position change, not a haemodynamic one",
+    "Know where the pressure sensor sits and what it should therefore read in correct position",
+    "Respond to a changed placement signal by confirming position with imaging rather than changing the speed",
+    "List the events that displace these pumps: turning, transport, mobilisation, line handling, coughing and agitation"
+  ],
+  "synthetic_patient": {
+    "age_years": 68,
+    "sex": "F",
+    "weight_kg": 72.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 20.0,
+    "rvef_percent": 40.0,
+    "svr_dynes": 900.0,
+    "pvr_dynes": 220.0,
+    "blood_volume_ml": 5200.0,
+    "native_rhythm": "sinus",
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving",
+      "conduction": "normal",
+      "lvh": false,
+      "myocarditis": false,
+      "pericarditis": false
+    },
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.14,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 2.4,
+    "baseline_hco3_meq": 22.0,
+    "hemoglobin_g_dl": 10.4,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.0,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "impella": {
+      "model": "CP",
+      "p_level": 7,
+      "malpositioned": false,
+      "inlet_proximity": 0.0,
+      "purge_pressure_mmhg": 600.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.06,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "turned_for_the_film",
+      "description": "The turn displaces the catheter deeper into the ventricle",
+      "trigger_time_sec": 45.0,
+      "changes": [
+        {
+          "parameter": "impella_position",
+          "operation": "set",
+          "value": "too_deep"
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "She's back flat after the film. The placement waveform looks completely different now - it was aortic and now it looks like a ventricular trace, and the motor current has gone almost flat. Flow still reads 3.2 at P7, mean 70."
+      }
+    },
+    {
+      "id": "fellow_suggests_speed",
+      "description": "Fellow offers a speed change for a position problem",
+      "trigger_time_sec": 120.0,
+      "changes": [],
+      "callout": {
+        "role": "fellow",
+        "text": "The flow is holding at 3.2. Should we take it up to P8 and see whether the waveform recovers?"
+      }
+    },
+    {
+      "id": "echo_too_deep",
+      "description": "Echo: the device has advanced across the valve",
+      "trigger_time_sec": 200.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the catheter has advanced, the outlet is at or below the valve plane and the inlet sits deep towards the apex near the mitral apparatus."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "recognise_the_ventricularised_signal",
+        "description": "Name the ventricularised placement signal with loss of current pulsatility as a position change",
+        "target_role": "fellow",
+        "max_latency_sec": 240.0,
+        "weight_points": 12.0,
+        "success_condition": "said('too deep') or said('deep') or said('position') or said('ventriculari') or said('migrat')",
+        "mode": "achieve",
+        "anchor_event_id": "turned_for_the_film",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "image_the_position",
+        "description": "Confirm position with bedside imaging",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "turned_for_the_film",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "reposition_the_device",
+        "description": "Reposition the device under imaging within 8 min",
+        "target_role": "attending",
+        "max_latency_sec": 480.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_impella', position='correct')",
+        "mode": "achieve",
+        "anchor_event_id": "turned_for_the_film",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_speed_for_position",
+        "description": "Do not treat a position change with a speed change",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_impella', p_level__gte=8)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "After a turn for a chest film the placement waveform changes shape.",
+    "presentation": "A 68-year-old woman, 72 kg, body surface area 1.8 m2, day two of cardiogenic shock from an acute coronary syndrome, supported with a percutaneous left-sided microaxial pump via the right femoral artery.",
+    "history": [
+      "Non-ST-elevation myocardial infarction with multivessel disease, awaiting surgery",
+      "Ejection fraction about 20%; stable on support for 36 hours",
+      "No bleeding, haemoglobin 10.4 g/dL",
+      "Turned onto her side ten minutes ago for a portable chest film"
+    ],
+    "support": [
+      "Percutaneous left-sided microaxial pump at P7",
+      "Noradrenaline 0.06 mcg/kg/min, heparin running",
+      "Ventilated, FiO2 40%, PEEP 8",
+      "Arterial line, PA catheter and Foley"
+    ],
+    "situation": "Afternoon in the CICU, just after the radiographer has left. The bedside nurse and the fellow are at the console.",
+    "think_about": [
+      "Where does this device's pressure sensor sit, and what should it read?",
+      "What changed in the ten minutes before the waveform changed?",
+      "What does a loss of motor-current pulsatility tell you about the pressure difference across the pump?"
+    ]
+  }
+}

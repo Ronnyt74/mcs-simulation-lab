@@ -97,6 +97,11 @@ CASE_TAGS: dict[str, CaseTags] = {
     "postcardiotomy_vasoplegia": _T("advanced", ("Shock states & vasoactive drugs", "Post-cardiotomy"), ("IABP",)),
     # ---------------------------------------------------------------- bedside trap series
     # Ronny's tutoring series: the console looks like it is telling you what to do, and it is not.
+    "impella_console_signal_normal": _T("foundations", ("Suction & preload", "LV distension & venting")),
+    "impella_console_too_deep": _T("foundations", ("Suction & preload",)),
+    "preset_impella_suction_empty_patient": _T("foundations", ("Suction & preload",)),
+    "preset_impella_suction_rv_failure": _T("foundations", ("Suction & preload", "RV failure"), ("Temporary VAD / BiVAD",)),
+    "impella_console_backed_out": _T("advanced", ("Suction & preload",)),
     "impella_trap_low_flow_underfilled": _T("advanced", ("Suction & preload",)),
     "impella_trap_rv_failure_starves_the_pump": _T("advanced", ("Suction & preload", "RV failure"), ("Temporary VAD / BiVAD",)),
     "impella_trap_flat_line_good_perfusion": _T("advanced", ("LV distension & venting", "Weaning & recovery")),

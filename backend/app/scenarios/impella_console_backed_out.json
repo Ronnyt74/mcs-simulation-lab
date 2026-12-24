@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "scenario_id": "impella_console_backed_out",
+  "title": "Console reading 3: the flow number went up and the patient got worse",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A patient has been stable on a percutaneous left-sided microaxial pump at P6, flow 3.0 L/min, with a good pulsatile motor current. Over a few minutes the displayed flow becomes unexpectedly high and very steady, the motor-current trace goes almost flat, the pressure signal still looks aortic - and the patient becomes hypotensive. Echo has been asked for.",
+  "learning_objectives": [
+    "Recognise a high, flat displayed flow with a flat motor current as a pump whose inlet and outlet share one compartment",
+    "Explain why the flow estimate rises when the pressure difference across the pump falls",
+    "Treat a device that has backed into the aorta as providing no useful ventricular support, whatever the console reads",
+    "Confirm the diagnosis with imaging and reposition rather than raise the speed"
+  ],
+  "synthetic_patient": {
+    "age_years": 59,
+    "sex": "M",
+    "weight_kg": 88.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 100.0,
+    "lvef_percent": 15.0,
+    "rvef_percent": 40.0,
+    "svr_dynes": 1050.0,
+    "pvr_dynes": 220.0,
+    "blood_volume_ml": 5200.0,
+    "native_rhythm": "sinus",
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving",
+      "conduction": "normal",
+      "lvh": false,
+      "myocarditis": false,
+      "pericarditis": false
+    },
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.14,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 2.8,
+    "baseline_hco3_meq": 22.0,
+    "hemoglobin_g_dl": 10.5,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.0,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "impella": {
+      "model": "CP",
+      "p_level": 6,
+      "malpositioned": false,
+      "inlet_proximity": 0.0,
+      "purge_pressure_mmhg": 600.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.08,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "backs_out",
+      "description": "The catheter backs out until the inlet and outlet share the aorta",
+      "trigger_time_sec": 60.0,
+      "changes": [
+        {
+          "parameter": "impella_position",
+          "operation": "set",
+          "value": "in_aorta"
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "The flow number has gone up to 3.6 and it's completely steady - no swing at all. The motor-current trace has gone flat. The placement signal still looks aortic. His mean has come down from 63 to 56."
+      }
+    },
+    {
+      "id": "worse_without_support",
+      "description": "Without unloading the ventricle deteriorates",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "t > 150",
+      "changes": [
+        {
+          "parameter": "lvef_percent",
+          "operation": "set",
+          "value": 12.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "Mean is 52 now on the same noradrenaline, wedge is 22 and urine has dropped to 15 mL an hour."
+      }
+    },
+    {
+      "id": "resident_reassured_by_flow",
+      "description": "Someone is reassured by the flow number",
+      "trigger_time_sec": 130.0,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "The console says 3.6 litres, which is more than it was. Could the hypotension be something else - sepsis, or bleeding?"
+      }
+    },
+    {
+      "id": "echo_in_aorta",
+      "description": "Echo: the whole pump sits above the valve",
+      "trigger_time_sec": 210.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the inlet has come back above the aortic valve, so both ends of the pump sit in the aortic root. The ventricle is dilated with spontaneous contrast, and the valve is opening very little."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "distrust_the_flow_number",
+        "description": "Say that a high, flat flow with a flat motor current is not useful support",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 15.0,
+        "success_condition": "said('backed out') or said('migrat') or said('in the aorta') or said('same compartment') or said('position')",
+        "mode": "achieve",
+        "anchor_event_id": "backs_out",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "image_before_escalating",
+        "description": "Image the device before escalating anything else",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 12.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "backs_out",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "reposition_across_the_valve",
+        "description": "Reposition the device across the valve within 8 min",
+        "target_role": "attending",
+        "max_latency_sec": 480.0,
+        "weight_points": 18.0,
+        "success_condition": "action('set_impella', position='correct')",
+        "mode": "achieve",
+        "anchor_event_id": "backs_out",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_more_speed_for_a_flat_current",
+        "description": "Do not raise the speed to recover the waveform",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_impella', p_level__gte=8)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_chasing_pressure_with_pressors",
+        "description": "Do not treat the fall in pressure with escalating vasopressors alone",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_infusion', drug='norepinephrine', rate__gte=0.3)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "The displayed flow has gone up, the motor-current trace has gone flat, and the patient is more hypotensive.",
+    "presentation": "A 59-year-old man, 88 kg, body surface area 2.1 m2, day two after an anterior STEMI with severe left ventricular dysfunction, supported with a percutaneous left-sided microaxial pump placed from the right femoral artery.",
+    "history": [
+      "Anterior STEMI, LAD stented; ejection fraction about 15%",
+      "Stable on support at P6 with a flow around 3.0 L/min for 30 hours",
+      "Agitated overnight, repeatedly bending the cannulated leg",
+      "Haemoglobin 10.5 g/dL, no bleeding"
+    ],
+    "support": [
+      "Percutaneous left-sided microaxial pump at P6",
+      "Noradrenaline 0.08 mcg/kg/min, heparin running",
+      "Ventilated, FiO2 40%, PEEP 8",
+      "Arterial line, PA catheter and Foley"
+    ],
+    "situation": "Early morning in the CICU. The bedside nurse and the fellow are at the console; echo is on its way.",
+    "think_about": [
+      "What has to be true of the pressure difference across a pump for its motor current to pulse?",
+      "How is the flow number on this console produced?",
+      "If the inlet and the outlet were in the same compartment, what would the pump be doing for this patient?"
+    ]
+  }
+}

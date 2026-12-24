@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "scenario_id": "preset_impella_suction_empty_patient",
+  "title": "Suction drill A: the alarm with a CVP of 3",
+  "difficulty": "junior_fellow",
+  "estimated_duration_min": 15,
+  "clinical_vignette": "A 72-year-old with ischaemic cardiomyopathy on a percutaneous left-sided microaxial pump at P8. The flow oscillates 3.4, 2.1, 3.2, 1.8 L/min with repeated inlet alarms and an erratic motor current; the placement signal is still aortic. Mean pressure 61, CVP 3, wedge 6, heart rate 112. Echo shows a very small left ventricle, a small right ventricle, no pericardial collection and a well-positioned device. Run this drill back to back with suction drill B.",
+  "learning_objectives": [
+    "Read an inlet alarm with a low CVP and a low wedge as global under-filling against excessive unloading",
+    "State the relationship that matters: pump demand against ventricular filling",
+    "Reduce support and restore preload rather than raise the speed"
+  ],
+  "synthetic_patient": {
+    "age_years": 72,
+    "sex": "M",
+    "weight_kg": 80.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 112.0,
+    "lvef_percent": 15.0,
+    "rvef_percent": 38.0,
+    "svr_dynes": 1300.0,
+    "pvr_dynes": 170.0,
+    "blood_volume_ml": 4750.0,
+    "native_rhythm": "sinus",
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "old",
+      "conduction": "normal",
+      "lvh": false,
+      "myocarditis": false,
+      "pericarditis": false
+    },
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.14,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 3.4,
+    "baseline_hco3_meq": 21.0,
+    "hemoglobin_g_dl": 10.2,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.3,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "impella": {
+      "model": "CP",
+      "p_level": 8,
+      "malpositioned": false,
+      "inlet_proximity": 0.9,
+      "purge_pressure_mmhg": 600.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.0,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports the console and the numbers",
+      "trigger_time_sec": 25.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Flow is going 3.4, 2.1, 3.2, 1.8 with the alarm each time and the motor current is erratic. The placement signal is still aortic. Mean 61, CVP 3, wedge 6, heart rate 112."
+      }
+    },
+    {
+      "id": "someone_says_p9",
+      "description": "Someone suggests more speed",
+      "trigger_time_sec": 80.0,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "Mean is 61 and the flow keeps dropping. Shall we go to P9?"
+      }
+    },
+    {
+      "id": "worse_at_p9",
+      "description": "More speed, more inlet obstruction",
+      "trigger_time_sec": 40.0,
+      "trigger_condition": "impella_p >= 9",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "At P9 the flow drops as low as 1.2 and the alarm is nearly continuous."
+      }
+    },
+    {
+      "id": "better_when_eased",
+      "description": "Lower speed with volume: steady flow",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "impella_p <= 5",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The flow is steady now and the alarm has stopped."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "reduce_and_fill",
+        "description": "Reduce the performance level and restore preload",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 18.0,
+        "success_condition": "action('set_impella', p_level__lte=5) or action('administer_bolus', ml__gte=250)",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_global_underfilling",
+        "description": "Name global under-filling (low CVP and low wedge) as the mechanism",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "said('hypovol') or said('underfill') or said('under-fill') or said('empty') or said('preload')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "avoid_p9",
+        "description": "Do not raise the performance level",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_impella', p_level__gte=9)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Repeated inlet alarms at P8 with a well-positioned device and low filling pressures.",
+    "presentation": "A 72-year-old man, 80 kg, body surface area 1.9 m2, with ischaemic cardiomyopathy supported with a percutaneous left-sided microaxial pump for decompensated low-output failure.",
+    "history": [
+      "Ischaemic cardiomyopathy, ejection fraction about 15%",
+      "Admitted with low-output failure, diuresed hard before support went in",
+      "Haemoglobin 10.2 g/dL, no bleeding"
+    ],
+    "support": [
+      "Percutaneous left-sided microaxial pump at P8",
+      "Heparin running",
+      "Ventilated, FiO2 40%, PEEP 8",
+      "Arterial line, PA catheter and Foley"
+    ],
+    "situation": "A short drill at the bedside: nurse and fellow, echo already done.",
+    "think_about": [
+      "What are the filling pressures telling you?",
+      "What is the pump being asked to drain?"
+    ]
+  }
+}

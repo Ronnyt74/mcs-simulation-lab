@@ -213,6 +213,120 @@ TRAPS: dict[str, Trap] = {
 }
 
 
+
+# ------------------------------------------------------------------ reading the console
+REPOSITION: Pred = lambda a: a["command_type"] == "set_impella" and a["command"].get("position") == "correct"  # noqa: E731
+
+TRAPS.update({
+    "impella_console_signal_normal": Trap(
+        item_id="trap_console_signal_normal",
+        action="Recognise a normal console: aortic placement signal, separate ventricular pressure, pulsatile motor current",
+        right=lambda a: a["command_type"] in ("draw_abg", "order_lab_panel", "perform_echo"),
+        right_text="Perfusion or imaging used to confirm what the console was already saying",
+        wrong=_impella_at_least(9),
+        wrong_text="The performance level was raised for a narrow pulse pressure - the trap. Nothing on this console was abnormal, and more "
+                   "unloading only narrows the pulse pressure further",
+        missed_text="Nothing was checked: a good opportunity to confirm the reading against perfusion was missed, though no harm was done.",
+        key=(
+            "Answer key: this is what correct position and good unloading look like. The placement signal stays an aortic waveform (84/60) while "
+            "the ventricular pressure is displayed separately (96/3): during systole the ventricle generates pressure, and in diastole ventricular "
+            "pressure falls away while aortic pressure stays up. The pressure difference across the pump therefore changes through the cardiac "
+            "cycle, and that changing hydraulic load is what makes the motor current pulsatile.",
+            "The narrow arterial pulse pressure is the expected consequence of unloading a poor ventricle, not evidence of malfunction - and the "
+            "lactate (5.1 to 2.0) and the urine (55 mL an hour) say the support is adequate. The right action here is to leave the settings alone.",
+        ),
+        pearl="A pulsatile motor current with an aortic placement signal is the picture you want. Do not mistake low arterial pulsatility for a device problem.",
+        words=("position", "pulsatil", "motor current", "normal", "unload"),
+        words_text="The console findings were not read out loud - naming them is how a team learns what normal looks like.",
+    ),
+    "impella_console_too_deep": Trap(
+        item_id="trap_console_too_deep",
+        action="A ventricularised placement signal after a turn: confirm position and reposition, do not change the speed",
+        right=REPOSITION,
+        right_text="Device repositioned",
+        wrong=_impella_at_least(8),
+        wrong_text="The performance level was raised instead - the trap. A speed change does nothing about where the catheter is sitting, and a "
+                   "device that is too deep can obstruct its own inlet against the subvalvular apparatus",
+        missed_text="The device was never repositioned: the ventricularised signal and the flat motor current persisted.",
+        key=(
+            "Answer key: the pressure sensor normally sits on the aortic side of the valve, so correct position gives an aortic-looking placement "
+            "signal. If the catheter advances, the sensor and outlet move towards the ventricle and the placement signal ventricularises; at the same "
+            "time the pressure difference across the pump stops changing much through the cycle, so motor-current pulsatility is lost. That "
+            "combination - a ventricularised signal with a flat motor current - is the published picture of a device that is too deep.",
+            "The response is to confirm position (bedside echo, and the chest film for the catheter course) and reposition it, by someone trained to "
+            "do so. Suspect it whenever the signal changes after turning, transport, mobilisation, line handling, coughing or agitation.",
+        ),
+        pearl="When the placement waveform changes shape, the first question is where the device is - not what the speed should be.",
+        words=("too deep", "deep", "position", "ventriculari", "migrat", "reposition"),
+        words_text="The position was not questioned out loud, even though the waveform had changed shape after a turn.",
+    ),
+    "impella_console_backed_out": Trap(
+        item_id="trap_console_backed_out",
+        action="High, flat displayed flow with a flat motor current: the pump has backed into the aorta - reposition it",
+        right=REPOSITION,
+        right_text="Device repositioned across the valve",
+        wrong=_any(_impella_at_least(8), _infusion_at_least("norepinephrine", 0.3)),
+        wrong_text="Escalation instead of repositioning - the trap. More speed or more vasopressor cannot restore support from a pump whose inlet "
+                   "and outlet sit in the same compartment",
+        missed_text="The device was never repositioned: the ventricle went unsupported while the console displayed a reassuring flow.",
+        key=(
+            "Answer key: if the pump backs out far enough, the inlet and the outlet end up on the same side of the aortic valve. The pump then moves "
+            "blood from the aorta back into the aorta: the pressure difference across it collapses, so the motor current loses its cyclic variation "
+            "and goes flat, and the flow estimate - which is derived from motor current and speed against an assumed pressure head - reads "
+            "misleadingly high and very steady. The patient gets no ventricular unloading and no useful forward flow, which is why the pressure falls "
+            "and the wedge climbs.",
+            "A reassuring flow number does not prove useful ventricle-to-aorta flow. Confirm with echo (and the catheter course on the film) and "
+            "reposition across the valve; escalating speed or pressors treats neither the mechanism nor the patient.",
+        ),
+        pearl="Flat motor current with a high, steady flow number means the inlet and outlet are probably in the same cavity.",
+        words=("backed out", "migrat", "in the aorta", "same compartment", "same cavity", "position"),
+        words_text="Nobody named the mechanism: a flat motor current is the clue that both ends of the pump share one compartment.",
+    ),
+    "preset_impella_suction_empty_patient": Trap(
+        item_id="trap_suction_empty_patient",
+        action="Inlet alarms with a CVP of 3 and a wedge of 6: reduce support and restore preload",
+        right=_any(_impella_at_most(5), _bolus_at_least(250)),
+        right_text="Support reduced or preload restored",
+        wrong=_impella_at_least(9),
+        wrong_text="The performance level was raised - the trap. More speed means more emptying of a chamber that is already too small, so the inlet "
+                   "obstructs more often and the flow falls further",
+        missed_text="Neither support reduction nor volume was given: the alarm was left to repeat.",
+        key=(
+            "Answer key: position is fine and the placement signal is still aortic, so this is haemodynamics, not a device problem. A CVP of 3 with a "
+            "wedge of 6 and a very small ventricle on echo says the whole circulation is underfilled, and at P8 the pump's demand exceeds what the "
+            "ventricle can deliver. The chamber empties until the inlet intermittently meets wall or valve apparatus, the hydraulic load becomes "
+            "unstable, the motor current goes erratic and the flow oscillates.",
+            "Reduce the unloading to what the filling allows and correct the reason for the under-filling. Run this drill against suction drill B: the "
+            "console looks the same there and the treatment is the opposite.",
+        ),
+        pearl="Pump demand greater than ventricular filling is the mechanism. Lower the demand, raise the filling.",
+        words=("hypovol", "underfill", "under-fill", "empty", "preload", "volume"),
+        words_text="The mechanism was not named: say pump demand against ventricular filling out loud.",
+    ),
+    "preset_impella_suction_rv_failure": Trap(
+        item_id="trap_suction_rv_failure",
+        action="The same alarm with a CVP of 23: treat the right ventricle, do not fill the patient",
+        right=RV_SUPPORT,
+        right_text="Right ventricle supported",
+        wrong=_bolus_at_least(500),
+        wrong_text="Volume given with a CVP of 23 - the trap. It dilates the failing right ventricle further, worsens tricuspid regurgitation and "
+                   "pushes the septum into an already tiny left ventricle",
+        missed_text="The right ventricle was never supported: the left-sided pump was left drawing on a chamber nothing could fill.",
+        key=(
+            "Answer key: the console looks like suction drill A - oscillating flow, erratic motor current, aortic placement signal - because the final "
+            "common pathway is the same: the left ventricle is not filling. The upstream physiology is completely different. There the CVP was 3 and "
+            "the whole circulation was empty; here the CVP is 23 with a wedge of 10, so blood is piling up in front of a right ventricle that cannot "
+            "move it through the lungs: right atrium, failing right ventricle, blocked; lungs, left atrium, an empty left ventricle, pump.",
+            "Litres of fluid given because \"suction means low preload\" make this patient worse. Treat right ventricular afterload, contractility, "
+            "rate and rhythm, and add right-sided mechanical support when those are not enough; meanwhile ease the left-sided pump to what the filling "
+            "allows.",
+        ),
+        pearl="Never diagnose the patient from the waveform alone. Two opposite problems make the same console picture; the filling pressures separate them.",
+        words=("right ventric", "rv fail", "right heart", "tricuspid", "septum"),
+        words_text="The right ventricle was not named, even though the CVP/wedge split pointed straight at it.",
+    ),
+})
+
 def items(rubric_item: type) -> dict[str, list]:
     """SCENARIO_EXTRAS entries, built with rubrics.RubricItem (passed in to avoid an import cycle)."""
     return {
