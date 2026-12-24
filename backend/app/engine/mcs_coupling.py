@@ -1573,6 +1573,10 @@ class MCSSimulation:
                     if not is_rp and cmd.position == "outlet_in_rv":
                         raise ValueError("outlet_in_rv applies to the right-sided microaxial pump only")
                     imp.position = ImpellaPosition(cmd.position)
+                    if cmd.position == "correct":
+                        imp.inlet_proximity = 0.0  # repositioned under imaging: the inlet sits free again
+                if cmd.inlet_proximity is not None:
+                    imp.inlet_proximity = cmd.inlet_proximity
             case SetImpellaPurge():
                 imp = self.impella_rp if cmd.device == "impella_rp" else self.impella
                 if imp is None:
@@ -1943,6 +1947,8 @@ class MCSSimulation:
             self._airway_r_raw, self._bronchodilator_s = None, 0.0
         elif cmd.fault == "circuit_air" and self.ecmo:
             self.ecmo.air_in_circuit = s > 0
+        elif cmd.fault == "impella_thrombosis" and self.impella:
+            self.impella.thrombus = s
         elif cmd.fault == "impella_rp_migration" and self.impella_rp:
             self.impella_rp.position = ImpellaPosition.OUTLET_IN_RV if s > 0 else ImpellaPosition.CORRECT
         elif cmd.fault == "rvad_outflow_migration" and self.rvad:

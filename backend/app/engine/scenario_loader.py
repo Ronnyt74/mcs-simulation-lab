@@ -264,6 +264,8 @@ def initial_commands(defn: ScenarioDefinition) -> list[Command]:
     if d.impella:
         if d.impella.malpositioned:
             out.append(SetImpella(position="inlet_against_wall"))
+        elif d.impella.inlet_proximity > 0:
+            out.append(SetImpella(inlet_proximity=d.impella.inlet_proximity))
         r = purge_resistance_for(d.impella.purge_pressure_mmhg)
         if r > 1.0:
             out.append(SetImpellaPurge(purge_resistance=round(r, 2)))
@@ -605,6 +607,18 @@ class DefinitionRuntime:
                     raise ValueError("no ECMO")
                 r = _clamp(new(sim.ecmo.base_recirculation), 0.05, 0.35)
                 return [InjectFault(fault="vv_cannula_malposition", severity=round((r - 0.05) / 0.30, 3))]
+            case "impella_position":
+                if sim.impella is None:
+                    raise ValueError("no microaxial pump")
+                return [SetImpella(position=str(ch.value))]  # type: ignore[arg-type]
+            case "impella_inlet_proximity":
+                if sim.impella is None:
+                    raise ValueError("no microaxial pump")
+                return [SetImpella(inlet_proximity=_clamp(new(sim.impella.inlet_proximity), 0.0, 1.0))]
+            case "impella_thrombosis":
+                if sim.impella is None:
+                    raise ValueError("no microaxial pump")
+                return [InjectFault(fault="impella_thrombosis", severity=float(ch.value))]  # type: ignore[arg-type]
             case "impella_malpositioned":
                 return [SetImpella(position="inlet_against_wall" if ch.value else "correct")]
             case "impella_purge_pressure_mmhg":

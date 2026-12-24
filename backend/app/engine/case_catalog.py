@@ -95,6 +95,12 @@ CASE_TAGS: dict[str, CaseTags] = {
     "vv_recirculation_or_high_output": _T("advanced", ("Recirculation", "Oxygenation & CO2")),
     "vv_ecmo_oxygen_content_transfer_delivery": _T("advanced", ("Oxygenation & CO2",)),
     "postcardiotomy_vasoplegia": _T("advanced", ("Shock states & vasoactive drugs", "Post-cardiotomy"), ("IABP",)),
+    # ---------------------------------------------------------------- bedside trap series
+    # Ronny's tutoring series: the console looks like it is telling you what to do, and it is not.
+    "impella_trap_low_flow_underfilled": _T("advanced", ("Suction & preload",)),
+    "impella_trap_rv_failure_starves_the_pump": _T("advanced", ("Suction & preload", "RV failure"), ("Temporary VAD / BiVAD",)),
+    "impella_trap_flat_line_good_perfusion": _T("advanced", ("LV distension & venting", "Weaning & recovery")),
+    "impella_trap_hemolysis_on_support": _T("advanced", ("Pump thrombosis", "Suction & preload")),
     # ---------------------------------------------------------------- team crisis
     # Evolving cases built for the whole team: recognise, escalate, coordinate, debrief.
     "ecpella_shock": _T("team_crisis", ("LV distension & venting",), ("Microaxial pump",)),
@@ -102,6 +108,7 @@ CASE_TAGS: dict[str, CaseTags] = {
     "ecpella_stemi_lv_distension_suction": _T("team_crisis", ("LV distension & venting", "Suction & preload"), ("Microaxial pump",)),
     "va_ecmo_postcardiotomy_persistent_shock": _T("team_crisis", ("Post-cardiotomy", "Bleeding & tamponade")),
     "va_ecmo_weaning_rv_failure": _T("team_crisis", ("Weaning & recovery", "RV failure"), ("Temporary VAD / BiVAD",)),
+    "impella_trap_two_pumps_one_circulation": _T("team_crisis", ("LV distension & venting", "Suction & preload"), ("Microaxial pump",)),
     # ---------------------------------------------------------------- masterclass
     # Device strategy: the right device is often not in yet, and the choice is the test.
     "device_selection_postcardiotomy_lv_vent": _T("masterclass", ("Device selection", "LV distension & venting", "Post-cardiotomy"), ("Microaxial pump", "IABP", "LA-FA VAD")),

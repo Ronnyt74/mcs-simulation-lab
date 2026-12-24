@@ -325,6 +325,7 @@ class LabEngine:
                 self._suction_s += dt
                 gen += 12.0
             gen += 0.05 * max(0, sim.impella.p_level - 6)
+            gen += 9.0 * sim.impella.thrombus  # shear across a thrombosed rotor
         if sim.ecmo is not None and sim.ecmo.flow_lpm > 0.2 and sim.ecmo.mean_inlet < -80.0:
             gen += 0.15 * (-80.0 - sim.ecmo.mean_inlet)
         if sim.hm3 is not None:

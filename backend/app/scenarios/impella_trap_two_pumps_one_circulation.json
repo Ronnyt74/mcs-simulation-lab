@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "scenario_id": "impella_trap_two_pumps_one_circulation",
+  "title": "Trap 5: two pumps, one circulation - which one comes down?",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 30,
+  "clinical_vignette": "Handoff: 52-year-old man, day three after an anterior STEMI with profound cardiogenic shock. He is on peripheral VA-ECMO at about 5 litres with a percutaneous left-sided microaxial pump at P7 venting the ventricle. Lactate has come from 8 down to 1.6, mixed venous is 75, urine 75 mL an hour, oxygenation is fine. Mean pressure 76 with a pulse pressure of 7, CVP 9, wedge 8. The pump has started alarming and the flow reading swings. The nurse has already given 500 mL, which helped for a while.",
+  "learning_objectives": [
+    "Treat two pumps on one circulation as a single system: both draw on the same venous return",
+    "Recognise that high extracorporeal drainage reduces transpulmonary flow, so the ventricle the left-sided pump has to empty is barely filled",
+    "Ask which pump this patient can afford to turn down, using perfusion (mean pressure, mixed venous, lactate, urine) rather than a rule",
+    "Recognise that repeated fluid boluses feed both pumps briefly without correcting the device-device balance",
+    "Re-balance support to the flow the patient needs and the unloading the ventricle needs, instead of maximising either"
+  ],
+  "synthetic_patient": {
+    "age_years": 52,
+    "sex": "M",
+    "weight_kg": 88.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 88.0,
+    "lvef_percent": 10.0,
+    "rvef_percent": 35.0,
+    "svr_dynes": 680.0,
+    "pvr_dynes": 200.0,
+    "blood_volume_ml": 4800.0,
+    "native_rhythm": "sinus",
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving",
+      "conduction": "normal",
+      "lvh": false,
+      "myocarditis": false,
+      "pericarditis": false
+    },
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 2.4,
+    "lung_compliance_ml_cmh2o": 40.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.18,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 1.6,
+    "baseline_hco3_meq": 23.0,
+    "hemoglobin_g_dl": 10.2,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.0,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "va_ecmo": {
+      "rpm": 4100.0,
+      "sweep_gas_lpm": 3.0,
+      "fdo2": 0.8,
+      "oxygenator_rated_flow_lpm": 7.0,
+      "cannulation_site": "femoral"
+    },
+    "impella": {
+      "model": "CP",
+      "p_level": 7,
+      "malpositioned": false,
+      "inlet_proximity": 0.85,
+      "purge_pressure_mmhg": 600.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.04,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 14.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "perfusion_reports",
+      "description": "Perfusion reports both consoles",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Circuit is at 4,100 rpm, a bit over 5 litres, sweep 3 and FdO2 80%. The left-sided pump is at P7 and its flow is going 2.8, 2.1, 2.7 with the alarm each time."
+      }
+    },
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports the perfusion numbers and the fluid already given",
+      "trigger_time_sec": 70.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 76, pulse pressure 7, CVP 9, wedge 8. Mixed venous 75, lactate 1.6, urine 75 an hour. I gave 500 mL for the alarms and it settled for about ten minutes, then came back."
+      }
+    },
+    {
+      "id": "nurse_asks_more_fluid",
+      "description": "The team is about to keep giving volume",
+      "trigger_time_sec": 130.0,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "The last bolus helped for a while. Should we give another litre?"
+      }
+    },
+    {
+      "id": "ecmo_down_fixes_it",
+      "description": "Lower extracorporeal flow: transpulmonary flow and left-sided filling return, the alarms stop",
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "ecmo_rpm <= 3400",
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "I'm at 3,300 rpm, about 3.4 litres. The left-sided pump has come up to 3.0 and steadied, and the alarm has stopped."
+      }
+    },
+    {
+      "id": "perfusion_held_after_wean",
+      "description": "Perfusion still adequate at the lower circuit flow",
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "ecmo_rpm <= 3400 and t > 240",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Mean is 71, mixed venous 70, urine still 70 an hour, lactate 1.5."
+      }
+    },
+    {
+      "id": "pump_down_also_stops_it",
+      "description": "Lowering the left-sided pump also stops the alarms, at the cost of less unloading",
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "impella_p <= 4",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The alarm has stopped at the lower setting. Wedge has come up from 8 to 14 and the pulse pressure is still 7."
+      }
+    },
+    {
+      "id": "more_fluid_little_help",
+      "description": "More volume: filling pressures rise, the alarms come back",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "cvp > 13 and impella_suction",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "CVP is 14 after that bolus and the wedge is 11, but the pump is swinging and alarming again."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "rebalance_the_two_pumps",
+        "description": "Re-balance the two pumps: bring circuit flow down (or ease the left-sided pump) rather than adding volume",
+        "target_role": "attending",
+        "max_latency_sec": 420.0,
+        "weight_points": 18.0,
+        "success_condition": "action('set_ecmo', rpm__lte=3400) or action('set_impella', p_level__lte=5)",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "prefer_the_circuit_in_this_patient",
+        "description": "With perfusion this good, take the extracorporeal flow down first and keep the ventricle unloaded",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_ecmo', rpm__lte=3600)",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "check_perfusion_after_the_change",
+        "description": "Confirm perfusion is preserved after the change (gas, mixed venous or flow study)",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('abg') or diagnostic('labs') or action('order_lab_panel', panel='vbg') or action('order_lab_panel', panel='cardiac_output_study')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "echo_before_more_fluid",
+        "description": "Image before giving more volume: chamber sizes, pump position, right ventricle",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 8.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "avoid_repeated_boluses",
+        "description": "Do not keep filling the circulation to feed two pumps",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('administer_bolus', ml__gte=500) and cvp > 12",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_maximising_both",
+        "description": "Do not raise either pump: neither flow is limited by speed",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_impella', p_level__gte=9) or action('set_ecmo', rpm__gte=4500)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "On two pumps and recovering well, the left-sided pump starts alarming and fluid only helps briefly.",
+    "presentation": "A 52-year-old man, 88 kg, body surface area 2.1 m2, day three after a large anterior STEMI with profound cardiogenic shock. He is supported with peripheral VA-ECMO and a percutaneous left-sided microaxial pump venting the left ventricle.",
+    "history": [
+      "Anterior STEMI, LAD stented on day one; cardiac arrest in the catheter laboratory",
+      "Ejection fraction about 10%, right ventricle has recovered on support",
+      "Lactate 8.0 on day one, 1.6 today; pressors nearly off",
+      "Haemoglobin 10.2 g/dL, oxygenation satisfactory"
+    ],
+    "support": [
+      "Peripheral VA-ECMO, femoral drainage and femoral return, about 5 L/min, sweep 3",
+      "Percutaneous left-sided microaxial pump at P7",
+      "Noradrenaline 0.04 mcg/kg/min, heparin running",
+      "Ventilated, FiO2 40%, PEEP 8; arterial line, PA catheter and Foley"
+    ],
+    "situation": "Afternoon in the CICU. Perfusion, the bedside nurse and the fellow are at the bedside; 500 mL of crystalloid has already been given for the alarms.",
+    "think_about": [
+      "Where does each pump take its blood from, and where does it put it?",
+      "What has to pass through the lungs before the left-sided pump can pump anything?",
+      "Which pump can this patient afford to turn down right now, and how would you know?"
+    ]
+  }
+}

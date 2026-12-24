@@ -1756,3 +1756,8 @@ SCENARIO_EXTRAS: dict[str, list[RubricItem]] = {
 from app.ai.masterclass import items as _masterclass_items  # noqa: E402
 
 SCENARIO_EXTRAS.update(_masterclass_items(RubricItem))
+
+# Bedside trap series: answer key + pearl per case (app/ai/impella_traps.py).
+from app.ai.impella_traps import items as _trap_items  # noqa: E402
+
+SCENARIO_EXTRAS.update(_trap_items(RubricItem))

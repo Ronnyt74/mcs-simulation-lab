@@ -16,12 +16,17 @@ filling (hypovolaemia, tamponade, over-pumping) and the placement signal shows P
   the cause is corrected (lower P-level, volume/inotropes, reposition).
 * Motor current rises with flow, so it tracks the dP pulsatility of a contracting
   LV and flattens when the LV is failing or fully unloaded.
+* Thrombus on the rotor / in the blood path: the motor works against more mechanical
+  resistance, so motor current climbs above what this speed and flow should need and becomes
+  less smooth, delivered flow falls, and shear rises (haemolysis). Nothing on the console
+  names it: the clue is the motor-current trend with no suction and a normal position.
 * Purge: the controller adjusts purge flow (2-30 mL/hr) to hold purge pressure;
   occlusion pushes pressure above 1100 mmHg with escalating alarms.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -72,6 +77,13 @@ SPECS: dict[ImpellaModel, ImpellaSpec] = {
 }
 
 SUCTION_OBSTRUCTION_THRESHOLD = 0.7
+#: Thrombus burden 1 multiplies the pump's hydraulic resistance by this much (flow falls at the same speed).
+THROMBUS_R_GAIN = 1.8
+#: Extra motor current (mA) the rotor draws at full thrombus burden, and the size of its roughness.
+THROMBUS_CURRENT_MA = 520.0
+THROMBUS_ROUGHNESS_MA = 140.0
+#: Mean motor current above the expected value (mA) at which the controller flags it.
+CURRENT_HIGH_MA = 100.0
 PURGE_VISCOSITY = {5: 0.8, 10: 0.9, 20: 1.0}  # relative to D20
 PURGE_BLOCKED_RESISTANCE = 20.0
 
@@ -84,6 +96,15 @@ class Impella:
         self.p_level = 0
         self.set_p_level(p_level)
         self.position = ImpellaPosition.CORRECT
+        #: How close the inlet sits to the ventricular wall / subvalvular apparatus, 0-1. 0 = free in the
+        #: cavity (only a nearly empty chamber obstructs it), 1 = abutting the septum or papillary muscle
+        #: (the wall is drawn on as soon as the chamber empties at all). Position ``inlet_against_wall``
+        #: forces 1: in between, the inlet runs dry only when pump demand outruns chamber filling.
+        self.inlet_proximity = 0.0
+        #: Thrombus on the rotor / in the blood path, 0-1 (instructor or scripted fault).
+        self.thrombus = 0.0
+        self.motor_current_excess = 0.0  # mean mA above what this speed and flow should need
+        self._phase = 0.0
         # Purge system
         self.purge_resistance = 1.0  # 1 = normal; rises with occlusion/kinking
         self.purge_leak = False
@@ -95,6 +116,7 @@ class Impella:
         self.flow = 0.0
         self.inlet_patency = 1.0
         self.motor_current = 0.0
+        self.current_excess_instant = 0.0
         self.placement_signal = 0.0
         # Beat stats
         self.mean_flow = 0.0
@@ -115,6 +137,7 @@ class Impella:
         self._i = 0.0
         self._imin = float("inf")
         self._imax = float("-inf")
+        self._iex = 0.0
         self._psmin = float("inf")
         self._psmax = float("-inf")
         self._obstructed_t = 0.0
@@ -157,15 +180,17 @@ class Impella:
             dp = 0.0  # inlet and outlet both in the aorta
         else:
             dp = p_ao - p_lv
-        q_hq = (head - dp) / spec.slope
+        slope = spec.slope * (1.0 + THROMBUS_R_GAIN * self.thrombus)
+        q_hq = (head - dp) / slope
 
         # Inlet obstruction (suction) when the LV cavity collapses around the inlet.
         collapse_volume = lv_v0 + 10.0
-        if self.position is ImpellaPosition.INLET_AGAINST_WALL:
-            # Inlet abuts septum/papillary muscle: the wall is drawn onto the inlet as soon as
-            # the cavity shrinks below most of its end-diastolic size (worse at high RPM).
+        proximity = 1.0 if self.position is ImpellaPosition.INLET_AGAINST_WALL else self.inlet_proximity
+        if proximity > 0.0:
+            # The nearer the inlet sits to the wall or subvalvular apparatus, the fuller the chamber
+            # has to stay for it to keep a free column of blood around it (and the worse at high RPM).
             rpm_frac = self.rpm / spec.rpm_by_p_level[-1]
-            collapse_volume = max(collapse_volume, lv_v0 + (0.95 * rpm_frac) * (self._edv_prev - lv_v0))
+            collapse_volume = max(collapse_volume, lv_v0 + (0.95 * proximity * rpm_frac) * (self._edv_prev - lv_v0))
         self._vmax = max(self._vmax, lv_volume)
         patency = 1.0
         if self.position in (ImpellaPosition.CORRECT, ImpellaPosition.INLET_AGAINST_WALL) and q_hq > 0.0:
@@ -173,10 +198,17 @@ class Impella:
             patency = 1.0 if x >= 1.0 else (0.0 if x <= 0.0 else x * x * (3.0 - 2.0 * x))
         q = q_hq * patency if q_hq > 0.0 else q_hq
 
-        # Motor current: baseline load + flow-dependent term; inlet obstruction produces spikes.
+        # Motor current: baseline load + flow-dependent term; inlet obstruction produces spikes, and
+        # thrombus on the rotor adds mechanical load that climbs above the expected value and runs rough.
         rpm_frac = self.rpm / spec.rpm_by_p_level[-1]
         spike = min(400.0, 8.0 * abs(patency - self.inlet_patency) / max(dt, 1e-6))
-        current = 0.0 if self.rpm == 0 else 250.0 + 200.0 * rpm_frac + 5.0 * max(q, 0.0) * rpm_frac + spike
+        excess = 0.0
+        if self.thrombus > 0.0 and self.rpm > 0:
+            self._phase += dt
+            rough = math.sin(2.0 * math.pi * self._phase / 1.7) * math.sin(2.0 * math.pi * self._phase / 0.43)
+            excess = rpm_frac * self.thrombus * (THROMBUS_CURRENT_MA + THROMBUS_ROUGHNESS_MA * rough)
+        current = 0.0 if self.rpm == 0 else 250.0 + 200.0 * rpm_frac + 5.0 * max(q, 0.0) * rpm_frac + spike + excess
+        self.current_excess_instant = excess
         self.inlet_patency = patency
         self.flow = q
         self.motor_current = current
@@ -194,6 +226,7 @@ class Impella:
         self._qmax = max(self._qmax, self.flow)
         self._imin = min(self._imin, self.motor_current)
         self._imax = max(self._imax, self.motor_current)
+        self._iex += dt * self.current_excess_instant
         self._psmin = min(self._psmin, self.placement_signal)
         self._psmax = max(self._psmax, self.placement_signal)
         if self.inlet_patency < SUCTION_OBSTRUCTION_THRESHOLD:
@@ -209,6 +242,7 @@ class Impella:
             self.max_current = self._imax
             self.placement_sys = self._psmax
             self.placement_dia = self._psmin
+            self.motor_current_excess = self._iex / self._t
             self.suction = self._obstructed_t / self._t > 0.05
             self._edv_prev = self._vmax
         self._update_purge(beat_s)
@@ -246,6 +280,10 @@ class Impella:
         out: list[Alarm] = []
         if self.suction:
             out.append(Alarm(code=f"{self.tag}.suction", message="Suction.", priority=AlarmPriority.HIGH, source=self.tag))
+        if self.motor_current_excess > CURRENT_HIGH_MA:
+            out.append(Alarm(code=f"{self.tag}.motor_current_high",
+                             message=f"Motor current high for this speed ({self.mean_current:.0f} mA mean, {self.min_current:.0f}-{self.max_current:.0f} mA).",
+                             priority=AlarmPriority.MEDIUM, source=self.tag))
         if self.position in (ImpellaPosition.TOO_DEEP, ImpellaPosition.IN_AORTA, ImpellaPosition.OUTLET_IN_RV):
             out.append(Alarm(code=f"{self.tag}.position", message=f"{self.label} position alarm.", priority=AlarmPriority.HIGH, source=self.tag))
         if self.p_level == 0:

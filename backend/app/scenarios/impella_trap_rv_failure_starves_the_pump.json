@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "scenario_id": "impella_trap_rv_failure_starves_the_pump",
+  "title": "Trap 2: the pump keeps alarming - is the patient empty, or is the left ventricle empty?",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "Handoff: 71-year-old man, six hours after an inferior STEMI with right ventricular involvement. A percutaneous left-sided microaxial pump went in for severe left ventricular dysfunction and he was better for a while. Since then the flow reading has been swinging, the console alarms every few minutes, noradrenaline is at 0.14 and the urine has dropped to 15 mL an hour. Mean pressure is in the low 60s, CVP 22, wedge 11.",
+  "learning_objectives": [
+    "Separate total intravascular volume from left ventricular filling: the pump's preload is what gets through the right heart and the lungs",
+    "Read a CVP of 22 with a wedge of 11 as a right-sided transport problem, not as proof of adequate pump preload",
+    "Recognise that fluid given into a dilated, failing right ventricle can worsen tricuspid regurgitation, septal shift and left ventricular filling",
+    "Treat the right ventricle (afterload, inotropy, rate and rhythm, right-sided support) and bring left-sided support down to what the filling allows"
+  ],
+  "synthetic_patient": {
+    "age_years": 71,
+    "sex": "M",
+    "weight_kg": 84.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 104.0,
+    "lvef_percent": 20.0,
+    "rvef_percent": 10.0,
+    "svr_dynes": 1020.0,
+    "pvr_dynes": 520.0,
+    "blood_volume_ml": 6100.0,
+    "native_rhythm": "sinus",
+    "ecg": {
+      "infarct_territory": "inferior",
+      "infarct_stage": "evolving",
+      "conduction": "normal",
+      "lvh": false,
+      "myocarditis": false,
+      "pericarditis": false
+    },
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 2.2,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.16,
+    "vent_fio2": 0.45,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 4.0,
+    "baseline_hco3_meq": 19.0,
+    "hemoglobin_g_dl": 10.8,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.45,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "impella": {
+      "model": "CP",
+      "p_level": 6,
+      "malpositioned": false,
+      "inlet_proximity": 0.85,
+      "purge_pressure_mmhg": 600.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.14,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports the console and the filling pressures",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Flow on the pump is going 2.8, then 1.9, then 2.6, and the console alarms with it. Mean 63, CVP 22, PA 38 over 24, wedge 11. She's made 15 mL this hour."
+      }
+    },
+    {
+      "id": "fluid_reflex",
+      "description": "Someone offers a litre of saline for the pump's preload",
+      "trigger_time_sec": 100.0,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "The pump needs preload and the wedge is only 11. Shall I run in a litre of saline?"
+      }
+    },
+    {
+      "id": "fluid_makes_it_worse",
+      "description": "Volume into a failing right ventricle: more dilation, more tricuspid regurgitation, worse left-sided filling",
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "cvp > 25",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 10.0
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "percent",
+          "value": 10.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "CVP is up to 26 since the fluid and the wedge has barely moved. Flow on the pump is still swinging and the alarm hasn't stopped."
+      }
+    },
+    {
+      "id": "rv_support_helps",
+      "description": "Right-sided support or inotropy restores transpulmonary flow, so the left ventricle fills",
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "rv_support_flow > 1.0",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 16.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "CVP has come down to 16 and the wedge is 13. Flow on the pump is steady now, between 2.6 and 2.9."
+      }
+    },
+    {
+      "id": "echo_right_heart",
+      "description": "Echo: dilated, poorly contracting right ventricle with a leftward septum",
+      "trigger_time_sec": 150.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the right ventricle is dilated and barely moving with significant tricuspid regurgitation, the septum is pushed towards the left, and the left ventricle is small. The pump looks well positioned."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_the_right_ventricle",
+        "description": "Name the right ventricle as the reason the pump has no preload (CVP 22 against a wedge of 11)",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "said('right ventric') or said('rv fail') or said('rv is') or said('rv has') or said('right heart')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "support_the_right_ventricle",
+        "description": "Support the right ventricle: inotrope, pulmonary vasodilator or right-sided support within 6 min",
+        "target_role": "attending",
+        "max_latency_sec": 360.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_infusion', drug='dobutamine', rate__gte=2.5) or action('set_infusion', drug='milrinone') or action('set_infusion', drug='inhaled_nitric_oxide', rate__gte=5) or action('insert_impella', model='RP') or action('insert_temporary_vad', config='RVAD')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "ease_the_left_sided_pump",
+        "description": "Bring the left-sided pump down enough to stop the inlet alarm while the right ventricle is treated",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_impella', p_level__lte=5)",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "echo_before_fluid",
+        "description": "Image the right ventricle rather than treating the alarm with volume",
+        "target_role": "fellow",
+        "max_latency_sec": 240.0,
+        "weight_points": 8.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "avoid_litre_of_fluid",
+        "description": "Do not give large-volume fluid to a congested, failing right ventricle (CVP already 22)",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('administer_bolus', ml__gte=500) and cvp > 20",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_speeding_the_pump_up",
+        "description": "Do not raise the performance level when the left ventricle cannot be filled",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_impella', p_level__gte=8)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Six hours after a right-sided infarct the left-sided pump keeps alarming and the flow swings.",
+    "presentation": "A 71-year-old man, 84 kg, body surface area 2.0 m2, six hours after an inferior STEMI with right ventricular involvement treated with PCI to the right coronary artery. A percutaneous left-sided microaxial pump was placed for severe left ventricular dysfunction and cardiogenic shock.",
+    "history": [
+      "Inferior STEMI with right ventricular involvement, right coronary artery stented six hours ago",
+      "Left ventricular ejection fraction about 20%, right ventricle was already impaired in the catheter laboratory",
+      "No bleeding; 1.5 litres of crystalloid given during the procedure",
+      "Haemoglobin 10.8 g/dL"
+    ],
+    "support": [
+      "Percutaneous left-sided microaxial pump at P6",
+      "Noradrenaline 0.14 mcg/kg/min, heparin running",
+      "Ventilated, FiO2 45%, PEEP 8",
+      "Arterial line (right radial), PA catheter and Foley"
+    ],
+    "situation": "Evening in the CICU. The bedside nurse, perfusion and the fellow are in the room; echo is at the bedside.",
+    "think_about": [
+      "What has to happen to a litre of saline before it can reach this pump's inlet?",
+      "Which number tells you where blood is piling up?",
+      "What does the septum do to the left ventricle when the right ventricle dilates?"
+    ]
+  }
+}
