@@ -94,6 +94,7 @@ CASE_TAGS: dict[str, CaseTags] = {
     "vv_drainage_chatter_volume_vs_abdomen": _T("advanced", ("Suction & preload", "Oxygenator & circuit")),
     "vv_recirculation_or_high_output": _T("advanced", ("Recirculation", "Oxygenation & CO2")),
     "vv_ecmo_oxygen_content_transfer_delivery": _T("advanced", ("Oxygenation & CO2",)),
+    "surgical_microaxial_day_six": _T("advanced", ("Suction & preload", "Bleeding & tamponade")),
     "postcardiotomy_vasoplegia": _T("advanced", ("Shock states & vasoactive drugs", "Post-cardiotomy"), ("IABP",)),
     # ---------------------------------------------------------------- bedside trap series
     # Ronny's tutoring series: the console looks like it is telling you what to do, and it is not.

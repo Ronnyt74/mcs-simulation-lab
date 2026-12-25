@@ -105,8 +105,8 @@ export default function DeviceFigure({ name, comparisons, numbers }: { name: str
             <thead className="text-xs text-white/50">
               <tr>
                 <th className="pb-1 text-left font-normal"><span className="sr-only">Measurement</span></th>
-                <th className="pb-1 text-right font-normal">Before</th>
-                <th className="pb-1 text-right font-normal">After</th>
+                <th className="pb-1 pl-3 text-right align-bottom font-normal">{c.beforeLabel}</th>
+                <th className="pb-1 pl-3 text-right align-bottom font-normal">{c.afterLabel}</th>
               </tr>
             </thead>
             <tbody className="tabular-nums">

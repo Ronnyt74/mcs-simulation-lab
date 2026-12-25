@@ -1,0 +1,324 @@
+{
+  "schema_version": 1,
+  "scenario_id": "surgical_microaxial_day_six",
+  "title": "Surgical microaxial pump, day 6: waiting for a heart",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "Handoff: 54-year-old man, 82 kilos, dilated cardiomyopathy, listed for transplant. Day 6 on a surgical left-sided microaxial pump through a graft on the right axillary artery, running at P7. He is extubated, eating, off pressors, and the arterial line is close to flat. Heparin is running. He has just walked the hallway for the first time with physical therapy and is back in his chair.",
+  "learning_objectives": [
+    "Recognise normal on a full-support surgical pump: a nearly flat arterial line with good MAP, lactate and urine is not a problem to fix",
+    "Know what is specific to this pump: axillary graft access, no pigtail, an inlet about 5 cm below the aortic valve, and a patient who can walk",
+    "Work a suction alarm from the filling pressures: unchanged CVP and wedge after movement point to inlet position, falling CVP and wedge point to an empty heart",
+    "Image before repositioning, and do not answer a suction alarm by raising the P-level",
+    "Look for bleeding at the axillary graft in an anticoagulated patient, hold heparin, transfuse, lower the P-level and call the surgeon"
+  ],
+  "case_summary": {
+    "one_liner": "Day 6 on a surgical left-sided microaxial pump, listed for transplant, just back from a first walk.",
+    "presentation": "A 54-year-old man, 82 kg, body surface area 2.0 m2, with dilated cardiomyopathy admitted in cardiogenic shock. Six days ago the surgeons placed a left-sided microaxial pump through a graft on the right axillary artery. He came off the ventilator and off pressors, and he is listed for heart transplant.",
+    "history": [
+      "Dilated cardiomyopathy, LVEF about 12%, right ventricle mildly reduced",
+      "Listed for transplant, waiting in the CICU",
+      "Haemoglobin 10.6 g/dL this morning, lactate 1.1 mmol/L",
+      "Creatinine back to 1.2 mg/dL, urine about 80 mL an hour"
+    ],
+    "support": [
+      "Surgical left-sided microaxial pump at P7, right axillary artery graft",
+      "Heparin infusion 12 units/kg/hr",
+      "Room air to 2 L nasal cannula, no pressors or inotropes",
+      "Arterial line (left radial), PA catheter"
+    ],
+    "situation": "Late morning in the CICU. He is sitting in the chair after walking the hallway for the first time. The bedside nurse and perfusion are in the room, and echo and X-ray can come to the bedside.",
+    "think_about": [
+      "What would you expect the arterial line to look like on this much support?",
+      "What is different about a pump that comes from the shoulder instead of the groin?",
+      "Which bedside numbers tell you how full the left ventricle is?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 54,
+    "sex": "M",
+    "weight_kg": 82.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 88.0,
+    "lvef_percent": 12.0,
+    "rvef_percent": 38.0,
+    "svr_dynes": 1050.0,
+    "pvr_dynes": 170.0,
+    "blood_volume_ml": 5700.0,
+    "native_rhythm": "sinus",
+    "lung_compliance_ml_cmh2o": 55.0,
+    "shunt_fraction": 0.06,
+    "vent_fio2": 0.28,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 1.1,
+    "baseline_hco3_meq": 24.0,
+    "hemoglobin_g_dl": 10.6,
+    "platelets_k_ul": 170.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.1
+  },
+  "initial_devices": {
+    "impella": {
+      "model": "5.5",
+      "p_level": 7
+    },
+    "active_infusions": {
+      "heparin": 12.0
+    }
+  },
+  "events": [
+    {
+      "id": "flat_line_question",
+      "description": "Resident questions the flat arterial line: expected on full support",
+      "trigger_time_sec": 45,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "His arterial line is almost flat and the cuff won't read. Is that the pump failing? I could turn it up to P9."
+      }
+    },
+    {
+      "id": "after_the_walk",
+      "description": "The pump shifted during the walk: the inlet now lies against the ventricular wall",
+      "trigger_time_sec": 120,
+      "changes": [
+        {
+          "parameter": "impella_malpositioned",
+          "operation": "set",
+          "value": true
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "He's back in the chair and the pump is alarming suction. The flow number is jumping around. He feels fine. The walk went well, he pushed the walker with both arms."
+      }
+    },
+    {
+      "id": "volume_reflex",
+      "description": "Fellow offers fluid for the suction alarm",
+      "trigger_time_sec": 195,
+      "changes": [],
+      "callout": {
+        "role": "fellow",
+        "text": "Suction means he's dry, right? I can give him a litre."
+      }
+    },
+    {
+      "id": "attending_echo",
+      "description": "Echo describes the inlet against the wall, if the position has not been corrected",
+      "trigger_time_sec": 270,
+      "changes": [],
+      "trigger_condition": "impella_suction",
+      "callout": {
+        "role": "attending",
+        "text": "Echo is up. The left ventricle is still big. The inlet is pointing into the septum, and it sits deeper than on yesterday's study."
+      }
+    },
+    {
+      "id": "three_hours_later",
+      "description": "Time jump. Position has been corrected. Slow bleeding at the axillary graft on heparin",
+      "trigger_time_sec": 540,
+      "changes": [
+        {
+          "parameter": "impella_malpositioned",
+          "operation": "set",
+          "value": false
+        },
+        {
+          "parameter": "impella_p_level",
+          "operation": "set",
+          "value": 7
+        },
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -1300.0
+        },
+        {
+          "parameter": "hemoglobin_g_dl",
+          "operation": "add",
+          "value": -2.4
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "set",
+          "value": 112
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 2.4
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "It's three hours later, he's back in bed. Surgery secured the pump after the walk and it was quiet until now. The suction alarm is back. Heart rate is 112, and he says he feels lightheaded."
+      }
+    },
+    {
+      "id": "resident_reposition",
+      "description": "Resident assumes the position problem has returned",
+      "trigger_time_sec": 610,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "Same alarm as this morning. It must have moved again. Should we just pull it back a little?"
+      }
+    },
+    {
+      "id": "shoulder_report",
+      "description": "Nurse describes the axillary site",
+      "trigger_time_sec": 660,
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -50.0
+        },
+        {
+          "parameter": "hemoglobin_g_dl",
+          "operation": "add",
+          "value": -0.6
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "His right shoulder is sore, and the skin above and below the incision is tight and purple. The dressing was flat this morning. His right hand is warm with a pulse on Doppler."
+      }
+    },
+    {
+      "id": "still_bleeding",
+      "description": "Bleeding continues while heparin runs",
+      "trigger_time_sec": 840,
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -100.0
+        },
+        {
+          "parameter": "hemoglobin_g_dl",
+          "operation": "add",
+          "value": -0.7
+        }
+      ],
+      "trigger_condition": "hgb < 9 and impella_suction",
+      "callout": {
+        "role": "nurse",
+        "text": "The swelling has reached his collarbone. The pump is still alarming, and he's getting paler."
+      }
+    },
+    {
+      "id": "surgeon_arrives",
+      "description": "Surgeon arrives for the axillary site",
+      "trigger_time_sec": 1020,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Surgery is at the bedside. The inlet is still in good position on echo. We're taking him to the operating room to open the axillary site."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "image_the_position",
+        "description": "Echo or chest X-ray within 4 min of the alarm after the walk, before moving the pump",
+        "target_role": "fellow",
+        "max_latency_sec": 240,
+        "weight_points": 10,
+        "success_condition": "diagnostic('tee') or diagnostic('cxr')",
+        "mode": "achieve",
+        "anchor_event_id": "after_the_walk",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "reposition_the_pump",
+        "description": "Free the inlet: reposition the pump under imaging within 6 min of the alarm after the walk",
+        "target_role": "attending",
+        "max_latency_sec": 360,
+        "weight_points": 12,
+        "success_condition": "action('set_impella', position='correct')",
+        "mode": "achieve",
+        "anchor_event_id": "after_the_walk",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_fluid_for_position",
+        "description": "Do not give a large bolus for the first alarm: the ventricle was full",
+        "target_role": "nurse",
+        "max_latency_sec": 540,
+        "weight_points": 8,
+        "success_condition": "action('administer_bolus', ml__gte=500) and t < 540",
+        "mode": "avoid",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "check_the_haemoglobin",
+        "description": "Send a blood count within 4 min of the second alarm",
+        "target_role": "fellow",
+        "max_latency_sec": 240,
+        "weight_points": 8,
+        "success_condition": "action('order_lab_panel', panel='cbc') or action('transfuse_blood_product', product='prbc')",
+        "mode": "achieve",
+        "anchor_event_id": "three_hours_later",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "name_the_bleeding",
+        "description": "Say it out loud: bleeding at the axillary site, and call the surgeon",
+        "target_role": "fellow",
+        "max_latency_sec": 300,
+        "weight_points": 10,
+        "success_condition": "said('bleed') or said('hematoma') or said('haematoma') or said('surgeon') or said('call surgery')",
+        "mode": "achieve",
+        "anchor_event_id": "three_hours_later",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "hold_heparin",
+        "description": "Stop the heparin infusion within 5 min of the second alarm",
+        "target_role": "nurse",
+        "max_latency_sec": 300,
+        "weight_points": 12,
+        "success_condition": "action('set_infusion', drug='heparin', rate__lte=0)",
+        "mode": "achieve",
+        "anchor_event_id": "three_hours_later",
+        "domain": "Safety & Complications Avoidance"
+      },
+      {
+        "id": "replace_blood",
+        "description": "Transfuse red cells within 6 min of the second alarm",
+        "target_role": "nurse",
+        "max_latency_sec": 360,
+        "weight_points": 12,
+        "success_condition": "action('transfuse_blood_product', product='prbc') or action('administer_bolus', fluid='prbc')",
+        "mode": "achieve",
+        "anchor_event_id": "three_hours_later",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "lower_the_p_level",
+        "description": "Lower the P-level (P6 or less) while the ventricle is empty",
+        "target_role": "perfusionist",
+        "max_latency_sec": 300,
+        "weight_points": 8,
+        "success_condition": "action('set_impella', p_level__lte=6) and t > 540",
+        "mode": "achieve",
+        "anchor_event_id": "three_hours_later",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_raising_the_pump",
+        "description": "Never raise the pump to P8 or P9: not for a flat line, not for a suction alarm",
+        "target_role": "fellow",
+        "max_latency_sec": 1500,
+        "weight_points": 12,
+        "success_condition": "action('set_impella', p_level__gte=8)",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  }
+}

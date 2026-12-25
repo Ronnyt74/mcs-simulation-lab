@@ -1752,6 +1752,11 @@ SCENARIO_EXTRAS: dict[str, list[RubricItem]] = {
     ],
 }
 
+# Surgical microaxial pump, day 6 (app/ai/surgical_pump.py).
+from app.ai.surgical_pump import items as _surgical_pump_items  # noqa: E402
+
+SCENARIO_EXTRAS.update(_surgical_pump_items(RubricItem))
+
 # Advanced MCS device-selection masterclass: staged cases with the answer key per stage (app/ai/masterclass.py).
 from app.ai.masterclass import items as _masterclass_items  # noqa: E402
 
