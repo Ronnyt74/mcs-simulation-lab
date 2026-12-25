@@ -12,3 +12,11 @@ Blender scenes behind the pictures on `/devices` (`frontend/public/devices/art`)
    `heart2.py` (lafa, tvad, cva, ra-va, ra-vv), `body.py` (va, vv and the *-route views). Leave out `hi` for a quick draft.
 4. Convert the PNGs to WebP under the names used in `frontend/src/lib/deviceArt.ts` (labels are there too).
 5. `python paths.py frontend/src/data/deviceArtPaths.json` writes the blood paths.
+
+## Live ECMO picture (inside a case)
+
+`case_map.py` renders the patient without a device, the same patient with dark arterial blood, the pump and the
+oxygenators in one shared frame (`for n in patient patient-desat pump oxygenator oxygenator-b; do python case_map.py $n hi; done`).
+`python case_map_export.py /tmp/anat frontend/public/devices/art` writes the `ecmo-case-*.webp` layers. Cannulas, tubing,
+colours and numbers are drawn live over them (`EcmoPatientPicture.tsx`, geometry in `lib/ecmoPicture.ts`, same centimetres
+as the scene).

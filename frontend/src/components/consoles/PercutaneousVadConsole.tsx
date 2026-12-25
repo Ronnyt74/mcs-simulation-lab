@@ -6,7 +6,7 @@ import Readout from "@/components/consoles/ConsoleReadout";
 import ScrollingTrace from "@/components/consoles/ScrollingTrace";
 import { CircuitOxygenator, SpeedControl, StagedSetting, titles } from "@/components/consoles/TemporaryVadConsole";
 import PercutaneousVadCircuitMap from "@/components/imaging/PercutaneousVadCircuitMap";
-import { so2Color } from "@/components/imaging/EcmoCircuitAndCannulaMap";
+import { so2Color } from "@/lib/so2Color";
 import { useSimStore } from "@/store/useSimStore";
 
 const SOURCE = "temp_lvad";
