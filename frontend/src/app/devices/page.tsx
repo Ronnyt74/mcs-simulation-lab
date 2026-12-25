@@ -91,9 +91,12 @@ function DeviceSection({ d, cases }: { d: Device; cases: number }) {
           <summary className="cursor-pointer font-medium text-white">Check yourself: {d.check.q}</summary>
           <p className="mt-2 leading-relaxed text-white/75">{d.check.a}</p>
         </details>
-        <Link href={`/cases?device=${encodeURIComponent(d.family)}${d.caseSearch ? `&q=${encodeURIComponent(d.caseSearch)}` : ""}`} className="shrink-0 rounded-xl border border-sky-400/40 px-4 py-3 text-sm font-semibold text-sky-200 hover:bg-sky-400/10">
+        <div className="shrink-0 space-y-2 sm:max-w-[260px]">
+        <Link href={`/cases?device=${encodeURIComponent(d.family)}${d.caseSearch ? `&q=${encodeURIComponent(d.caseSearch)}` : ""}`} className="inline-block rounded-xl border border-sky-400/40 px-4 py-3 text-sm font-semibold text-sky-200 hover:bg-sky-400/10">
           {cases ? `Practice: ${cases} ${cases === 1 ? "case" : "cases"}` : "Practice cases"} →
         </Link>
+        {d.tryIt && <p className="text-xs leading-relaxed text-white/60">{d.tryIt}</p>}
+        </div>
       </div>
     </section>
   );
@@ -102,8 +105,13 @@ function DeviceSection({ d, cases }: { d: Device; cases: number }) {
 /** Short reference for trainees: what each support device does to the circulation, with before / after data from the engine. */
 export default async function DevicesPage() {
   const scenarios = await loadScenarios();
+  // Same text match as the search box in the case library, so the number equals what the link shows.
+  const words = (d: Device) => (d.caseSearch ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const count = (d: Device) =>
-    scenarios.filter((s) => s.device_families?.includes(d.family) && (!d.caseSearch || s.devices?.includes(d.caseSearch))).length;
+    scenarios.filter((s) => {
+      const hay = [s.title, s.case_summary?.one_liner, ...(s.devices ?? []), ...(s.topics ?? [])].join(" ").toLowerCase();
+      return s.device_families?.includes(d.family) && words(d).every((w) => hay.includes(w));
+    }).length;
   const base = SNAPSHOTS.shock;
   return (
     <>

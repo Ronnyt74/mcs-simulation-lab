@@ -62,6 +62,14 @@ def _rv_infarct_sick_lungs() -> MCSSimulation:
     return sim
 
 
+def _ejecting_sick_lungs() -> MCSSimulation:
+    """Shock, but the heart still ejects, and the blood it ejects comes from sick lungs."""
+    sim = _patient("cardiogenic_shock", 300.0)
+    sim.gas.params.shunt_fraction = 0.45
+    sim.gas.params.fio2 = 0.6
+    return sim
+
+
 def _ards() -> MCSSimulation:
     p = PRESETS["severe_ards"]()
     p.respiratory.shunt_fraction = 0.5
@@ -75,6 +83,7 @@ PATIENTS: dict[str, Callable[[], MCSSimulation]] = {
     "advanced_hf": _advanced_hf,
     "rv_infarct": _rv_infarct,
     "rv_infarct_sick_lungs": _rv_infarct_sick_lungs,
+    "ejecting_sick_lungs": _ejecting_sick_lungs,
     "ards": _ards,
 }
 
@@ -86,6 +95,15 @@ def _va(sim: MCSSimulation) -> None:
 def _va_vented(sim: MCSSimulation) -> None:
     _va(sim)
     sim.attach_impella("5.5", 6)
+
+
+def _central(sim: MCSSimulation) -> None:
+    sim.attach_ecmo(ECMOMode.VA, 3300, return_site="central")
+
+
+def _central_vented(sim: MCSSimulation) -> None:
+    _central(sim)
+    sim.attach_lv_vent("rspv_lv", size_fr=24.0, open_pct=100.0, immediate=True)
 
 
 def _rvad(sim: MCSSimulation) -> None:
@@ -115,6 +133,10 @@ SETUPS: dict[str, Setup] = {
     "shock": Setup("shock", None, "No device"),
     "va_ecmo": Setup("shock", _va, "3,300 RPM"),
     "va_ecmo_vented": Setup("shock", _va_vented, "3,300 RPM + surgical microaxial pump P6"),
+    "central_va_ecmo": Setup("shock", _central, "3,300 RPM"),
+    "central_va_ecmo_vented": Setup("shock", _central_vented, "3,300 RPM + 24 Fr vent, open"),
+    "femoral_return_sick_lungs": Setup("ejecting_sick_lungs", lambda s: s.attach_ecmo(ECMOMode.VA, 2800), "2,800 RPM"),
+    "central_return_sick_lungs": Setup("ejecting_sick_lungs", lambda s: s.attach_ecmo(ECMOMode.VA, 2800, return_site="central"), "2,800 RPM"),
     "microaxial": Setup("shock", lambda s: s.attach_impella("CP", 8), "P8"),
     "microaxial_surgical": Setup("shock", lambda s: s.attach_impella("5.5", 8), "P8"),
     "iabp": Setup("shock", lambda s: s.attach_iabp(), "1:1"),

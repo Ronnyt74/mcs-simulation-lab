@@ -29,3 +29,10 @@ if name=='tvad':
     d=Path([(-.4,-2.9,53.0),(-.3,-3.9,54.2),(1.2,-5.6,55.0),(4.6,-6,54.6),(8.0,-6,51.8),(9.8,-6,47),(10.3,-6,42),(10.3,-6,36)]); tip(d,.6,.42,rt,X)
     for i,(k,p) in enumerate(dict(a=a,b=b,c=c,d=d).items()): A[k]=p.at(.6); A[k+'m']=p.at(p.L*.6); A.update({f'{k}{i:02d}':p.at(p.L*i/16) for i in range(17)})
     finish('tvad',(2.0,-3,46.9),21,hi,A)
+if name=='cva': # central VA-ECMO: right atrium to ascending aorta through the open chest
+    PL=((.65,-2.6,50),(.25,-.86,.42)); H,W,M=base(PL); X=mats(); cut(W['ascending_aorta'],(0,-2.95,0),(0,-1,0),M['face'])
+    dr=mat('dr',(.10,.18,.60),.22,coat=.7); rt=mat('rt',(.70,.05,.04),.22,coat=.7); A={}
+    a=Path([(-2.35,-2.7,45.4),(-2.45,-3.0,47.0),(-3.0,-4.2,48.7),(-4.3,-5.4,49.2),(-5.6,-6,47.8),(-6.2,-6,44.5),(-6.3,-6,41),(-6.3,-6,36)]); tip(a,2.3,.52,dr,X)
+    d=Path([(-.35,-2.7,54.4),(-.5,-3.1,53.5),(-1.1,-4.4,52.9),(-3.0,-5.9,53.1),(-5.8,-6.4,52.2),(-7.9,-6.4,49),(-8.6,-6.3,44),(-8.7,-6.2,36)]); tip(d,.5,.42,rt,X)
+    for k,p in dict(a=a,d=d).items(): A[k]=p.at(.6); A[k+'m']=p.at(p.L*.7); A.update({f'{k}{i:02d}':p.at(p.L*i/16) for i in range(17)})
+    finish('cva',(.4,-3,47.6),20,hi,A)

@@ -86,3 +86,17 @@ if __name__=='__main__':
         A=dict(tip=P.at(.4),pv=P.at(3.3),tv=(-.4,-4.5,46.1),ports=P.at(e+1.3)+u,sleeve=P.at(L-3.2),ra=(-3,-1,48),svc=(-2.7,-3,54))
         A.update({f'a{i:02d}':P.at(e+.9+(L-e-.9)*i/12)+u for i in range(13)}); A.update({f'b{i:02d}':P.at(L*(1-i/20)) for i in range(21)})
         finish('dl',(1.0,-3,49.4),16.2,hi,A)
+
+    if name=='m55': # surgical left-sided microaxial pump through a graft on the right axillary artery
+        PL=((.65,-2.6,50),(.25,-.86,.42)); H,W,M=base(PL,('aort','cava','pulmonary','coronary','marginal_branch','right_marginal','descending_artery','cardiac_vein','brachiocephalic_artery','carotid_artery_a','subclavian_artery')); X=mats(); g=glassy('aog',(.85,.10,.07),.10,.8)
+        for n in W:
+            if n in('aortic_arch','descending_aorta_a','descending_aorta_b') or 'brachiocephalic_artery' in n: setmat(W[n],g)
+        cut(W['ascending_aorta'],(0,-2.95,0),(0,-1,0),M['face']); cut(W['aortic_arch'],(0,-2.95,0),(0,-1,0),None)
+        P=Path([(4.35,-3.6,46.2),(3.3,-3.3,47.3),(1.9,-2.95,48.8),(.72,-2.85,49.95),(.05,-2.85,51),(-.35,-2.8,52.3),(-.5,-2.75,53.8),(-.62,-2.5,55.3),(-.65,-2.3,56.6),(-.8,-2.28,57.6),(-1.3,-2.38,58.4),(-2.0,-2.4,59.4),(-2.6,-2.45,60.4)])
+        R=.34; o=6.0; t=-P.tan(0)
+        tube([P.at(0)+t*.22,P.at(0)+t*.1,P.at(.05)],lambda k:[.1,.24,R][round(k*2)],X['blue']); ringat(P,.12,R*1.02,X['gold'],.12)
+        tube(P.seg(.1,.95),.07,X['dark']); struts(P,.12,.95,R*.92,.05,5,X['gold']); ringat(P,1.0,R*1.03,X['gold'],.14)
+        tube(P.seg(1.05,o),R*.93,X['can']); coil(P,1.07,o,R*.95,.026,.1,X['can']); ringat(P,o+.03,R*1.03,X['gold'],.14)
+        tube(P.seg(o,o+.75),.1,X['dark']); struts(P,o+.05,o+.72,R*.92,.05,5,X['gold']); ringat(P,o+.76,R*1.05,X['steel'],.14); tube(P.seg(o+.76,o+1.85),R*.97,X['steel']); tube(P.seg(o+1.85,o+2.3),lambda k:R*(.85-.35*k),X['blue']); tube(P.seg(o+2.2,P.L),.15,X['cath'])
+        v=min((((P.at(i*.05)-V((.72,-2.85,49.95))).length,i*.05) for i in range(200)))[1]; print('LEN',P.L,'valve at',v)
+        finish('m55',(1.0,-3,49.8),17.8,hi,dict(inlet=P.at(.55),outlet=P.at(o+.4),valve=P.at(v),motor=P.at(o+1.4),cath=P.at(P.L-3.2),innom=P.at(P.L-1.6)),[P.at(d) for d in [.6+i*(o-.3)/14 for i in range(15)]])
