@@ -6,7 +6,7 @@ import Readout from "@/components/consoles/ConsoleReadout";
 import ScrollingTrace from "@/components/consoles/ScrollingTrace";
 import { CircuitOxygenator, SpeedControl, StagedSetting, titles } from "@/components/consoles/TemporaryVadConsole";
 import PercutaneousVadCircuitMap from "@/components/imaging/PercutaneousVadCircuitMap";
-import { so2Color } from "@/lib/so2Color";
+import { bloodColor } from "@/lib/ecmoPicture";
 import { useSimStore } from "@/store/useSimStore";
 
 const SOURCE = "temp_lvad";
@@ -69,7 +69,7 @@ export default function PercutaneousVadConsole() {
         <div className="rounded border border-white/10 bg-black/40 px-2 py-1.5">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">Inflow line</div>
           <div className="mt-1 flex items-center gap-2">
-            <span className="inline-block h-5 w-8 rounded-sm border border-white/30" style={{ background: so2Color(pc.inflow_saturation ?? null) }} aria-label="Inflow blood colour" />
+            <span className="inline-block h-5 w-8 rounded-sm border border-white/30" style={{ background: bloodColor(pc.inflow_saturation ?? null) }} aria-label="Inflow blood colour" />
             <span className={`text-xs ${darkInflow ? "font-bold text-red-300" : "text-white/70"}`}>{darkInflow ? "dark" : "bright red"}</span>
             {pc.reposition_remaining_s ? <span className="text-[11px] text-amber-300">repositioning {Math.round(pc.reposition_remaining_s)} s</span> : null}
           </div>

@@ -4,7 +4,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 src,out=sys.argv[1:3]
-for n in('patient','patient-desat','pump','oxygenator','oxygenator-b'):
+for n in('patient','patient-desat','pump','oxygenator','oxygenator-b','atria'):
     i=Image.open(f'{src}/map-{n}.png').convert('RGBA')
     if n.startswith('patient'):
         k=i.width/1000; a=np.asarray(i).astype(np.float32); x0,x1=int(521*k),int(599*k); y0=int(735*k)

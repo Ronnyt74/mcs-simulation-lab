@@ -16,7 +16,7 @@ Blender scenes behind the pictures on `/devices` (`frontend/public/devices/art`)
 ## Live ECMO picture (inside a case)
 
 `case_map.py` renders the patient without a device, the same patient with dark arterial blood, the pump and the
-oxygenators in one shared frame (`for n in patient patient-desat pump oxygenator oxygenator-b; do python case_map.py $n hi; done`).
+oxygenators in one shared frame (`for n in patient patient-desat pump oxygenator oxygenator-b atria; do python case_map.py $n hi; done`).
 `python case_map_export.py /tmp/anat frontend/public/devices/art` writes the `ecmo-case-*.webp` layers. Cannulas, tubing,
 colours and numbers are drawn live over them (`EcmoPatientPicture.tsx`, geometry in `lib/ecmoPicture.ts`, same centimetres
-as the scene).
+as the scene). The LA-FA pump picture (`PercutaneousVadCircuitMap.tsx`) uses the same layers plus the opened atria.

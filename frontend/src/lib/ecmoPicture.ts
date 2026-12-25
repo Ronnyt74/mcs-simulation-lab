@@ -222,3 +222,26 @@ export const DPC = {
 export const CRRT_BOX = { x: 194, y: 499, w: 76, h: 74 };
 export const CRRT_ACCESS = curve([[-22.2, 31.8], [-27, 34.2], [-32.6, 31.4], [-34, 26], [-33.8, 20]]);
 export const CRRT_RETURN = curve([[-29.8, 16.2], [-28, 16.6], [-25, 16.4]]);
+
+// ------------------------------------------------------------------ percutaneous LA -> femoral artery pump
+export type TransseptalPosition = "la" | "partial_ra" | "ra";
+/** Transseptal cannula from the right femoral vein: across the septum, straddling it, or fallen back into the RA. */
+export const TRANSSEPTAL: Record<TransseptalPosition, Pt[]> = (() => {
+  const up: Pt[] = [[-5.7, 0.2], [-5.1, 3.4], [-4.6, 6.2], [-3.9, 9], [-2.6, 12.5], [-1.0, 16.2], ...IVC_UP.slice(0, 7), [-2.2, 45.6]];
+  return {
+    la: curve([...up, [-1.4, 47.4], [-0.2, 48.6], [1.2, 49.1], [2.4, 49.2]]),
+    partial_ra: curve([...up, [-1.4, 47.4], [0.2, 48.7]]),
+    ra: curve([...up, [-2, 47.6]]),
+  };
+})();
+/** Outflow line without an oxygenator: pump straight to the left femoral artery. */
+export const LAFA_OUTFLOW = curve([[-26.4, 7.2], [-26.8, 12], [-22.4, 15.6], [-17, 11.6], [-13.8, 2], [-10.6, -4.6], [-2, -8], [6, -5.6], [7.6, -0.6]]);
+export const INFUSATE_BAG = { x: 200, y: 484, w: 40, h: 62 };
+export const INFUSATE_LINE = curve([[-34, 15.2], [-33.8, 10], [-31, 7], [-28.6, 5.8]]);
+/** The opened atria (ecmo-case-atria render, 1000 x 1000): cannula course from the IVC, tip last. */
+const atriaPath = (pts: Pt[]) => curve(pts.map(([x, y]) => [x / 10 - 56, 70 - y / 10] as Pt));
+export const ATRIA_CANNULA: Record<TransseptalPosition, Pt[]> = {
+  la: atriaPath([[287, 1052], [300, 894], [303, 793], [303, 681], [313, 553], [367, 447], [447, 368], [540, 334], [620, 328]]),
+  partial_ra: atriaPath([[287, 1052], [300, 894], [303, 793], [303, 681], [313, 553], [367, 447], [447, 368], [488, 350]]),
+  ra: atriaPath([[287, 1052], [300, 894], [303, 793], [303, 681], [316, 570], [352, 478]]),
+};

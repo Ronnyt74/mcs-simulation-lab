@@ -22,14 +22,14 @@ type OnPop = (k: PopKind, e: MouseEvent) => void;
 const FLOW = "#fde047";
 const RED = "#f87171";
 const AMBER = "#fbbf24";
-const layer = (name: string) => `/devices/art/ecmo-case-${name}.webp`;
+export const layer = (name: string) => `/devices/art/ecmo-case-${name}.webp`;
 const pct = (x: number | null | undefined) => (x == null ? "--" : `${Math.round(x * 100)}%`);
 const fmt = (x: number | null | undefined, d = 0) => (x == null ? "--" : x.toFixed(d));
 const cm = (x: number) => (x ? ` · ${x > 0 ? "+" : ""}${x} cm` : "");
 
 // ------------------------------------------------------------------ tubes
 /** A round tube with blood in it: shadow, wall, blood, highlight, and moving flow marks. */
-function Tube({ pts, color, width, flow = 0, inside, label, onClick, shake, opacity }: {
+export function Tube({ pts, color, width, flow = 0, inside, label, onClick, shake, opacity }: {
   pts: Pt[]; color: string; width: number; flow?: number; inside?: boolean; label?: string; onClick?: (e: MouseEvent) => void; shake?: boolean; opacity?: number;
 }) {
   const p = pathD(pts);
@@ -51,7 +51,7 @@ function Tube({ pts, color, width, flow = 0, inside, label, onClick, shake, opac
   );
 }
 
-function Tip({ at, color, label, onClick }: { at: Pt; color: string; label: string; onClick?: (e: MouseEvent) => void }) {
+export function Tip({ at, color, label, onClick }: { at: Pt; color: string; label: string; onClick?: (e: MouseEvent) => void }) {
   return (
     <g onClick={onClick} className={onClick ? "cursor-pointer" : undefined} role={onClick ? "button" : undefined} aria-label={label}>
       <circle cx={at[0]} cy={at[1]} r={16} fill="transparent" />
@@ -71,7 +71,7 @@ function Clamp({ on, t, closed }: { on: Pt[]; t: number; closed: boolean }) {
 }
 
 // ------------------------------------------------------------------ labels
-interface Label {
+export interface Label {
   side: "left" | "right";
   at: Pt;
   title: string;
@@ -103,7 +103,7 @@ function stack(labels: Label[], gap = 13): Map<Label, number> {
   return y;
 }
 
-function Labels({ labels }: { labels: Label[] }) {
+export function Labels({ labels }: { labels: Label[] }) {
   const tops = [stack(labels.filter((l) => l.side === "left")), stack(labels.filter((l) => l.side === "right"))];
   const topOf = (l: Label) => tops[l.side === "left" ? 0 : 1].get(l)!;
   const x0 = (l: Label) => LX[l.side] + (l.side === "left" ? 8 : -8);
@@ -134,7 +134,7 @@ function Labels({ labels }: { labels: Label[] }) {
   );
 }
 
-const B = ({ children, tone = "#fff" }: { children: ReactNode; tone?: string }) => <tspan fontWeight={700} fill={tone}>{children}</tspan>;
+export const B = ({ children, tone = "#fff" }: { children: ReactNode; tone?: string }) => <tspan fontWeight={700} fill={tone}>{children}</tspan>;
 /** Break an engine label into short lines. */
 function wrap(text: string, max = 23): string[] {
   return text.split(" ").reduce<string[]>((lines, w) => {
@@ -147,7 +147,7 @@ function wrap(text: string, max = 23): string[] {
 
 // ------------------------------------------------------------------ patient
 /** Arteries take the colour of their own blood: a dark copy of the render shows through where saturation is low. */
-function ArterialColour({ map, ischemicLeg }: { map: ECMOCircuitMap; ischemicLeg: "left" | "right" | null }) {
+export function ArterialColour({ map, ischemicLeg }: { map: Pick<ECMOCircuitMap, "mixing" | "upper_body_so2" | "lower_body_so2">; ischemicLeg: "left" | "right" | null }) {
   const maskId = useId();
   const mix = map.mixing;
   const grey = (so2: number | null | undefined) => {
