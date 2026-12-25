@@ -128,6 +128,15 @@ CASE_TAGS: dict[str, CaseTags] = {
     "impella_trap_rv_failure_starves_the_pump": _T("advanced", ("Suction & preload", "RV failure"), ("Temporary VAD / BiVAD",)),
     "impella_trap_flat_line_good_perfusion": _T("advanced", ("LV distension & venting", "Weaning & recovery")),
     "impella_trap_hemolysis_on_support": _T("advanced", ("Pump thrombosis", "Suction & preload")),
+    # ---------------------------------------------------------------- guideline-framework shock series
+    # Recognise, stage and decide: the hour before (or instead of) a device.
+    "shock_ami_before_the_pump": _T("advanced", ("Shock states & vasoactive drugs", "Device selection"), ("Microaxial pump", "IABP")),
+    "shock_normal_blood_pressure": _T("advanced", ("Shock states & vasoactive drugs", "Device selection"), ("Microaxial pump", "IABP")),
+    "shock_rv_infarct_clear_lungs": _T("advanced", ("RV failure", "Device selection"), ("Microaxial pump", "Temporary VAD / BiVAD", "VA-ECMO")),
+    "shock_low_output_after_cabg": _T("team_crisis", ("Post-cardiotomy", "Shock states & vasoactive drugs", "Device selection"),
+                                      ("Microaxial pump", "VA-ECMO", "IABP")),
+    "shock_when_not_to_offer_a_pump": _T("team_crisis", ("Device selection", "Shock states & vasoactive drugs"),
+                                        ("Microaxial pump", "VA-ECMO", "IABP")),
     # ---------------------------------------------------------------- team crisis
     # Evolving cases built for the whole team: recognise, escalate, coordinate, debrief.
     "ecpella_shock": _T("team_crisis", ("LV distension & venting",), ("Microaxial pump",)),

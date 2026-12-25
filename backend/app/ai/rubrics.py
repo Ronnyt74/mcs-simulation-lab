@@ -52,6 +52,9 @@ LAFA_INFUSATE = ("LA-FA pump care: the heparinised infusate lubricates and cools
 CRM = "Crisis resource management: closed-loop communication with explicit drug/parameter and target, shared mental model, escalation of unaddressed alarms."
 
 REFERENCES = [
+    "SCAI SHOCK Stage Classification Expert Consensus Update (Naidu et al., J Am Coll Cardiol 2022) and the SCAI quality-improvement tip on mechanical circulatory support in cardiogenic shock.",
+    "EACTS/STS/AATS Guidelines on temporary mechanical circulatory support in adult cardiac surgery (Potapov et al., Eur J Cardiothorac Surg 2025).",
+    "2025 ACC Concise Clinical Guidance on the evaluation and management of cardiogenic shock (Sinha et al., J Am Coll Cardiol 2025) and the 2025 ACC/AHA/ACEP/NAEMSP/SCAI acute coronary syndromes guideline.",
     "2018 ACC/AHA/HRS Guideline on the Evaluation and Management of Patients With Bradycardia and Cardiac Conduction Delay (Kusumoto et al., Circulation 2019).",
     "KDIGO Clinical Practice Guideline for Acute Kidney Injury (Kidney Int Suppl 2012) and ADQI consensus on CRRT prescription and delivery.",
     "ELSO Interim Guidelines for Venoarterial ECMO in Adult Cardiac Patients (Lorusso et al., ASAIO J 2021).",
@@ -1761,6 +1764,11 @@ SCENARIO_EXTRAS.update(_surgical_pump_items(RubricItem))
 from app.ai.masterclass import items as _masterclass_items  # noqa: E402
 
 SCENARIO_EXTRAS.update(_masterclass_items(RubricItem))
+
+# Guideline-framework cardiogenic shock series (app/ai/shock_cases.py).
+from app.ai.shock_cases import items as _shock_case_items  # noqa: E402
+
+SCENARIO_EXTRAS.update(_shock_case_items(RubricItem))
 
 # Bedside trap series: answer key + pearl per case (app/ai/impella_traps.py).
 from app.ai.impella_traps import items as _trap_items  # noqa: E402

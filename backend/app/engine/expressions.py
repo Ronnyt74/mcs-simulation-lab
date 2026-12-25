@@ -91,6 +91,13 @@ TELEMETRY_VARIABLES: dict[str, str] = {
     "has_rvad": "true while a temporary RVAD is in place",
     "has_lv_vent": "true while a surgical LV / LA vent is in place",
     "has_iabp": "true while an intra-aortic balloon pump is in place",
+    "vis": "vasoactive-inotropic score of the running infusions",
+    "norepinephrine": "noradrenaline infusion, mcg/kg/min",
+    "epinephrine": "adrenaline infusion, mcg/kg/min",
+    "dobutamine": "dobutamine infusion, mcg/kg/min",
+    "milrinone": "milrinone infusion, mcg/kg/min",
+    "dopamine": "dopamine infusion, mcg/kg/min",
+    "vasopressin": "vasopressin infusion, units/min",
 }
 
 # Variables a rubric success_condition can use: the session log keeps a 1 Hz trend of these.
@@ -120,6 +127,9 @@ TREND_VARIABLES: dict[str, str] = {
     "delta_p": "oxygenator transmembrane pressure, mmHg",
     "pre_sat": "pre-oxygenator saturation, %",
     "svo2": "true mixed venous saturation, %",
+    "sbp": "systolic arterial pressure, mmHg",
+    "vis": "vasoactive-inotropic score of the running infusions",
+    "impella_p": "microaxial pump P-level",
 }
 
 

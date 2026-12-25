@@ -338,6 +338,13 @@ def pv_action_label(cmd: dict, delta: dict[str, dict[str, Any]]) -> str:
 
 
 # ------------------------------------------------------------------ recorder
+def vis_score(infusions: dict[str, float]) -> float:
+    """Vasoactive-inotropic score; vasopressin (units/min) is converted at 80 kg."""
+    g = lambda k: float(infusions.get(k, 0.0) or 0.0)  # noqa: E731
+    return round(g("dopamine") + g("dobutamine") + 100 * g("epinephrine") + 100 * g("norepinephrine") + 10 * g("milrinone")
+                 + 10000 * g("vasopressin") / 80.0, 1)
+
+
 DIAGNOSTIC_PREFIXES = (("Echo:", "tee"), ("Circuit:", "circuit"), ("Circuit's", "circuit"), ("Cannulae:", "circuit"), ("No ECMO.", "circuit"), ("LVAD:", "circuit"), ("IABP:", "circuit"), ("Temporary support:", "circuit"), ("Ramp:", "ramp"), ("Vent:", "vent"), ("Vent's", "vent"), ("Bladder pressure", "iap"), ("Gas supply", "circuit"), ("Gas path", "circuit"))  # CXR is logged from the order_cxr command
 
 
@@ -440,6 +447,10 @@ class SessionEventLogger:
                 {
                     "t_s": round(t, 1),
                     "map": frame.vitals.mean_arterial_pressure,
+                    "sbp": frame.vitals.systolic_bp,
+                    "vis": vis_score(frame.infusions),
+                    **({"impella_p": frame.impella.p_level} if frame.impella else {}),
+                    **({"iabp_in": True} if frame.iabp else {}),
                     "pcwp": frame.vitals.pcwp,
                     "total_flow": frame.vitals.cardiac_output_lpm,
                     "spo2": frame.vitals.spo2,

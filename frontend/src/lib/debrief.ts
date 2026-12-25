@@ -76,6 +76,34 @@ export interface TeamCommsReport {
   strengths: string[];
   improvements: string[];
 }
+export type ScaiStage = "A" | "B" | "C" | "D" | "E";
+export interface StagePoint {
+  t_s: number;
+  t: string;
+  stage: ScaiStage;
+  why: string;
+}
+export interface FrameworkStep {
+  key: string;
+  title: string;
+  status: "met" | "partial" | "not_met" | "info";
+  evidence: string[];
+  recommendation: string;
+  grade: string | null;
+  source: string;
+}
+/** Cardiogenic shock debrief against the SCAI stages and the society guidelines (formative). */
+export interface ShockFramework {
+  start_stage: ScaiStage;
+  worst_stage: ScaiStage;
+  end_stage: ScaiStage;
+  stages: StagePoint[];
+  phenotype: string;
+  steps: FrameworkStep[];
+  note: string;
+  references: string[];
+  duration: string;
+}
 export interface DebriefReport {
   session_id: string;
   scenario_id: string;
@@ -90,6 +118,7 @@ export interface DebriefReport {
   counterfactual: Counterfactual | null;
   guideline_references: string[];
   team_comms?: TeamCommsReport | null;
+  shock_framework?: ShockFramework | null;
 }
 
 interface LogActor {

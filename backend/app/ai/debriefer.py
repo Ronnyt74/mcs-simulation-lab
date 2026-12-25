@@ -46,6 +46,7 @@ from app.models.debrief import (
 from app.models.timeline import Actor
 
 from .orders import DRUGS
+from .shock_framework import shock_framework
 from .team_debrief import team_comms_report
 from .rubrics import GOLD, REFERENCES, SCENARIO_GOLD, circuit_rubric, hemodynamic_rubric, oxygen_rubric, renal_rubric, rubric_for
 
@@ -286,7 +287,7 @@ def deterministic_report(session: dict, metrics: dict | None = None, counterfact
         session_id=session["session_id"], scenario_id=session["scenario_id"], scenario_title=session["scenario_title"],
         generated_by="deterministic", overall_score=overall, domains=domains, critical_actions=items,
         latencies=_latency_badges(metrics), team_summary=summary, role_feedback=_role_feedback(session, items, metrics),
-        counterfactual=counterfactual, guideline_references=REFERENCES, team_comms=team,
+        counterfactual=counterfactual, guideline_references=REFERENCES, team_comms=team, shock_framework=shock_framework(session),
     )
 
 
@@ -438,6 +439,16 @@ def to_markdown(report: DebriefReport, session: dict) -> str:
     ]
     for a in report.critical_actions:
         lines += [f"### {icon[a.status]} · {a.action}", "", *[f"- {e}" for e in a.evidence], f"- *Guideline:* {a.guideline}", ""]
+    if report.shock_framework:
+        f = report.shock_framework
+        mark = {"met": "✅ Done", "partial": "🟡 Partly", "not_met": "❌ Not seen", "info": "ℹ️ For discussion"}
+        lines += ["## Cardiogenic shock framework (SCAI stages and society guidelines)", "",
+                  f"SCAI stage at the start {f.start_stage}, worst {f.worst_stage}, end {f.end_stage}. {f.phenotype}.", "",
+                  *[f"- {p.t}: stage {p.stage}, {p.why}" for p in f.stages], ""]
+        for s in f.steps:
+            lines += [f"### {mark[s.status]} · {s.title}", "", *[f"- {e}" for e in s.evidence],
+                      f"- *Guidance:* {s.recommendation}" + (f" **{s.grade}.**" if s.grade else "") + f" ({s.source})", ""]
+        lines += [f"_{f.note}_", "", *[f"- {r}" for r in f.references], ""]
     lines += ["## Role-specific feedback", ""]
     for r in report.role_feedback:
         lines += [f"### {ROLE_TITLE[r.role]}: {r.headline}", "", "**Strengths**", "", *[f"- {s}" for s in r.strengths], "",

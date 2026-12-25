@@ -1,0 +1,221 @@
+{
+  "scenario_id": "shock_normal_blood_pressure",
+  "title": "Shock with a normal blood pressure",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 58-year-old woman with a long history of dilated cardiomyopathy, listed for transplant, has been admitted for three days with fatigue and swelling. Blood pressure 94/74, mean 81, heart rate 101, CVP 14, pulmonary artery 38/33, wedge 27, cardiac index 1.23 L/min/m2, cardiac power output 0.45 W, systemic resistance about 2150, mixed venous 32%, lactate 4.0 and up from 2.8, 33 mL of urine in the last hour, creatinine doubled in two days. Her blood pressure has never looked alarming. No vasoactive drugs are running.",
+  "learning_objectives": [
+    "Recognise hypoperfusion with a normal blood pressure, and stage it as classic shock rather than as pre-shock",
+    "Read a cold, vasoconstricted profile: high resistance, low cardiac power output, high filling pressures",
+    "Explain why a vasopressor raises the pressure and lowers the flow in this profile",
+    "Name the trigger for temporary support in a patient waiting for a durable device or a transplant"
+  ],
+  "synthetic_patient": {
+    "age_years": 58,
+    "sex": "F",
+    "weight_kg": 84.0
+  },
+  "patient_baseline": {
+    "functional_mr": 0.35,
+    "lv_diastolic_stiffness": 1.5,
+    "renal_injury": 0.45,
+    "metabolic_rate_percent": 100.0,
+    "shunt_fraction": 0.12,
+    "hemoglobin_g_dl": 10.6,
+    "platelets_k_ul": 220.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "recruitable_shunt_fraction": 0.5,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "lung_compliance_ml_cmh2o": 35.0,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 24.0,
+    "rvef_percent": 36.0,
+    "svr_dynes": 2150.0,
+    "pvr_dynes": 240.0,
+    "blood_volume_ml": 5900.0,
+    "baseline_lactate_mmol": 3.1,
+    "baseline_hco3_meq": 21.0
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.0,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": []
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Nurse hands over a reassuring blood pressure",
+      "changes": [],
+      "trigger_time_sec": 25.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Blood pressure 94 over 74, mean 81, heart rate 101. CVP 14, PA 38 over 33, wedge 27. Index 1.2, mixed venous 32, lactate 4.0 from 2.8 this morning. Thirty-three mils of urine this hour and her hands are cold."
+      }
+    },
+    {
+      "id": "labs",
+      "description": "Kidneys and liver are moving",
+      "changes": [],
+      "trigger_time_sec": 110.0,
+      "callout": {
+        "role": "attending",
+        "text": "Creatinine has doubled in two days and the transaminases are three times normal. She is on the transplant list."
+      }
+    },
+    {
+      "id": "pressor_trap",
+      "description": "A vasopressor raises the pressure and lowers the flow",
+      "changes": [
+        {
+          "parameter": "svr_dynes",
+          "operation": "percent",
+          "value": 25.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 1.2
+        }
+      ],
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "norepinephrine >= 0.1 or vasopressin >= 0.02",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean is 102 now. Index has gone from 1.2 to 1.1, wedge 34, mixed venous 20, lactate 7.2 and the urine has not picked up."
+      }
+    },
+    {
+      "id": "inodilator_works",
+      "description": "An inodilator opens the circulation up",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.6
+        }
+      ],
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "milrinone >= 0.125 or dobutamine >= 2.5",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 96, index 1.8, resistance 1830, wedge 31, mixed venous 55. Lactate 3.5 and 47 mils of urine this hour."
+      }
+    },
+    {
+      "id": "drifting",
+      "description": "Left alone, the organs keep failing",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 1.5
+        },
+        {
+          "parameter": "renal_injury",
+          "operation": "set",
+          "value": 0.7
+        }
+      ],
+      "trigger_time_sec": 600.0,
+      "trigger_condition": "lactate > 3.5 and not has_impella and iabp_augmentation < 5",
+      "callout": {
+        "role": "nurse",
+        "text": "Lactate 6.9, mixed venous 28, 10 mils of urine this hour, and she is harder to rouse."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_the_hypoperfusion",
+        "description": "Name the hypoperfusion despite the normal blood pressure, with a stage",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 14.0,
+        "success_condition": "said('hypoperfus') or said('stage c') or said('cold') or said('scai')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "measure_the_flow",
+        "description": "Measure flow and resistance rather than trust the cuff",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 14.0,
+        "success_condition": "action('order_lab_panel', panel='cardiac_output_study') or action('order_lab_panel', panel='oxygen_transport')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "inodilator_or_support",
+        "description": "Open the circulation with an inodilator, or support it mechanically",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 20.0,
+        "success_condition": "action('set_infusion', drug='milrinone', rate__gte=0.125) or action('set_infusion', drug='dobutamine', rate__gte=2.5) or action('insert_impella') or action('insert_iabp')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "escalate_for_the_list",
+        "description": "Say the exit plan out loud: support as a bridge on the transplant list",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 10.0,
+        "success_condition": "said('transplant') or said('bridge') or said('durable') or said('shock team')",
+        "mode": "achieve",
+        "domain": "Crisis Resource Management & Closed-Loop Communication",
+        "anchor_event_id": "labs"
+      },
+      {
+        "id": "avoid_pressor_for_a_cold_profile",
+        "description": "Do not treat a resistance of 2150 with a vasopressor",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 14.0,
+        "success_condition": "action('set_infusion', drug='norepinephrine', rate__gte=0.1) and t > 300",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Her blood pressure looks fine and her organs say otherwise.",
+    "presentation": "A 58-year-old woman, 84 kg, with dilated cardiomyopathy and three days in hospital for fatigue and swelling. She is on the transplant list.",
+    "history": [
+      "Dilated cardiomyopathy, ejection fraction in the low twenties, listed for transplant",
+      "Three days of fatigue and swelling; cold hands, sleepy but rousable",
+      "Lactate 4.0 up from 2.8, mixed venous 32%, creatinine doubled in two days",
+      "No vasoactive drugs and no device"
+    ],
+    "support": [
+      "No mechanical support",
+      "No vasoactive infusions",
+      "Room air by nasal cannula",
+      "Arterial line, pulmonary artery catheter and urinary catheter"
+    ],
+    "situation": "Morning rounds in the CICU, with the nurse reading out an unremarkable blood pressure.",
+    "think_about": [
+      "Which of these numbers describes perfusion, and which only describes pressure?",
+      "What is the calculated resistance telling you about the circulation?",
+      "If you raise the pressure, what happens to the flow?"
+    ]
+  },
+  "schema_version": 1
+}
