@@ -176,6 +176,7 @@ export const DEVICES: Device[] = [
     name: "Surgical microaxial pump (5.5 L/min class)",
     short: "Surgical microaxial",
     family: "Microaxial pump",
+    caseSearch: "Surgical microaxial pump",
     line: "A larger version of the left-sided microaxial pump. A surgeon places it through a graft on the axillary artery, so it can carry the full output of the LV and the patient can get out of bed.",
     path: ["Left ventricle", "Pump across the aortic valve", "Ascending aorta"],
     effects: [
@@ -201,7 +202,7 @@ export const DEVICES: Device[] = [
     ],
     caution: "LV thrombus, a mechanical aortic valve, or severe aortic stenosis or regurgitation. The axillary artery must be large enough, about 7 mm (some centers accept 6). It takes a trip to the operating room, so it is not the first choice in a crashing patient. In the US it is labeled for up to 14 days.",
     check: { q: "Surgical pump at P8: MAP 80, wedge 14, arterial line flat, lactate falling. Is the flat line a problem?", a: "Not by itself. The pump is doing the work of the LV, so the aortic valve may not open. Judge it by MAP, perfusion and pump signals, and check by echo for clot and whether the valve opens at times." },
-    tryIt: "In any case without a left-sided pump: Escalate / change support, then Surgical microaxial pump.",
+    tryIt: "Surgical microaxial pump, day 6: waiting for a heart. Or, in any case without a left-sided pump: Escalate / change support, then Surgical microaxial pump.",
   },
   {
     id: "right-microaxial",
