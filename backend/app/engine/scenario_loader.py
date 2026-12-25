@@ -36,6 +36,7 @@ from pydantic import ValidationError
 from app.engine.case_catalog import library_tags
 from app.engine.circulation import CirculationParams, LumpedCirculation
 from app.engine.devices.impella import PURGE_VISCOSITY
+from app.engine.event_logger import vis_score
 from app.engine.expressions import TELEMETRY_VARIABLES, Expression, compile_expression
 from app.engine.mcs_coupling import LACTATE_BASELINE, VSD_MAX_CONDUCTANCE, MCSSimulation, ar_resistance
 from app.engine.oxygenation import saturation
@@ -391,6 +392,9 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
         env.update(hm3_flow=st.flow_lpm, hm3_pi=st.pulsatility_index, hm3_power=st.power_w)
     if sim.iabp:
         env["iabp_augmentation"] = sim.iabp.status().diastolic_augmentation
+    rates = sim.drugs.rates()
+    env.update({d: rates.get(d, 0.0) for d in ("norepinephrine", "epinephrine", "dobutamine", "milrinone", "dopamine", "vasopressin")})
+    env["vis"] = vis_score(rates)
     return env
 
 
@@ -595,6 +599,9 @@ class DefinitionRuntime:
                 return [InjectFault(fault="sweep_delivery_failure", severity=float(ch.value))]  # type: ignore[arg-type]
             case "lactate_mmol":
                 sim.lactate = _clamp(new(sim.lactate if sim.lactate is not None else 1.0), 0.5, 20)
+                return []
+            case "renal_injury":
+                sim.renal.set_injury(_clamp(new(sim.renal.injury), 0.0, 0.95))
                 return []
             case "intra_abdominal_pressure_mmhg":
                 sim.intra_abdominal_pressure = _clamp(new(sim.intra_abdominal_pressure), 0, 40)

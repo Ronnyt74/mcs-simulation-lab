@@ -88,6 +88,13 @@ REFERENCES: dict[str, str] = {
     "charles_b12": "Charles FG, Murray LJ, Giordano C, et al. Vitamin B12 for the treatment of vasoplegia in cardiac "
     "surgery and liver transplantation: a narrative review of cases and potential biochemical mechanisms. "
     "Can J Anaesth. 2019;66(12):1501-1513.",
+    "tmcs_2025": "Potapov EV, Whitman G, Antonides CFJ, et al. EACTS/STS/AATS Guidelines on temporary mechanical "
+    "circulatory support in adult cardiac surgery. Eur J Cardiothorac Surg. 2025. doi:10.1093/ejcts/ezaf330.",
+    "acc_cs_2025": "Sinha SS, Morrow DA, Kapur NK, Kataria R, Roswell RO. 2025 Concise Clinical Guidance: An ACC Expert "
+    "Consensus Statement on the Evaluation and Management of Cardiogenic Shock. J Am Coll Cardiol. 2025. "
+    "doi:10.1016/j.jacc.2025.02.018.",
+    "acs_2025": "Rao SV, O'Donoghue ML, Ruel M, et al. 2025 ACC/AHA/ACEP/NAEMSP/SCAI Guideline for the Management of "
+    "Patients With Acute Coronary Syndromes. Circulation / J Am Coll Cardiol. 2025.",
     "trost_iabp": "Trost JC, Hillis LD. Intra-aortic balloon counterpulsation. Am J Cardiol. "
     "2006;97(9):1391-1398.",
     "aissaoui_wean": "Aissaoui N, Luyt CE, Leprince P, et al. Predictors of successful extracorporeal membrane "
@@ -436,6 +443,23 @@ ITEM_BANK: dict[str, tuple[Item, ...]] = {
             "optical blood-leak detector", "Massive transfusion reaction"),
            2, "Hydroxocobalamin colours plasma and urine deep red; the effluent looks blood-stained to the optical detector "
            "and can shut the machine down. Chromaturia is expected and harmless.", ("charles_b12",)),
+        _I("vas5", "A woman with dilated cardiomyopathy has a blood pressure of 94/74, a cardiac index of 1.2 L/min/m2, a "
+           "systemic vascular resistance of 2150 dyn·s·cm⁻⁵, a wedge of 27 mmHg, a lactate of 4.0 mmol/L and cold hands. "
+           "How should this be classified and treated?",
+           ("Pre-shock: observe, since the blood pressure is adequate",
+            "Classic cardiogenic shock: hypoperfusion is present despite a normal blood pressure, so raise flow rather than pressure",
+            "Vasoplegic shock: add a vasopressor", "Hypovolaemic shock: give 2 litres of crystalloid"),
+           1, "Hypoperfusion defines classic shock whatever the cuff reads; normotensive shock is classified as stage C. With a "
+           "resistance above 2000 a vasopressor raises pressure and lowers cardiac output, so an inodilator or mechanical support "
+           "is the step that improves perfusion.", ("scai_2022", "acc_cs_2025")),
+        _I("vas6", "Five hours after bypass surgery a patient is on noradrenaline 0.12 and adrenaline 0.05 mcg/kg/min with "
+           "milrinone 0.25 mcg/kg/min (vasoactive-inotropic score about 20, rising all evening), a cardiac index of 1.6 L/min/m2, "
+           "a lactate rising from 3.1 to 4.7 mmol/L and 1 mL of urine in the last hour. What do the guidelines advise?",
+           ("Increase the adrenaline and reassess in the morning", "Start temporary mechanical circulatory support before severe "
+            "organ dysfunction develops", "Give 2 litres of crystalloid", "Start renal replacement therapy and continue the drugs"),
+           1, "An escalating vasoactive requirement with a rising lactate is itself an indication for temporary support "
+           "(class IIa), and support for low cardiac output syndrome after a cardiac procedure is recommended before severe "
+           "organ dysfunction (class I).", ("tmcs_2025", "acc_cs_2025")),
     ),
     "Post-cardiotomy": (
         _I("pcs1", "Persistent shock after cardiac surgery on central VA-ECMO with a distended LV and no aortic valve "
@@ -468,6 +492,23 @@ ITEM_BANK: dict[str, tuple[Item, ...]] = {
             "Increased mortality", "Was only tested in cardiac arrest patients"),
            1, "DanGer Shock showed lower 180-day mortality with more bleeding, limb ischaemia and kidney replacement.",
            ("danger_shock",)),
+        _I("ds5", "An 84-year-old woman with metastatic cancer on palliative treatment had an unwitnessed arrest with no bystander "
+           "CPR, needed 40 minutes to regain a circulation, and 14 hours later has no brainstem reflexes off sedation. Her cardiac "
+           "index is 1.8 L/min/m2 and the lactate is 9.5 mmol/L. What do the guidelines say about temporary support?",
+           ("Place a device, since the haemodynamics meet the criteria",
+            "Support is not recommended: unwitnessed arrest, irreversible neurological injury, a life expectancy under a year and "
+            "the patient's known wishes are all contraindications",
+            "Place a balloon pump only, as the least invasive option", "Support is mandatory until brain death is confirmed"),
+           1, "Temporary support is not recommended with no likelihood of meaningful recovery, a life expectancy under one year, "
+           "an unwitnessed arrest or against the patient's known wishes (class III). Meeting the haemodynamic criteria is not the "
+           "same as having something to bridge to.", ("tmcs_2025",)),
+        _I("ds6", "In right-ventricular-predominant shock after an inferior infarct (CVP 17 mmHg, wedge 3 mmHg, PAPi 0.2, cardiac "
+           "index 1.5 L/min/m2, clear lungs), which support fits the physiology?",
+           ("A transvalvular left-sided microaxial pump", "A right-sided pump from right atrium to pulmonary artery, or VA-ECMO if "
+            "both ventricles or the lungs fail", "An intra-aortic balloon pump", "No support; give 2 litres of fluid"),
+           1, "A high CVP with a low wedge and a PAPi well under 1.0 is right-sided transport failure. A left-sided pump draws from "
+           "an underfilled left ventricle and worsens the shock; right-sided support restores pulmonary blood flow.",
+           ("scai_2022", "ishlt_2023", "acc_cs_2025")),
         _I("ds2", "In the ECLS-SHOCK trial (infarct-related cardiogenic shock with planned early revascularisation), routine "
            "VA-ECMO:",
            ("Lowered 30-day mortality", "Did not lower 30-day mortality and increased bleeding and vascular complications",

@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { debriefApi, type ActionStatus, type DebriefReport, type FeedbackRole, type SessionLog, type TeamCommsReport } from "@/lib/debrief";
+import {
+  debriefApi,
+  type ActionStatus,
+  type DebriefReport,
+  type FeedbackRole,
+  type ScaiStage,
+  type SessionLog,
+  type ShockFramework,
+  type TeamCommsReport,
+} from "@/lib/debrief";
 import PvLoopStrip from "@/components/debrief/PvLoopStrip";
 import EventTimelineChart from "./EventTimelineChart";
 
@@ -119,6 +128,79 @@ function TeamCommunication({ team }: { team: TeamCommsReport }) {
         ))}
         {[...team.unanswered, ...team.unanswered_callouts].map((x) => (
           <li key={x} className="text-red-300">✗ {x}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const STAGE_TONE: Record<ScaiStage, string> = {
+  A: "bg-emerald-900/60 text-emerald-100 border-emerald-500/50",
+  B: "bg-sky-900/60 text-sky-100 border-sky-500/50",
+  C: "bg-amber-900/60 text-amber-100 border-amber-500/50",
+  D: "bg-orange-900/60 text-orange-100 border-orange-500/50",
+  E: "bg-red-900/70 text-red-100 border-red-500/60",
+};
+const STAGE_NAME: Record<ScaiStage, string> = {
+  A: "At risk",
+  B: "Beginning",
+  C: "Classic",
+  D: "Deteriorating",
+  E: "Extremis",
+};
+const STEP_TONE: Record<ShockFramework["steps"][number]["status"], { label: string; cls: string }> = {
+  met: { label: "✓ Done", cls: "border-emerald-500/50 bg-emerald-950/20" },
+  partial: { label: "◐ Partly", cls: "border-amber-500/50 bg-amber-950/20" },
+  not_met: { label: "✗ Not seen", cls: "border-red-500/50 bg-red-950/20" },
+  info: { label: "ℹ For discussion", cls: "border-white/15 bg-white/[0.03]" },
+};
+
+/** SCAI stage over time, the phenotype, and each step of the guideline framework with its grade. */
+function ShockFrameworkPanel({ f }: { f: ShockFramework }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {(["start_stage", "worst_stage", "end_stage"] as const).map((k) => (
+          <span key={k} className={`rounded border px-2 py-1 ${STAGE_TONE[f[k]]}`}>
+            {k === "start_stage" ? "Start" : k === "worst_stage" ? "Worst" : "End"} · stage {f[k]} ({STAGE_NAME[f[k]]})
+          </span>
+        ))}
+        <span className="text-white/60">{f.duration}</span>
+      </div>
+      <p className="text-sm text-white/80">
+        <span className="text-white/50">Phenotype at the start: </span>
+        {f.phenotype}
+      </p>
+      <ol className="space-y-1 font-mono text-xs text-white/75">
+        {f.stages.map((p) => (
+          <li key={p.t_s}>
+            <span className="text-white/50">{p.t}</span> stage {p.stage}: {p.why}
+          </li>
+        ))}
+      </ol>
+      <ul className="space-y-2">
+        {f.steps.map((s) => (
+          <li key={s.key} className={`rounded-lg border p-3 ${STEP_TONE[s.status].cls}`}>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-xs font-semibold text-white/90">{STEP_TONE[s.status].label}</span>
+              <span className="flex-1 font-medium text-white">{s.title}</span>
+              {s.grade && <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/80">{s.grade}</span>}
+            </div>
+            <ul className="mt-1.5 space-y-0.5 text-xs text-white/75">
+              {s.evidence.map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-[11px] text-white/55">
+              {s.recommendation} <span className="text-white/40">({s.source})</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[11px] text-white/40">{f.note}</p>
+      <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-white/40">
+        {f.references.map((r) => (
+          <li key={r}>{r}</li>
         ))}
       </ul>
     </div>
@@ -338,6 +420,12 @@ export default function DebriefDashboard({
               <section aria-label="Team communication">
                 <h3 className="mb-2 font-semibold">Team communication (person to person)</h3>
                 <TeamCommunication team={report.team_comms} />
+              </section>
+            )}
+            {report.shock_framework && (
+              <section aria-label="Cardiogenic shock framework">
+                <h3 className="mb-2 font-semibold">Cardiogenic shock framework: SCAI stages and the society guidelines</h3>
+                <ShockFrameworkPanel f={report.shock_framework} />
               </section>
             )}
             <section aria-label="Event timeline">

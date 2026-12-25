@@ -96,6 +96,40 @@ class TeamCommsReport(BaseModel):
     improvements: list[str]
 
 
+ScaiStage = Literal["A", "B", "C", "D", "E"]
+
+
+class StagePoint(BaseModel):
+    t_s: float
+    t: str
+    stage: ScaiStage
+    why: str
+
+
+class FrameworkStep(BaseModel):
+    key: str
+    title: str
+    status: Literal["met", "partial", "not_met", "info"]
+    evidence: list[str]
+    recommendation: str
+    grade: str | None = Field(default=None, description="Class and level of evidence, when the source states one.")
+    source: str
+
+
+class ShockFramework(BaseModel):
+    """Cardiogenic shock debrief against the SCAI stages and society guidelines (formative, not scored)."""
+
+    start_stage: ScaiStage
+    worst_stage: ScaiStage
+    end_stage: ScaiStage
+    stages: list[StagePoint]
+    phenotype: str
+    steps: list[FrameworkStep]
+    note: str
+    references: list[str]
+    duration: str
+
+
 class DebriefReport(BaseModel):
     session_id: str
     scenario_id: str
@@ -110,3 +144,4 @@ class DebriefReport(BaseModel):
     counterfactual: Counterfactual | None
     guideline_references: list[str]
     team_comms: TeamCommsReport | None = Field(default=None, description="Computed by the simulator; copy unchanged.")
+    shock_framework: ShockFramework | None = Field(default=None, description="Computed by the simulator; copy unchanged.")

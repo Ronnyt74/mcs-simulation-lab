@@ -262,6 +262,15 @@ export default function GuidePage() {
               <p>
                 The debrief shows the event timeline, a critical-action checklist with how long each action took, what went well, what to improve and the guideline each point comes from. Walk through it together, then download it as a PDF if you want to keep it.
               </p>
+              <p>
+                In a cardiogenic shock case the debrief also opens with a <strong className="text-white">shock framework</strong> panel. It plots the
+                SCAI stage minute by minute from the lactate, the blood pressure, the drug doses and the devices in the log, names the phenotype
+                (LV-dominant, RV-dominant or biventricular) from the filling pressures, PAPi and cardiac power output, and then walks the steps the
+                guidelines ask for: stage, profile, call the shock team, use drugs at the lowest dose that works, support at the right time with the
+                right device, unload the left ventricle on VA-ECMO, and reassess. Each step shows what the session recorded beside the recommendation
+                it is judged against, with its class of recommendation where the society document states one. This panel is for the discussion: it
+                does not change the score.
+              </p>
             </Step>
 
             <Step id="cme" title="10. Continuing education">

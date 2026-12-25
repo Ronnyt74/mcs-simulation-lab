@@ -112,4 +112,8 @@ def test_every_device_has_an_illustration_on_disk() -> None:
     ids = set(re.findall(r'^    id: "([\w-]+)"', (lib / "devicePhysiology.ts").read_text(), re.M))
     art = (lib / "deviceArt.ts").read_text()
     assert ids == set(re.findall(r'^  "?([\w-]+)"?: \{$', art, re.M))
-    assert set(re.findall(r'art\("([\w-]+)"\)', art)) == {f.stem for f in public.glob("*.webp")}
+    # The live ECMO case picture keeps its layers in the same folder, named layer("<name>").
+    components = lib.parent / "components" / "imaging"
+    case_art = {f"ecmo-case-{n}" for f in components.glob("*.tsx")
+                for n in re.findall(r'layer\("([\w-]+)"\)', f.read_text())}
+    assert set(re.findall(r'art\("([\w-]+)"\)', art)) | case_art == {f.stem for f in public.glob("*.webp")}

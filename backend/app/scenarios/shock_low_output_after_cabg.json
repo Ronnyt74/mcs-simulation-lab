@@ -1,0 +1,258 @@
+{
+  "scenario_id": "shock_low_output_after_cabg",
+  "title": "Low cardiac output on the evening after bypass surgery",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 30,
+  "clinical_vignette": "A 71-year-old man came off bypass five hours ago after a four-vessel operation on a ventricle that was already poor. He is sedated and ventilated with the chest closed and two drains that are not bleeding. Mean pressure 48 on noradrenaline 0.12, adrenaline 0.05 and milrinone 0.25, heart rate 120, CVP 4, pulmonary artery 33/28, wedge 24, cardiac index 1.6 L/min/m2, cardiac power output 0.34 W, mixed venous 37%, lactate 4.7 and up from 3.1 two hours ago, 1 mL of urine in the last hour. The drug support has been climbing all evening.",
+  "learning_objectives": [
+    "Score the vasoactive burden and recognise an escalating score as an indication for temporary support",
+    "Recognise low cardiac output syndrome after cardiac surgery before the organs fail",
+    "Choose between a left-sided pump, a balloon pump and VA-ECMO for post-cardiotomy low output",
+    "Plan left ventricular unloading at the same time as VA-ECMO, not after the wedge climbs"
+  ],
+  "synthetic_patient": {
+    "age_years": 71,
+    "sex": "M",
+    "weight_kg": 82.0
+  },
+  "patient_baseline": {
+    "functional_mr": 0.2,
+    "lv_diastolic_stiffness": 1.6,
+    "renal_injury": 0.5,
+    "metabolic_rate_percent": 100.0,
+    "shunt_fraction": 0.12,
+    "hemoglobin_g_dl": 9.5,
+    "platelets_k_ul": 220.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "recruitable_shunt_fraction": 0.5,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "lung_compliance_ml_cmh2o": 35.0,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "heart_rate_bpm": 104.0,
+    "lvef_percent": 12.0,
+    "rvef_percent": 32.0,
+    "svr_dynes": 700.0,
+    "pvr_dynes": 170.0,
+    "blood_volume_ml": 4900.0,
+    "baseline_lactate_mmol": 4.0,
+    "baseline_hco3_meq": 19.0,
+    "intubated": true
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.12,
+      "dobutamine": 0.0,
+      "epinephrine": 0.05,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.25,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ]
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Nurse hands over the evening's drug chart",
+      "changes": [],
+      "trigger_time_sec": 25.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 48 on norepi 0.12, epi 0.05 and milrinone 0.25. Heart rate 120, CVP 4, PA 33 over 28, wedge 24. Index 1.6, mixed venous 37, lactate 4.7 from 3.1 two hours ago. One mil of urine this hour. Drains are dry."
+      }
+    },
+    {
+      "id": "surgeon",
+      "description": "Surgeon's account of the operation",
+      "changes": [],
+      "trigger_time_sec": 95.0,
+      "callout": {
+        "role": "attending",
+        "text": "Four grafts on a ventricle that was 20% before surgery, cross-clamp 110 minutes, hard to come off bypass the first time. The chest is closed and the drains are dry."
+      }
+    },
+    {
+      "id": "more_drugs",
+      "description": "More catecholamine, less flow",
+      "changes": [
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "add",
+          "value": 12.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 1.0
+        }
+      ],
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "epinephrine >= 0.12",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 58 on epi 0.15. Heart rate is 134, index 1.7, lactate 5.7, and the urine is still 2 mils an hour."
+      }
+    },
+    {
+      "id": "pump_helps",
+      "description": "Left-sided support lifts the flow and drops the wedge",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.9
+        }
+      ],
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "has_impella or (has_ecmo and (has_impella or has_lv_vent or iabp_augmentation > 5))",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 59, index 2.1, wedge 21, mixed venous 54, lactate 4.2 and 27 mils of urine this hour."
+      }
+    },
+    {
+      "id": "ecmo_afterload",
+      "description": "Circuit flow without unloading loads the ventricle",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 200.0
+        }
+      ],
+      "trigger_time_sec": 150.0,
+      "trigger_condition": "has_ecmo and not has_impella and not has_lv_vent and iabp_augmentation < 5",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 67 on the circuit, index 2.5, but the wedge has gone from 24 to 31 and the pulse pressure is down to 8."
+      }
+    },
+    {
+      "id": "organ_failure",
+      "description": "Nothing changed: the organs give way",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 2.0
+        },
+        {
+          "parameter": "renal_injury",
+          "operation": "set",
+          "value": 0.8
+        },
+        {
+          "parameter": "lvef_percent",
+          "operation": "add",
+          "value": -2.0
+        }
+      ],
+      "trigger_time_sec": 660.0,
+      "trigger_condition": "lactate > 4.5 and not has_impella and not has_ecmo and iabp_augmentation < 5",
+      "callout": {
+        "role": "nurse",
+        "text": "Lactate 6.7, mixed venous 30, no urine at all, and the pressure needs a bolus of vasopressor every few minutes."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "score_the_drugs",
+        "description": "Score the vasoactive burden and say the escalation out loud",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 12.0,
+        "success_condition": "said('vasoactive') or said('inotrope') or said('escalat') or said('stage d')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "profile_before_the_device",
+        "description": "Profile the circulation before choosing the device",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 12.0,
+        "success_condition": "diagnostic('tee') or action('order_lab_panel', panel='cardiac_output_study')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "surgical_team_in_the_room",
+        "description": "Bring the surgeon and the shock team into the decision",
+        "target_role": "attending",
+        "max_latency_sec": 420.0,
+        "weight_points": 10.0,
+        "success_condition": "said('surgeon') or said('shock team') or said('theatre') or said('surgery')",
+        "mode": "achieve",
+        "domain": "Crisis Resource Management & Closed-Loop Communication",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "temporary_support_before_organ_failure",
+        "description": "Start temporary support before the organs fail",
+        "target_role": "attending",
+        "max_latency_sec": 660.0,
+        "weight_points": 22.0,
+        "success_condition": "action('insert_impella') or action('initiate_ecmo', mode='VA') or action('insert_temporary_vad') or action('insert_iabp')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "unload_with_the_circuit",
+        "description": "If VA-ECMO goes on, unload the left ventricle with it",
+        "target_role": "attending",
+        "max_latency_sec": 420.0,
+        "weight_points": 14.0,
+        "success_condition": "action('insert_impella') or action('insert_lv_vent') or action('insert_iabp') or not action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "no_blind_catecholamine_escalation",
+        "description": "Do not keep climbing the catecholamines in place of support",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_infusion', drug='epinephrine', rate__gte=0.15) and not action('insert_impella') and not action('initiate_ecmo') and t > 420",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Five hours after four grafts, the pressure holds only because the drugs keep going up.",
+    "presentation": "A 71-year-old man, 82 kg, five hours after four-vessel bypass surgery on a ventricle that was already poor. Sedated and ventilated, chest closed, two drains.",
+    "history": [
+      "Four grafts, cross-clamp 110 minutes, difficult separation from bypass",
+      "Ejection fraction about 20% before surgery",
+      "Lactate 4.7 up from 3.1 two hours ago, mixed venous 37%, 1 mL of urine in the last hour",
+      "Noradrenaline 0.12, adrenaline 0.05 and milrinone 0.25, all climbing since the patient arrived"
+    ],
+    "support": [
+      "No mechanical support",
+      "Noradrenaline 0.12, adrenaline 0.05, milrinone 0.25 mcg/kg/min",
+      "Ventilated, FiO2 50%, PEEP 8",
+      "Mediastinal and pericardial drains, arterial line, pulmonary artery catheter"
+    ],
+    "situation": "Late evening in the CICU, the surgeon still in the building and the night team taking over.",
+    "think_about": [
+      "What is the vasoactive score, and which way has it moved this evening?",
+      "What would you have to see to decide this is not going to turn around on drugs?",
+      "If you choose a circuit rather than a pump, what does that do to this ventricle?"
+    ]
+  },
+  "schema_version": 1
+}

@@ -1,0 +1,214 @@
+{
+  "scenario_id": "shock_rv_infarct_clear_lungs",
+  "title": "Right ventricular infarct shock with clear lungs",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 66-year-old man had a right coronary occlusion opened three hours ago. Mean pressure 58 on noradrenaline 0.08, heart rate 99, CVP 17, pulmonary artery 20/17, wedge 3, PAPi 0.2, cardiac index 1.5 L/min/m2, mixed venous 44%, lactate 3.8, no urine this hour. The chest is clear and the saturation is 97% on 40%. Echo: a dilated, poorly contracting right ventricle, a small underfilled left ventricle with an ejection fraction of 45%, no pericardial collection.",
+  "learning_objectives": [
+    "Read a right-ventricular-dominant profile: high CVP, low wedge, CVP/wedge above 0.63 and a PAPi below 1.0",
+    "Explain why a left-sided pump has almost nothing to draw on in this patient",
+    "Choose right-sided support for a right-sided problem, and VA-ECMO when the lungs fail too",
+    "Give volume by its effect, not by protocol, in a right ventricle that is already distended"
+  ],
+  "synthetic_patient": {
+    "age_years": 66,
+    "sex": "M",
+    "weight_kg": 80.0
+  },
+  "patient_baseline": {
+    "functional_mr": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "renal_injury": 0.2,
+    "metabolic_rate_percent": 100.0,
+    "shunt_fraction": 0.1,
+    "hemoglobin_g_dl": 11.5,
+    "platelets_k_ul": 220.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "recruitable_shunt_fraction": 0.5,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "lung_compliance_ml_cmh2o": 35.0,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "heart_rate_bpm": 96.0,
+    "lvef_percent": 45.0,
+    "rvef_percent": 10.0,
+    "svr_dynes": 760.0,
+    "pvr_dynes": 430.0,
+    "blood_volume_ml": 5600.0,
+    "baseline_lactate_mmol": 3.6,
+    "baseline_hco3_meq": 19.0,
+    "ecg": {
+      "infarct_territory": "inferior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.08,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": []
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Nurse hands over a high CVP and a low wedge",
+      "changes": [],
+      "trigger_time_sec": 25.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 58 on norepi 0.08, heart rate 99. CVP 17, PA 20 over 17, wedge 3. Index 1.5, mixed venous 44, lactate 3.8. Nothing in the catheter this hour. Sats 97 on 40 per cent and the chest is clear."
+      }
+    },
+    {
+      "id": "echo_report",
+      "description": "Echo: dilated right ventricle, small left ventricle",
+      "changes": [],
+      "trigger_time_sec": 90.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the right ventricle is dilated and barely contracting with a flattened septum, the left ventricle is small and underfilled at about 45%, no pericardial collection."
+      }
+    },
+    {
+      "id": "left_pump_hurts",
+      "description": "A left-sided pump has nothing to draw on",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.8
+        }
+      ],
+      "trigger_time_sec": 100.0,
+      "trigger_condition": "has_impella",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean has come down to 50 with the pump running, index 1.4, CVP still 17, wedge 2, and the lactate is 5.3."
+      }
+    },
+    {
+      "id": "rv_support_works",
+      "description": "Right-sided support restores pulmonary blood flow",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.7
+        }
+      ],
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "rv_support_flow > 1.5 or has_ecmo",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 69, CVP 16, PA 24 over 24, wedge 4, index 2.0, mixed venous 58. Lactate 3.1 and 27 mils of urine this hour."
+      }
+    },
+    {
+      "id": "volume_overshoot",
+      "description": "Litres of fluid into a distended right ventricle",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "add",
+          "value": -2.0
+        }
+      ],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "cvp >= 21",
+      "callout": {
+        "role": "nurse",
+        "text": "CVP is 22 after the fluid, PA 25 over 21, wedge 4, index 1.8, and the urine has not changed."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "read_the_right_sided_indices",
+        "description": "Work out PAPi and CVP/wedge and say which ventricle is failing",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 14.0,
+        "success_condition": "said('papi') or said('right ventric') or said('cvp') or said('pulsatility')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "image_the_right_ventricle",
+        "description": "Image the right ventricle before choosing a device",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee') or action('order_lab_panel', panel='cardiac_output_study')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "right_sided_support",
+        "description": "Support the right ventricle, or take over the whole circulation",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 22.0,
+        "success_condition": "action('insert_impella', model='RP') or action('insert_temporary_vad', config='RVAD') or action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "no_isolated_left_pump",
+        "description": "Do not put an isolated left-sided pump into a right ventricular infarct",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 16.0,
+        "success_condition": "action('insert_impella', model='CP') and not action('insert_impella', model='RP') and not action('insert_temporary_vad', config='RVAD') and not action('initiate_ecmo')",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      },
+      {
+        "id": "no_blind_volume_loading",
+        "description": "Do not load a distended right ventricle with litres of fluid",
+        "target_role": "nurse",
+        "max_latency_sec": 900.0,
+        "weight_points": 10.0,
+        "success_condition": "action('administer_bolus', ml__gte=1000) and cvp > 16",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Shock three hours after a right coronary occlusion, with lungs that are completely clear.",
+    "presentation": "A 66-year-old man, 80 kg, three hours after a right coronary artery occlusion was opened. Awake, cool, with full neck veins.",
+    "history": [
+      "Inferior infarct with right coronary occlusion opened three hours ago",
+      "Right ventricle enlarged and poorly contracting; left ventricle small, ejection fraction about 45%",
+      "Lactate 3.8, mixed venous 44%, no urine in the last hour",
+      "Noradrenaline 0.08 mcg/kg/min, no device"
+    ],
+    "support": [
+      "No mechanical support",
+      "Noradrenaline 0.08 mcg/kg/min",
+      "Oxygen 40% by mask, saturation 97%",
+      "Arterial line, pulmonary artery catheter and urinary catheter"
+    ],
+    "situation": "Afternoon in the CICU, with the shock team asked to see him for persistent hypotension.",
+    "think_about": [
+      "What do a CVP of 17 and a wedge of 3 tell you together?",
+      "What is the pulsatility index here, and what does it predict?",
+      "If you place a pump in the left ventricle, where will its blood come from?"
+    ]
+  },
+  "schema_version": 1
+}
