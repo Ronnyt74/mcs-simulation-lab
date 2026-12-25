@@ -1,7 +1,7 @@
 "use client";
 
 import { useShallow } from "zustand/react/shallow";
-import { so2Color } from "@/components/imaging/EcmoCircuitAndCannulaMap";
+import { so2Color } from "@/lib/so2Color";
 import type { PercutaneousLvadStatus, TemporaryVADStatus } from "@/lib/telemetry";
 import { useSimStore } from "@/store/useSimStore";
 
