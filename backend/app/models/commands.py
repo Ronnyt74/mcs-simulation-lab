@@ -89,6 +89,10 @@ class SetImpella(_Cmd):
     position: Literal["correct", "inlet_against_wall", "too_deep", "in_aorta", "outlet_in_rv"] | None = Field(
         default=None, description="outlet_in_rv applies to the right-sided microaxial pump only (outlet fallen back into the RV)."
     )
+    inlet_proximity: float | None = Field(
+        default=None, ge=0, le=1,
+        description="How close the inlet sits to the chamber wall / subvalvular apparatus: 0 = free in the cavity, 1 = abutting it.",
+    )
 
 
 class SetImpellaPurge(_Cmd):
@@ -490,6 +494,7 @@ class InjectFault(_Cmd):
         "vent_disconnect",
         "ett_obstruction",
         "bronchospasm",
+        "impella_thrombosis",
         "impella_rp_migration",
         "rvad_outflow_migration",
         "rvad_power_failure",

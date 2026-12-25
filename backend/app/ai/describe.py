@@ -103,6 +103,8 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append(f"P{cmd.p_level}")
             if cmd.position is not None:
                 parts.append("repositioned" if cmd.position == "correct" else POSITION_LABEL[cmd.position])
+            if cmd.inlet_proximity is not None and cmd.position is None:
+                parts.append("inlet free in the chamber" if cmd.inlet_proximity <= 0 else f"inlet {round(cmd.inlet_proximity * 100)}% of the way onto the wall")
             return ("Right-sided microaxial pump: " if cmd.device == "impella_rp" else "Microaxial pump: ") + ", ".join(parts)
         case SetImpellaPurge():
             name = "Right-sided microaxial pump" if cmd.device == "impella_rp" else "Microaxial pump"

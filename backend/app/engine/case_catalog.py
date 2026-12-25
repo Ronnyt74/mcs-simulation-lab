@@ -96,6 +96,38 @@ CASE_TAGS: dict[str, CaseTags] = {
     "vv_ecmo_oxygen_content_transfer_delivery": _T("advanced", ("Oxygenation & CO2",)),
     "surgical_microaxial_day_six": _T("advanced", ("Suction & preload", "Bleeding & tamponade")),
     "postcardiotomy_vasoplegia": _T("advanced", ("Shock states & vasoactive drugs", "Post-cardiotomy"), ("IABP",)),
+    # ---------------------------------------------------------------- bedside trap series
+    # Ronny's tutoring series: the console looks like it is telling you what to do, and it is not.
+    "impella_trap_high_wedge_with_suction": _T("advanced", ("Suction & preload", "LV distension & venting")),
+    "impella_trap_normal_pump_inadequate_support": _T("advanced", ("LV distension & venting", "Suction & preload")),
+    "impella_trap_thrombosis_or_high_speed": _T("advanced", ("Pump thrombosis",)),
+    "impella_trap_falling_native_contribution": _T("advanced", ("Weaning & recovery", "LV distension & venting")),
+    "impella_trap_ecpella_keep_the_circuit_up": _T("team_crisis", ("Suction & preload", "RV failure"), ("Temporary VAD / BiVAD",)),
+    "impella_wean_recruitment_at_a_price": _T("advanced", ("Weaning & recovery", "LV distension & venting")),
+    "impella_wean_arrhythmia_at_low_support": _T("advanced", ("Weaning & recovery", "Pacing & rhythm")),
+    "impella_wean_map_falls_but_passes": _T("advanced", ("Weaning & recovery",)),
+    "impella_wean_rv_fails_the_trial": _T("team_crisis", ("Weaning & recovery", "RV failure"), ("Temporary VAD / BiVAD",)),
+    "impella_wean_confounded_by_inotrope": _T("advanced", ("Weaning & recovery", "Shock states & vasoactive drugs")),
+    "impella_console_signal_normal": _T("foundations", ("Suction & preload", "LV distension & venting")),
+    "impella_console_too_deep": _T("foundations", ("Suction & preload",)),
+    # Right-sided microaxial pump series.
+    "impella_rp_high_pulmonary_load": _T("advanced", ("RV failure", "Device selection")),
+    "impella_rp_unmasks_the_left_ventricle": _T("team_crisis", ("RV failure", "LV distension & venting"), ("Microaxial pump",)),
+    "impella_rp_low_preload": _T("advanced", ("RV failure", "Suction & preload")),
+    "impella_rp_pump_not_oxygenator": _T("team_crisis", ("RV failure", "Oxygenation & CO2"), ("VV-ECMO",)),
+    "impella_rp_deceptive_cvp": _T("advanced", ("RV failure", "Bleeding & tamponade")),
+    # Mixed-device shock and device-selection cases.
+    "mixed_biventricular_shock_preserved_lungs": _T("team_crisis", ("Device selection", "RV failure"), ("VA-ECMO", "Temporary VAD / BiVAD")),
+    "ecpella_unloading_unmasks_the_rv": _T("team_crisis", ("RV failure", "LV distension & venting"), ("Temporary VAD / BiVAD",)),
+    "device_selection_postcardiotomy_rv_after_root": _T("team_crisis", ("Device selection", "RV failure", "Post-cardiotomy"), ("Temporary VAD / BiVAD", "VA-ECMO")),
+    "device_selection_rvad_rising_pvr": _T("masterclass", ("Device selection", "RV failure", "Oxygenation & CO2"), ("VA-ECMO",)),
+    "preset_impella_suction_empty_patient": _T("foundations", ("Suction & preload",)),
+    "preset_impella_suction_rv_failure": _T("foundations", ("Suction & preload", "RV failure"), ("Temporary VAD / BiVAD",)),
+    "impella_console_backed_out": _T("advanced", ("Suction & preload",)),
+    "impella_trap_low_flow_underfilled": _T("advanced", ("Suction & preload",)),
+    "impella_trap_rv_failure_starves_the_pump": _T("advanced", ("Suction & preload", "RV failure"), ("Temporary VAD / BiVAD",)),
+    "impella_trap_flat_line_good_perfusion": _T("advanced", ("LV distension & venting", "Weaning & recovery")),
+    "impella_trap_hemolysis_on_support": _T("advanced", ("Pump thrombosis", "Suction & preload")),
     # ---------------------------------------------------------------- team crisis
     # Evolving cases built for the whole team: recognise, escalate, coordinate, debrief.
     "ecpella_shock": _T("team_crisis", ("LV distension & venting",), ("Microaxial pump",)),
@@ -103,6 +135,7 @@ CASE_TAGS: dict[str, CaseTags] = {
     "ecpella_stemi_lv_distension_suction": _T("team_crisis", ("LV distension & venting", "Suction & preload"), ("Microaxial pump",)),
     "va_ecmo_postcardiotomy_persistent_shock": _T("team_crisis", ("Post-cardiotomy", "Bleeding & tamponade")),
     "va_ecmo_weaning_rv_failure": _T("team_crisis", ("Weaning & recovery", "RV failure"), ("Temporary VAD / BiVAD",)),
+    "impella_trap_two_pumps_one_circulation": _T("team_crisis", ("LV distension & venting", "Suction & preload"), ("Microaxial pump",)),
     # ---------------------------------------------------------------- masterclass
     # Device strategy: the right device is often not in yet, and the choice is the test.
     "device_selection_postcardiotomy_lv_vent": _T("masterclass", ("Device selection", "LV distension & venting", "Post-cardiotomy"), ("Microaxial pump", "IABP", "LA-FA VAD")),

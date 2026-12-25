@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "scenario_id": "device_selection_postcardiotomy_rv_after_root",
+  "title": "Device choice 3: right ventricular failure after a root replacement",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 35,
+  "clinical_vignette": "A 64-year-old man has had a redo aortic root replacement with a bioprosthetic valve and two grafts, and could not come off bypass at the first attempt. He is now deteriorating in the cardiac ICU: mean pressure 58, heart rate 112, CVP 22, PA 42/26, wedge 17, index 1.6, mixed venous 48%, lactate 5.8, urine 15 mL an hour, on noradrenaline 0.18 and dobutamine 5. Echo: a severely dilated, severely dysfunctional right ventricle with moderate to severe tricuspid regurgitation and a septum displaced to the left; the left ventricle has an ejection fraction of about 35% in a relatively small cavity, with a normally functioning bioprosthetic valve. No tamponade, no significant regurgitation, no shunt. The gas exchange is good. Work out the pulmonary artery pulsatility index, the CVP/wedge ratio and the pulmonary vascular resistance before choosing a device - and keep one question in mind: if right ventricular output is restored, can this left ventricle accommodate it?",
+  "learning_objectives": [
+    "Characterise right ventricular failure with the pulsatility index, the CVP/wedge ratio and the pulmonary vascular resistance, while remembering that none of them alone chooses the device",
+    "Weigh a surgical right-sided bypass against extracorporeal support when the lungs work and the chest is already open",
+    "Recognise why a recent root reconstruction and bioprosthetic valve make a transvalvular left-sided device complicated",
+    "Ask, before isolated right-sided support, whether the left ventricle can accommodate restored pulmonary venous return - and watch for the answer"
+  ],
+  "synthetic_patient": {
+    "age_years": 64,
+    "sex": "M",
+    "weight_kg": 92.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 112.0,
+    "lvef_percent": 30.0,
+    "rvef_percent": 12.0,
+    "svr_dynes": 1000.0,
+    "pvr_dynes": 380.0,
+    "blood_volume_ml": 6200.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.6,
+    "lung_compliance_ml_cmh2o": 42.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.14,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 5.8,
+    "baseline_hco3_meq": 18.0,
+    "hemoglobin_g_dl": 9.6,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 120.0,
+    "renal_injury": 0.5,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ],
+    "active_infusions": {
+      "norepinephrine": 0.18,
+      "dobutamine": 5.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 6.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports the numbers before any device",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 58 on noradrenaline 0.18 and dobutamine 5, heart rate 112. CVP 22, PA 42 over 26, wedge 17, index 1.6, mixed venous 48, lactate 5.8, urine 15 mL this hour. Drains are quiet."
+      }
+    },
+    {
+      "id": "echo_right_heart",
+      "description": "Echo: a severely failing right ventricle with a small left ventricle",
+      "trigger_time_sec": 100.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the right ventricle is severely dilated and severely dysfunctional with moderate to severe tricuspid regurgitation and the septum displaced to the left. The left ventricle has an ejection fraction near 35% in a relatively small cavity, and the bioprosthetic valve works normally. No tamponade, no significant regurgitation, no shunt."
+      }
+    },
+    {
+      "id": "surgeon_asks",
+      "description": "The surgeon asks for the plan",
+      "trigger_time_sec": 170.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "The chest has been open once already today and the gas exchange is fine. Right-sided bypass, or extracorporeal support?"
+      }
+    },
+    {
+      "id": "right_sided_support_works",
+      "description": "Right-sided support decompresses the right ventricle",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "rv_support_flow > 2.5",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "set",
+          "value": 22.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Right-sided flow is 3.5 litres. CVP has come down from 22 to 11, mean is 62 and the index is 1.9."
+      }
+    },
+    {
+      "id": "left_ventricle_cannot_take_it",
+      "description": "And the left ventricle cannot accommodate the returning blood",
+      "trigger_time_sec": 240.0,
+      "trigger_condition": "rv_support_flow > 2.5",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 300.0
+        },
+        {
+          "parameter": "structural_mr",
+          "operation": "set",
+          "value": 0.4
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "The wedge has gone from 17 to 28, the oxygen requirement is up and the film shows new oedema."
+      }
+    },
+    {
+      "id": "left_sided_support_added",
+      "description": "Left-sided unloading settles the congestion",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "has_impella or has_lv_vent",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -300.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "The wedge is down to 18, the oedema is improving and the index is 2.3."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "support_the_right_ventricle",
+        "description": "Provide right-sided support (surgical bypass, a right-sided pump or extracorporeal support)",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 20.0,
+        "success_condition": "action('insert_temporary_vad', config='RVAD') or action('insert_impella', model='RP') or action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "anchor_event_id": "surgeon_asks",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "calculate_the_indices",
+        "description": "Work out the pulsatility index, the CVP/wedge ratio and the pulmonary vascular resistance",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "said('papi') or said('pulsatility index') or said('cvp/pcwp') or said('wood unit') or said('pvr')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "respond_to_the_rising_wedge",
+        "description": "When the wedge climbs, unload the left ventricle or ease right-sided flow",
+        "target_role": "attending",
+        "max_latency_sec": 480.0,
+        "weight_points": 18.0,
+        "success_condition": "action('insert_impella', model='5.5') or action('insert_lv_vent') or action('insert_temporary_vad', config='LVAD') or action('set_temporary_vad', vad='rvad', speed_rpm__lte=2500) or action('set_impella', device='impella_rp', p_level__lte=5)",
+        "mode": "achieve",
+        "anchor_event_id": "left_ventricle_cannot_take_it",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "name_the_surgical_constraint",
+        "description": "Say why a transvalvular left-sided device is complicated after this operation",
+        "target_role": "fellow",
+        "max_latency_sec": 600.0,
+        "weight_points": 12.0,
+        "success_condition": "said('root') or said('bioprosthe') or said('valve') or said('surgical') or said('transvalvular')",
+        "mode": "achieve",
+        "anchor_event_id": "surgeon_asks",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_more_right_sided_flow",
+        "description": "Do not answer the rising wedge with more right-sided flow",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_temporary_vad', vad='rvad', speed_rpm__gte=4500)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_volume",
+        "description": "Do not give volume because the CVP fell after right-sided support",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('administer_bolus', ml__gte=500)",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Severe right ventricular failure after redo root surgery, with a left ventricle of uncertain reserve.",
+    "presentation": "A 64-year-old man, 92 kg, body surface area 2.2 m2, after a redo aortic root replacement with a bioprosthetic aortic valve and two coronary grafts, with post-cardiotomy shock.",
+    "history": [
+      "Redo sternotomy: aortic root replacement, bioprosthetic aortic valve, two grafts; long bypass run",
+      "Could not separate from bypass at the first attempt; separated later on inotropes and vasopressors",
+      "Deteriorating in the cardiac ICU over the last two hours",
+      "Gas exchange good: PaO2 105 on FiO2 0.50, PaCO2 41, pH 7.32, PEEP 8"
+    ],
+    "support": [
+      "No mechanical support yet",
+      "Noradrenaline 0.18 mcg/kg/min and dobutamine 5 mcg/kg/min",
+      "Ventilated, FiO2 50%, PEEP 8",
+      "Arterial line, PA catheter, Foley and mediastinal drains"
+    ],
+    "situation": "Evening in the cardiac ICU, with the surgeon, perfusion, the nurse and the fellow at the bedside.",
+    "think_about": [
+      "Work out the pulsatility index, the CVP/wedge ratio and the pulmonary vascular resistance.",
+      "What does a wedge of 17 with a small left ventricular cavity suggest about left-sided reserve?",
+      "What does the recent root and valve surgery do to your device options?"
+    ]
+  }
+}

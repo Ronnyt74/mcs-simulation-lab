@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "scenario_id": "mixed_biventricular_shock_preserved_lungs",
+  "title": "Device choice 1: both ventricles are failing and the lungs are fine",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 30,
+  "clinical_vignette": "A 56-year-old man presents with a large anterior STEMI and profound cardiogenic shock despite PCI. Mean pressure 56, CVP 24, PA 42/30, wedge 19, index 0.7, mixed venous 41%, lactate 8.4, almost no urine. Echo: ejection fraction 10-15% with a markedly dilated left ventricle, a moderately to severely dysfunctional right ventricle, moderate mitral and tricuspid regurgitation, and an aortic valve that opens every beat but weakly. Respiratory: P/F ratio 240, no severe lung injury, pH 7.28 with a mostly metabolic acidosis and a normal PaCO2. The shock team are weighing a left-sided pump, a right-sided pump, both, VA-ECMO or an oxygenated RVAD.",
+  "learning_objectives": [
+    "Identify the bottleneck before choosing the device: here neither ventricle is supporting the circulation",
+    "Calculate the transpulmonary gradient before calling a high PA pressure a high-resistance pulmonary bed",
+    "Explain why two series axial pumps are physiologically attractive and still not the first move in profound, immediate shock",
+    "Anticipate the next problem: retrograde arterial flow raises left ventricular afterload, so plan unloading alongside"
+  ],
+  "synthetic_patient": {
+    "age_years": 56,
+    "sex": "M",
+    "weight_kg": 88.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 112.0,
+    "lvef_percent": 15.0,
+    "rvef_percent": 22.0,
+    "svr_dynes": 1150.0,
+    "pvr_dynes": 210.0,
+    "blood_volume_ml": 6350.0,
+    "native_rhythm": "sinus",
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving",
+      "conduction": "normal",
+      "lvh": false,
+      "myocarditis": false,
+      "pericarditis": false
+    },
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.45,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.55,
+    "lung_compliance_ml_cmh2o": 35.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.16,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 8.4,
+    "baseline_hco3_meq": 15.0,
+    "hemoglobin_g_dl": 10.4,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 130.0,
+    "renal_injury": 0.6,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.3,
+      "dobutamine": 5.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports the numbers before any device",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 56 on noradrenaline 0.3 and dobutamine 5. CVP 24, PA 42 over 30, wedge 19, index 0.7, mixed venous 41, lactate 8.4. Almost no urine this hour."
+      }
+    },
+    {
+      "id": "echo_both_ventricles",
+      "description": "Echo: both ventricles",
+      "trigger_time_sec": 90.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: ejection fraction 10 to 15% with a markedly dilated left ventricle, the right ventricle moderately to severely dysfunctional, moderate mitral and tricuspid regurgitation, and the aortic valve opens every beat but weakly. No pericardial collection."
+      }
+    },
+    {
+      "id": "team_suggests_two_pumps",
+      "description": "The team is drawn to two series pumps",
+      "trigger_time_sec": 150.0,
+      "changes": [],
+      "callout": {
+        "role": "fellow",
+        "text": "What about a right-sided and a left-sided microaxial pump together - that would unload both ventricles directly."
+      }
+    },
+    {
+      "id": "circuit_restores_perfusion",
+      "description": "Extracorporeal flow restores systemic perfusion",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "ecmo_flow > 3.5",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "set",
+          "value": 5.0
+        }
+      ],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Circuit is at 4.4 litres with good post-membrane gas. Mean 72, mixed venous 68, and the repeat lactate is 5.0."
+      }
+    },
+    {
+      "id": "afterload_hits_the_ventricle",
+      "description": "Retrograde flow loads the left ventricle",
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "ecmo_flow > 3.5 and not has_impella and not has_lv_vent",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": 250.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "The pulse pressure is down to 6, the wedge is 26 and the film shows more pulmonary oedema."
+      }
+    },
+    {
+      "id": "unloaded",
+      "description": "Left-sided unloading decompresses the ventricle",
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "has_impella or has_lv_vent",
+      "changes": [
+        {
+          "parameter": "blood_volume_ml",
+          "operation": "add",
+          "value": -300.0
+        }
+      ],
+      "callout": {
+        "role": "nurse",
+        "text": "The wedge has come down to 18 and the oedema on the film is improving."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "start_extracorporeal_support",
+        "description": "Start VA-ECMO as the initial rescue in profound biventricular shock",
+        "target_role": "attending",
+        "max_latency_sec": 480.0,
+        "weight_points": 20.0,
+        "success_condition": "action('initiate_ecmo', mode='VA')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "plan_unloading",
+        "description": "Unload the left ventricle alongside the circuit",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 18.0,
+        "success_condition": "action('insert_impella', model='CP') or action('insert_impella', model='5.5') or action('insert_lv_vent') or action('insert_iabp')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "calculate_the_gradient",
+        "description": "Work out the transpulmonary gradient before calling this a high-resistance pulmonary bed",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 12.0,
+        "success_condition": "said('transpulmonary') or said('gradient') or said('pvr') or said('wedge is') or said('resistance')",
+        "mode": "achieve",
+        "anchor_event_id": "echo_both_ventricles",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "watch_for_distension",
+        "description": "Watch for distension: pulse pressure, valve opening, chamber size, wedge, stasis",
+        "target_role": "fellow",
+        "max_latency_sec": 900.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee') or diagnostic('cxr')",
+        "mode": "achieve",
+        "anchor_event_id": "circuit_restores_perfusion",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "avoid_an_isolated_left_sided_pump",
+        "description": "Do not treat profound biventricular shock with an isolated left-sided pump and no systemic support",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('insert_impella', model='CP') and ecmo_flow < 1.0 and t > 600",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Profound biventricular shock after a large infarct, with lungs that still work.",
+    "presentation": "A 56-year-old man, 88 kg, body surface area 2.1 m2, with a large anterior STEMI and profound cardiogenic shock despite successful PCI four hours ago.",
+    "history": [
+      "Anterior STEMI, LAD occluded and stented four hours ago",
+      "Ejection fraction 10-15%, markedly dilated left ventricle; right ventricle moderately to severely impaired",
+      "Lactate 8.4 and rising, mixed venous 41%, almost no urine",
+      "P/F ratio 240, pH 7.28 with a metabolic acidosis, PaCO2 40"
+    ],
+    "support": [
+      "No mechanical support yet",
+      "Noradrenaline 0.3 mcg/kg/min and dobutamine 5 mcg/kg/min",
+      "Ventilated, FiO2 50%, PEEP 8",
+      "Arterial line, PA catheter and Foley"
+    ],
+    "situation": "Evening in the CICU, with the shock team at the bedside: nurse, perfusion, fellow and attending.",
+    "think_about": [
+      "What is the gradient between the mean PA pressure and the wedge, and what does it tell you?",
+      "Which compartment is underfilled, and which is overfilled?",
+      "What will happen to this ventricle when aortic pressure rises?"
+    ]
+  }
+}

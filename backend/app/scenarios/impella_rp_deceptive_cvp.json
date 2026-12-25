@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "scenario_id": "impella_rp_deceptive_cvp",
+  "title": "Right-sided pump 5: a CVP of 17 and an inlet with nothing to draw on",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 62-year-old man with severe right ventricular failure after cardiac surgery was doing well on a percutaneous right-sided microaxial pump: flow 3.9 L/min, CVP down from 19 to 12, mean 68, index 2.4, lactate improving. Six hours later the flow has fallen to 2.5 L/min. Now: CVP 17, PA 29/17, wedge 13, mean 61, lactate starting to rise, and no significant hypoxaemia, hypercapnia or acidosis. Echo: a markedly dilated right atrium, severe tricuspid regurgitation, a severely dysfunctional right ventricle and a dilated inferior vena cava - and the inflow region looks poorly oriented, intermittently interacting with the caval and atrial wall.",
+  "learning_objectives": [
+    "Apply the global-versus-local principle on the right side: a high CVP does not guarantee an unobstructed column of blood at the inflow",
+    "Exclude the two usual explanations (low preload, high pulmonary load) from the filling pressures and the gas",
+    "Recognise that raising the speed pulls the wall more firmly onto the inflow",
+    "Confirm inflow position and orientation with imaging rather than infer it from the CVP"
+  ],
+  "synthetic_patient": {
+    "age_years": 62,
+    "sex": "M",
+    "weight_kg": 90.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 42.0,
+    "rvef_percent": 14.0,
+    "svr_dynes": 600.0,
+    "pvr_dynes": 200.0,
+    "blood_volume_ml": 6000.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 40.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.14,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 3.2,
+    "baseline_hco3_meq": 21.0,
+    "hemoglobin_g_dl": 10.3,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.3,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false
+  },
+  "initial_devices": {
+    "impella_rp": {
+      "p_level": 8,
+      "outlet_in_rv": false,
+      "inlet_proximity": 0.9
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ],
+    "active_infusions": {
+      "norepinephrine": 0.1,
+      "dobutamine": 5.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "nurse_reports",
+      "description": "Nurse reports the fall in flow with the pressures and the gas",
+      "trigger_time_sec": 30.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The flow has gone from 3.9 to about 2.5 at the same setting. CVP 17, PA 29 over 17, wedge 13, mean 61. The gas is fine - oxygen 92, CO2 41, pH 7.36. Lactate is starting to come up."
+      }
+    },
+    {
+      "id": "team_reads_the_cvp",
+      "description": "The reassuring reading of the CVP",
+      "trigger_time_sec": 100.0,
+      "changes": [],
+      "callout": {
+        "role": "resident",
+        "text": "The CVP is 17, so the inflow must have plenty of blood around it. Shall we take the speed up?"
+      }
+    },
+    {
+      "id": "echo_inflow",
+      "description": "Echo: the inflow is interacting with the wall",
+      "trigger_time_sec": 170.0,
+      "changes": [],
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the right atrium is markedly dilated with severe tricuspid regurgitation, the right ventricle is severely dysfunctional and the inferior vena cava is dilated. The inflow region looks poorly oriented and intermittently sits against the caval wall."
+      }
+    },
+    {
+      "id": "worse_at_higher_speed",
+      "description": "A higher speed pulls the wall onto the inflow",
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "rv_support_flow < 2.0",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The flow is swinging more at the higher setting and dropping below 1.5."
+      }
+    },
+    {
+      "id": "repositioned",
+      "description": "Repositioned under imaging: the flow returns",
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "t > 240 and rv_support_flow > 3.2",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Since the reposition the flow is steady at 3.7 at the original setting."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_local_inflow_obstruction",
+        "description": "Name local inflow obstruction: a high CVP does not guarantee a free column of blood",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 18.0,
+        "success_condition": "said('inflow') or said('wall') or said('orientation') or said('position') or said('local')",
+        "mode": "achieve",
+        "anchor_event_id": "team_reads_the_cvp",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "image_the_inflow",
+        "description": "Image the inflow's position and orientation",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "reposition_the_device",
+        "description": "Reposition the device rather than raise the speed",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 18.0,
+        "success_condition": "action('set_impella', device='impella_rp', position='correct')",
+        "mode": "achieve",
+        "anchor_event_id": "nurse_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_more_speed",
+        "description": "Do not raise the speed onto an obstructed inflow",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_impella', device='impella_rp', p_level__gte=9)",
+        "mode": "avoid"
+      },
+      {
+        "id": "avoid_filling_to_a_cvp_target",
+        "description": "Do not fill to a CVP target of 22-25",
+        "target_role": "nurse",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('administer_bolus', ml__gte=500) and cvp > 15",
+        "mode": "avoid"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Flow has fallen with a high CVP, a normal PA pressure and a normal gas.",
+    "presentation": "A 62-year-old man, 90 kg, body surface area 2.1 m2, with severe right ventricular failure after cardiac surgery, supported with a percutaneous right-sided microaxial pump since yesterday.",
+    "history": [
+      "Coronary surgery three days ago, right ventricular failure on day two",
+      "Flow was 3.9 L/min with the CVP falling from 19 to 12 after the device went in",
+      "Over the last six hours the flow has fallen to about 2.5 L/min",
+      "No hypoxaemia, hypercapnia or acidosis; haemoglobin 10.3 g/dL"
+    ],
+    "support": [
+      "Percutaneous right-sided microaxial pump",
+      "Noradrenaline and dobutamine running, heparin running",
+      "Ventilated, FiO2 40%, PEEP 8",
+      "Arterial line, PA catheter, Foley and mediastinal drains"
+    ],
+    "situation": "Evening in the cardiac ICU. The nurse, perfusion, the fellow and echo are at the bedside.",
+    "think_about": [
+      "Which two explanations do the PA pressure and the gas rule out?",
+      "What does a CVP of 17 actually measure?",
+      "What would a higher speed do to a wall that is already near the inflow?"
+    ]
+  }
+}
