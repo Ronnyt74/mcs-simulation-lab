@@ -84,7 +84,7 @@ valve closed / LV distension, IABP helium leak, MAP < 50) triggers a spoken call
 Orders, read-backs, executed actions, results and callouts all go on the room timeline
 (Redis `mcs:room:{room_id}:timeline`, `GET /api/rooms/{room_id}/timeline`) for the debrief.
 
-The cockpit's bottom **comms bar** has push-to-talk (hold Space), an open-mic toggle, a live
+The cockpit's **team panel** (docked on the right, hides to a slim rail) has push-to-talk (hold Space), an open-mic toggle, a live
 speech visualiser per AI team member, a typed-order box, the scrolling transcript and switches to
 hand a role to a person (`PUT /api/rooms/{room_id}/ai-roles`).
 

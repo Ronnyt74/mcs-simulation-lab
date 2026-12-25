@@ -54,7 +54,7 @@ export default function ScenarioPicker({ scenarios, current }: { scenarios: Scen
           const room = `${id.replace(/_/g, "-")}-${Date.now().toString(36).slice(-4)}`;
           router.push(`/?room=${room}&scenario=${id}`);
         }}
-        className="rounded border border-white/20 bg-zinc-900 px-2 py-1 text-sm text-white"
+        className="w-full min-w-0 max-w-[26rem] rounded border border-white/20 bg-zinc-900 px-2 py-1 text-sm text-white"
       >
         <option value="">Default (cardiogenic shock on VA-ECMO + microaxial pump)</option>
         {CASE_LEVELS.map((lv) => {

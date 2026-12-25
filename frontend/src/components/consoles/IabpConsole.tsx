@@ -186,7 +186,7 @@ export default function IabpConsole() {
 
   if (!iabp) {
     return (
-      <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
+      <section className="@container overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
         <header className="border-b border-white/10 px-3 py-2 text-sm font-bold tracking-wide">Intra-aortic balloon pump</header>
         <div className="flex flex-col items-start gap-3 p-4 text-sm">
           <p className="text-white/70">No balloon in place.</p>
@@ -206,7 +206,7 @@ export default function IabpConsole() {
       ? { text: `PUMPING 1:${iabp.ratio}`, cls: "bg-emerald-700" }
       : { text: "STANDBY", cls: "bg-yellow-400 text-black" };
   return (
-    <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
+    <section className="@container overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
       <header className="flex items-center justify-between border-b border-white/10 px-3 py-2">
         <span className="text-sm font-bold tracking-wide">Intra-aortic balloon pump · {iabp.nominal_volume_ml} mL</span>
         <span className={`rounded px-2 py-0.5 text-xs font-bold ${chip.cls}`}>{chip.text}</span>
@@ -265,7 +265,7 @@ export default function IabpConsole() {
           />
         </div>
       </div>
-      <div className="grid gap-3 border-t border-white/10 p-3 md:grid-cols-[190px_1fr]">
+      <div className="grid gap-3 border-t border-white/10 p-3 @min-[480px]:grid-cols-[190px_minmax(0,1fr)]">
         <div className="space-y-2">
           <button
             disabled={iabp.gas_loss}

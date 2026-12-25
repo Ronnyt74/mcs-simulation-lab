@@ -149,7 +149,7 @@ export default function GuidePage() {
 
             <Step id="role" title="3. Take your role">
               <p>
-                In the bar at the bottom of the room, set <strong className="text-white">My role</strong> (attending, fellow, resident, APP, perfusionist or nurse) and your name. Your orders and actions are logged under that name for the debrief.
+                At the top of the team panel on the right side of the room, set <strong className="text-white">My role</strong> (attending, fellow, resident, APP, perfusionist or nurse) and your name. Your orders and actions are logged under that name for the debrief.
               </p>
               <ul className="list-disc space-y-1.5 pl-5">
                 <li><strong className="text-white">Attending / fellow / resident:</strong> lead, request diagnostics, decide on escalation and give orders.</li>
@@ -157,7 +157,7 @@ export default function GuidePage() {
                 <li><strong className="text-white">Nurse / APP:</strong> drips and fluids, microaxial pump purge, IABP timing, LVAD controller, temporary pacemaker.</li>
               </ul>
               <p>
-                Any role nobody has taken is covered by an <strong className="text-white">AI perfusionist</strong>, <strong className="text-white">AI bedside RN</strong> or <strong className="text-white">AI respiratory therapist</strong> (ventilator, airway and blood gases; it calls out a vent disconnect or high airway pressure with the numbers and asks what you want). When a person staffs that role, switch its AI off in the bottom bar.
+                Any role nobody has taken is covered by an <strong className="text-white">AI perfusionist</strong>, <strong className="text-white">AI bedside RN</strong> or <strong className="text-white">AI respiratory therapist</strong> (ventilator, airway and blood gases; it calls out a vent disconnect or high airway pressure with the numbers and asks what you want). When a person staffs that role, switch its AI off in the team panel.
               </p>
             </Step>
 
@@ -175,7 +175,7 @@ export default function GuidePage() {
 
             <Step id="consoles" title="5. Work the devices">
               <p>
-                The right side shows a console for each device in place, plus escalation options (for example a microaxial pump can be inserted on an ECMO patient). Console changes are <strong className="text-white">staged</strong>: step the value, check it, then press <Ui>Confirm</Ui>. This mirrors closed-loop practice and avoids accidental changes.
+                The column beside the bedside shows a console for each device in place, plus escalation options (for example a microaxial pump can be inserted on an ECMO patient). Console changes are <strong className="text-white">staged</strong>: step the value, check it, then press <Ui>Confirm</Ui>. This mirrors closed-loop practice and avoids accidental changes.
               </p>
               <p>
                 <strong className="text-white">CRRT</strong> starts from <Ui>Start CRRT…</Ui> in the Kidneys panel. Choose the access (a dialysis catheter, or in line with the ECMO circuit: access after the oxygenator and return before it, so access pressure reads positive, and the ECMO circuit map draws the CRRT loop), the modality (CVVHDF, CVVHD, CVVH or SCUF), blood flow, dialysate, replacement and its site, net ultrafiltration and anticoagulation. The console shows access, return, pre-filter and effluent pressures, TMP, filtration fraction, delivered dose and fluid removed. Watch TMP and the filter pressure drop: a clotting filter can be saved by returning the blood and changing the set before it clots.
@@ -214,9 +214,9 @@ export default function GuidePage() {
               <Tip tone="amber">
                 The AI team pushes back like a good colleague. A large jump, a risky change (for example sweep to zero) or an order that does not fit the patient gets a question first. Answer “confirm” to go ahead or “cancel” to drop it. The AI never invents doses and cannot override the physiology.
               </Tip>
-              <p>Everything said and done appears in the <strong className="text-white">closed-loop transcript</strong> with the sim time.</p>
+              <p>Everything said and done appears in the <strong className="text-white">closed-loop transcript</strong> in the team panel, with the sim time. Press <Ui>Hide ▸</Ui> to give the monitor and consoles the full width: the talk and callout buttons stay on a slim strip, new messages show briefly in the corner, and 💬 brings the panel back.</p>
               <p>
-                <strong className="text-white">Talking to each other.</strong> Everyone who joins the same room shows on the <strong className="text-white">team roster</strong> at the top of the bottom bar, with their role, and lights up while they talk.
+                <strong className="text-white">Talking to each other.</strong> Everyone who joins the same room shows on the <strong className="text-white">team roster</strong> at the top of the team panel, with their role, and lights up while they talk.
               </p>
               <ul className="list-disc space-y-1.5 pl-5">
                 <li>

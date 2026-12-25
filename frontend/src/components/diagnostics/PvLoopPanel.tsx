@@ -162,7 +162,7 @@ export default function PvLoopPanel({ open, onClose }: { open: boolean; onClose:
     <aside
       role="dialog"
       aria-label="Pressure-volume loops"
-      className="fixed inset-y-0 right-0 z-[60] flex w-full max-w-[820px] flex-col border-l border-white/15 bg-zinc-950/98 text-white shadow-2xl backdrop-blur"
+      className="fixed inset-y-0 right-[var(--comms-w)] z-[60] flex w-[calc(100%-var(--comms-w))] max-w-[820px] flex-col border-l border-white/15 bg-zinc-950/98 text-white shadow-2xl backdrop-blur"
     >
       <header className="flex items-center justify-between border-b border-white/10 px-5 py-3">
         <div>
