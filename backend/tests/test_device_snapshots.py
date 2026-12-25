@@ -42,6 +42,20 @@ def test_va_ecmo_loads_the_lv_and_a_vent_unloads_it(data: dict[str, dict]) -> No
     assert vented["pcwp"] < va["pcwp"] and max(p[0] for p in vented["lv"]) < max(p[0] for p in va["lv"])
 
 
+def test_central_va_ecmo_still_loads_the_lv_but_feeds_the_upper_body(data: dict[str, dict]) -> None:
+    off, on, vented = data["shock"], data["central_va_ecmo"], data["central_va_ecmo_vented"]
+    assert on["map"] > off["map"] and on["pcwp"] > off["pcwp"] and on["pulse_pressure"] < off["pulse_pressure"]
+    assert vented["pcwp"] < on["pcwp"]
+    femoral, central = data["femoral_return_sick_lungs"], data["central_return_sick_lungs"]
+    assert femoral["sao2"] < 90 and central["sao2"] >= femoral["sao2"] + 8  # right arm
+    assert central["map"] == pytest.approx(femoral["map"], abs=2)
+
+
+def test_surgical_microaxial_pump_supports_more_than_the_percutaneous_one(data: dict[str, dict]) -> None:
+    small, big = data["microaxial"], data["microaxial_surgical"]
+    assert big["total_flow"] > small["total_flow"] and big["pcwp"] < small["pcwp"]
+
+
 @pytest.mark.parametrize("key", ["microaxial", "microaxial_surgical", "la_fa", "temp_lvad", "iabp"])
 def test_left_sided_devices_lower_the_wedge_and_raise_flow(data: dict[str, dict], key: str) -> None:
     assert data[key]["pcwp"] < data["shock"]["pcwp"]

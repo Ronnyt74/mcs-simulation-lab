@@ -20,6 +20,8 @@ O['right-microaxial']=[seq(J('rp'),'p')]
 d=J('dl'); O['dual-lumen-rvad']=[seq(d,'a'),seq(d,'b')]
 O['durable-lvad']=[[[628,560],[690,655],[735,720]],seq(J('hm'),'p')]
 O['la-fa']=[[p for p in seq(J('lafa'),'p') if p[1]<=1000]]
+O['microaxial-surgical']=[seq(J('m55'),'p')]
+c=J('cva'); O['central-va-ecmo']=[[p for p in seq(c,'a') if p[1]<=1000],[p for p in seq(c,'d')[::-1] if p[1]<=1000]]
 t=J('tvad'); O['temporary-vad']=[seq(t,'a'),seq(t,'b')[::-1],seq(t,'c'),seq(t,'d')[::-1]]
 O['microaxial']=[[[620,662],[599,636],[568,600],[523,554],[476,509],[442,475]]]
 open(sys.argv[1],'w').write('{\n'+',\n'.join(f'  {json.dumps(k)}: {json.dumps(v,separators=(",",":"))}' for k,v in O.items())+'\n}\n')

@@ -47,6 +47,22 @@ export const DEVICE_ART: Record<string, DeviceArt> = {
     flow: flow["va-ecmo"],
     arrows: [],
   },
+  "central-va-ecmo": {
+    image: art("central-va-ecmo"),
+    alt: "Heart cut open from the front. A blue cannula with side holes sits in the right atrium, and a red cannula enters the ascending aorta. Both leave through the front of the chest.",
+    detail: { image: art("central-va-ecmo-route"), title: "The whole circuit", alt: "Body outline with a blue tube from the right atrium to a pump and an oxygenator, and a red tube back to the ascending aorta", caption: "Placed by a surgeon through the open chest. Nothing goes through the groin." },
+    fn: "Drains blood from the right atrium, adds oxygen, removes CO₂ and pumps it straight into the ascending aorta. It replaces the work of both heart and lungs.",
+    labels: [
+      { text: "Blood in", sub: "side holes in the right atrium", at: [362, 578], side: "left", y: 640, tone: "flow" },
+      { text: "Blood out", sub: "ascending aorta, before the arch vessels", at: [452, 205], side: "right", y: 90, tone: "flow" },
+      { text: "From the oxygenator", at: [75, 500], side: "left", y: 440, tone: "device" },
+      { text: "To the pump", at: [165, 850], side: "left", y: 820, tone: "device" },
+      { text: "LV", sub: "still has to beat the higher aortic pressure", at: [735, 560], side: "right", y: 480 },
+    ],
+    chambers: [{ text: "RA", at: [365, 660] }, { text: "RV", at: [545, 685] }],
+    flow: flow["central-va-ecmo"],
+    arrows: [{ from: [470, 165], via: [490, 125], to: [525, 80] }],
+  },
   "vv-ecmo": {
     image: art("vv-ecmo"),
     alt: "Body outline with heart and vessels. A blue cannula drains the inferior vena cava through the right groin into a pump and an oxygenator, and a red cannula returns blood through the right side of the neck to the right atrium.",
@@ -67,7 +83,7 @@ export const DEVICE_ART: Record<string, DeviceArt> = {
   microaxial: {
     image: art("microaxial"),
     alt: "Heart cut open from the front. A slim pump lies across the aortic valve: its inlet is in the left ventricle, its outlet in the ascending aorta, and its catheter runs over the aortic arch and down the aorta.",
-    detail: { image: art("microaxial-route"), title: "How it gets there", alt: "Body outline with the catheter path from the right groin up the aorta to the heart", caption: "Up from the femoral artery, around the aortic arch and back down through the aortic valve. The larger surgical pump usually comes from the axillary artery instead." },
+    detail: { image: art("microaxial-route"), title: "How it gets there", alt: "Body outline with the catheter path from the right groin up the aorta to the heart", caption: "Up from the femoral artery, around the aortic arch and back down through the aortic valve." },
     fn: "Pulls blood out of the left ventricle and pushes it into the aorta, all through the heartbeat.",
     labels: [
       { text: "Catheter", sub: "leads to the console", at: [497, 113], side: "left", y: 120, tone: "device" },
@@ -83,6 +99,26 @@ export const DEVICE_ART: Record<string, DeviceArt> = {
       { from: [735, 690], via: [690, 630], to: [640, 650] },
       { from: [560, 735], via: [570, 690], to: [602, 672] },
       { from: [418, 452], via: [372, 400], to: [350, 335] },
+    ],
+  },
+  "microaxial-surgical": {
+    image: art("microaxial-surgical"),
+    alt: "Heart cut open from the front. A pump lies across the aortic valve with its inlet deep in the left ventricle and no pigtail. Its catheter leaves the aorta through the innominate artery toward the right shoulder.",
+    detail: { image: art("microaxial-surgical-route"), title: "How it gets there", alt: "Body outline with the catheter path from the right axillary artery near the shoulder to the heart", caption: "Through a graft sewn to the right axillary artery, below the collarbone. The legs stay free, so the patient can walk." },
+    fn: "Pulls blood out of the left ventricle and pushes it into the aorta, with enough flow to do the whole job of the LV.",
+    labels: [
+      { text: "Catheter", sub: "to the axillary artery and console", at: [396, 53], side: "left", y: 90, tone: "device" },
+      { text: "Motor", at: [430, 386], side: "left", y: 330, tone: "device" },
+      { text: "Blood out", sub: "ascending aorta", at: [450, 439], side: "left", y: 450, tone: "flow" },
+      { text: "Aortic valve", sub: "pump lies across it", at: [470, 498], side: "left", y: 590 },
+      { text: "Blood in", sub: "inlet, about 5 cm below the valve", at: [667, 682], side: "right", y: 600, tone: "flow" },
+      { text: "No pigtail", sub: "the tip is short and blunt", at: [697, 714], side: "right", y: 780, tone: "device" },
+    ],
+    chambers: [{ text: "RA", at: [285, 690] }, { text: "RV", at: [480, 900] }, { text: "LV", at: [700, 830] }, { text: "Aorta", at: [470, 215] }],
+    flow: flow["microaxial-surgical"],
+    arrows: [
+      { from: [742, 647], via: [722, 637], to: [687, 670] },
+      { from: [436, 433], via: [402, 379], to: [390, 324] },
     ],
   },
   "right-microaxial": {

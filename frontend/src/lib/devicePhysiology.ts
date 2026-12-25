@@ -33,6 +33,8 @@ export type Device = {
   watch: { see: string; think: string }[];
   caution: string;
   check: { q: string; a: string };
+  /** Where to find the device in the simulator when few cases start with it. */
+  tryIt?: string;
 };
 
 const SHOCK = "Virtual patient in cardiogenic shock, both ventricles weak";
@@ -41,7 +43,7 @@ const HEART: NumberKey[] = ["map", "pulse_pressure", "pcwp", "cvp", "native_co",
 export const DEVICES: Device[] = [
   {
     id: "va-ecmo",
-    name: "VA-ECMO",
+    name: "VA-ECMO (femoral)",
     short: "VA-ECMO",
     family: "VA-ECMO",
     line: "Takes over the heart and the lungs, but makes the left ventricle push against more pressure.",
@@ -76,6 +78,40 @@ export const DEVICES: Device[] = [
     check: { q: "You raise ECMO flow and MAP improves. Why might the chest X-ray get worse?", a: "Higher aortic pressure is higher afterload. If the LV cannot eject against it, LV and left atrial pressure climb and fluid moves into the lungs." },
   },
   {
+    id: "central-va-ecmo",
+    name: "Central VA-ECMO",
+    short: "Central VA-ECMO",
+    family: "VA-ECMO",
+    caseSearch: "central VA-ECMO",
+    line: "The same circuit as femoral VA-ECMO, but the surgeon places the cannulas directly in the right atrium and the ascending aorta. Most often used when a heart cannot come off bypass after surgery.",
+    path: ["Right atrium", "Pump", "Oxygenator", "Ascending aorta"],
+    effects: [
+      { what: "Systemic flow", dir: "up", why: "Large cannulas close to the heart drain and return blood easily, so full flow is easier to reach." },
+      { what: "Oxygen to the brain and right arm", dir: "up", why: "Oxygenated blood enters before the arch vessels, so differential hypoxemia is not expected." },
+      { what: "LV afterload", dir: "up", why: "Blood runs forward along the aorta, but aortic pressure still rises and the LV still has to beat it." },
+      { what: "LV filling pressure", dir: "up", why: "A weak LV distends here too. With the chest open, the surgeon can add a vent directly." },
+      { what: "RV preload", dir: "down", why: "Blood is drained before it reaches the RV." },
+    ],
+    comparisons: [
+      { label: "Starting central VA-ECMO", before: "shock", after: "central_va_ecmo", beforeLabel: "No device", afterLabel: "Central VA-ECMO", patient: SHOCK, notice: "For the LV this looks like femoral VA-ECMO: MAP and flow improve, but the loop is narrow and the wedge is higher. Forward flow in the aorta does not mean an unloaded LV." },
+      { label: "Adding a surgical LV vent", before: "central_va_ecmo", after: "central_va_ecmo_vented", beforeLabel: "Central VA-ECMO", afterLabel: "Central VA-ECMO + LV vent", patient: `${SHOCK}, already on central VA-ECMO`, notice: "Same ECMO speed. The vent drains the LV into the venous line, so the wedge falls and the LV is less full. The heart ejects even less, because the vent takes the blood first." },
+      { label: "Femoral or central return", before: "femoral_return_sick_lungs", after: "central_return_sick_lungs", beforeLabel: "Femoral return", afterLabel: "Central return", patient: "Virtual patient whose weak heart still ejects blood from sick lungs", notice: "Same patient, same speed. The pressures are identical, so the two curves overlap. Only the saturation changes. It is measured at the right hand. With femoral return it is low, because the heart sends poorly oxygenated blood to the head and arms. With central return it is normal." },
+    ],
+    numbers: ["map", "pulse_pressure", "pcwp", "cvp", "native_co", "total_flow", "sao2"],
+    dependsOn: "Venous drainage, as with any VA-ECMO. After heart surgery, a sudden drop in drainage is bleeding or tamponade until proven otherwise.",
+    console: "Same console: RPM is what you set and flow is what you get. Track chest tube output with every flow check.",
+    watch: [
+      { see: "Chatter, flow dropping, CVP high after surgery", think: "Tamponade, even if the chest is open and packed. Echo and call the surgeon now." },
+      { see: "Chatter with a low CVP and full chest drains", think: "Bleeding. It is the main price of central cannulation. Replace blood, check clotting and call the surgeon." },
+      { see: "Pulse pressure under about 10 mmHg, wedge rising, aortic valve barely opening", think: "LV distension. Does the LV need a vent, or can flow come down?" },
+      { see: "Any tension or movement of the cannulas", think: "They are held by sutures in the heart and aorta. Dislodgement is immediate and catastrophic. Turn the patient only with the team." },
+      { see: "Fever, rising white cells, cloudy drainage", think: "Mediastinal infection, more likely the longer the chest stays open." },
+    ],
+    caution: "It needs a surgeon and an open or reopened chest, both to start and to remove. Major bleeding is more common than with femoral cannulation, limb ischemia less common. Significant aortic regurgitation, aortic dissection and a heavily calcified aorta are problems here too.",
+    check: { q: "On central VA-ECMO the right hand saturation is 100% and flow is forward in the aorta. Can the LV still distend?", a: "Yes. The LV faces the raised aortic pressure wherever the blood is returned. Watch pulse pressure, wedge and aortic valve opening, just as with femoral VA-ECMO." },
+    tryIt: "In any case without ECMO: Escalate / change support, then Central VA-ECMO.",
+  },
+  {
     id: "vv-ecmo",
     name: "VV-ECMO",
     short: "VV-ECMO",
@@ -107,9 +143,10 @@ export const DEVICES: Device[] = [
   },
   {
     id: "microaxial",
-    name: "Microaxial pump (left-sided)",
-    short: "Microaxial pump",
+    name: "Percutaneous microaxial pump (left-sided)",
+    short: "Percutaneous microaxial",
     family: "Microaxial pump",
+    caseSearch: "Percutaneous microaxial pump",
     line: "Sits across the aortic valve and moves blood out of the LV into the aorta. It supports flow and unloads the LV at the same time.",
     path: ["Left ventricle", "Pump across the aortic valve", "Ascending aorta"],
     effects: [
@@ -120,8 +157,7 @@ export const DEVICES: Device[] = [
       { what: "RV preload", dir: "up", why: "More flow out means more blood returning to the right side. A weak RV may not cope." },
     ],
     comparisons: [
-      { label: "Percutaneous", before: "shock", after: "microaxial", beforeLabel: "No device", afterLabel: "Percutaneous pump", patient: SHOCK, notice: "The right edge of the loop moves left (the LV is less full) and the square corners go, because the pump removes blood even while the valves are closed. The wedge falls as MAP rises." },
-      { label: "Surgical (larger)", before: "shock", after: "microaxial_surgical", beforeLabel: "No device", afterLabel: "Surgical pump", patient: SHOCK, notice: "Same patient, bigger pump: more flow, lower wedge, and the aortic valve stays shut." },
+      { label: "Starting the pump", before: "shock", after: "microaxial", beforeLabel: "No device", afterLabel: "Percutaneous pump", patient: SHOCK, notice: "The right edge of the loop moves left (the LV is less full) and the square corners go, because the pump removes blood even while the valves are closed. The wedge falls as MAP rises." },
     ],
     numbers: HEART,
     dependsOn: "A filled LV. That needs volume and an RV able to send blood across the lungs. It does not oxygenate.",
@@ -134,6 +170,38 @@ export const DEVICES: Device[] = [
     ],
     caution: "LV thrombus, a mechanical aortic valve, or severe aortic stenosis or regurgitation.",
     check: { q: "Suction alarm at P8 with a CVP of 18. Is fluid the answer?", a: "Probably not. A high CVP with an empty LV points to RV failure or tamponade. Lower the P-level, get an echo and treat the right side." },
+  },
+  {
+    id: "microaxial-surgical",
+    name: "Surgical microaxial pump (5.5 L/min class)",
+    short: "Surgical microaxial",
+    family: "Microaxial pump",
+    line: "A larger version of the left-sided microaxial pump. A surgeon places it through a graft on the axillary artery, so it can carry the full output of the LV and the patient can get out of bed.",
+    path: ["Left ventricle", "Pump across the aortic valve", "Ascending aorta"],
+    effects: [
+      { what: "Systemic flow", dir: "up", why: "Up to about 5.5 L/min, enough to replace the output of the LV in many adults." },
+      { what: "LV filling pressure", dir: "down", why: "More flow out of the LV means stronger unloading than with the percutaneous pump." },
+      { what: "LV work and oxygen demand", dir: "down", why: "The loop shifts left and its area shrinks." },
+      { what: "Pulse pressure", dir: "down", why: "The aortic valve often stays shut. A flat line with a good MAP can be normal here." },
+      { what: "RV preload", dir: "up", why: "The RV must now send all of that flow across the lungs. A weak RV shows itself quickly." },
+    ],
+    comparisons: [
+      { label: "Starting the surgical pump", before: "shock", after: "microaxial_surgical", beforeLabel: "No device", afterLabel: "Surgical pump", patient: SHOCK, notice: "MAP and flow rise while the wedge falls. The arterial line goes flat because the pump carries all the flow and the aortic valve stays shut." },
+      { label: "Percutaneous or surgical", before: "microaxial", after: "microaxial_surgical", beforeLabel: "Percutaneous pump", afterLabel: "Surgical pump", patient: SHOCK, notice: "Same patient, both pumps at P8. The larger pump gives more flow, a higher MAP and a lower wedge." },
+    ],
+    numbers: HEART,
+    dependsOn: "A filled LV, which needs volume and a working RV. The bigger the pump, the more blood the RV has to deliver. It does not oxygenate.",
+    console: "Same console as the percutaneous pump: P-level, placement signal, motor current and purge. The inlet sits deeper, about 5 cm below the aortic valve, and there is no pigtail.",
+    watch: [
+      { see: "Suction alarm, flow drops", think: "The inlet has run out of blood. Lower the P-level, then ask why: volume, RV failure, tamponade or position." },
+      { see: "CVP rising while pump flow falls", think: "The RV cannot keep up. Treat the right side before turning the pump up." },
+      { see: "Swelling or bleeding at the shoulder or upper chest", think: "Hematoma at the axillary graft. Check hemoglobin and the arm's nerves and pulses, and call the surgeon." },
+      { see: "Flow or placement signal changes after the patient moves or walks", think: "The pump may have moved. Confirm with echo before repositioning." },
+      { see: "Dark urine, rising plasma free hemoglobin", think: "Hemolysis. Less common with the larger pump, so look hard for malposition, suction or clot." },
+    ],
+    caution: "LV thrombus, a mechanical aortic valve, or severe aortic stenosis or regurgitation. The axillary artery must be large enough, about 7 mm (some centers accept 6). It takes a trip to the operating room, so it is not the first choice in a crashing patient. In the US it is labeled for up to 14 days.",
+    check: { q: "Surgical pump at P8: MAP 80, wedge 14, arterial line flat, lactate falling. Is the flat line a problem?", a: "Not by itself. The pump is doing the work of the LV, so the aortic valve may not open. Judge it by MAP, perfusion and pump signals, and check by echo for clot and whether the valve opens at times." },
+    tryIt: "In any case without a left-sided pump: Escalate / change support, then Surgical microaxial pump.",
   },
   {
     id: "right-microaxial",
@@ -319,9 +387,10 @@ export const DEVICES: Device[] = [
 export const GLANCE: { id: string; name: string; from: string; flow: string; lvFilling: Direction; afterload: Direction; rv: string; gas: string; snapshot?: SnapshotKey }[] = [
   { id: "iabp", name: "IABP", from: "Balloon in the aorta", flow: "+0.5 to 1", lvFilling: "down", afterload: "down", rv: "No", gas: "No", snapshot: "iabp" },
   { id: "microaxial", name: "Microaxial, percutaneous", from: "LV → aorta", flow: "up to about 4", lvFilling: "down", afterload: "same", rv: "No", gas: "No", snapshot: "microaxial" },
-  { id: "microaxial", name: "Microaxial, surgical", from: "LV → aorta", flow: "up to about 5.5", lvFilling: "down", afterload: "same", rv: "No", gas: "No", snapshot: "microaxial_surgical" },
+  { id: "microaxial-surgical", name: "Microaxial, surgical", from: "LV → aorta", flow: "up to about 5.5", lvFilling: "down", afterload: "same", rv: "No", gas: "No", snapshot: "microaxial_surgical" },
   { id: "la-fa", name: "LA-FA VAD", from: "LA → femoral artery", flow: "4 to 5", lvFilling: "down", afterload: "up", rv: "No", gas: "Only if added", snapshot: "la_fa" },
-  { id: "va-ecmo", name: "VA-ECMO", from: "RA → femoral artery", flow: "3 to 6", lvFilling: "up", afterload: "up", rv: "Yes, bypasses it", gas: "Yes", snapshot: "va_ecmo" },
+  { id: "va-ecmo", name: "VA-ECMO, femoral", from: "RA → femoral artery", flow: "3 to 6", lvFilling: "up", afterload: "up", rv: "Yes, bypasses it", gas: "Yes", snapshot: "va_ecmo" },
+  { id: "central-va-ecmo", name: "VA-ECMO, central", from: "RA → ascending aorta", flow: "3 to 6", lvFilling: "up", afterload: "up", rv: "Yes, bypasses it", gas: "Yes", snapshot: "central_va_ecmo" },
   { id: "temporary-vad", name: "Temporary LVAD", from: "LA or LV → aorta", flow: "4 to 6", lvFilling: "down", afterload: "up", rv: "No", gas: "No", snapshot: "temp_lvad" },
   { id: "right-microaxial", name: "Microaxial, right-sided", from: "RA → pulmonary artery", flow: "up to about 4", lvFilling: "up", afterload: "same", rv: "Yes", gas: "No" },
   { id: "dual-lumen-rvad", name: "RVAD, dual-lumen cannula", from: "RA → pulmonary artery", flow: "up to about 4.5", lvFilling: "up", afterload: "same", rv: "Yes", gas: "Only if added" },
@@ -346,6 +415,8 @@ export const REFERENCES = [
   "Burkhoff D, Sayer G, Doshi D, Uriel N. Hemodynamics of Mechanical Circulatory Support. J Am Coll Cardiol. 2015;66(23):2663-2674.",
   "Wong ASK, Sin SWC. Short-term mechanical circulatory support (intra-aortic balloon pump, Impella, extracorporeal membrane oxygenation, TandemHeart): a review. Ann Transl Med. 2020;8(13):829.",
   "Lorusso R, Shekar K, MacLaren G, et al. ELSO Interim Guidelines for Venoarterial Extracorporeal Membrane Oxygenation in Adult Cardiac Patients. ASAIO J. 2021;67(8):827-844.",
+  "Jayaraman AL, Cormican D, Shah P, Ramakrishna H. Cannulation strategies in adult veno-arterial and veno-venous extracorporeal membrane oxygenation: Techniques, limitations, and special considerations. Ann Card Anaesth. 2017;20(Suppl 1):S11-S18.",
+  "Chilingarashvili G, Maisuradze G, Shah A, et al. Peripheral Versus Central Cannulation for Venoarterial Extracorporeal Membrane Oxygenation (VA-ECMO): A Meta-Analysis of Bleeding and Vascular Complications. Cureus. 2026;18(1):e101271.",
   "Tonna JE, Abrams D, Brodie D, et al. Management of Adult Patients Supported with Venovenous Extracorporeal Membrane Oxygenation (VV ECMO): Guideline from the Extracorporeal Life Support Organization (ELSO). ASAIO J. 2021;67(6):601-610.",
   "Salna M, Garan AR, Kirtane AJ, et al. Novel percutaneous dual-lumen cannula-based right ventricular assist device provides effective support for refractory right ventricular failure after left ventricular assist device implantation. Interact Cardiovasc Thorac Surg. 2020. PMID 31986207.",
   "Saeed D, Feldman D, El Banayosy A, et al. The 2023 International Society for Heart and Lung Transplantation Guidelines for Mechanical Circulatory Support: A 10-Year Update. J Heart Lung Transplant. 2023;42(7):e1-e222.",
