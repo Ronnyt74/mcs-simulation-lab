@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-type Page = "home" | "cases" | "guide" | "cme";
+type Page = "home" | "devices" | "cases" | "guide" | "cme";
 
-const LINKS: { href: string; label: string; page: Page }[] = [
+const LINKS: { href: string; label: string; page: Page; short?: string }[] = [
   { href: "/", label: "Home", page: "home" },
   { href: "/cases", label: "Cases", page: "cases" },
-  { href: "/guide", label: "How to use", page: "guide" },
+  { href: "/devices", label: "Devices", page: "devices" },
+  { href: "/guide", label: "How to use", short: "Guide", page: "guide" },
   { href: "/cme", label: "CME", page: "cme" },
 ];
 
@@ -23,13 +24,13 @@ export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
 export default function SiteNav({ current }: { current?: Page }) {
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0d10]/80 backdrop-blur">
-      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3" aria-label="Main">
+      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-5" aria-label="Main">
         <Link href="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap font-semibold tracking-tight">
           <LogoMark />
           <span>
-            <span className="sm:hidden">MCS Sim Lab</span>
+            <span className="sm:hidden">MCS Lab</span>
             <span className="hidden sm:inline">MCS Simulation Lab</span>
-            <span className="ml-2 hidden rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white/50 sm:inline">
+            <span className="ml-2 hidden rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white/50 lg:inline">
               Virtual patients
             </span>
           </span>
@@ -40,11 +41,18 @@ export default function SiteNav({ current }: { current?: Page }) {
               key={l.href}
               href={l.href}
               aria-current={current === l.page ? "page" : undefined}
-              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 transition-colors sm:px-3 ${l.page === "home" ? "hidden sm:inline-block " : ""}${
+              className={`whitespace-nowrap rounded-lg px-2 py-1.5 transition-colors sm:px-3 ${l.page === "home" ? "hidden sm:inline-block " : ""}${
                 current === l.page ? "bg-white/10 text-white" : "text-white/65 hover:bg-white/5 hover:text-white"
               }`}
             >
-              {l.label}
+              {l.short ? (
+                <>
+                  <span className="sm:hidden">{l.short}</span>
+                  <span className="hidden sm:inline">{l.label}</span>
+                </>
+              ) : (
+                l.label
+              )}
             </Link>
           ))}
           <Link

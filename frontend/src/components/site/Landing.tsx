@@ -83,6 +83,9 @@ export default function Landing({ scenarioCount }: { scenarioCount: number }) {
             </div>
           ))}
         </div>
+        <p className="mt-5 text-sm text-white/55">
+          New to a device? <Link href="/devices" className="text-sky-300 underline-offset-4 hover:underline">Device physiology</Link> covers what each one does to the heart and lungs, on one page.
+        </p>
       </Section>
 
       <Section eyebrow="Built for the whole team" title="Everyone at the bedside has a job, and so does the AI">

@@ -184,7 +184,7 @@ export default function MainMenu({ scenarios }: { scenarios: ScenarioSummary[] }
       <p className="mt-2 max-w-3xl text-sm text-white/60">
         {tierCount} cases in four levels plus a sandbox, from a first look at a console to attending-level device strategy. Pick the level that fits your learners,
         then narrow by device or topic. Starting a case opens a new room; share its link so up to eight people can join. See{" "}
-        <a href="/guide#kinds" className="text-sky-300 hover:underline">How to use</a> for how levels and formats work. Virtual patients only.
+        <a href="/guide#kinds" className="text-sky-300 hover:underline">How to use</a> for how levels and formats work, or <a href="/devices" className="text-sky-300 hover:underline">Device physiology</a> to review a device first. Virtual patients only.
       </p>
 
       {sandbox.length > 0 && (

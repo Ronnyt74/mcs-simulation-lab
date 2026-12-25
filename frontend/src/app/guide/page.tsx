@@ -93,6 +93,7 @@ export default function GuidePage() {
               <ul className="list-disc space-y-1.5 pl-5">
                 <li>Use a laptop or desktop with a current Chrome, Edge or Safari. A large screen helps: the monitor and the device consoles sit side by side.</li>
                 <li>A headset with a microphone makes voice orders clearer. If you have none, you can type every order instead.</li>
+                <li>New to a device? Read its section in <Link href="/devices" className="text-sky-300 hover:underline">Device physiology</Link> first: what it does to the heart and lungs, what the console tells you and what can go wrong.</li>
                 <li>Every patient is virtual. Do not enter real patient information anywhere in the lab.</li>
               </ul>
             </Step>
