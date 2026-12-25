@@ -98,7 +98,8 @@ export function TeamRoster() {
 }
 
 // ------------------------------------------------------------------ callouts
-export function CalloutMenu() {
+/** `compact`: icon only, for the slim rail; the menu then opens beside it instead of above. */
+export function CalloutMenu({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const send = useSimStore((s) => s.sendTeam);
   const connected = useSimStore((s) => s.status === "open" && s.myMemberId !== null);
@@ -115,13 +116,14 @@ export function CalloutMenu() {
         onClick={() => setOpen((o) => !o)}
         disabled={!connected}
         aria-expanded={open}
-        className="rounded-full border border-red-400/70 bg-red-950/60 px-3 py-2 text-sm font-bold text-red-100 hover:bg-red-900/70 disabled:opacity-40"
+        aria-label="Callout"
+        className={`rounded-full border border-red-400/70 bg-red-950/60 font-bold text-red-100 hover:bg-red-900/70 disabled:opacity-40 ${compact ? "grid h-11 w-11 place-items-center text-lg" : "px-3 py-2 text-sm"}`}
         title="Send a one-tap alert to everyone in the room"
       >
-        📣 Callout
+        📣{compact ? "" : " Callout"}
       </button>
       {open && (
-        <div className="absolute bottom-full left-0 z-50 mb-2 grid w-72 grid-cols-2 gap-1.5 rounded-lg border border-white/20 bg-zinc-900 p-2 shadow-xl">
+        <div className={`absolute z-50 grid w-72 ${compact ? "bottom-0 right-full mr-3 lg:bottom-auto lg:top-0" : "bottom-full right-0 mb-2"} grid-cols-2 gap-1.5 rounded-lg border border-white/20 bg-zinc-900 p-2 shadow-xl`}>
           {(Object.entries(CALLOUTS) as [CalloutCode, string][]).map(([code, label]) => (
             <button
               key={code}
@@ -260,7 +262,7 @@ export function TeamAlerts() {
   const openCalls = callouts.filter((c) => c.answered_s === null || c.answered_s > now - 8);
   if (!mine.length && !sent.length && !openCalls.length) return null;
   return (
-    <div className="fixed right-4 top-36 z-40 flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col gap-2" aria-label="Team orders and callouts">
+    <div className="fixed right-[calc(var(--comms-w)+1rem)] top-36 z-40 flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col gap-2" aria-label="Team orders and callouts">
       {openCalls.map((c) => {
         const own = c.from_member === myId;
         return (

@@ -51,7 +51,7 @@ export default function EndDrillButton({ roomId }: { roomId: string }) {
       {cme && (
         <a
           href={`/cme/${encodeURIComponent(cme.activity)}`}
-          className={`self-center rounded-lg border px-3 py-2 text-sm font-semibold ${
+          className={`self-center rounded-lg border px-3 py-1.5 text-sm font-semibold ${
             sessionId ? "border-emerald-400/60 bg-emerald-950/40 text-emerald-100 hover:bg-emerald-900/50" : "border-white/15 text-white/60 hover:bg-white/5"
           }`}
           title="This room is part of a CME activity"
@@ -60,14 +60,14 @@ export default function EndDrillButton({ roomId }: { roomId: string }) {
         </a>
       )}
       {sessionId ? (
-        <button onClick={() => setOpen(true)} className="rounded-lg border border-sky-500/60 px-4 py-2 font-semibold text-sky-200 hover:bg-sky-900/40">
+        <button onClick={() => setOpen(true)} className="rounded-lg border border-sky-500/60 px-3 py-1.5 text-sm font-semibold text-sky-200 hover:bg-sky-900/40">
           Drill ended · view debrief
         </button>
       ) : (
         <button
           onClick={end}
           disabled={!connected || busy}
-          className="rounded-lg border border-red-500/60 bg-red-950/40 px-4 py-2 font-semibold text-red-100 enabled:hover:bg-red-900/60 disabled:opacity-40"
+          className="rounded-lg border border-red-500/60 bg-red-950/40 px-3 py-1.5 text-sm font-semibold text-red-100 enabled:hover:bg-red-900/60 disabled:opacity-40"
         >
           {busy ? "Ending drill…" : "End Drill & Generate Debrief"}
         </button>

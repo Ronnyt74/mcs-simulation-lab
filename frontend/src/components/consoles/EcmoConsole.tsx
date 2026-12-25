@@ -383,7 +383,7 @@ export default function EcmoConsole() {
   const pct = (v: number | null | undefined) => (v == null ? "--" : String(Math.round(v * 100)));
 
   return (
-    <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
+    <section className="@container overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
       <header className="flex items-center justify-between border-b border-white/10 px-3 py-2">
         <span className="text-sm font-bold tracking-wide">{ecmo.mode === "VA" && ecmo.venous_return_fraction > 0 ? "V-AV" : ecmo.mode}-ECMO · centrifugal pump console</span>
         <span className={`rounded px-2 py-0.5 text-xs font-bold ${ecmo.clamped ? "bg-red-600" : "bg-emerald-700"}`}>
@@ -402,7 +402,7 @@ export default function EcmoConsole() {
             ))}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-1.5 @min-[600px]:grid-cols-3 [&>:first-child]:col-span-2 [&>:last-child]:col-span-2 @min-[600px]:[&>:first-child]:col-span-1 @min-[600px]:[&>:last-child]:col-span-1">
           <Value label="Blood flow" value={ecmo.flow_lpm.toFixed(2)} unit="L/min" big tone={ecmo.flow_lpm < 0 ? "text-red-400" : "text-sky-300"} />
           <Value label="P ven" value={String(Math.round(ecmo.p_ven))} unit="mmHg" tone={ecmo.p_ven < -100 ? "text-yellow-300" : "text-white"} />
           <Value label="P int" value={String(Math.round(ecmo.p_int))} unit="mmHg" />
@@ -411,11 +411,11 @@ export default function EcmoConsole() {
           <Value label="S pre O₂ / S post O₂" value={`${pct(oxy?.pre_oxygenator_saturation)} / ${pct(oxy?.post_oxygenator_saturation)}`} unit="%" />
         </div>
       </div>
-      <div className="grid grid-cols-[1fr_170px] gap-3 px-3 pb-3">
+      <div className="grid gap-3 px-3 pb-3 @min-[540px]:grid-cols-[minmax(0,1fr)_170px]">
         <GasBlender key={`${ecmo.sweep_lpm}-${ecmo.fio2}`} sweep={ecmo.sweep_lpm} fio2={ecmo.fio2} />
         <button
           onClick={() => setClamp(!ecmo.clamped)}
-          className={`rounded-lg border-2 px-2 text-sm font-extrabold uppercase tracking-wide ${
+          className={`rounded-lg border-2 px-2 py-3 text-sm font-extrabold uppercase tracking-wide ${
             ecmo.clamped ? "animate-pulse border-red-300 bg-red-600 text-white" : "border-red-500 bg-red-950 text-red-300 hover:bg-red-900"
           }`}
         >

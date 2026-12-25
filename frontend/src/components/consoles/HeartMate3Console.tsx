@@ -229,7 +229,7 @@ export default function HeartMate3Console() {
   const suctionResponse = hm.speed_rpm < hm.speed_set_rpm && hm.speed_rpm === hm.low_speed_limit_rpm;
   const lowFlow = hm.flow_lpm < hm.low_flow_alarm_lpm;
   return (
-    <section className="overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
+    <section className="@container overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
       <header className="flex items-center justify-between border-b border-white/10 px-3 py-2">
         <span className="text-sm font-bold tracking-wide">Durable LVAD system monitor · centrifugal maglev</span>
         <span className="font-mono text-xs text-white/60">
@@ -237,7 +237,7 @@ export default function HeartMate3Console() {
         </span>
       </header>
       <ConsoleAlarmBanner source="heartmate3" titles={ALARM_TITLES} />
-      <div className="grid grid-cols-4 gap-2 bg-black p-3">
+      <div className="grid grid-cols-2 gap-2 bg-black p-3 @min-[560px]:grid-cols-4">
         <Readout label="Flow" value={hm.flow_lpm.toFixed(1)} unit="L/min" tone={lowFlow ? "text-red-400" : "text-emerald-300"} size="text-4xl" />
         <Readout
           label="Speed"
@@ -254,7 +254,7 @@ export default function HeartMate3Console() {
         <ScrollingTrace title="Pump flow" traces={[{ channel: "hm3flow", color: "#34d399", label: "L/min" }]} unit="L/min" seconds={8} autoStep={2} minSpan={6} className="h-24" />
         <ScrollingTrace title="Motor power" traces={[{ channel: "hm3power", color: "#fbbf24", label: "W" }]} unit="W" seconds={8} autoStep={2} minSpan={6} className="h-20" />
       </div>
-      <div className="grid gap-3 p-3 md:grid-cols-[1fr_220px]">
+      <div className="grid gap-3 p-3 @min-[560px]:grid-cols-[minmax(0,1fr)_220px]">
         <div className="space-y-2">
           <Programming hm={hm} />
           <RampStudy ramp={hm.ramp} />

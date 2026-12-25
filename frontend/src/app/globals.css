@@ -6,6 +6,34 @@ body {
   color: #e5e7eb;
 }
 
+/* Space the simulation room keeps free on the right for the team panel (components/comms/VoiceCommsBar.tsx). */
+:root {
+  --comms-w: 0px;
+}
+@media screen and (min-width: 1024px) {
+  html[data-comms="open"] {
+    --comms-w: 340px;
+  }
+  html[data-comms="rail"] {
+    --comms-w: 60px;
+  }
+}
+body {
+  padding-right: var(--comms-w);
+}
+/* Two cockpit columns when the room beside the team panel is wide enough. Not a container query:
+   a container would trap the full-screen (fixed) circuit maps inside it. */
+@custom-variant cockpit {
+  @media (min-width: 1300px) {
+    @slot;
+  }
+  @media (min-width: 1024px) {
+    html:not([data-comms="open"]) & {
+      @slot;
+    }
+  }
+}
+
 /* Debrief "Download PDF": print only the debrief, dark-on-white. */
 @media print {
   body * {

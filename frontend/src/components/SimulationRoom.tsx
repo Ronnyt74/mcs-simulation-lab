@@ -111,7 +111,7 @@ function CaseControls({ roomId }: { roomId: string }) {
         onClick={() => void post("pause", { paused: !paused })}
         disabled={busy || !connected}
         aria-pressed={paused}
-        className={`rounded-lg border px-4 py-2 font-semibold disabled:opacity-40 ${
+        className={`rounded-lg border px-3 py-1.5 text-sm font-semibold disabled:opacity-40 ${
           paused ? "animate-pulse border-emerald-400/70 bg-emerald-800 text-white hover:bg-emerald-700" : "border-white/30 bg-zinc-800 text-white hover:bg-zinc-700"
         }`}
       >
@@ -120,7 +120,7 @@ function CaseControls({ roomId }: { roomId: string }) {
       <button
         onClick={restart}
         disabled={busy || !connected}
-        className="rounded-lg border border-white/30 bg-zinc-800 px-4 py-2 font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
+        className="rounded-lg border border-white/30 bg-zinc-800 px-3 py-1.5 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
       >
         ↺ Restart
       </button>
@@ -176,7 +176,7 @@ function StopScenarioButton({ roomId, onStopped }: { roomId: string; onStopped: 
     <button
       onClick={stop}
       disabled={busy}
-      className="rounded-lg border border-white/30 bg-zinc-800 px-4 py-2 font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
+      className="rounded-lg border border-white/30 bg-zinc-800 px-3 py-1.5 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
     >
       {busy ? "Stopping…" : "■ Stop"}
     </button>
@@ -192,7 +192,7 @@ function ExitCaseButton() {
     <a
       href="/cases"
       title="Leave this case and go back to the case library (no debrief)"
-      className="rounded-lg border border-white/30 bg-zinc-800 px-4 py-2 font-semibold text-white hover:bg-zinc-700"
+      className="rounded-lg border border-white/30 bg-zinc-800 px-3 py-1.5 text-sm font-semibold text-white hover:bg-zinc-700"
     >
       ✕ Exit
     </a>
@@ -202,8 +202,8 @@ function ExitCaseButton() {
 /**
  * CICU cockpit: case controls (clock, pause, restart, stop, end drill, exit) top left, diagnostics and the preset bar on top; bedside monitor and bedside controls on the left; echo
  * and the consoles for the devices in place on the right. The microaxial pump console also appears (as an
- * escalation option) for ECMO and IABP patients. The voice comms bar (AI Perfusionist / AI Bedside RN,
- * push-to-talk, transcript) is docked at the bottom.
+ * escalation option) for ECMO and IABP patients. The team panel (roster, AI teammates, transcript,
+ * push-to-talk, typed orders) is docked on the far right and hides to a slim rail.
  */
 function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; scenario?: string; info?: ScenarioSummary; onStopped: () => void }) {
   const [caseOpen, setCaseOpen] = useState(false);
@@ -293,7 +293,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         {info?.case_summary && (
           <button
             onClick={() => setCaseOpen(true)}
-            className="rounded-lg border border-amber-300/50 bg-amber-950/40 px-4 py-2 font-semibold text-amber-100 hover:bg-amber-900/50"
+            className="rounded-lg border border-amber-300/50 bg-amber-950/40 px-3 py-1.5 text-sm font-semibold text-amber-100 hover:bg-amber-900/50"
           >
             Case summary
           </button>
@@ -305,7 +305,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
             setProfileOpen(!profileOpen);
           }}
           aria-expanded={profileOpen}
-          className="rounded-lg border border-rose-300/60 bg-rose-950/50 px-4 py-2 font-semibold text-rose-100 hover:bg-rose-900/60"
+          className="rounded-lg border border-rose-300/60 bg-rose-950/50 px-3 py-1.5 text-sm font-semibold text-rose-100 hover:bg-rose-900/60"
         >
           CO / CI / SVR
         </button>
@@ -316,7 +316,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
             setPvOpen(!pvOpen);
           }}
           aria-expanded={pvOpen}
-          className="rounded-lg border border-indigo-300/60 bg-indigo-950/50 px-4 py-2 font-semibold text-indigo-100 hover:bg-indigo-900/60"
+          className="rounded-lg border border-indigo-300/60 bg-indigo-950/50 px-3 py-1.5 text-sm font-semibold text-indigo-100 hover:bg-indigo-900/60"
         >
           PV loops
         </button>
@@ -327,26 +327,26 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
             setLabsOpen((o) => !o);
           }}
           aria-expanded={labsOpen}
-          className="rounded-lg border border-sky-400/60 bg-sky-950/60 px-4 py-2 font-semibold text-sky-100 hover:bg-sky-900/70"
+          className="rounded-lg border border-sky-400/60 bg-sky-950/60 px-3 py-1.5 text-sm font-semibold text-sky-100 hover:bg-sky-900/70"
         >
           Labs &amp; DO₂{labsPending > 0 ? ` · ${labsPending} pending` : ""}
         </button>
         <button
           onClick={() => setCxrOpen(true)}
-          className="rounded-lg border border-slate-300/50 bg-slate-800/70 px-4 py-2 font-semibold text-slate-100 hover:bg-slate-700/70"
+          className="rounded-lg border border-slate-300/50 bg-slate-800/70 px-3 py-1.5 text-sm font-semibold text-slate-100 hover:bg-slate-700/70"
         >
           Chest X-ray{cxrPending > 0 ? " · processing" : cxrCount > 0 ? ` · ${cxrCount}` : ""}
         </button>
         <button
           onClick={() => setEkgOpen(true)}
-          className="rounded-lg border border-rose-200/50 bg-rose-950/40 px-4 py-2 font-semibold text-rose-50 hover:bg-rose-900/60"
+          className="rounded-lg border border-rose-200/50 bg-rose-950/40 px-3 py-1.5 text-sm font-semibold text-rose-50 hover:bg-rose-900/60"
         >
           12-lead EKG{ekgPending > 0 ? " · recording" : ekgCount > 0 ? ` · ${ekgCount}` : ""}
         </button>
         {!tteOpen && (
           <button
             onClick={requestTte}
-            className="rounded-lg border border-teal-400/60 bg-teal-950/60 px-4 py-2 font-semibold text-teal-100 hover:bg-teal-900/70"
+            className="rounded-lg border border-teal-400/60 bg-teal-950/60 px-3 py-1.5 text-sm font-semibold text-teal-100 hover:bg-teal-900/70"
           >
             Request TTE
           </button>
@@ -354,7 +354,7 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
         {!teeOpen && (
           <button
             onClick={requestTee}
-            className="rounded-lg border border-violet-400/60 bg-violet-950/60 px-4 py-2 font-semibold text-violet-100 hover:bg-violet-900/70"
+            className="rounded-lg border border-violet-400/60 bg-violet-950/60 px-3 py-1.5 text-sm font-semibold text-violet-100 hover:bg-violet-900/70"
           >
             Request TEE
           </button>
@@ -368,7 +368,8 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
       <ChestXrayViewer open={cxrOpen} onClose={() => setCxrOpen(false)} />
       <EkgViewer open={ekgOpen} onClose={() => setEkgOpen(false)} patient={ekgPatient} />
       {caseOpen && info?.case_summary && <CaseBriefingModal scenario={info} summary={info.case_summary} onClose={() => setCaseOpen(false)} />}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      {/* columns follow the space left beside the team panel, not the window width */}
+      <div className="grid gap-4 cockpit:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section aria-label="Bedside" className="min-w-0 space-y-4">
           <BedsideMonitor />
           <BedsideInfusionsPanel />
@@ -418,8 +419,6 @@ function ActiveRoom({ roomId, scenario, info, onStopped }: { roomId: string; sce
           {has.ecmo && <EcmoCircuitAndCannulaMap />}
         </section>
       </div>
-      {/* room for the docked comms bar + transcript */}
-      <div className="h-80" aria-hidden />
       <VoiceCommsBar roomId={roomId} />
     </>
   );
