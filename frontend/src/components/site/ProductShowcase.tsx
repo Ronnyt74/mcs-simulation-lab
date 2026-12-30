@@ -33,7 +33,7 @@ const SCREENS: Screen[] = [
     src: "/screens/circuit-map.jpg",
     tab: "ECMO circuit",
     title: "ECMO patient and circuit",
-    caption: "Cannulae, tubing and the integrated pump-oxygenator in one connected picture, with pressures, flow and gradient live.",
+    caption: "Cannulas, vessels, pump and oxygenator on a realistic patient, with pressures, flow, gradient and blood colour live.",
     fit: "contain",
     url: "room/cicu-bed#ecmo",
   },
