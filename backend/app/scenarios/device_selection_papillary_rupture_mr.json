@@ -58,7 +58,8 @@
     "ecg": {
       "infarct_territory": "inferior",
       "infarct_stage": "evolving"
-    }
+    },
+    "lv_edv_ml": 130.0
   },
   "initial_devices": {
     "active_infusions": {
@@ -202,6 +203,11 @@
           "parameter": "lactate_mmol",
           "operation": "set",
           "value": 5.8
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 195.0
         }
       ],
       "trigger_time_sec": 700.0,

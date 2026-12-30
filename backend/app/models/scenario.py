@@ -61,6 +61,7 @@ class PatientBaseline(_Strict):
     native_rhythm: Rhythm = "sinus"
     ecg: ECGSubstrate | None = Field(default=None, description="Fixed ECG background (infarct, bundle branch block, LVH...) for the 12-lead.")
     pericardial_pressure_mmhg: float = Field(default=0.0, ge=0, le=30, description="> 0 models tamponade physiology.")
+    functional_mr_onset_ml: float | None = Field(default=None, ge=40, le=200, description="LV filling (mL above its unstressed volume) at which the functional mitral regurgitation begins; the engine default is 140.")
     functional_mr: float = Field(default=0.0, ge=0, le=1, description="Functional mitral regurgitation (0-1) that opens as the LV distends and shrinks when it is decompressed.")
     structural_mr: float = Field(default=0.0, ge=0, le=1, description="Primary mitral regurgitation (0-1), e.g. papillary muscle rupture with a flail leaflet; does not depend on LV size.")
     vsd_severity: float = Field(default=0.0, ge=0, le=1, description="Ventricular septal defect size (0-1), e.g. post-infarct septal rupture; flow follows the LV-RV pressure difference.")
@@ -68,6 +69,8 @@ class PatientBaseline(_Strict):
     lvot_obstruction: float = Field(default=0.0, ge=0, le=1, description="Dynamic LVOT obstruction substrate with SAM (0-1): worse with inotropes, low preload and low afterload.")
     catecholamine_resistance: float = Field(default=0.0, ge=0, le=1, description="Alpha-1 catecholamine resistance (0-1): in NO-mediated vasoplegia noradrenaline stops working, vasopressin still does, and a nitric oxide pathway agent restores most of the response.")
     lv_diastolic_stiffness: float = Field(default=1.0, ge=0.5, le=3.0, description="LV diastolic stiffness vs normal (1): >1 = small stiff LV (hypertrophy, myocardial oedema), filling pressure rises at small volumes.")
+    lv_edv_ml: float | None = Field(default=None, ge=35, le=360, description="LV end-diastolic volume the echo should show at the start, mL (normal ~100-150, dilated > 200). Sets the size only: pressures and flows do not change.")
+    rv_edv_ml: float | None = Field(default=None, ge=50, le=360, description="RV end-diastolic volume the echo should show at the start, mL (normal ~120-170, dilated > 220). Size only.")
     # Pulmonary & metabolic
     lung_compliance_ml_cmh2o: float = Field(ge=10, le=100)
     recruitable_shunt_fraction: float = Field(default=0.5, ge=0, le=1, description="Share of the shunt that PEEP above 5 can recruit (low = consolidated lung).")
@@ -258,6 +261,8 @@ EventParameter = Literal[
     # Staged cases: a time jump where the team has already placed a device (no-op if it is already in).
     "start_va_ecmo_rpm", "start_impella_p_level", "start_impella55_p_level", "impella_p_level", "start_rvad_rpm", "rvad_rpm",
     "start_lv_vent_open_pct", "lv_vent_open_pct", "start_iabp", "remove_device",
+    # What the echo shows at a stage: chamber size only, pressures and flows unchanged.
+    "lv_edv_ml", "rv_edv_ml",
 ]
 FLAG_PARAMETERS = {"start_iabp", "impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
 SEVERITY_PARAMETERS = {"renal_injury", "impella_thrombosis", "hm3_outflow_obstruction", "hm3_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
@@ -300,7 +305,9 @@ class ParameterChange(_Strict):
     (percutaneous microaxial pump; start_impella55_p_level = surgical microaxial pump, replacing a CP), start_rvad_rpm (temporary RVAD), start_lv_vent_open_pct (RSPV surgical vent; needs ECMO) and start_iabp (flag, 1:1 balloon pump) start a
     device the team placed during a time jump, or only re-set it if it is already in; impella_p_level, rvad_rpm and
     lv_vent_open_pct change a device placed earlier; remove_device takes a device name (ecmo, impella, lv_vent, rvad,
-    temp_lvad, iabp, impella_rp) with operation set.
+    temp_lvad, iabp, impella_rp) with operation set. lv_edv_ml / rv_edv_ml state the LV / RV end-diastolic volume the echo shows
+    at a stage (use one whenever a callout says a ventricle is bigger, small or tiny and the live size would not show it): the cavity
+    moves to that size over about 15 s without changing any pressure or flow, and then follows loading again.
     """
 
     parameter: EventParameter
@@ -331,6 +338,8 @@ class ParameterChange(_Strict):
                 raise ValueError(f"{p} needs a number")
             if p in SEVERITY_PARAMETERS and not (self.operation == "set" and 0 <= v <= 1):
                 raise ValueError(f"{p} is a 0-1 severity set with operation 'set'")
+            if p in ("lv_edv_ml", "rv_edv_ml") and not (self.operation == "set" and 35 <= v <= 360):
+                raise ValueError(f"{p} needs operation 'set' and a volume of 35-360 mL")
             if self.operation == "percent" and not -95 <= v <= 300:
                 raise ValueError("percent change must be between -95 and +300")
         return self

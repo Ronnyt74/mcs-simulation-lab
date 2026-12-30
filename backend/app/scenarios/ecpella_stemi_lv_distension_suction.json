@@ -74,7 +74,7 @@
       "id": "av_closed_flat_line",
       "description": "Aortic valve stops opening; arterial line flat",
       "trigger_time_sec": 45.0,
-      "trigger_condition": "av_closed and pulse_pressure < 5",
+      "trigger_condition": "av_opening < 0.35 and pulse_pressure < 5",
       "changes": [],
       "callout": {
         "role": "perfusionist",

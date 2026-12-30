@@ -110,6 +110,11 @@
           "parameter": "heart_rate_bpm",
           "operation": "set",
           "value": 96
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 205.0
         }
       ]
     },
@@ -138,6 +143,11 @@
           "parameter": "heart_rate_bpm",
           "operation": "set",
           "value": 110
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 235.0
         }
       ],
       "callout": {
@@ -181,6 +191,11 @@
           "parameter": "heart_rate_bpm",
           "operation": "set",
           "value": 92
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 175.0
         }
       ]
     },
@@ -245,6 +260,11 @@
           "parameter": "heart_rate_bpm",
           "operation": "set",
           "value": 110
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 235.0
         }
       ]
     },
@@ -268,6 +288,11 @@
           "parameter": "heart_rate_bpm",
           "operation": "set",
           "value": 92
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 185.0
         }
       ]
     }

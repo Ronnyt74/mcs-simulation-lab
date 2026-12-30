@@ -54,7 +54,7 @@ from app.models.commands import (
     TransfuseBloodProduct,
 )
 from app.engine.labs_and_oxygenation import PANEL_LABEL, TURNAROUND_S
-from app.models.telemetry import BloodGas, LabReportOut, PacemakerStatus, TelemetryFrame
+from app.models.telemetry import BloodGas, Hemodynamics, LabReportOut, PacemakerStatus, TelemetryFrame
 from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, ECHO_REPORT, Actor, Channel, EntryKind
 
 from app.engine.devices.heartmate3 import lvedd_cm, septal_position
@@ -589,13 +589,11 @@ class ToolBridge:
         if type == "tee_status":
             if h.lv_stasis and has_alarm(frame, "patient.av_closed_vented"):
                 av = "aortic valve staying closed while the LV device empties the ventricle"
-            elif h.lv_stasis:
-                av = "aortic valve not opening with smoke in the LV"
-            elif h.aortic_valve_closed:
-                av = "aortic valve opening intermittently"
             else:
-                av = f"aortic valve opening about {h.aortic_valve_open_ms:.0f} ms each beat"
-            size = "dilated" if h.lvedv > 150 else ("small and underfilled" if h.lvedv < 70 else "normal-sized")
+                av = aortic_valve_words(h)
+                if h.lv_smoke > 0.4 and lv_device_flow(frame) < 1.0:
+                    av += " with smoke in the LV"
+            size = lv_size_words(h.lvedv)
             ef = h.lv_ejection_fraction
             function = "barely contracting" if ef < 0.1 else f"EF about {round(ef * 100)}%"
             extra = ""
@@ -615,6 +613,7 @@ class ToolBridge:
                     extra += ", draining well."
                 if vent.chamber == "la" and h.lv_stasis:
                     extra += " Smoke in the LV."
+            extra += septal_defect_words(frame)
             extra += right_heart_echo(frame)
             if h.pericardial_pressure > 5:
                 extra += " Pericardial collection with clot compressing the atria" + (", chambers collapsing in diastole." if h.pericardial_pressure > 10 else ".")
@@ -1329,6 +1328,54 @@ def co_study_summary(v: dict) -> str:
     elif v.get("td_reliability") == "caution":
         text += " Interpret thermodilution with caution. " + (v.get("td_note") or "")
     return text
+
+
+def aortic_valve_words(h: Hemodynamics) -> str:
+    """How often and how long the aortic valve opens, over the last beats (as on the picture)."""
+    ratio = h.aortic_valve_opening_ratio
+    if ratio < 0.07:
+        return "aortic valve not opening"
+    if ratio < 0.3:
+        return "aortic valve opening only now and then, about every fourth or fifth beat"
+    if ratio < 0.42:
+        return "aortic valve opening on about every third beat"
+    if ratio < 0.62:
+        return "aortic valve opening on about every other beat"
+    if ratio < 0.95:
+        return "aortic valve opening on most beats but not all"
+    return f"aortic valve opening on every beat, about {h.aortic_valve_open_ms:.0f} ms"
+
+
+def lv_size_words(edv_ml: float) -> str:
+    if edv_ml < 70:
+        return "small and underfilled"
+    if edv_ml < 100:
+        return "small"
+    if edv_ml <= 155:
+        return "normal-sized"
+    if edv_ml < 210:
+        return "moderately dilated"
+    return "markedly dilated"
+
+
+def lv_device_flow(frame: TelemetryFrame) -> float:
+    return sum(d.flow_lpm for d in (frame.impella, frame.heartmate3) if d is not None)
+
+
+def septal_defect_words(frame: TelemetryFrame) -> str:
+    """What colour Doppler shows across a ventricular septal defect: direction only."""
+    h = frame.hemodynamics
+    if h is None or h.vsd_severity <= 0:
+        return ""
+    lr, rl = h.vsd_left_to_right_lpm, h.vsd_right_to_left_lpm
+    text = f" Septal defect about {2.15 * h.vsd_severity ** 0.5:.1f} cm"
+    if lr + rl < 0.15:
+        return text + ", little flow across it on color."
+    if rl < 0.15 * lr:
+        return text + ", color flow across it left to right."
+    if lr < 0.15 * rl:
+        return text + ", color flow across it right to left."
+    return text + ", color flow across it in both directions."
 
 
 def right_heart_echo(frame: TelemetryFrame) -> str:

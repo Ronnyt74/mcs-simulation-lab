@@ -62,6 +62,7 @@ from app.models.commands import (
     SetVentilator,
 )
 from app.models.scenario import ParameterChange, ScenarioDefinition
+from app.engine.circulation import RV
 from app.scenarios.loader import (
     SCENARIO_DIR,
     ArterialLineSpec,
@@ -208,11 +209,14 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         pvr=dynes_to_engine(b.pvr_dynes),
         pericardial_pressure=b.pericardial_pressure_mmhg,
         functional_mr=b.functional_mr or None,
+        mr_onset_ml=b.functional_mr_onset_ml,
         structural_mr=b.structural_mr or None,
         vsd_conductance=b.vsd_severity * VSD_MAX_CONDUCTANCE or None,
         r_aortic_regurgitation=ar_resistance(b.aortic_regurgitation),
         lvot_obstruction=b.lvot_obstruction or None,
         ecg=b.ecg,
+        lv_edv_ml=b.lv_edv_ml,
+        rv_edv_ml=b.rv_edv_ml,
         extra_volume_ml=round(b.blood_volume_ml - _circulation_volume(dilated), 1),
         shunt_fraction=b.shunt_fraction,
         ventilator_fio2=b.vent_fio2,
@@ -355,7 +359,7 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
             hr=h.heart_rate, cvp=h.cvp, pcwp=h.pcwp, pa_mean=h.pa_mean, lvedp=h.lvedp,
             spo2=100 * g.spo2_upper, spo2_lower=100 * g.spo2_lower, svo2=100 * g.svo2,
             co=h.total_systemic_flow, native_co=h.native_cardiac_output, lvef=100 * h.lv_ejection_fraction,
-            av_closed=h.aortic_valve_closed, lactate=sim.lactate, paco2=g.paco2,
+            av_closed=h.aortic_valve_closed, av_opening=h.aortic_valve_opening_ratio, lvedv=h.lvedv, rvedv=sim.cavity_ml[RV][0], lactate=sim.lactate, paco2=g.paco2,
             papi=(h.pa_systolic - h.pa_diastolic) / max(h.cvp, 1.0),
         )
     env["iap"] = sim.intra_abdominal_pressure
@@ -599,6 +603,9 @@ class DefinitionRuntime:
                 return [InjectFault(fault="sweep_delivery_failure", severity=float(ch.value))]  # type: ignore[arg-type]
             case "lactate_mmol":
                 sim.lactate = _clamp(new(sim.lactate if sim.lactate is not None else 1.0), 0.5, 20)
+                return []
+            case "lv_edv_ml" | "rv_edv_ml":
+                sim.chambers.steer(sim, ch.parameter[:2], float(ch.value))  # type: ignore[arg-type]
                 return []
             case "renal_injury":
                 sim.renal.set_injury(_clamp(new(sim.renal.injury), 0.0, 0.95))

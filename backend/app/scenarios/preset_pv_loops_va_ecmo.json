@@ -38,6 +38,7 @@
   },
   "preset": "cardiogenic_shock",
   "overrides": {
+    "chamber_creep": false,
     "ecg": {
       "infarct_territory": "anterior",
       "infarct_stage": "evolving"

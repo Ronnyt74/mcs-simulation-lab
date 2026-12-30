@@ -59,7 +59,8 @@
     "ecg": {
       "infarct_territory": "anterior",
       "infarct_stage": "evolving"
-    }
+    },
+    "lv_edv_ml": 202.0
   },
   "initial_devices": {
     "active_infusions": {
@@ -123,9 +124,15 @@
     {
       "id": "stage2_lv_loading",
       "description": "Stage 2: LV distends on ECMO, wedge and shunt rise",
-      "changes": [],
+      "changes": [
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 266.0
+        }
+      ],
       "trigger_time_sec": 60.0,
-      "trigger_condition": "has_ecmo and not has_impella and pcwp > 29 and pulse_pressure < 9",
+      "trigger_condition": "has_ecmo and not has_impella and pcwp > 29 and av_opening < 0.45",
       "callout": {
         "role": "attending",
         "text": "MAP looks better, but the pulse pressure has collapsed to almost nothing and the wedge is in the low thirties now. The secretions are pink and frothy. Echo says the LV is bigger and the valve is opening only now and then."
@@ -164,6 +171,11 @@
           "parameter": "hemoglobin_g_dl",
           "operation": "set",
           "value": 9.0
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 118.0
         }
       ],
       "trigger_time_sec": 620.0,

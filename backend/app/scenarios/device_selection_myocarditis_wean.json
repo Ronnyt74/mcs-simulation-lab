@@ -119,7 +119,7 @@
       "description": "Stage 2: aortic valve not opening, smoke in the LV",
       "changes": [],
       "trigger_time_sec": 60.0,
-      "trigger_condition": "has_ecmo and not has_impella and not has_lv_vent and pulse_pressure < 8",
+      "trigger_condition": "has_ecmo and not has_impella and not has_lv_vent and pulse_pressure < 8 and av_opening < 0.3",
       "callout": {
         "role": "attending",
         "text": "TEE: the aortic valve isn't opening at all and there's smoke in the LV. The arterial line is almost flat. The wedge is climbing."
@@ -168,6 +168,16 @@
           "parameter": "lactate_mmol",
           "operation": "set",
           "value": 1.6
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 150.0
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 165.0
         }
       ],
       "trigger_time_sec": 560.0,
@@ -206,6 +216,16 @@
           "parameter": "blood_volume_ml",
           "operation": "set",
           "value": 5800.0
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 85.0
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 228.0
         }
       ],
       "trigger_time_sec": 600.0,

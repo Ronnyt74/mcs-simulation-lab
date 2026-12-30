@@ -26,8 +26,9 @@ import {
   type Ventricle,
 } from "./teeGeometry";
 import { tissue, UltrasoundImager } from "./ultrasoundImager";
-import { deviceJet, type DopplerCtx, type FlowNow, flowNow, inflowJet, type Jet, outflowJet, regurgJet, type Site } from "./doppler";
+import { deviceJet, type DopplerCtx, type FlowNow, flowNow, inflowJet, type Jet, outflowJet, paintDefect, regurgJet, type SeptalDefect, septalDefect, shuntJet, type Site } from "./doppler";
 import { DopplerController, type DopplerKnobs, siteModes } from "./echoDoppler";
+import { teichholzDiameter } from "./tteScenes";
 import EchoDopplerControls from "./EchoDopplerControls";
 
 /**
@@ -153,6 +154,7 @@ interface Scene {
   solids: P[][]; // myocardial septa / junctions
   fill?: P[][]; // non-myocardial tissue between chambers (fat, fibrous skeleton)
   valves: Valve[];
+  defect?: SeptalDefect;
   draw?: () => void; // devices etc. (echogenic, drawn into the image)
   labels: [string, P][];
   notes: [string, P, string?][];
@@ -198,7 +200,7 @@ export default function DynamicTeeViewport() {
     const myoTex = g.createPattern(heteroTexture(0.13, 0.22, 10, 0, 31), "repeat")!;
     const fatTex = g.createPattern(heteroTexture(0.07, 0.15, 12, 0, 77), "repeat")!;
     const clock = new PlaybackClock();
-    const smoke: Smoke[] = Array.from({ length: 170 }, (_, i) => ({
+    const smoke: Smoke[] = Array.from({ length: 220 }, (_, i) => ({
       s: ((i * 37) % 100) / 100,
       r: (((i * 53) % 100) / 100) * 2 - 1,
       phase: (i * 0.61) % (2 * Math.PI),
@@ -241,7 +243,8 @@ export default function DynamicTeeViewport() {
     };
     /** Smoothed valve opening 0..1 from its flow (fast attack, slightly slower close). */
     const valve = (key: string, flow: number, full: number, dt: number) => {
-      const target = flow > 1 ? Math.min(1, 0.4 + flow / full) : 0;
+      // the aortic cusps separate in proportion to what crosses them: a trickle barely opens the valve
+      const target = flow > 1 ? Math.min(1, key === "av" ? 0.15 + flow / 330 : 0.4 + flow / full) : 0;
       const cur = valveState[key] ?? 0;
       const tau = target > cur ? 0.02 : 0.035;
       valveState[key] = cur + (target - cur) * Math.min(1, dt / tau);
@@ -302,7 +305,7 @@ export default function DynamicTeeViewport() {
       suction: boolean;
       dt: number;
       fl?: FlowNow;
-      hasVsd?: boolean;
+      vsdSeverity: number;
     }
 
     const lvWall = (poly: P[]) => clamp(0.058 / perimeter(poly), 0.028, 0.075);
@@ -319,13 +322,13 @@ export default function DynamicTeeViewport() {
       const hb = 0.1 + 0.012 * clamp(b.lvv / 120 - 1, -0.5, 1);
       const mvS = add(base, nS, hb);
       const mvL = add(base, nS, -hb);
-      const hMax = clamp(0.135 * (b.lvv / 120) ** 0.5, 0.05, 0.22);
+      const hMax = clamp(0.135 * (b.lvv / 120) ** 0.5, 0.05, 0.236);
       const lv = ventricle(mvS, mvL, apex, hMax, b.bow);
       const wall = lvWall(lv.poly);
       const ts = wall * 1.05;
       // RV on the septum. Dilated RV becomes apex-forming; TAPSE moves the TV hinge toward the apex.
       const rvRatio = b.rvv / 110;
-      const uR = clamp(0.64 + 0.24 * (rvRatio - 1), 0.55, 0.93);
+      const uR = Math.max(clamp(0.64 + 0.24 * (rvRatio - 1), 0.55, 0.93), b.vsdSeverity > 0 ? 0.84 : 0);
       const u0 = 0.05 + 0.32 * clamp(b.rvEject, 0, 0.6) * 0.5;
       const N = lv.sept.length - 1;
       const i0 = Math.round(u0 * N);
@@ -360,6 +363,8 @@ export default function DynamicTeeViewport() {
       const hm3 = st?.heartmate3 ?? null;
       const rp = st?.impella_rp ?? null;
       const fl = b.fl;
+      // apical-septal defect, oblique toward the apex so the jet is not square to the beam
+      const defect = septalDefect(lv.sept[Math.round(N * 0.55)], lv.nS, ts, mul(d, 0.6), b.vsdSeverity, CM);
       const jets = fl
         ? J(
             inflowJet(mvMid, d, hb * 1.2, L * 0.6, fl.mv, CM),
@@ -369,7 +374,7 @@ export default function DynamicTeeViewport() {
             fl.devKind === "lvad" && fl.dev > 8
               ? { pts: [lv.at(0.45, 0), lv.at(0.7, 0), add(lv.apex, d, -0.075)], w: [0.2, 0.13, 0.08], v: [0.15, 0.4, 1].map((k) => k * fl.dev), turb: 0.15 }
               : null,
-            fl.vsd !== 0 ? regurgJet(lv.sept[Math.round(lv.sept.length * 0.62)], fl.vsd > 0 ? lv.nS : mul(lv.nS, -1), Math.abs(fl.vsd), 0.4 + 0.6 * fl.vsdAmp, 3 * CM, CM) : null,
+            shuntJet(defect, fl.vsd, fl.vsdAmp, fl.vsd > 0 ? rw * 0.8 : 3.6 * CM, CM),
           )
         : [];
       const sites: Site[] = [
@@ -381,7 +386,7 @@ export default function DynamicTeeViewport() {
         { id: "tapse", label: "Lateral tricuspid annulus (TAPSE)", at: add(tvL, d, 0.4 * CM), dir: d, modes: ["mmode"] },
         { id: "mapse", label: "Lateral mitral annulus (MAPSE)", at: add(mvL, d, 0.4 * CM), dir: d, modes: ["mmode"] },
       ];
-      if (b.hasVsd) sites.push({ id: "vsd", label: "VSD shunt", at: lv.sept[Math.round(lv.sept.length * 0.62)], dir: lv.nS, signal: "vsd", modes: ["cw", "pw"] });
+      if (defect) sites.push({ id: "vsd", label: "Septal defect (shunt)", at: lerp(defect.lv, defect.rv, 0.6), dir: defect.jet, signal: "vsd", modes: ["cw", "pw"] });
       if (hm3) sites.push({ id: "lvad", label: "LVAD inflow cannula", at: add(lv.apex, d, -0.11), dir: d, signal: "lvad", modes: ["pw"] });
       const lafa = st?.temp_lvad?.percutaneous ?? null;
       const notes: Scene["notes"] = [];
@@ -433,6 +438,7 @@ export default function DynamicTeeViewport() {
         ],
         solids: [ias, crux],
         valves,
+        defect,
         draw,
         sites,
         jets,
@@ -487,7 +493,7 @@ export default function DynamicTeeViewport() {
       const r = 0.058;
       const avC = add(mvA, q, r);
       const avA = add(mvA, q, 2 * r);
-      const hMax = clamp(0.115 * (b.lvv / 120) ** 0.5, 0.05, 0.2);
+      const hMax = clamp(0.115 * (b.lvv / 120) ** 0.5, 0.045, 0.2);
       const lv = ventricle(avA, mvP, apex, hMax, b.bow);
       const wall = lvWall(lv.poly);
       const ts = wall * 1.05;
@@ -497,7 +503,7 @@ export default function DynamicTeeViewport() {
       for (let k = -0.05; k <= 0.62; k += 0.015) ks.push(k);
       const aorta = [...ks.map((k) => root(k, -1)), ...[...ks].reverse().map((k) => root(k, 1))];
       // RVOT: continuous with the anteroseptum and wrapping anterior to the aortic root.
-      const uR = clamp(0.55 + 0.2 * (b.rvv / 110 - 1), 0.45, 0.85);
+      const uR = Math.max(clamp(0.55 + 0.2 * (b.rvv / 110 - 1), 0.45, 0.85), b.vsdSeverity > 0 ? 0.75 : 0);
       const N = lv.sept.length - 1;
       const rootPart = spline([add(add(avA, aoDir, 0.22), q, 0.03), add(add(avA, aoDir, 0.1), q, 0.022), add(avA, q, 0.004)], 5).slice(0, -1);
       const border = [...rootPart, ...lv.sept.slice(2, Math.round(uR * N) + 1)];
@@ -524,6 +530,7 @@ export default function DynamicTeeViewport() {
       const notes: Scene["notes"] = [];
       const fl = b.fl;
       const laC = add(mvMid, laDir, laDepth * 0.6);
+      const defect = septalDefect(lv.sept[Math.round(N * 0.45)], lv.nS, ts, mul(d, 0.2), b.vsdSeverity, CM);
       const jets = fl
         ? J(
             inflowJet(mvMid, d, 0.06, L * 0.55, fl.mv, CM),
@@ -531,6 +538,7 @@ export default function DynamicTeeViewport() {
             outflowJet(lv.at(0.3, 0.45), avC, aoDir, r * 1.6, 0.3, fl.lvot, CM),
             regurgJet(avCo, sub(lv.at(0.3, 0.4), avCo), fl.ar, fl.arAmp, 5 * CM, CM),
             fl.devKind === "impella" ? deviceJet(add(avC, aoDir, 0.13), aoDir, Math.min(fl.dev, 420), 0.22, 0.025, 0.9) : null,
+            shuntJet(defect, fl.vsd, fl.vsdAmp, fl.vsd > 0 ? rw * 0.85 : 3.4 * CM, CM),
           )
         : [];
       const sites: Site[] = [
@@ -539,6 +547,7 @@ export default function DynamicTeeViewport() {
         { id: "lax_av", label: "Aortic valve / root (AR)", at: add(avC, aoDir, 0.5 * CM), dir: aoDir, signal: "av", modes: ["cw", "mmode"] },
       ];
       if (imp) sites.push({ id: "lax_imp", label: "Pump outlet (aortic root)", at: add(avC, aoDir, 0.15), dir: aoDir, signal: "impella", modes: ["pw", "cw"] });
+      if (defect) sites.push({ id: "vsd", label: "Septal defect (shunt)", at: lerp(defect.lv, defect.rv, 0.6), dir: defect.jet, signal: "vsd", modes: ["cw", "pw"] });
       const draw = () => {
         if (hm3) {
           const tip = add(lv.apex, d, -0.075);
@@ -584,6 +593,7 @@ export default function DynamicTeeViewport() {
         ],
         solids: [fibrosa],
         valves,
+        defect,
         draw,
         sites,
         jets,
@@ -860,7 +870,7 @@ export default function DynamicTeeViewport() {
 
     // ------------------------------------------------------------------ render
     /** Paint the scene's acoustic properties: pericardium, fat, myocardium, blood pools, valves, devices. */
-    const renderScene = (scene: Scene, showSmoke: boolean, t: number) => {
+    const renderScene = (scene: Scene, smokeLevel: number, t: number) => {
       const HALO = 0.034;
       g.lineJoin = "round";
       g.lineCap = "round";
@@ -888,17 +898,18 @@ export default function DynamicTeeViewport() {
         g.fillStyle = BLOOD;
         g.fill();
       }
+      if (scene.defect) paintDefect(g, scene.defect, X, S, CM, BLOOD, tissue(0.4, 0.02));
       const lv = scene.lvFrame;
-      if (showSmoke && lv) {
+      if (smokeLevel > 0.12 && lv) {
         // spontaneous echo contrast: slow swirling low-level echoes in the stagnant LV
         g.save();
         trace(g, lv.poly, true);
         g.clip();
-        for (const p of smoke) {
+        for (const p of smoke.slice(0, Math.round(50 + 170 * smokeLevel))) {
           const s = 0.06 + 0.88 * ((p.s + p.speed * t * 2 + 0.05 * Math.sin(p.phase + t * 0.8)) % 1);
           const r = p.r * 0.85 + 0.12 * Math.cos(p.phase + t * 0.6);
           const [x, y] = X(lv.at(s, r));
-          g.fillStyle = tissue(0.05 + 0.03 * Math.sin(p.phase + t * 1.7));
+          g.fillStyle = tissue((0.5 + 0.6 * smokeLevel) * (0.05 + 0.03 * Math.sin(p.phase + t * 1.7)));
           g.beginPath();
           g.arc(x, y, (0.006 + 0.003 * (p.phase % 1)) * S, 0, Math.PI * 2);
           g.fill();
@@ -953,8 +964,6 @@ export default function DynamicTeeViewport() {
       let bow = clamp((rvp - lvp) / 12, -0.5, 1);
       if (suction) bow = Math.max(bow, 0.9);
       const K0 = knobs.current;
-      let vsdMax = 0;
-      for (let k = 0; k < waveforms.sampleRate * 2; k += 4) vsdMax = Math.max(vsdMax, Math.abs(sample("vsdf", idx - k, 0)));
       const cx: DopplerCtx = {
         hr: st?.vitals?.heart_rate ?? 75,
         lvEdv: lvMax,
@@ -982,7 +991,7 @@ export default function DynamicTeeViewport() {
         suction,
         dt,
         fl: K0.dk.mode === "color" ? flowNow(idx, cx) : undefined,
-        hasVsd: vsdMax > 3,
+        vsdSeverity: hemo?.vsd_severity ?? 0,
       };
       const v = viewRef.current;
       const K = knobs.current;
@@ -994,7 +1003,7 @@ export default function DynamicTeeViewport() {
       ox = (w - sz) / 2;
       const scene = v === "me_4c" ? scene4C(beat) : v === "rv_io" ? sceneRVIO(beat) : v === "bicaval" ? sceneBicaval(beat) : sceneLAX(beat);
       const ventFlow = (imp?.flow_lpm ?? 0) + (hm3?.flow_lpm ?? 0);
-      const showSmoke = !!hemo?.lv_stasis && ventFlow < 1.0;
+      const smokeLevel = ventFlow < 1.0 ? (hemo?.lv_smoke ?? (hemo?.lv_stasis ? 0.8 : 0)) : 0;
       const t = idx / waveforms.sampleRate;
       const depthCm = K.depth;
 
@@ -1015,7 +1024,7 @@ export default function DynamicTeeViewport() {
       PX = imager.map.width / 2;
       PY = 0;
       S = imager.pxPerCm / CM;
-      renderScene(scene, showSmoke, t);
+      renderScene(scene, smokeLevel, t);
       // ---- Doppler (still in map coordinates): sites for the controls, colour-flow velocity map
       const sites = scene.sites ?? [];
       const avail = siteModes(sites, K.dk.mode);
@@ -1078,6 +1087,7 @@ export default function DynamicTeeViewport() {
       ctx.fillStyle = "rgba(255,255,255,0.45)";
       ctx.fillText(`D ${depthCm} cm  G ${K.gain >= 0 ? "+" : ""}${K.gain} dB  DR 54`, 12, 32);
       ctx.fillText("6.0 MHz  FR 52 Hz", 12, 44);
+      if (K.dk.mode === "2d" && (v === "me_4c" || v === "me_lax" || v === "plax")) ctx.fillText(`LVIDd ${teichholzDiameter(lvMax).toFixed(1)} cm`, 12, 58);
       ctx.fillStyle = "#38bdf8";
       ctx.beginPath();
       ctx.arc(ax - 0.06 * sz, ay + 4, 3, 0, Math.PI * 2);

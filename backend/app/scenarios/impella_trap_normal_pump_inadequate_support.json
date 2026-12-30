@@ -52,7 +52,9 @@
     "metabolic_rate_percent": 100.0,
     "renal_injury": 0.45,
     "intra_abdominal_pressure_mmhg": 7.0,
-    "aortic_stenosis": false
+    "aortic_stenosis": false,
+    "lv_edv_ml": 245.0,
+    "functional_mr_onset_ml": 100.0
   },
   "initial_devices": {
     "impella": {

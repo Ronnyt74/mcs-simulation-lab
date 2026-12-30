@@ -130,6 +130,29 @@
       }
     },
     {
+      "id": "left_heart_fills",
+      "description": "Better right-sided output fills the left heart: RV smaller, LV larger, functional MR",
+      "changes": [
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 240.0
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 172.0
+        },
+        {
+          "parameter": "structural_mr",
+          "operation": "set",
+          "value": 0.2
+        }
+      ],
+      "trigger_time_sec": 160.0,
+      "trigger_condition": "not has_impella and not has_lv_vent and rv_support_flow >= 3.0"
+    },
+    {
       "id": "echo_lv_dilating",
       "description": "Echo: the left ventricle is the new problem",
       "trigger_time_sec": 190.0,

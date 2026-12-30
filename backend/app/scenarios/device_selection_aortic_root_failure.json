@@ -163,6 +163,11 @@
           "parameter": "blood_volume_ml",
           "operation": "set",
           "value": 4700.0
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 85.0
         }
       ],
       "trigger_time_sec": 520.0,
@@ -204,6 +209,11 @@
           "parameter": "lv_vent_open_pct",
           "operation": "set",
           "value": 40
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 235.0
         }
       ],
       "trigger_time_sec": 720.0,
@@ -245,6 +255,11 @@
           "parameter": "epinephrine_mcg_kg_min",
           "operation": "set",
           "value": 0.0
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 115.0
         }
       ],
       "trigger_time_sec": 900.0,
