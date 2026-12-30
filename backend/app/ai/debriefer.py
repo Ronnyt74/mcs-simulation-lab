@@ -45,6 +45,7 @@ from app.models.debrief import (
 )
 from app.models.timeline import Actor
 
+from .decision_nodes import KIND_LABEL, decision_path
 from .orders import DRUGS
 from .shock_framework import shock_framework
 from .team_debrief import team_comms_report
@@ -288,6 +289,7 @@ def deterministic_report(session: dict, metrics: dict | None = None, counterfact
         generated_by="deterministic", overall_score=overall, domains=domains, critical_actions=items,
         latencies=_latency_badges(metrics), team_summary=summary, role_feedback=_role_feedback(session, items, metrics),
         counterfactual=counterfactual, guideline_references=REFERENCES, team_comms=team, shock_framework=shock_framework(session),
+        decision_path=decision_path(session),
     )
 
 
@@ -298,7 +300,7 @@ virtual-patient crisis drill. Ground every judgement in ELSO, ISHLT and AHA/ACC 
 
 Rules:
 - Use ONLY facts in the session data. Cite times as T+MM:SS exactly as they appear. Never invent events, values or doses.
-- critical_actions, latencies and the counterfactual numbers are computed by the simulator: copy them unchanged.
+- critical_actions, latencies, the counterfactual numbers and the decision path are computed by the simulator: copy them unchanged.
 - Domain scores: start from the deterministic scores given; adjust by at most 5 points and say why in the rationale.
   overall_score is the sum of the four domain scores.
 - team_summary: 3-4 sentences, specific, constructive (debriefing with good judgement).
@@ -449,6 +451,24 @@ def to_markdown(report: DebriefReport, session: dict) -> str:
             lines += [f"### {mark[s.status]} · {s.title}", "", *[f"- {e}" for e in s.evidence],
                       f"- *Guidance:* {s.recommendation}" + (f" **{s.grade}.**" if s.grade else "") + f" ({s.source})", ""]
         lines += [f"_{f.note}_", "", *[f"- {r}" for r in f.references], ""]
+    if report.decision_path:
+        dp = report.decision_path
+        mark = {"pass": "✅ Optimal", "partial": "🟡 Partly", "missed": "❌ Not taken", "not_reached": "⏭ Not reached"}
+        lines += ["## Decision path", "", "| Learning objective | Decisions | Outcome |", "| --- | --- | --- |",
+                  *[f"| {o.objective} | {', '.join(o.node_keys)} | {mark[o.status]} |" for o in dp.objectives], ""]
+        for n in dp.nodes:
+            lines += [f"### {mark[n.status]} · {n.title}" + (f" (opened {n.opens_t})" if n.opens_t else ""), "",
+                      f"*Objective:* {n.objective}", "", f"*Decision:* {n.question}", "", n.summary, ""]
+            lines += [f"- **{KIND_LABEL[b.kind]} — {b.label}** · {b.evidence} → {b.consequence}" for b in n.taken]
+            lines += [f"- *Branch not taken ({KIND_LABEL[o.kind].lower()}) — {o.label}:* {o.consequence} {o.teaching}".rstrip()
+                      for o in n.options if not any(b.label == o.label for b in n.taken)]
+            lines += ["", *[f"- {k}" for k in n.key_points], ""]
+            if n.source:
+                lines += [f"*Guidance:* {n.source}", ""]
+        lines += ["### Structured debriefing points", ""]
+        for a in dp.anchors:
+            lines += [f"- **{a.title}:** {a.text}" + (f" ({a.source})" if a.source else "")]
+        lines += ["", f"_{dp.note}_", ""]
     lines += ["## Role-specific feedback", ""]
     for r in report.role_feedback:
         lines += [f"### {ROLE_TITLE[r.role]}: {r.headline}", "", "**Strengths**", "", *[f"- {s}" for s in r.strengths], "",
@@ -507,6 +527,9 @@ def to_xapi(report: DebriefReport, session: dict, platform: str = "MCS Simulatio
             ext + "domain-scores": {d.domain: d.score for d in report.domains},
             ext + "latencies-s": {b.key: b.seconds for b in report.latencies},
             ext + "critical-actions": {a.id: a.status for a in report.critical_actions},
+            **({ext + "decision-nodes": {n.key: n.status for n in report.decision_path.nodes},
+                ext + "objectives": {o.objective: o.status for o in report.decision_path.objectives}}
+               if report.decision_path else {}),
         },
     }
     activity = {

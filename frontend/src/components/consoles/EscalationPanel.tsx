@@ -72,7 +72,8 @@ export default function EscalationPanel() {
           {group(
             "Extracorporeal",
             <>
-              {option("Peripheral VA-ECMO", "femoral vein → femoral artery", () => initiateEcmo("VA", 3400, "femoral"), !!d.ecmo || d.lvad)}
+              {option("Peripheral VA-ECMO", "femoral vein → femoral artery, antegrade distal perfusion cannula", () => initiateEcmo("VA", 3400, "femoral", true), !!d.ecmo || d.lvad)}
+              {option("Peripheral VA-ECMO, no distal cannula", "femoral vein → femoral artery, leg left unprotected", () => initiateEcmo("VA", 3400, "femoral", false), !!d.ecmo || d.lvad)}
               {option("Central VA-ECMO", "RA → ascending aorta (open chest)", () => initiateEcmo("VA", 3400, "central"), !!d.ecmo || d.lvad)}
               {option("Axillary VA-ECMO", "femoral vein → axillary artery", () => initiateEcmo("VA", 3400, "axillary"), !!d.ecmo || d.lvad)}
               {option("VV-ECMO", "femoral drainage → jugular return", () => initiateEcmo("VV", 3000), !!d.ecmo)}

@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import {
   debriefApi,
   type ActionStatus,
+  type BranchKind,
   type DebriefReport,
+  type DecisionPath,
+  type NodeStatus,
   type FeedbackRole,
   type ScaiStage,
   type SessionLog,
@@ -203,6 +206,99 @@ function ShockFrameworkPanel({ f }: { f: ShockFramework }) {
           <li key={r}>{r}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+const NODE_TONE: Record<NodeStatus, { label: string; icon: string; cls: string }> = {
+  pass: { label: "Optimal", icon: "✅", cls: "border-emerald-600/50 bg-emerald-900/30" },
+  partial: { label: "Partly", icon: "◐", cls: "border-amber-600/50 bg-amber-900/25" },
+  missed: { label: "Not taken", icon: "❌", cls: "border-red-600/50 bg-red-900/25" },
+  not_reached: { label: "Not reached", icon: "⏭", cls: "border-white/15 bg-white/[0.03]" },
+};
+const BRANCH_TONE: Record<BranchKind, { label: string; cls: string }> = {
+  optimal: { label: "Optimal", cls: "text-emerald-200" },
+  suboptimal: { label: "Suboptimal", cls: "text-amber-200" },
+  harmful: { label: "Harmful", cls: "text-orange-200" },
+  critical_error: { label: "Critical error", cls: "text-red-200" },
+};
+
+/** The case's decision nodes: the branch the team took, the branches they did not, and the anchors. */
+function DecisionPathPanel({ path }: { path: DecisionPath }) {
+  return (
+    <div className="space-y-3">
+      <ul className="space-y-1 text-sm" role="list" aria-label="Learning objectives">
+        {path.objectives.map((o) => (
+          <li key={o.objective} className="flex gap-2">
+            <span aria-hidden>{NODE_TONE[o.status].icon}</span>
+            <span className="text-white/80">
+              {o.objective} <span className="text-white/40">({NODE_TONE[o.status].label})</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <ul className="space-y-2">
+        {path.nodes.map((n) => (
+          <li key={n.key} className={`rounded-lg border p-3 ${NODE_TONE[n.status].cls}`}>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-xs font-semibold text-white/90">
+                {NODE_TONE[n.status].icon} {NODE_TONE[n.status].label}
+              </span>
+              <span className="flex-1 font-medium text-white">{n.title}</span>
+              {n.opens_t && <span className="font-mono text-[11px] text-white/50">opened {n.opens_t}</span>}
+            </div>
+            <p className="mt-1 text-xs text-white/60">{n.question}</p>
+            <p className="mt-1.5 text-sm text-white/85">{n.summary}</p>
+            {n.taken.length > 0 && (
+              <ul className="mt-1.5 space-y-1 text-xs">
+                {n.taken.map((b, i) => (
+                  <li key={i}>
+                    <span className={`font-semibold ${BRANCH_TONE[b.kind].cls}`}>{BRANCH_TONE[b.kind].label}</span>
+                    <span className="text-white/80">
+                      {" "}
+                      — {b.label} <span className="font-mono text-white/50">{b.t}</span>: {b.consequence}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <details className="mt-2">
+              <summary className="cursor-pointer text-xs text-white/55">Answer key: every branch for this decision</summary>
+              <ul className="mt-1 space-y-1 text-xs text-white/70">
+                {n.options.map((o, i) => (
+                  <li key={i}>
+                    <span className={`font-semibold ${BRANCH_TONE[o.kind].cls}`}>{BRANCH_TONE[o.kind].label}</span> — {o.label}: {o.consequence}
+                    {o.teaching && <span className="text-white/50"> {o.teaching}</span>}
+                  </li>
+                ))}
+              </ul>
+              {n.key_points.length > 0 && (
+                <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-white/70">
+                  {n.key_points.map((k, i) => (
+                    <li key={i}>{k}</li>
+                  ))}
+                </ul>
+              )}
+            </details>
+            {n.source && <p className="mt-1.5 text-[11px] text-white/40">Guidance: {n.source}</p>}
+          </li>
+        ))}
+      </ul>
+      {path.anchors.length > 0 && (
+        <div>
+          <h4 className="mb-1 text-sm font-semibold text-white/90">Structured debriefing points</h4>
+          <ul className="space-y-2">
+            {path.anchors.map((a) => (
+              <li key={a.title} className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
+                <div className="font-medium text-white">{a.title}</div>
+                <p className="mt-1 text-sm text-white/75">{a.text}</p>
+                {a.source && <p className="mt-1 text-[11px] text-white/40">{a.source}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="text-[11px] text-white/40">{path.note}</p>
     </div>
   );
 }
@@ -426,6 +522,12 @@ export default function DebriefDashboard({
               <section aria-label="Cardiogenic shock framework">
                 <h3 className="mb-2 font-semibold">Cardiogenic shock framework: SCAI stages and the society guidelines</h3>
                 <ShockFrameworkPanel f={report.shock_framework} />
+              </section>
+            )}
+            {report.decision_path && (
+              <section aria-label="Decision path">
+                <h3 className="mb-2 font-semibold">Decision path: the branches this case names, and the ones you took</h3>
+                <DecisionPathPanel path={report.decision_path} />
               </section>
             )}
             <section aria-label="Event timeline">

@@ -1774,3 +1774,9 @@ SCENARIO_EXTRAS.update(_shock_case_items(RubricItem))
 from app.ai.impella_traps import items as _trap_items  # noqa: E402
 
 SCENARIO_EXTRAS.update(_trap_items(RubricItem))
+
+# Cases authored as scenario blueprints: one scored item per decision node (app/ai/blueprints.py).
+from app.ai.blueprints import items as _blueprint_items  # noqa: E402
+
+for _sid, _node_items in _blueprint_items(RubricItem).items():
+    SCENARIO_EXTRAS.setdefault(_sid, []).extend(_node_items)

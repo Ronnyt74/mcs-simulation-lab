@@ -121,6 +121,16 @@ class CirculationParams:
     # Structural (primary) mitral regurgitation, 0-1, e.g. papillary muscle rupture: a fixed flail
     # orifice regardless of LV size. Its effective conductance adds to the functional leak.
     structural_mr: float = 0.0
+    # Interventricular (septal) dependence. The two ventricles share a septum inside one pericardium,
+    # so a right ventricle under high pressure bows the septum into the left ventricle: the LV then
+    # needs a higher filling pressure for the same volume, and at a fixed filling pressure it holds
+    # less blood. ``septal_coupling`` is the share of the RV's transmural pressure above
+    # ``septal_onset_mmhg`` that the LV feels as extra pressure from outside. Volume loading a failing,
+    # already distended RV therefore STEALS left-sided preload instead of adding to it - the trap
+    # behind a fluid bolus for a low-flow durable LVAD alarm. 0 (default) leaves every existing case
+    # untouched; cases that teach right-heart failure turn it on with ``septal_coupling``.
+    septal_coupling: float = 0.0
+    septal_onset_mmhg: float = 8.0
     # Ventricular septal defect: conductance (mL/s per mmHg) between LV and RV. Flow follows the
     # instantaneous LV-RV gradient, so it reverses (right-to-left) when the RV pressure exceeds the LV's.
     vsd_conductance: float = 0.0
@@ -325,12 +335,16 @@ class LumpedCirculation:
         # raises both by the same pressure (the balloon's occlusion of the descending aorta, which the
         # ventricle feels only through the conduit, is the outflow impedance in ``native_flows``).
         sa_share = p.c_sa / (p.c_sa + p.c_ao)
+        p_rv = ventricular_pressure(v[RV], p.rv, e, around_heart)
+        lv_ext = around_heart
+        if p.septal_coupling > 0.0:
+            lv_ext += p.septal_coupling * max(0.0, (p_rv - around_heart) - p.septal_onset_mmhg)
         return Pressures(
             sv=(v[SV] - p.v0_sv) / p.c_sv,
-            rv=ventricular_pressure(v[RV], p.rv, e, around_heart),
+            rv=p_rv,
             pa=(v[PA] - p.v0_pa) / p.c_pa + itp,
             pv=(v[PV] - p.v0_pv) / p.c_pv + itp,
-            lv=ventricular_pressure(v[LV], p.lv, e, around_heart),
+            lv=ventricular_pressure(v[LV], p.lv, e, lv_ext),
             sa=(v[SA] + self.arterial_displacement * sa_share - p.v0_sa) / p.c_sa,
             ra=atrial_pressure(v[RA], p.ra, ea, around_heart),
             la=atrial_pressure(v[LA], p.la, ea, around_heart),

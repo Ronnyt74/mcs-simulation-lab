@@ -37,6 +37,11 @@ class InitiateECMO(_Cmd):
     return_site: Literal["femoral", "axillary", "central"] = "femoral"
     sweep_lpm: float = Field(default=3.0, ge=0, le=15)
     fio2: float = Field(default=1.0, ge=0.21, le=1.0)
+    distal_perfusion: bool = Field(
+        default=True,
+        description="Femoral VA only: place an antegrade distal perfusion cannula in the cannulated leg with the "
+                    "arterial cannula. False cannulates without one, and the limb is then watched on NIRS.",
+    )
 
 
 class AdjustCannula(_Cmd):

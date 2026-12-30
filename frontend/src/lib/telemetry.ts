@@ -1102,7 +1102,7 @@ export type Command =
   | ({ type: "set_pacemaker" } & PacemakerChanges)
   | { type: "pacemaker_action"; action: PacemakerActionName; chamber?: "A" | "V" }
   | { type: "remove_device"; device: RemovableDevice }
-  | { type: "initiate_ecmo"; mode: "VA" | "VV"; rpm: number; return_site?: "femoral" | "axillary" | "central"; sweep_lpm?: number; fio2?: number }
+  | { type: "initiate_ecmo"; mode: "VA" | "VV"; rpm: number; return_site?: "femoral" | "axillary" | "central"; sweep_lpm?: number; fio2?: number; distal_perfusion?: boolean }
   // Instructor / scenario-control commands (role-gated in Step 3)
   | { type: "give_volume"; ml: number }
   | { type: "set_patient"; lv_contractility?: number; rv_contractility?: number; pericardial_pressure?: number; ventilator_fio2?: number; peep?: number }

@@ -120,7 +120,9 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
         case InitiateECMO():
             site = {"femoral": "femoral", "axillary": "axillary", "central": "central"}[cmd.return_site]
             where = f" ({site} return)" if cmd.mode == "VA" else ""
-            return f"{cmd.mode}-ECMO initiated{where} at {cmd.rpm:.0f} rpm"
+            dpc = "" if cmd.mode != "VA" or cmd.return_site != "femoral" else (
+                " with a distal perfusion cannula" if cmd.distal_perfusion else " with NO distal perfusion cannula")
+            return f"{cmd.mode}-ECMO initiated{where} at {cmd.rpm:.0f} rpm{dpc}"
         case SetTemporaryVAD():
             name = "RVAD" if cmd.vad == "rvad" else "Temporary LVAD"
             parts = []

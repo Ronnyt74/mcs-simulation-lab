@@ -104,6 +104,54 @@ export interface ShockFramework {
   references: string[];
   duration: string;
 }
+/** A branch of a decision node the team took. */
+export type BranchKind = "optimal" | "suboptimal" | "harmful" | "critical_error";
+export type NodeStatus = "pass" | "partial" | "missed" | "not_reached";
+export interface BranchTaken {
+  kind: BranchKind;
+  label: string;
+  t: string;
+  t_s: number;
+  evidence: string;
+  consequence: string;
+}
+/** One branch the blueprint names for a node (the answer key). */
+export interface BranchOption {
+  kind: BranchKind;
+  label: string;
+  consequence: string;
+  teaching: string;
+}
+export interface DecisionNodeResult {
+  key: string;
+  title: string;
+  objective: string;
+  question: string;
+  opens_t: string | null;
+  status: NodeStatus;
+  summary: string;
+  taken: BranchTaken[];
+  options: BranchOption[];
+  key_points: string[];
+  source: string;
+}
+export interface ObjectiveCheck {
+  objective: string;
+  node_keys: string[];
+  status: NodeStatus;
+}
+export interface DebriefAnchor {
+  title: string;
+  text: string;
+  source: string;
+}
+/** The case's decision nodes, the objectives they test and the structured debriefing anchors. */
+export interface DecisionPath {
+  nodes: DecisionNodeResult[];
+  objectives: ObjectiveCheck[];
+  anchors: DebriefAnchor[];
+  note: string;
+}
 export interface DebriefReport {
   session_id: string;
   scenario_id: string;
@@ -119,6 +167,7 @@ export interface DebriefReport {
   guideline_references: string[];
   team_comms?: TeamCommsReport | null;
   shock_framework?: ShockFramework | null;
+  decision_path?: DecisionPath | null;
 }
 
 interface LogActor {
