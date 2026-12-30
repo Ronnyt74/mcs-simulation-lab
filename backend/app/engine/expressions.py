@@ -79,6 +79,7 @@ TELEMETRY_VARIABLES: dict[str, str] = {
     "hm3_flow": "Durable LVAD estimated flow, L/min",
     "hm3_pi": "Durable LVAD pulsatility index",
     "hm3_power": "Durable LVAD power, W",
+    "hm3_speed": "Durable LVAD set speed, RPM",
     "iabp_augmentation": "IABP diastolic augmentation, mmHg",
     "iap": "intra-abdominal (bladder) pressure, mmHg",
     "papi": "pulmonary artery pulsatility index, (PA systolic - PA diastolic) / CVP",

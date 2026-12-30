@@ -39,7 +39,7 @@ FRAMEWORK_CASES = frozenset(NEW_CASES) | {
     "mixed_biventricular_shock_preserved_lungs", "cs_va_ecmo_lv_distension", "ecpella_shock", "ecpella_stemi_lv_distension_suction",
     "preset_va_ecmo_lv_distension", "preset_la_fa_vad_shock", "preset_rv_failure_impella_rp", "va_ecmo_postcardiotomy_persistent_shock",
     "impella_trap_normal_pump_inadequate_support", "device_selection_post_mi_vsd_ecpella", "device_selection_papillary_rupture_mr",
-    "device_selection_myocarditis_wean", "device_selection_rvad_failing_lv_bivad",
+    "device_selection_myocarditis_wean", "device_selection_rvad_failing_lv_bivad", "va_ecmo_cannulation_lv_distension", "lvad_acute_rv_failure_suction",
 }
 ORDER = "ABCDE"
 VIS_HIGH = 20.0

@@ -54,6 +54,9 @@ class PatientOverrides(_Model):
     lv_edpvr_a: float | None = None
     lv_edpvr_b: float | None = None
     rv_ees: float | None = None
+    rv_edpvr_a: float | None = None
+    rv_edpvr_b: float | None = None
+    septal_coupling: float | None = Field(default=None, ge=0, le=0.6, description="Interventricular dependence: share of RV pressure above the onset the LV feels from outside (septal shift).")
     svr: float | None = None
     pvr: float | None = None
     pericardial_pressure: float | None = None
@@ -230,9 +233,11 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         value = getattr(o, field_name)
         if value is not None:
             circ = replace(circ, lv=replace(circ.lv, **{attr: value}))
-    if o.rv_ees is not None:
-        circ = replace(circ, rv=replace(circ.rv, ees=o.rv_ees))
-    for name in ("svr", "pvr", "pericardial_pressure", "functional_mr", "mr_onset_ml", "structural_mr", "vsd_conductance", "r_aortic_regurgitation", "lvot_obstruction"):
+    for field_name, attr in (("rv_ees", "ees"), ("rv_edpvr_a", "edpvr_a"), ("rv_edpvr_b", "edpvr_b")):
+        value = getattr(o, field_name)
+        if value is not None:
+            circ = replace(circ, rv=replace(circ.rv, **{attr: value}))
+    for name in ("svr", "pvr", "pericardial_pressure", "septal_coupling", "functional_mr", "mr_onset_ml", "structural_mr", "vsd_conductance", "r_aortic_regurgitation", "lvot_obstruction"):
         if getattr(o, name) is not None:
             circ = replace(circ, **{name: getattr(o, name)})
     resp = preset.respiratory

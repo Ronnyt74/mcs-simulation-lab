@@ -137,6 +137,12 @@ CASE_TAGS: dict[str, CaseTags] = {
                                       ("Microaxial pump", "VA-ECMO", "IABP")),
     "shock_when_not_to_offer_a_pump": _T("team_crisis", ("Device selection", "Shock states & vasoactive drugs"),
                                         ("Microaxial pump", "VA-ECMO", "IABP")),
+    # ---------------------------------------------------------------- blueprint decision-node cases
+    # Authored as decision nodes with named branches (app/ai/blueprints.py).
+    "va_ecmo_cannulation_lv_distension": _T("team_crisis", ("Device selection", "LV distension & venting", "Differential hypoxaemia"),
+                                            ("VA-ECMO", "Microaxial pump", "IABP")),
+    "lvad_acute_rv_failure_suction": _T("team_crisis", ("RV failure", "Suction & preload", "Device selection"),
+                                        ("Durable LVAD", "Temporary VAD / BiVAD")),
     # ---------------------------------------------------------------- team crisis
     # Evolving cases built for the whole team: recognise, escalate, coordinate, debrief.
     "ecpella_shock": _T("team_crisis", ("LV distension & venting",), ("Microaxial pump",)),

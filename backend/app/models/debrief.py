@@ -96,6 +96,69 @@ class TeamCommsReport(BaseModel):
     improvements: list[str]
 
 
+BranchKind = Literal["optimal", "suboptimal", "harmful", "critical_error"]
+NodeStatus = Literal["pass", "partial", "missed", "not_reached"]
+
+
+class BranchTaken(BaseModel):
+    """A branch of a decision node the team actually took."""
+
+    kind: BranchKind
+    label: str
+    t: str = Field(description="T+MM:SS of the action, diagnostic or line that shows it.")
+    t_s: float
+    evidence: str
+    consequence: str = Field(description="What the simulated patient did on this branch.")
+
+
+class BranchOption(BaseModel):
+    """One of the branches the blueprint names for a node (printed as the answer key)."""
+
+    kind: BranchKind
+    label: str
+    consequence: str
+    teaching: str = ""
+
+
+class DecisionNodeResult(BaseModel):
+    key: str
+    title: str
+    objective: str = Field(description="The learning objective this node tests.")
+    question: str
+    opens_t: str | None = Field(description="T+MM:SS the node opened, or None when the case never reached it.")
+    status: NodeStatus
+    summary: str
+    taken: list[BranchTaken]
+    options: list[BranchOption]
+    key_points: list[str]
+    source: str = ""
+
+
+class ObjectiveCheck(BaseModel):
+    """A learning objective and how the decisions that test it went."""
+
+    objective: str
+    node_keys: list[str]
+    status: NodeStatus
+
+
+class DebriefAnchor(BaseModel):
+    """One structured debriefing anchor for the facilitated discussion."""
+
+    title: str
+    text: str
+    source: str = ""
+
+
+class DecisionPath(BaseModel):
+    """The case's decision nodes, the objectives they test and the debriefing anchors."""
+
+    nodes: list[DecisionNodeResult]
+    objectives: list[ObjectiveCheck]
+    anchors: list[DebriefAnchor]
+    note: str
+
+
 ScaiStage = Literal["A", "B", "C", "D", "E"]
 
 
@@ -145,3 +208,4 @@ class DebriefReport(BaseModel):
     guideline_references: list[str]
     team_comms: TeamCommsReport | None = Field(default=None, description="Computed by the simulator; copy unchanged.")
     shock_framework: ShockFramework | None = Field(default=None, description="Computed by the simulator; copy unchanged.")
+    decision_path: DecisionPath | None = Field(default=None, description="Blueprint decision nodes; computed by the simulator, copy unchanged.")

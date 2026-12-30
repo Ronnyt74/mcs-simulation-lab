@@ -867,7 +867,8 @@ class MCSSimulation:
             if not dpc_ok and c.ret.size_fr >= 19.0:
                 target = min(base, 36.0)
             elif not dpc_ok and c.ret.size_fr >= 17.0:
-                target = base - 12.0
+                # 17-18 Fr without an antegrade cannula: the leg is marginal and declares itself over minutes.
+                target = min(base - 12.0, 44.0)
             elif not dpc_ok:
                 target = base - 5.0
             else:
@@ -1625,6 +1626,8 @@ class MCSSimulation:
                     raise ValueError("VA-ECMO with a durable LVAD is not modelled")
                 self.attach_ecmo(cmd.mode, rpm=cmd.rpm, sweep_lpm=cmd.sweep_lpm, fio2=cmd.fio2,
                                  return_site=cmd.return_site if cmd.mode == "VA" else "femoral")
+                if not cmd.distal_perfusion and self.ecmo is not None:
+                    self.ecmo.cannulae.dpc = None  # cannulated without an antegrade distal perfusion cannula
             case InsertImpella():
                 if cmd.model == "RP":
                     if self.impella_rp is not None:

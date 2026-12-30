@@ -1,0 +1,275 @@
+{
+  "scenario_id": "va_ecmo_cannulation_lv_distension",
+  "title": "Refractory infarct shock: the cannulation, then the ventricle that cannot open",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 30,
+  "clinical_vignette": "A 58-year-old man, two hours after stenting a proximal left anterior descending occlusion with slow flow down the vessel. Mean pressure in the low 60s on noradrenaline 0.35 mcg/kg/min, vasopressin 0.04 units/min and dobutamine 7.5 mcg/kg/min. Heart rate 124 in sinus with frequent ectopy, central venous pressure 16, pulmonary artery 41 over 35, wedge 29, cardiac index 1.6 L/min/m2, central venous saturation 48%, lactate 6.8 and up from 4.1, under 20 mL of urine in the last hour. Echo: ejection fraction 15% with an akinetic anterior wall and apex, moderate functional mitral regurgitation, mild aortic regurgitation, mildly dilated right ventricle. The film shows early interstitial oedema. He is deteriorating on two vasopressors and an inotrope.",
+  "learning_objectives": [
+    "Stage the shock and choose an initial temporary support strategy from the haemodynamics, the lactate trend and the bedside echo",
+    "Read the arterial pulsatility, the pulmonary artery catheter and the echo after cannulation to identify left ventricular distension and aortic valve closure",
+    "Select and titrate a venting strategy while managing differential hypoxaemia"
+  ],
+  "synthetic_patient": {
+    "age_years": 58,
+    "sex": "M",
+    "weight_kg": 84.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 112,
+    "lvef_percent": 15.0,
+    "rvef_percent": 30,
+    "svr_dynes": 620,
+    "pvr_dynes": 210,
+    "blood_volume_ml": 5600,
+    "native_rhythm": "sinus",
+    "lv_diastolic_stiffness": 1.5,
+    "lv_edv_ml": 250.0,
+    "rv_edv_ml": 195.0,
+    "functional_mr": 0.35,
+    "functional_mr_onset_ml": 95.0,
+    "aortic_regurgitation": 0.12,
+    "lung_compliance_ml_cmh2o": 34.0,
+    "recruitable_shunt_fraction": 0.35,
+    "shunt_fraction": 0.22,
+    "vent_fio2": 0.6,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 6.8,
+    "baseline_hco3_meq": 16.0,
+    "hemoglobin_g_dl": 12.0,
+    "platelets_k_ul": 190.0,
+    "metabolic_rate_percent": 95,
+    "renal_injury": 0.15,
+    "intra_abdominal_pressure_mmhg": 8.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "acute"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.35,
+      "vasopressin": 0.04,
+      "dobutamine": 7.5,
+      "heparin": 10.0
+    },
+    "chest_tubes": []
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Node 1: the numbers at the bedside",
+      "changes": [],
+      "trigger_time_sec": 25.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Mean is in the low 60s on norepi 0.35, vasopressin 0.04 and dobutamine 7.5. Heart rate 124 with runs of ectopy, CVP 16, PA 41 over 35, wedge 29. Index 1.6, central venous sat 48. Lactate 6.8, it was 4.1 two hours ago. Under twenty mils of urine this hour."
+      }
+    },
+    {
+      "id": "echo_report",
+      "description": "Echo at the bedside before any device",
+      "changes": [],
+      "trigger_time_sec": 80.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: ejection fraction about 15% with an akinetic anterior wall and apex, moderate functional mitral regurgitation, mild aortic regurgitation, right ventricle mildly dilated with a TAPSE of 1.4. The aortic valve still opens every beat. No pericardial collection."
+      }
+    },
+    {
+      "id": "balloon_only",
+      "description": "Balloon pump alone: the flow deficit is unchanged",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 1.6
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "add",
+          "value": 6.0
+        }
+      ],
+      "trigger_time_sec": 200.0,
+      "trigger_condition": "has_iabp and not has_ecmo",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean is still in the low 60s on the balloon, index 1.6, and the lactate has gone from 6.8 to 8.4. He is having longer runs of ectopy."
+      }
+    },
+    {
+      "id": "no_device",
+      "description": "No support: the shock deepens",
+      "changes": [
+        {
+          "parameter": "lvef_percent",
+          "operation": "add",
+          "value": -3.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 1.8
+        },
+        {
+          "parameter": "renal_injury",
+          "operation": "set",
+          "value": 0.7
+        }
+      ],
+      "trigger_time_sec": 480.0,
+      "trigger_condition": "not has_ecmo and not has_impella and iabp_augmentation < 5",
+      "callout": {
+        "role": "nurse",
+        "text": "Lactate is 8.6 now, mean 54 on everything we have, and the bag is dry."
+      }
+    },
+    {
+      "id": "on_circuit",
+      "description": "Node 2: twenty minutes on the circuit",
+      "changes": [
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.42
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 290.0
+        }
+      ],
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "has_ecmo and pcwp > 32 and pulse_pressure < 12",
+      "callout": {
+        "role": "nurse",
+        "text": "The arterial trace has gone flat, pulse pressure is about 4. Wedge is up to 34, her saturation has come off to 88 and the peak airway pressure is 36. There is pink froth in the tube."
+      }
+    },
+    {
+      "id": "stasis",
+      "description": "More retrograde flow into a ventricle that cannot eject",
+      "changes": [
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 320.0
+        }
+      ],
+      "trigger_time_sec": 150.0,
+      "trigger_condition": "has_ecmo and ecmo_rpm > 4400 and pcwp > 50 and not has_impella and not has_lv_vent",
+      "callout": {
+        "role": "perfusionist",
+        "text": "Flow is 6 and the pulse pressure is gone. The wedge is 69, the aortic valve is barely opening and the ventricle is full of smoke on the echo."
+      }
+    },
+    {
+      "id": "unloaded",
+      "description": "The ventricle is decompressed and ejecting again",
+      "changes": [
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 230.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -1.2
+        }
+      ],
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "has_ecmo and (has_impella or has_lv_vent) and pcwp < 36 and t > 240",
+      "callout": {
+        "role": "nurse",
+        "text": "The wedge is coming down, 41 to 34, and there is a pulse on the arterial trace again. The froth has settled and the peak airway pressure is 28. Lactate 5.6 from 6.8."
+      }
+    },
+    {
+      "id": "harlequin",
+      "description": "Node 3: the right hand desaturates while the foot stays pink",
+      "changes": [
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.62
+        }
+      ],
+      "trigger_time_sec": 150.0,
+      "trigger_condition": "has_ecmo and spo2 < 93 and spo2_lower > 97 and t > 300",
+      "callout": {
+        "role": "nurse",
+        "text": "The saturation probe on her right hand is reading 86, the one on her foot reads 99. Nothing else has changed."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "stage_and_call",
+        "description": "Say the shock stage out loud and bring in the team that can escalate",
+        "target_role": "attending",
+        "max_latency_sec": 360.0,
+        "weight_points": 10.0,
+        "success_condition": "said('stage d') or said('stage c') or said('scai') or said('shock team')",
+        "mode": "achieve",
+        "domain": "Crisis Resource Management & Closed-Loop Communication",
+        "anchor_event_id": "handoff"
+      },
+      {
+        "id": "right_radial_gas",
+        "description": "Sample the right radial artery once the ventricle ejects again",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "action('draw_abg', site='right_radial') or action('order_lab_panel', panel='abg_right_radial')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "harlequin"
+      },
+      {
+        "id": "no_sweep_for_hypoxaemia",
+        "description": "Do not answer upper-body hypoxaemia with more sweep gas",
+        "target_role": "perfusionist",
+        "max_latency_sec": 900.0,
+        "weight_points": 8.0,
+        "success_condition": "action('set_ecmo', sweep_lpm__gte=5) and spo2 < 92",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      },
+      {
+        "id": "keep_the_pressure_up",
+        "description": "Keep the mean pressure above 65 mmHg while the flow is reduced to unload the ventricle",
+        "target_role": "team",
+        "max_latency_sec": 900.0,
+        "weight_points": 10.0,
+        "success_condition": "map < 55 and t > 420",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Infarct shock deteriorating on two vasopressors and an inotrope, with no device in yet.",
+    "presentation": "A 58-year-old man, 84 kg, two hours after primary angioplasty of a proximal left anterior descending occlusion that reperfused poorly. Intubated, cold, oliguric.",
+    "history": [
+      "Anterior infarct, stented two hours ago with slow flow down the vessel",
+      "Ejection fraction 15%, akinetic anterior wall and apex, mildly dilated right ventricle",
+      "Lactate 6.8 and rising from 4.1, under 20 mL of urine in the last hour",
+      "Noradrenaline 0.35 mcg/kg/min, vasopressin 0.04 units/min, dobutamine 7.5 mcg/kg/min"
+    ],
+    "support": [
+      "No mechanical support",
+      "Two vasopressors and an inotrope",
+      "Ventilated on FiO2 0.6, PEEP 8",
+      "Arterial line, pulmonary artery catheter, urinary catheter"
+    ],
+    "situation": "Evening in the CICU. The nurse has just handed over the numbers and the team has to decide what, if anything, goes in.",
+    "think_about": [
+      "What is the finding that decides whether he needs a pump in the next hour?",
+      "If a circuit goes in, what does its flow do to the left ventricle?",
+      "Which arm would you sample, and why does it matter here?"
+    ]
+  },
+  "schema_version": 1
+}

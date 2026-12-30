@@ -205,6 +205,10 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         lv_edpvr_a=geom["edpvr_a"],
         lv_edpvr_b=geom["edpvr_b"] * b.lv_diastolic_stiffness,
         rv_ees=rv_ees_for(b.rvef_percent),
+        # Left at None when the case does not ask for it, so the preset's own RV EDPVR stands.
+        rv_edpvr_b=(CirculationParams().rv.edpvr_b * b.rv_diastolic_stiffness
+                    if b.rv_diastolic_stiffness != 1.0 else None),
+        septal_coupling=b.septal_coupling or None,
         svr=dynes_to_engine(b.svr_dynes),
         pvr=dynes_to_engine(b.pvr_dynes),
         pericardial_pressure=b.pericardial_pressure_mmhg,
@@ -393,7 +397,7 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
     env["rv_support_flow"] = rv_support
     if sim.hm3:
         st = sim.hm3.status()
-        env.update(hm3_flow=st.flow_lpm, hm3_pi=st.pulsatility_index, hm3_power=st.power_w)
+        env.update(hm3_flow=st.flow_lpm, hm3_pi=st.pulsatility_index, hm3_power=st.power_w, hm3_speed=st.speed_set_rpm)
     if sim.iabp:
         env["iabp_augmentation"] = sim.iabp.status().diastolic_augmentation
     rates = sim.drugs.rates()
