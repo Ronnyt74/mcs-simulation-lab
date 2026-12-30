@@ -54,6 +54,12 @@ export interface Hemodynamics {
   aortic_valve_open_ms: number;
   aortic_valve_closed: boolean;
   lv_stasis: boolean;
+  /** Share of recent beats that opened the aortic valve, 0..1. */
+  aortic_valve_opening_ratio?: number;
+  /** Spontaneous echo contrast in the LV, 0..1. */
+  lv_smoke?: number;
+  /** Ventricular septal defect size, 0 (none) .. 1. */
+  vsd_severity?: number;
 }
 
 export interface Ventilator {

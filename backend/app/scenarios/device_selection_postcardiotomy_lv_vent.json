@@ -41,11 +41,11 @@
   },
   "patient_baseline": {
     "heart_rate_bpm": 98.0,
-    "lvef_percent": 13.0,
+    "lvef_percent": 14.0,
     "rvef_percent": 20.0,
     "svr_dynes": 750.0,
     "pvr_dynes": 160.0,
-    "blood_volume_ml": 5850.0,
+    "blood_volume_ml": 6000.0,
     "native_rhythm": "sinus",
     "pericardial_pressure_mmhg": 0.0,
     "functional_mr": 1.0,
@@ -158,8 +158,14 @@
       "id": "over_vented",
       "description": "Over-venting: LV tiny, aortic valve shut, stasis returns",
       "trigger_time_sec": 120.0,
-      "trigger_condition": "pcwp < 9 and av_closed and t > 120",
-      "changes": [],
+      "trigger_condition": "pcwp < 9 and av_opening < 0.1 and t > 120",
+      "changes": [
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 62.0
+        }
+      ],
       "callout": {
         "role": "fellow",
         "text": "The wedge is down in single digits. The LV is small, the walls almost touch, and the aortic valve has stopped opening at all. There's a swirl of smoke sitting just below the new valve."

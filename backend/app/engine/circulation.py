@@ -441,6 +441,10 @@ class LumpedCirculation:
             return True
         return False
 
+    def hold_aortic_valve_shut(self) -> None:
+        """The ventricle does not quite open the aortic valve on the beat that has just started."""
+        self._av_shut_for_beat = True
+
     def lv_volume(self) -> float:
         return self.v[LV]
 

@@ -54,7 +54,8 @@
     "intra_abdominal_pressure_mmhg": 7.0,
     "plasma_free_hb_mg_dl": 78.0,
     "ldh_u_l": 1700.0,
-    "aortic_stenosis": false
+    "aortic_stenosis": false,
+    "lv_edv_ml": 165.0
   },
   "initial_devices": {
     "impella": {

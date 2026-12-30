@@ -52,7 +52,8 @@
     "metabolic_rate_percent": 100.0,
     "renal_injury": 0.0,
     "intra_abdominal_pressure_mmhg": 7.0,
-    "aortic_stenosis": false
+    "aortic_stenosis": false,
+    "rv_edv_ml": 172.0
   },
   "initial_devices": {
     "impella": {
@@ -102,6 +103,11 @@
           "parameter": "pvr_dynes",
           "operation": "percent",
           "value": 15.0
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 200.0
         }
       ],
       "callout": {
@@ -129,6 +135,11 @@
           "parameter": "lactate_mmol",
           "operation": "set",
           "value": 2.3
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 240.0
         }
       ],
       "callout": {
@@ -168,6 +179,11 @@
           "parameter": "rvef_percent",
           "operation": "set",
           "value": 26.0
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 185.0
         }
       ],
       "callout": {

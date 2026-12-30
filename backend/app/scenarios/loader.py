@@ -57,12 +57,16 @@ class PatientOverrides(_Model):
     svr: float | None = None
     pvr: float | None = None
     pericardial_pressure: float | None = None
+    mr_onset_ml: float | None = Field(default=None, ge=40, le=200, description="LV filling above its unstressed volume at which functional MR begins, mL.")
     functional_mr: float | None = Field(default=None, ge=0, le=1, description="Functional MR severity that grows with LV distension.")
     structural_mr: float | None = Field(default=None, ge=0, le=1, description="Primary MR (flail leaflet) severity.")
     vsd_conductance: float | None = Field(default=None, ge=0, le=10, description="Ventricular septal defect conductance, mL/s/mmHg.")
     r_aortic_regurgitation: float | None = Field(default=None, gt=0, description="Aortic regurgitant orifice resistance, mmHg*s/mL (None = competent).")
     lvot_obstruction: float | None = Field(default=None, ge=0, le=1, description="Dynamic LVOT obstruction substrate.")
     extra_volume_ml: float | None = None
+    lv_edv_ml: float | None = Field(default=None, ge=35, le=360, description="LV end-diastolic volume the echo shows at the start, mL (size only: pressures and flows are unchanged).")
+    rv_edv_ml: float | None = Field(default=None, ge=50, le=360, description="RV end-diastolic volume the echo shows at the start, mL (size only).")
+    chamber_creep: bool = Field(default=True, description="Failing ventricles slowly dilate when distended and shrink when unloaded. Off where the lesson needs a fixed V0 (pressure-volume loop teaching).")
     shunt_fraction: float | None = None
     ventilator_fio2: float | None = None
     alveolar_ventilation_lpm: float | None = None
@@ -228,7 +232,7 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
             circ = replace(circ, lv=replace(circ.lv, **{attr: value}))
     if o.rv_ees is not None:
         circ = replace(circ, rv=replace(circ.rv, ees=o.rv_ees))
-    for name in ("svr", "pvr", "pericardial_pressure", "functional_mr", "structural_mr", "vsd_conductance", "r_aortic_regurgitation", "lvot_obstruction"):
+    for name in ("svr", "pvr", "pericardial_pressure", "functional_mr", "mr_onset_ml", "structural_mr", "vsd_conductance", "r_aortic_regurgitation", "lvot_obstruction"):
         if getattr(o, name) is not None:
             circ = replace(circ, **{name: getattr(o, name)})
     resp = preset.respiratory
@@ -328,6 +332,8 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
         sim.lactate = max(o.initial_lactate, sim.lactate or 0.0)
     runner.t0 = sim.time
     sim.time_origin = sim.time
+    if warm_up and o.chamber_creep:
+        sim.chambers.start(sim, o.lv_edv_ml, o.rv_edv_ml)
     sim.renal.recapture()
     sim.cxr_tracker.oedema = None  # the case opens with an established picture: no radiographic lag
     sim.ecg_substrate = o.ecg or ECGSubstrate()

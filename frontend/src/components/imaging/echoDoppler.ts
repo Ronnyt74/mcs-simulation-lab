@@ -58,7 +58,11 @@ export const SWEEP_S = 2.6;
 
 export function siteModes(sites: Site[], mode: EchoMode): Site[] {
   if (mode === "2d") return [];
-  if (mode === "color") return sites.filter((s) => s.modes.includes("pw") || s.modes.includes("cw") || s.modes.includes("color"));
+  if (mode === "color") {
+    const list = sites.filter((s) => s.modes.includes("pw") || s.modes.includes("cw") || s.modes.includes("color"));
+    // with a septal defect the colour box starts over the septum
+    return [...list.filter((s) => s.signal === "vsd"), ...list.filter((s) => s.signal !== "vsd")];
+  }
   return sites.filter((s) => s.modes.includes(mode));
 }
 

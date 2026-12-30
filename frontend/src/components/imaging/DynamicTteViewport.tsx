@@ -6,7 +6,7 @@ import type { TTEContext } from "@/lib/telemetry";
 import { waveforms } from "@/lib/waveformBuffer";
 import { useSimStore } from "@/store/useSimStore";
 import { clamp, type P } from "./teeGeometry";
-import { type Beat, buildScene, paintChestWall, paintHeart, paintLung, paintRibs, TTE_VIEWS, type TteView } from "./tteScenes";
+import { type Beat, buildScene, paintChestWall, paintHeart, paintLung, paintRibs, teichholzDiameter, TTE_VIEWS, type TteView } from "./tteScenes";
 import { tissue, UltrasoundImager } from "./ultrasoundImager";
 import { type DopplerCtx, flowNow } from "./doppler";
 import { DopplerController, type DopplerKnobs, siteModes } from "./echoDoppler";
@@ -106,7 +106,8 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
       return [lo, hi];
     };
     const valve = (key: string, flow: number, full: number, dt: number) => {
-      const target = flow > 1 ? Math.min(1, 0.4 + flow / full) : 0;
+      // the aortic cusps separate in proportion to what crosses them: a trickle barely opens the valve
+      const target = flow > 1 ? Math.min(1, key === "av" ? 0.15 + flow / 330 : 0.4 + flow / full) : 0;
       const cur = valveState[key] ?? 0;
       const tau = target > cur ? 0.02 : 0.035;
       valveState[key] = cur + (target - cur) * Math.min(1, dt / tau);
@@ -145,8 +146,6 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
       let bow = clamp((rvp - lvp) / 12, -0.5, 1);
       if (suction) bow = Math.max(bow, 0.9);
       const t = idx / waveforms.sampleRate;
-      let vsdMax = 0;
-      for (let k = 0; k < waveforms.sampleRate * 2; k += 4) vsdMax = Math.max(vsdMax, Math.abs(sample("vsdf", idx - k, 0)));
       const cx: DopplerCtx = {
         hr: st?.vitals?.heart_rate ?? 75,
         lvEdv: lvMax,
@@ -183,10 +182,10 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
         t,
         dt,
         fl: L.knobs.mode === "color" ? flowNow(idx, cx) : undefined,
-        hasVsd: vsdMax > 3,
+        vsdSeverity: hemo?.vsd_severity ?? 0,
       };
       const ventFlow = (imp?.flow_lpm ?? 0) + (hm3?.flow_lpm ?? 0) + (st?.ecmo?.surgical_vent?.flow_lpm ?? 0);
-      const smoke = !!hemo?.lv_stasis && ventFlow < 1.0;
+      const smoke = ventFlow < 1.0 ? (hemo?.lv_smoke ?? (hemo?.lv_stasis ? 0.8 : 0)) : 0;
       const scene = buildScene(L.view, { b, st, ctx: L.ctx, smoke });
       // first frames of a view: fit the depth to the heart (the sonographer's first knob)
       let depthCm = L.depth;
@@ -306,6 +305,8 @@ export default function DynamicTteViewport({ roomId }: { roomId: string }) {
       c2.fillStyle = "rgba(255,255,255,0.45)";
       c2.fillText(`D ${depthCm} cm  G ${L.gain >= 0 ? "+" : ""}${L.gain} dB  DR 56`, 10, 32);
       c2.fillText("2.5 MHz  FR 48 Hz", 10, 44);
+      // the size is written out too, because the depth setting changes how large the LV looks
+      if (L.knobs.mode === "2d" && L.view !== "ivc" && L.view !== "psax_av") c2.fillText(`LVIDd ${teichholzDiameter(lvMax).toFixed(1)} cm`, 10, 58);
       if (L.labels) {
         c2.font = "bold 12px ui-sans-serif, system-ui";
         c2.fillStyle = "rgba(255,255,255,0.7)";

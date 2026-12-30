@@ -180,6 +180,16 @@
           "parameter": "norepinephrine_mcg_kg_min",
           "operation": "set",
           "value": 0.04
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 125.0
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 170.0
         }
       ],
       "trigger_time_sec": 520.0,
@@ -218,6 +228,11 @@
           "parameter": "blood_volume_ml",
           "operation": "add",
           "value": 500.0
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 235.0
         }
       ],
       "trigger_time_sec": 600.0,
@@ -262,6 +277,11 @@
           "parameter": "pvr_dynes",
           "operation": "set",
           "value": 300.0
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 78.0
         }
       ],
       "trigger_time_sec": 860.0,

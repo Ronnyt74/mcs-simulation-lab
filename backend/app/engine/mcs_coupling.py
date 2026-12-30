@@ -23,7 +23,8 @@ from collections import deque
 from dataclasses import replace
 
 from app.engine.arterial_waveform import NEUTRAL, ArterialLineShaper, ArterialMorphology
-from app.engine.circulation import LA, PA, PACED_BEAT_CONTRACTILITY, RA, CirculationParams, ExternalFlows
+from app.engine.circulation import LA, LV, PA, PACED_BEAT_CONTRACTILITY, RA, RV, CirculationParams, ExternalFlows
+from app.engine.chamber_size import ChamberSize, smoke_density
 from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
 from app.engine import ecg12
 from app.models.ecg import ECGSubstrate
@@ -116,6 +117,8 @@ from app.models.telemetry import (
 ML_S_TO_LPM = 60.0 / 1000.0
 AV_OPEN_FLOW_THRESHOLD = 1.0  # mL/s
 STASIS_BEATS = 3
+AV_RATIO_BEATS = 15  # beats over which the share of beats with an open aortic valve is counted
+SMOKE_TAU_S = 5.0
 ASYSTOLE_S = 4.0  # no ventricular beat for this long: monitor heart rate 0, asystole alarm
 TAMPONADE_RELIEF_DELAY_S = 60.0  # set-up time before a re-exploration / drain relieves tamponade
 BASE_AIRWAY_RESISTANCE = 8.0  # cmH2O/L/s, patient airways below the tube without bronchospasm
@@ -182,7 +185,7 @@ class _BeatAccumulator:
         "t", "sa_sum", "sa_max", "sa_min", "sv_sum", "pa_sum", "pa_max", "pa_min", "pv_sum",
         "lv_pmax", "lv_vmin", "av_volume", "av_open_t", "notch_t", "pulmonic_volume",
         "systemic_volume", "lv_out_volume", "edp", "edv", "pa_device_volume", "aortic_peak",
-        "disp_max", "disp_min", "vsd_lr", "vsd_rl", "ar_volume", "ejection_art_max",
+        "disp_max", "disp_min", "vsd_lr", "vsd_rl", "ar_volume", "ejection_art_max", "lv_washout", "lv_vmax", "rv_vmax", "rv_vmin",
     )
 
     def __init__(self) -> None:
@@ -211,6 +214,9 @@ class _BeatAccumulator:
         self.vsd_rl = 0.0  # and right-to-left
         self.ar_volume = 0.0  # mL regurgitated aorta -> LV this beat
         self.ejection_art_max = float("-inf")  # peak arterial pressure while the aortic valve is open (native systole)
+        self.lv_vmax = self.rv_vmax = float("-inf")
+        self.rv_vmin = float("inf")
+        self.lv_washout = 0.0  # mL leaving the LV forward (valve, LV devices) or across a septal defect: what renews the cavity
         self.edp: float | None = None
         self.edv: float | None = None
 
@@ -231,6 +237,10 @@ class MCSSimulation:
         self.drugs = Pharmacology()
         self._crystalloid_excess_ml = 0.0
         self.lactate: float | None = None  # mmol/L, set at the first completed beat
+        self.chambers = ChamberSize()  # slow LV / RV size changes, intermittent aortic valve opening (scenario rooms)
+        self.cavity_ml: dict[int, tuple[float, float]] = {}  # chamber -> (largest, smallest) volume over the last beat
+        self._av_opened: deque[bool] = deque(maxlen=AV_RATIO_BEATS)
+        self._lv_smoke = 0.0
         self.vsd_lr_lpm = 0.0  # beat-averaged ventricular septal defect flow (post-MI VSR)
         self.vsd_rl_lpm = 0.0
         self.ar_lpm = 0.0  # beat-averaged aortic regurgitant flow
@@ -521,6 +531,10 @@ class MCSSimulation:
         a.pv_sum += pr.la * dt  # PCWP = left atrial pressure
         a.lv_pmax = max(a.lv_pmax, pr.lv)
         a.lv_vmin = min(a.lv_vmin, v_lv)
+        a.lv_vmax = max(a.lv_vmax, v_lv)
+        v_rv = c.rv_volume()
+        a.rv_vmax = max(a.rv_vmax, v_rv)
+        a.rv_vmin = min(a.rv_vmin, v_rv)
         av_open = f.aortic > AV_OPEN_FLOW_THRESHOLD
         if av_open:
             a.av_open_t += dt
@@ -539,6 +553,7 @@ class MCSSimulation:
         a.systemic_volume += (f.systemic + f.bronchial) * dt
         a.lv_out_volume += (f.aortic + ext.lv_to_sa + ext.la_to_sa) * dt
         a.pa_device_volume += ext.ra_to_pa * dt
+        a.lv_washout += (max(0.0, f.aortic) + ext.lv_to_sa + abs(f.vsd)) * dt
         if f.aortic < 0.0:
             a.ar_volume -= f.aortic * dt
         if f.vsd > 0.0:
@@ -641,6 +656,9 @@ class MCSSimulation:
         self._closed_beats = self._closed_beats + 1 if closed else 0
         edv = a.edv if a.edv is not None else c.lv_volume()
         sv_native = a.av_volume
+        self._av_opened.append(not closed)
+        self.cavity_ml = {LV: (a.lv_vmax, a.lv_vmin), RV: (a.rv_vmax, a.rv_vmin)}
+        self._lv_smoke += (smoke_density(a.lv_washout, edv) - self._lv_smoke) * (1.0 - math.exp(-T / SMOKE_TAU_S))
         pause = c.last_boundary_pause
         since_v = c.t - c.conduction.t_last_v
         hr = 60.0 / c.conduction.last_rr if not pause else (0.0 if since_v >= ASYSTOLE_S else 60.0 / since_v)
@@ -668,6 +686,11 @@ class MCSSimulation:
             aortic_valve_open_ms=av_open_ms,
             aortic_valve_closed=closed,
             lv_stasis=self._closed_beats >= STASIS_BEATS,
+            aortic_valve_opening_ratio=round(sum(self._av_opened) / len(self._av_opened), 2),
+            lv_smoke=round(self._lv_smoke, 2),
+            vsd_severity=round(min(1.0, self.baseline_params.vsd_conductance / VSD_MAX_CONDUCTANCE), 2),
+            vsd_left_to_right_lpm=round(self.vsd_lr_lpm, 2),
+            vsd_right_to_left_lpm=round(self.vsd_rl_lpm, 2),
             pericardial_pressure=c.params.pericardial_pressure,
         )
         self.hemodynamics = h
@@ -774,6 +797,7 @@ class MCSSimulation:
         self._pv_ees_scale = PACED_BEAT_CONTRACTILITY if getattr(getattr(c, "conduction", None), "v_kind", "") == "paced" else 1.0
 
         self._update_drugs_and_fluids(T)
+        self.chambers.end_beat(self, T, sv_native)
         notch = a.notch_t if not closed else None
         self._acc = _BeatAccumulator()
         if self.iabp is not None and not pause:

@@ -30,7 +30,8 @@
   },
   "identity": {"synthetic_id": "SIM-PVL-001", "display_name": "Virtual Patient Papa", "age_years": 62, "sex": "F", "weight_kg": 72},
   "preset": "healthy_adult",
-  "overrides": {"heart_rate": 72},
+  "overrides": {
+    "chamber_creep": false,"heart_rate": 72},
   "events": [
     {
       "at_s": 300,

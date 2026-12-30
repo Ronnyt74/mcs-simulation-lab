@@ -14,7 +14,7 @@ import type { TTEContext } from "@/lib/telemetry";
 import type { Readouts } from "@/store/useSimStore";
 import { add, bagArc, clamp, dist, dot, lerp, mul, norm, normals, onBorder, type P, perp, pinEnds, ribbon, spline, sub, ventricle, type Ventricle } from "./teeGeometry";
 import { tissue } from "./ultrasoundImager";
-import { deviceJet, type FlowNow, inflowJet, type Jet, outflowJet, regurgJet, type Site } from "./doppler";
+import { type SeptalDefect, paintDefect, septalDefect, shuntJet, deviceJet, type FlowNow, inflowJet, type Jet, outflowJet, regurgJet, type Site } from "./doppler";
 
 export type TteView = "plax" | "psax_av" | "psax_pm" | "a4c" | "a5c" | "a2c" | "sc4c" | "ivc";
 export type Window = "parasternal" | "apical" | "subcostal";
@@ -55,7 +55,8 @@ export interface Beat {
   /** instantaneous Doppler velocities (colour flow) */
   fl?: FlowNow;
   /** a ventricular septal defect shunt is present (recent flow) */
-  hasVsd?: boolean;
+  /** Septal defect size from the engine, 0 (none) to 1. */
+  vsdSeverity: number;
 }
 
 type G = CanvasRenderingContext2D;
@@ -76,6 +77,7 @@ export interface TteScene {
   shapes: Shape[];
   solids: P[][];
   valves: Valve[];
+  defect?: SeptalDefect;
   /** Painted before the heart (liver, effusions, deep structures). Untransformed. */
   pre?: (g: G) => void;
   /** Painted after the heart, inside the heart transform (devices, papillary muscles, smoke). */
@@ -106,7 +108,8 @@ export interface SceneInput {
   b: Beat;
   st: Readouts | null;
   ctx: TTEContext | null;
-  smoke: boolean;
+  /** Spontaneous echo contrast in the LV, 0 (none) to 1 (dense). */
+  smoke: number;
 }
 
 // ------------------------------------------------------------------ paint helpers
@@ -201,6 +204,7 @@ export function paintHeart(g: G, s: TteScene, ctx: TTEContext | null) {
   layer(fat, FAT);
   layer(0, MYO);
   for (const sh of s.shapes) fillPoly(g, sh.pts, BLOOD);
+  if (s.defect) paintDefect(g, s.defect, (p) => [p.x, p.y], 1, 1, BLOOD, tissue(0.4, 0.02));
   for (const v of s.valves) {
     const tip = lerp(v.closed, v.open, v.k);
     const mid = lerp(v.hinge, tip, 0.5);
@@ -327,11 +331,12 @@ function paintImpella(g: G, st: Readouts | null, avC: P, aoDir: P, lvAxis: (dd: 
   notes.push([suction ? "◀ inlet (suction)" : `◀ inlet ${depth >= 0 ? depth.toFixed(1) + " cm below AV" : "above AV"}`, add(inlet, { x: 0.5, y: 0.6 }), suction || imp.position !== "correct" ? "rgba(255,90,90,0.95)" : undefined]);
 }
 
-function paintSmoke(g: G, lv: Ventricle, t: number) {
+function paintSmoke(g: G, lv: Ventricle, t: number, density: number) {
   g.save();
   path(g, lv.poly, true);
   g.clip();
-  for (let i = 0; i < 260; i++) {
+  const n = Math.round(70 + 260 * density);
+  for (let i = 0; i < n; i++) {
     const s0 = ((i * 37) % 100) / 100;
     const r0 = (((i * 53) % 100) / 100) * 2 - 1;
     const ph = (i * 0.61) % (2 * Math.PI);
@@ -339,7 +344,7 @@ function paintSmoke(g: G, lv: Ventricle, t: number) {
     const s = 0.06 + 0.88 * ((s0 + sp * t * 2 + 0.05 * Math.sin(ph + t * 0.8)) % 1);
     const r = r0 * 0.85 + 0.12 * Math.cos(ph + t * 0.6);
     const p = lv.at(s, r);
-    circle(g, p, 0.09 + 0.05 * ((i * 7) % 3), tissue(0.045 + 0.03 * Math.sin(ph + t * 1.7)));
+    circle(g, p, 0.09 + 0.05 * ((i * 7) % 3), tissue((0.5 + 0.6 * density) * (0.045 + 0.03 * Math.sin(ph + t * 1.7))));
   }
   g.restore();
 }
@@ -425,6 +430,8 @@ function scenePLAX(inp: SceneInput): TteScene {
   const mvMidP = lerp(mvA, mvP, 0.5);
   const laC = add(laTop[Math.round(laTop.length * 0.5)], back, la * 0.5);
   const outlet = add(avC, aoDir, 1.8);
+  const vsdI = Math.round(lv.sept.length * 0.44);
+  const defect = septalDefect(lv.sept[vsdI], nS, twall, mul(d, 0.25), b.vsdSeverity, 1);
   const jets = fl
     ? J(
         inflowJet(add(mvMidP, d, 0.2), d, ann * 0.75, L * 0.55, fl.mv, 1),
@@ -432,6 +439,7 @@ function scenePLAX(inp: SceneInput): TteScene {
         outflowJet(lv.at(0.3, 0.45), avC, aoDir, ann * 0.8, 4.5, fl.lvot, 1),
         regurgJet(avCo, sub(lv.at(0.3, 0.35), avCo), fl.ar, fl.arAmp, 5, 1),
         fl.devKind === "impella" ? deviceJet(outlet, aoDir, Math.min(fl.dev, 420), 3.2, 0.45, 0.9) : null,
+        shuntJet(defect, fl.vsd, fl.vsdAmp, fl.vsd > 0 ? Math.max(1.6, rvH * 0.95) : r * 1.3, 1),
       )
     : [];
   const sites: Site[] = [
@@ -439,9 +447,11 @@ function scenePLAX(inp: SceneInput): TteScene {
     { id: "plax_lv", label: "LV at chordae (LVIDd / LVIDs)", at: lv.at(0.33, 0), dir: d, modes: ["mmode"] },
     { id: "plax_av", label: "Aortic root / aortic valve / LA", at: add(avC, aoDir, 0.5), dir: aoDir, modes: ["mmode", "color"] },
   ];
+  if (defect) sites.push({ id: "vsd", label: "Septal defect (shunt)", at: lerp(defect.lv, defect.rv, 0.6), dir: defect.jet, signal: "vsd", modes: ["cw", "pw"] });
   return {
     sites,
     jets,
+    defect,
     shapes: [
       { pts: lv.poly, wall: twall },
       { pts: aorta, wall: 0.25 },
@@ -473,7 +483,7 @@ function scenePLAX(inp: SceneInput): TteScene {
         circle(g, descAo, rr, rr > 0.3 ? tissue(1, 1, true) : tissue(0.9, 0.4));
         notes.push(["IABP", add(descAo, { x: 1.4, y: 0.2 })]);
       }
-      if (inp.smoke) paintSmoke(g, lv, b.t);
+      if (inp.smoke > 0.12) paintSmoke(g, lv, b.t, inp.smoke);
       paintImpella(g, st, avC, aoDir, (dd, side) => add(add(lv.base, d, dd + 0.2), nS, -side * r * 0.75 + r * 0.15), notes, b.suction);
       paintVent(g, st, { mvMid: lerp(mvA, mvP, 0.5), laDir: back, laDepth: la, lvMid: lv.at(0.35, 0) }, notes);
       if (st?.heartmate3) notes.push(["LVAD inflow at apex (off this view)", add(apex, { x: 1.4, y: -1.2 })]);
@@ -527,9 +537,15 @@ function scenePSAXmid(inp: SceneInput): TteScene {
     ["RV", lerp(rv.sept[Math.round(rv.sept.length * 0.5)], rv.free[Math.round(rv.free.length * 0.5)], 0.5)],
   ];
   const notes: TteScene["notes"] = [];
+  // the septal point facing the RV
+  const mid = Math.round(border.length * 0.5);
+  const defect = septalDefect(border[mid], s, twall, { x: 0, y: 0 }, b.vsdSeverity, 1);
+  const sites: Site[] = [{ id: "psax_lv", label: "LV short axis (LVIDd / LVIDs, septal motion)", at: C, dir: { x: 0, y: 1 }, modes: ["mmode", "color"] }];
+  if (defect) sites.push({ id: "vsd", label: "Septal defect (shunt)", at: lerp(defect.lv, defect.rv, 0.6), dir: defect.jet, signal: "vsd", modes: ["cw", "pw"] });
   return {
-    sites: [{ id: "psax_lv", label: "LV short axis (LVIDd / LVIDs, septal motion)", at: C, dir: { x: 0, y: 1 }, modes: ["mmode"] }],
-    jets: [],
+    sites,
+    jets: b.fl ? shuntJet(defect, b.fl.vsd, b.fl.vsdAmp, b.fl.vsd > 0 ? Math.max(1.8, rvH) : r * 1.2, 1) : [],
+    defect,
     shapes: [
       { pts: lvPoly, wall: twall },
       { pts: rv.poly, wall: 0.4 },
@@ -777,7 +793,7 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
   let rvFreeMid: P | null = null;
   if (kind !== "a2c") {
     const rvRatio = b.rvv / 110;
-    const uR = clamp(0.66 + 0.26 * (rvRatio - 1), 0.55, 0.95);
+    const uR = Math.max(clamp(0.66 + 0.26 * (rvRatio - 1), 0.55, 0.95), b.vsdSeverity > 0 ? 0.84 : 0);
     const N = lv.sept.length - 1;
     const u0 = 0.02 + 0.12 * clamp(b.rvEject, 0, 0.6) * 0.5; // TAPSE
     const i0 = Math.round(u0 * N);
@@ -817,6 +833,8 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
     labels.push(["LAA", add(add(mvL, up, 0.9), nS, -2.4)]);
   }
   const lvMid = lv.at(0.45, 0);
+  // apical-septal defect; the jet leaves obliquely toward the apex, so it has a component along the beam
+  const defect = kind === "a2c" ? undefined : septalDefect(lv.sept[Math.round((lv.sept.length - 1) * 0.55)], nS, twall * 0.95, mul(dd, -0.6), b.vsdSeverity, 1);
   const post = (g: G) => {
     // papillary muscles and chordae
     for (const side of kind === "a2c" ? [0.7, -0.7] : [-0.72]) {
@@ -824,7 +842,7 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
       fillPoly(g, ellipsePoly(pm, 0.45, 0.95, Math.atan2(dd.y, dd.x) - Math.PI / 2, 22), MYO);
       for (const v of valves.slice(kind === "a5c" ? 2 : 0, kind === "a5c" ? 4 : 2)) strokeLine(g, [add(pm, dd, 0.7), lerp(v.closed, v.open, v.k)], 0.03, tissue(0.2));
     }
-    if (inp.smoke) paintSmoke(g, lv, b.t);
+    if (inp.smoke > 0.12) paintSmoke(g, lv, b.t, inp.smoke);
     const hm3 = st?.heartmate3;
     const tl = st?.temp_lvad;
     if (hm3) {
@@ -906,10 +924,7 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
       const tip = add(apex, dd, 1.75);
       jets.push({ pts: [lv.at(0.45, 0), lv.at(0.65, 0), lerp(lv.at(0.65, 0), tip, 0.6), tip], w: [3.2, 2.4, 1.8, 1.4], v: [0.15, 0.3, 0.6, 1].map((k) => k * fl.dev), turb: 0.15 });
     }
-    if (kind !== "a2c" && fl.vsd !== 0) {
-      const o = lv.sept[Math.round(lv.sept.length * 0.62)];
-      jets.push(...regurgJet(o, fl.vsd > 0 ? nS : mul(nS, -1), Math.abs(fl.vsd), 0.4 + 0.6 * fl.vsdAmp, 3, 1));
-    }
+    jets.push(...shuntJet(defect, fl.vsd, fl.vsdAmp, fl.vsd > 0 ? 3.2 : r * 1.4, 1));
   }
   if (!subcostal) {
     // inflow cursors: the sonographer aligns the beam with the inflow (probe at the origin)
@@ -921,7 +936,6 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
     }
     if (tvMid) sites.push({ id: "tv", label: "Tricuspid inflow / TR (RVSP)", at: add(tvMid, tvDirA, 0.6), dir: mul(norm(tvMid), -1), signal: "tv", modes: ["pw", "cw"] });
     if (kind === "a4c") sites.push({ id: "pulmv", label: "Right upper pulmonary vein", at: add(mvMid, up, laDepth * 0.9), dir: mul(up, -1), signal: "pulmvein", modes: ["pw"] });
-    if (b.hasVsd && kind !== "a2c") sites.push({ id: "vsd", label: "VSD shunt", at: lv.sept[Math.round(lv.sept.length * 0.62)], dir: nS, signal: "vsd", modes: ["cw", "pw"] });
     if (st?.heartmate3) sites.push({ id: "lvad", label: "LVAD inflow cannula", at: add(apex, dd, 2.4), dir: toApex, signal: "lvad", modes: ["pw"] });
     sites.push({ id: "tdi_lat", label: "Lateral mitral annulus", at: mvL, dir: toApex, signal: "tdi_lat", modes: ["tdi"] });
     sites.push({ id: "tdi_sept", label: "Septal mitral annulus", at: mvS, dir: toApex, signal: "tdi_sept", modes: ["tdi"] });
@@ -933,9 +947,11 @@ function sceneApical(inp: SceneInput, kind: Apical): TteScene {
     if (rvFreeMid) sites.push({ id: "sc_rv", label: "RV free wall (diastolic collapse)", at: add(rvFreeMid, nS, 0.6), dir: { x: 0, y: 1 }, modes: ["mmode", "color"] });
     sites.push({ id: "sc_mv", label: "Left heart inflow", at: add(mvMid, toApex, 0.6), dir: toApex, modes: ["color"] });
   }
+  if (defect) sites.push({ id: "vsd", label: "Septal defect (shunt)", at: lerp(defect.lv, defect.rv, 0.6), dir: defect.jet, signal: "vsd", modes: ["cw", "pw"] });
   const scene: TteScene = {
     sites,
     jets,
+    defect,
     shapes,
     solids,
     valves,

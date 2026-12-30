@@ -391,6 +391,71 @@ export function regurgJet(orifice: P, dir: P, v: number, amp: number, maxLen: nu
   ];
 }
 
+/** Post-infarct ventricular septal defect in one imaging plane. */
+export interface SeptalDefect {
+  /** Openings on the LV and RV surfaces of the septum. */
+  lv: P;
+  rv: P;
+  /** Direction of a left-to-right jet leaving the RV opening. */
+  jet: P;
+  /** Width of the defect, scene units. */
+  size: number;
+}
+
+/** Defect width in cm from the engine's severity (0.7 = 1.8 cm). */
+export const defectCm = (severity: number) => 2.15 * Math.sqrt(clamp(severity, 0, 1));
+
+/** `n`: across the septum toward the RV; `lean`: how the torn track runs obliquely along the septum. */
+export function septalDefect(at: P, n: P, wall: number, lean: P, severity: number, cm: number): SeptalDefect | undefined {
+  if (severity <= 0) return undefined;
+  const t = norm(add(n, lean));
+  return { lv: at, rv: add(at, t, wall / Math.max(0.5, t.x * n.x + t.y * n.y)), jet: t, size: defectCm(severity) * cm };
+}
+
+/** Tear in the septum: a blood-filled track with ragged, slightly bright edges. */
+export function paintDefect(g: CanvasRenderingContext2D, d: SeptalDefect, toPx: (p: P) => [number, number], pxPerUnit: number, cm: number, blood: string, edge: string) {
+  const a = add(d.lv, d.jet, -0.25 * cm);
+  const b = add(d.rv, d.jet, 0.25 * cm);
+  const side = { x: -d.jet.y, y: d.jet.x };
+  const half = d.size / 2;
+  const mid = add(lerp(a, b, 0.5), side, 0.12 * cm);
+  g.beginPath();
+  [add(a, side, half * 1.1), add(mid, side, half * 0.85), add(b, side, half), add(b, side, -half), add(mid, side, -half * 0.8), add(a, side, -half * 1.15)].forEach((p, i) => (i === 0 ? g.moveTo(...toPx(p)) : g.lineTo(...toPx(p))));
+  g.closePath();
+  g.fillStyle = blood;
+  g.fill();
+  g.strokeStyle = edge;
+  g.lineCap = "round";
+  g.lineWidth = 0.09 * cm * pxPerUnit;
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(...toPx(add(d.lv, side, s * half * 1.1)));
+    g.lineTo(...toPx(add(mid, side, s * half * 0.84)));
+    g.lineTo(...toPx(add(d.rv, side, s * half)));
+    g.stroke();
+  }
+}
+
+/** Shunt through the defect: convergence on the high-pressure side, fast core in the track, turbulent jet beyond. */
+export function shuntJet(d: SeptalDefect | undefined, v: number, amp: number, maxLen: number, cm: number): Jet[] {
+  if (!d || Math.abs(v) < 25) return [];
+  const speed = Math.abs(v);
+  const [from, to] = v > 0 ? [d.lv, d.rv] : [d.rv, d.lv];
+  const dir = v > 0 ? d.jet : { x: -d.jet.x, y: -d.jet.y };
+  const L = maxLen * clamp(0.45 + 0.55 * amp, 0.45, 1);
+  const core = Math.max(0.45 * cm, d.size * clamp(0.45 + 0.4 * amp, 0.45, 0.85));
+  const r = d.size * (0.5 + 0.45 * amp);
+  return [
+    { pts: [add(from, dir, -r), add(from, dir, -r * 0.45), from], w: [1.9 * r, 1.4 * r, core], v: [30, 70, Math.min(speed, 220)], turb: 0 },
+    {
+      pts: [from, to, add(to, dir, L * 0.3), add(to, dir, L * 0.65), add(to, dir, L)],
+      w: [core, core, core * 1.35, core * 1.9, core * 1.7],
+      v: [speed, speed, 0.8 * speed, 0.5 * speed, 0.22 * speed],
+      turb: 1,
+    },
+  ];
+}
+
 /** Continuous device jet (microaxial outlet in the aortic root, cannula inflow), turbulent. */
 export function deviceJet(from: P, dir: P, v: number, len: number, width: number, turb: number): Jet | null {
   if (v < 8) return null;

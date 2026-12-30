@@ -55,6 +55,11 @@ class Hemodynamics(_Frozen):
     aortic_valve_open_ms: float
     aortic_valve_closed: bool = Field(description="True when the aortic valve did not open during the last beat.")
     lv_stasis: bool = Field(description="Aortic valve closed for several consecutive beats: spontaneous echo contrast ('smoke') expected on TEE.")
+    aortic_valve_opening_ratio: float = Field(default=1.0, description="Share of the last 15 beats on which the aortic valve opened, 0-1.")
+    vsd_severity: float = Field(default=0.0, ge=0.0, le=1.0, description="Size of a ventricular septal defect, 0 none to 1 very large (0.7 is about 1.8 cm): drawn on the echo.")
+    vsd_left_to_right_lpm: float = Field(default=0.0, ge=0.0, description="Flow through the septal defect from LV to RV, beat average.")
+    vsd_right_to_left_lpm: float = Field(default=0.0, ge=0.0, description="Flow through the septal defect from RV to LV, beat average.")
+    lv_smoke: float = Field(default=0.0, description="Spontaneous echo contrast in the LV, 0 none to 1 dense: rises as less of the cavity is renewed each beat.")
     pericardial_pressure: float = Field(default=0.0, description="Ground truth pericardial pressure, mmHg (tamponade when > ~5); echo and debrief only.")
 
 
