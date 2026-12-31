@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "scenario_id": "lvad_suction_after_diuresis",
-  "title": "Suction alarms after a hard diuresis: the same console picture, a central venous pressure of 2",
+  "title": "Low-flow alarms after a hard diuresis: the same console picture, a central venous pressure of 2",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 20,
   "clinical_vignette": "A 60-year-old man with a durable left ventricular assist device has recurrent low-flow alarms after two days of aggressive diuresis for leg oedema. The speed is 5,800 rpm, the flow reading swings around 4.5 L/min with repeated suction alarms, power is 4.5 W and the pulsatility index has fallen to about 1.2. Mean pressure 80, central venous pressure 2, wedge 2. Echo shows a very small left ventricle with the septum shifted towards it, a right ventricle that is not dilated, no significant tricuspid regurgitation, and an inflow cannula that intermittently contacts the ventricular wall. Frequent ventricular ectopy accompanies the low-flow episodes.",
