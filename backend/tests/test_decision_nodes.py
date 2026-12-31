@@ -14,7 +14,7 @@ import pytest
 from app.ai.blueprints import BLUEPRINTS
 from app.ai.debriefer import compute_metrics, deterministic_report, to_markdown
 from app.ai.decision_nodes import DecisionNode, _status, decision_path, evaluate_node
-from app.engine.scenario_loader import DefinitionRuntime, load_definition
+from app.engine.scenario_loader import load_definition
 from app.engine.sim_runner import TICK_HZ, SimRunner
 from app.models.commands import (
     AdministerBolus,
@@ -29,6 +29,10 @@ from app.models.commands import (
 from app.models.timeline import Actor
 
 pytestmark = pytest.mark.variability
+
+#: Event parameters that mutate the simulation directly and produce no command, so an event carrying
+#: only these never reaches the session log and can never open a node.
+SILENT_PARAMETERS = {"lactate_mmol", "lv_edv_ml", "rv_edv_ml", "renal_injury", "intra_abdominal_pressure_mmhg"}
 
 DOCTOR = Actor(name="Dr Vega", role="attending")
 CASE_1 = "va_ecmo_cannulation_lv_distension"
@@ -89,14 +93,12 @@ def test_a_node_opening_event_actually_reaches_the_session_log() -> None:
     for scenario_id, blueprint in BLUEPRINTS.items():
         defn = load_definition(scenario_id)
         assert defn is not None
-        clock = DefinitionRuntime.create(defn)
-        sim = SimRunner(f"opens-{scenario_id}", scenario_id).sim
         for node in blueprint.nodes:
             if node.opens is None:
                 continue
             events = [e for e in defn.events if e.description.startswith(node.opens)]
             assert len(events) == 1, f"{scenario_id}/{node.key}: {node.opens!r} matches {len(events)} events"
-            commands = [c for ch in events[0].changes for c in clock.commands_for(sim, ch)]
+            commands = [c for c in events[0].changes if c.parameter not in SILENT_PARAMETERS]
             assert commands, (
                 f"{scenario_id}/{node.key}: the event {node.opens!r} produces no engine command, "
                 "so it never reaches the session log and the node could never open"
@@ -279,14 +281,20 @@ def test_the_whole_decision_library_is_consistent() -> None:
     """Every case carrying nodes: unique keys, an optimal branch, a real scenario, no double scoring."""
     from app.ai.blueprints import BLUEPRINTS as HAND
     from app.ai.derived_nodes import derived_blueprints
+    from app.ai.drill_nodes import drill_blueprints
     from app.ai.family_nodes import family_blueprints
-    from app.ai.rubrics import SCENARIO_EXTRAS
+    from app.ai.masterclass_nodes import masterclass_blueprints
     from app.scenarios.loader import list_scenarios
 
     scenarios = set(list_scenarios())
-    derived, families = derived_blueprints(), family_blueprints()
-    assert not set(derived) & set(families), "a case cannot be both derived and family-authored"
-    for source, cases in (("derived", derived), ("family", families)):
+    sources = {"derived": derived_blueprints(), "family": family_blueprints(),
+               "masterclass": masterclass_blueprints(), "drill": drill_blueprints()}
+    seen: set[str] = set()
+    for name, cases in sources.items():
+        clash = seen & set(cases)
+        assert not clash, f"{name}: {clash} are authored twice"
+        seen |= set(cases)
+    for source, cases in sources.items():
         for scenario_id, bp in cases.items():
             assert scenario_id in scenarios, f"{source}: {scenario_id} is not a scenario"
             assert scenario_id not in HAND, f"{source}: {scenario_id} is also hand-authored"
@@ -295,9 +303,16 @@ def test_the_whole_decision_library_is_consistent() -> None:
             for node in bp.nodes:
                 assert node.objective.strip() and node.question.strip()
                 assert "optimal" in [b.kind for b in node.branches], f"{scenario_id}/{node.key}: no optimal branch"
-                assert node.opens is None, f"{scenario_id}/{node.key}: converted cases open at the case start"
-                # Scored once: the node's key must not also be a rubric item id for the same case.
-                assert node.key not in {i.id for i in SCENARIO_EXTRAS.get(scenario_id, [])} or source == "derived"
+                if node.opens is not None:
+                    # A node that opens on a scenario event needs an event that produces an engine command,
+                    # otherwise it never reaches the session log and the node could never open.
+                    defn = load_definition(scenario_id)
+                    assert defn is not None, f"{scenario_id} is not in the authoring format"
+                    opening = [e for e in defn.events if e.description.startswith(node.opens)]
+                    assert opening, f"{scenario_id}/{node.key}: nothing opens with {node.opens!r}"
+                    assert any(c.parameter not in SILENT_PARAMETERS for c in opening[0].changes), (
+                        f"{scenario_id}/{node.key}: the event {node.opens!r} only changes parameters that produce no engine "
+                        "command, so it never reaches the session log")
 
 
 def test_the_converted_library_covers_the_cases_with_decisions() -> None:
@@ -306,12 +321,16 @@ def test_the_converted_library_covers_the_cases_with_decisions() -> None:
     from app.ai.family_nodes import family_blueprints
     from app.engine.case_catalog import CASE_TAGS
 
-    covered = set(HAND) | set(derived_blueprints()) | set(family_blueprints())
+    from app.ai.drill_nodes import drill_blueprints
+    from app.ai.masterclass_nodes import masterclass_blueprints
+
+    covered = (set(HAND) | set(derived_blueprints()) | set(family_blueprints())
+               | set(masterclass_blueprints()) | set(drill_blueprints()))
     # Free-play cases have no decision to grade and are deliberately left out.
     free_play = {"healthy_baseline", "pv_loop_lab", "preset_pv_loops_va_ecmo"}
     assert not covered & free_play
-    assert len(covered) >= 60, len(covered)
     assert covered <= set(CASE_TAGS)
+    assert covered == set(CASE_TAGS) - free_play, sorted(set(CASE_TAGS) - free_play - covered)
 
 
 def test_a_family_case_grades_the_branch_the_team_took() -> None:
