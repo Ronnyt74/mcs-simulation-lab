@@ -1,0 +1,153 @@
+{
+  "scenario_id": "iabp_balloon_rupture",
+  "title": "Blood in the shuttle-gas line",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "A 69-year-old man has been on balloon pump support for two days after an anterior infarct, with good augmentation and stable numbers all morning. The console has just alarmed. The augmentation has fallen away, the mean pressure is 76, and the nurse points out flecks of blood tracking back along the shuttle-gas tubing towards the console.",
+  "learning_objectives": [
+    "Recognise blood in the shuttle-gas line as balloon rupture until proved otherwise",
+    "Stop counterpulsation rather than troubleshoot the console",
+    "Appreciate the two hazards of a ruptured balloon: gas embolism and entrapment by clotted blood inside the balloon",
+    "Escalate to the team who can remove the balloon, and keep the patient supported while that happens"
+  ],
+  "synthetic_patient": {
+    "age_years": 69,
+    "sex": "M",
+    "weight_kg": 88.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 86.0,
+    "lvef_percent": 19.0,
+    "rvef_percent": 44.0,
+    "svr_dynes": 870.0,
+    "pvr_dynes": 170.0,
+    "blood_volume_ml": 5250.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 2.2,
+    "baseline_hco3_meq": 23.0,
+    "hemoglobin_g_dl": 11.5,
+    "platelets_k_ul": 210.0,
+    "metabolic_rate_percent": 100.0,
+    "intubated": false,
+    "lv_edv_ml": 230.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.06,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": [],
+    "iabp": {
+      "ratio": "1:2"
+    }
+  },
+  "events": [
+    {
+      "id": "rupture",
+      "description": "The balloon ruptures",
+      "changes": [
+        {
+          "parameter": "iabp_helium_leak",
+          "operation": "set",
+          "value": true
+        }
+      ],
+      "trigger_time_sec": 60.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Gas-loss alarm. Augmentation has gone, mean 76. There is blood in the gas line, up towards the console."
+      }
+    },
+    {
+      "id": "kept_pumping",
+      "description": "Counterpulsation continues through a ruptured balloon",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.6
+        }
+      ],
+      "trigger_time_sec": 120.0,
+      "trigger_condition": "has_iabp and iabp_augmentation < 5 and t > 240",
+      "callout": {
+        "role": "nurse",
+        "text": "Still no augmentation and there is more blood in the line than there was. The console keeps alarming."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "call_it_rupture",
+        "description": "Name balloon rupture from the blood in the gas line",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "said('ruptur') or said('perforat') or said('gas line') or said('helium')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "rupture"
+      },
+      {
+        "id": "stop_and_remove",
+        "description": "Stop counterpulsation and get the balloon out",
+        "target_role": "attending",
+        "max_latency_sec": 300.0,
+        "weight_points": 14.0,
+        "success_condition": "action('remove_device', device='iabp') or action('set_iabp', pumping=False)",
+        "mode": "achieve",
+        "domain": "Safety & Complications Avoidance",
+        "anchor_event_id": "rupture"
+      },
+      {
+        "id": "no_troubleshooting",
+        "description": "Do not keep pumping while troubleshooting the console",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_iabp', augmentation_pct__gte=10) and t > 360",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "A balloon pump alarms on day two and the gas line has blood in it.",
+    "presentation": "A 69-year-old man, 88 kg, two days after an anterior infarct, supported on a balloon pump with good augmentation until a few minutes ago.",
+    "history": [
+      "Anterior infarct, balloon pump placed two days ago",
+      "Ejection fraction about 25%",
+      "Heparin infusion running",
+      "Augmentation has been good all morning"
+    ],
+    "support": [
+      "Intra-aortic balloon pump at 1:2, ECG trigger",
+      "Noradrenaline 0.06 mcg/kg/min",
+      "Heparin infusion",
+      "Arterial line and pulmonary artery catheter"
+    ],
+    "situation": "The console has alarmed and the team is at the bedside with it.",
+    "think_about": [
+      "What can put blood inside a shuttle-gas line?",
+      "What happens to blood that sits inside a balloon?",
+      "Which action comes first: troubleshooting or stopping?"
+    ]
+  },
+  "schema_version": 1
+}

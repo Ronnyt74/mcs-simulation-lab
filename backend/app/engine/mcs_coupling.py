@@ -816,6 +816,8 @@ class MCSSimulation:
         """Kidneys, maintenance fluid and CRRT: volume changes (time-compressed) and circuit blood shifts."""
         r = self.renal
         r.weight_kg = self.labs.weight_kg
+        # A balloon that has migrated down the aorta sits across the visceral / renal segment.
+        r.obstruction = self.iabp.renal_obstruction if self.iabp is not None else 0.0
         dv = r.update(self, elapsed_s)
         crrt = self.crrt
         if crrt is not None and crrt.state != "stopped":
@@ -1725,6 +1727,10 @@ class MCSSimulation:
                     self.iabp.set_trigger(cmd.trigger)
                 if cmd.augmentation_pct is not None:
                     self.iabp.set_augmentation(cmd.augmentation_pct)
+                if cmd.position is not None:
+                    self.iabp.set_position(cmd.position)
+                if cmd.balloon_volume_ml is not None:
+                    self.iabp.exchange_balloon(float(cmd.balloon_volume_ml))
                 self.iabp.set_timing(cmd.inflate_offset_ms, cmd.deflate_offset_ms)
             case InsertIABP():
                 if self.iabp is not None:
@@ -1963,6 +1969,7 @@ class MCSSimulation:
             self.ecmo.base_recirculation = 0.05 + 0.30 * s
         elif cmd.fault == "iabp_helium_leak" and self.iabp:
             self.iabp.helium_leak_ml_per_s = 2.0 * s
+            self.iabp.blood_in_gas_line = s > 0.0  # a ruptured membrane lets blood into the shuttle gas
         elif cmd.fault == "iabp_trigger_loss" and self.iabp:
             self.iabp.ecg_lead_off = s > 0
         elif cmd.fault == "hm3_driveline_disconnect" and self.hm3:

@@ -23,6 +23,17 @@ physics rather than from drawn waveforms:
   small to detect (e.g. a non-pulsatile patient on full VA-ECMO). No trigger, no
   inflation, red "trigger lost" alarm.
 * Augmentation volume (10-100 %) sets how much helium is shuttled per inflation.
+* Position: the balloon tip belongs just distal to the left subclavian artery origin, with the body
+  of the balloon in the descending thoracic aorta. A catheter that migrates proximally sits in the
+  arch (left subclavian / arch vessel obstruction: a diminished left radial pulse and a cooler left
+  hand) and one that migrates distally sits across the visceral and renal segment (renal
+  hypoperfusion, oliguria). Either way the balloon still cycles correctly, and either way it
+  displaces blood less effectively than it does in the descending aorta, so augmentation falls while
+  the timing stays right. The console cannot see position; the external depth marking changes.
+* Balloon size: the balloon is a volume displacer, so what it achieves depends on the volume it
+  displaces relative to the aorta it displaces it in. An undersized balloon in a large aorta gives
+  both weak augmentation and weak presystolic unloading (the aortic size itself is a patient
+  property - the arterial compliance in :mod:`app.engine.circulation`).
 
 Arterial waveform landmarks reported per beat: unassisted systole, dicrotic notch,
 diastolic augmentation peak, balloon-assisted aortic end-diastolic pressure (BAEDP)
@@ -54,6 +65,11 @@ RUNOFF_GAIN = 0.6
 RUNOFF_TAU_S = 0.15
 RUNOFF_FULL_MAP = 80.0  # mmHg: below this a slack aorta gives a smaller swing (poor augmentation in hypotension)
 UPSTROKE_RISE_MMHG = 1.0  # the trace has turned up from its trough: end-diastole is behind us
+#: Share of its displacement the balloon still delivers from a migrated position (the arch and the
+#: visceral segment are not the straight descending thoracic aorta it is designed to sit in).
+POSITION_EFFICIENCY = {"correct": 1.0, "proximal": 0.62, "distal": 0.70}
+#: Share of renal arterial inflow a balloon lying across the visceral segment obstructs.
+RENAL_OBSTRUCTION_DISTAL = 0.45
 GAS_LOSS_ALARM_FRACTION = 0.9  # helium below this fraction of nominal: leak alarm
 GAS_LOSS_STOP_FRACTION = 0.8  # console stops pumping (gas loss detected)
 PRESSURE_TRIGGER_MIN_PP = 8.0  # mmHg: below this the pressure trigger cannot find the upstroke
@@ -86,6 +102,9 @@ class IABP:
         self.ecg_lead_off = False  # fault: ECG trigger signal lost
         self.trigger_lost = False
         self.gas_loss = False  # latched once the console detects helium loss
+        self.blood_in_gas_line = False  # membrane rupture: blood tracks back up the shuttle-gas line
+        self.position = "correct"  # "correct" | "proximal" (arch) | "distal" (visceral/renal segment)
+        self.depth_change_cm = 0.0  # external marking vs the documented insertion depth (+ = pulled back)
         self._last_pulse_pressure: float | None = None
         self._notch_p: float | None = None
         self._prev_t_in_beat = 0.0
@@ -127,6 +146,38 @@ class IABP:
         if trigger not in ("ecg", "pressure"):
             raise ValueError(trigger)
         self.trigger = trigger
+
+    def exchange_balloon(self, balloon_volume_ml: float) -> None:
+        """Swap the balloon for one of a different displacement volume (a procedural act,
+        not a console setting): new balloon, new gas, no leak."""
+        if balloon_volume_ml <= 0.0:
+            raise ValueError("balloon volume must be positive")
+        self.nominal_volume = float(balloon_volume_ml)
+        self.helium_volume = float(balloon_volume_ml)
+        self.helium_leak_ml_per_s = 0.0
+        self.gas_loss = False
+        self.blood_in_gas_line = False
+
+    def set_position(self, position: str, depth_change_cm: float | None = None) -> None:
+        """Where the catheter is sitting. Repositioning is a procedural act, not a console setting."""
+        if position not in POSITION_EFFICIENCY:
+            raise ValueError(position)
+        self.position = position
+        if depth_change_cm is not None:
+            self.depth_change_cm = depth_change_cm
+        elif position == "correct":
+            self.depth_change_cm = 0.0
+        else:
+            self.depth_change_cm = 4.0 if position == "proximal" else -4.0
+
+    @property
+    def left_subclavian_obstruction(self) -> bool:
+        """Proximal migration: the balloon reaches the arch vessels (left arm first)."""
+        return self.position == "proximal"
+
+    @property
+    def renal_obstruction(self) -> float:
+        return RENAL_OBSTRUCTION_DISTAL if self.position == "distal" else 0.0
 
     def set_augmentation(self, pct: int) -> None:
         self.augmentation_pct = max(10, min(100, int(pct)))
@@ -199,7 +250,8 @@ class IABP:
         dvdt = dv / dt if dt > 0 else 0.0
         self._dvdt += (dvdt - self._dvdt) * min(1.0, dt / SHUTTLE_LAG_S)
         tone = min(1.0, max(0.2, self._mean_p / RUNOFF_FULL_MAP))
-        return self.volume + RUNOFF_GAIN * tone * self._runoff
+        eff = POSITION_EFFICIENCY[self.position]
+        return eff * (self.volume + RUNOFF_GAIN * tone * self._runoff)
 
     def observe(self, p_aortic: float, t_in_beat: float, aortic_valve_open: bool, dt: float) -> None:
         fill = min(1.0, self.volume / self.nominal_volume) if self.nominal_volume > 0 else 0.0
@@ -291,6 +343,8 @@ class IABP:
         out: list[Alarm] = []
         if self.helium_volume < GAS_LOSS_ALARM_FRACTION * self.nominal_volume or self.gas_loss:
             msg = "Helium leak / gas loss: pumping stopped." if self.gas_loss else "Helium leak / loss of shuttle gas."
+            if self.blood_in_gas_line:
+                msg += " Blood in the shuttle-gas line."
             out.append(Alarm(code="iabp.helium_leak", message=msg, priority=AlarmPriority.HIGH, source="iabp"))
         if self.trigger_lost:
             src = "ECG signal lost (lead off)" if self.trigger == "ecg" else "no detectable arterial pulse"
@@ -323,6 +377,10 @@ class IABP:
             nominal_volume_ml=self.nominal_volume,
             helium_volume_ml=round(self.helium_volume, 1),
             timing=self.timing_assessment,
+            position=self.position,
+            depth_change_cm=round(self.depth_change_cm, 1),
+            blood_in_gas_line=self.blood_in_gas_line,
+            left_radial_pulse="diminished" if self.left_subclavian_obstruction else "normal",
             diastolic_augmentation=r(m["diastolic_augmentation"]),
             assisted_systole=r(m["assisted_systole"]),
             unassisted_systole=r(m["unassisted_systole"]),

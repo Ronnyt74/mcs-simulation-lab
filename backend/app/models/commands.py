@@ -241,6 +241,14 @@ class SetIABP(_Cmd):
     deflate_offset_ms: float | None = Field(default=None, ge=-400, le=250)
     trigger: Literal["ecg", "pressure"] | None = None
     augmentation_pct: int | None = Field(default=None, ge=10, le=100, description="Augmentation (balloon fill) volume, %.")
+    balloon_volume_ml: Literal[30, 40, 50] | None = Field(
+        default=None,
+        description="Exchange the balloon for one of this displacement volume (a procedural act: the console cannot "
+                    "resize a balloon). Use when the balloon is too small or too large for the patient's aorta.")
+    position: Literal["correct", "proximal", "distal"] | None = Field(
+        default=None,
+        description="Where the catheter sits. 'correct' repositions it (a procedural act: the console cannot move a "
+                    "balloon); 'proximal' (arch) and 'distal' (visceral segment) are for instructors scripting migration.")
 
 
 class InsertIABP(_Cmd):

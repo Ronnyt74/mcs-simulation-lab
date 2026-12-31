@@ -144,6 +144,45 @@ function RemoveBalloon() {
   );
 }
 
+/**
+ * Bedside catheter checks, not console readings: the insertion depth recorded at the skin, the left
+ * radial pulse (a balloon that has ridden up into the arch obstructs the left subclavian artery) and
+ * the two procedural answers - reposition the catheter, or exchange it for a balloon sized to the
+ * patient's aorta.
+ */
+function CatheterCheck({ iabp }: { iabp: IABPStatus }) {
+  const setIabp = useSimStore((s) => s.setIabp);
+  const moved = Math.abs(iabp.depth_change_cm) >= 1;
+  return (
+    <div className="rounded border border-white/10 bg-black/30 p-2">
+      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">Catheter at the bedside</div>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+        <dt className="text-white/60">Depth vs record</dt>
+        <dd className={`text-right font-mono tabular-nums ${moved ? "text-yellow-300" : ""}`}>
+          {moved ? `${iabp.depth_change_cm > 0 ? "+" : ""}${iabp.depth_change_cm.toFixed(0)} cm` : "unchanged"}
+        </dd>
+        <dt className="text-white/60">Left radial pulse</dt>
+        <dd className={`text-right ${iabp.left_radial_pulse === "diminished" ? "text-yellow-300" : ""}`}>{iabp.left_radial_pulse}</dd>
+      </dl>
+      <div className="mt-2 space-y-2">
+        <button
+          onClick={() => setIabp({ position: "correct" })}
+          className="w-full rounded bg-white/10 py-1.5 text-sm font-semibold hover:bg-white/20"
+        >
+          Reposition catheter
+        </button>
+        <Segmented
+          label="Exchange balloon"
+          options={[30, 40, 50] as const}
+          value={iabp.nominal_volume_ml as 30 | 40 | 50}
+          onPick={(v) => setIabp({ balloon_volume_ml: v })}
+          render={(v) => `${v} mL`}
+        />
+      </div>
+    </div>
+  );
+}
+
 function Segmented<T extends string | number>({
   label,
   options,
@@ -202,7 +241,9 @@ export default function IabpConsole() {
   const heliumLow = iabp.helium_volume_ml < 0.9 * iabp.nominal_volume_ml;
   // At 1:1 every beat is assisted, so there is nothing to measure: show "--" and say why.
   const noUnassistedBeat = iabp.pumping && iabp.ratio === 1 && iabp.unassisted_aortic_end_diastolic == null;
-  const chip = iabp.gas_loss
+  const chip = iabp.blood_in_gas_line
+    ? { text: "BLOOD IN GAS LINE", cls: "bg-red-600" }
+    : iabp.gas_loss
     ? { text: "GAS LOSS · STOPPED", cls: "bg-red-600" }
     : iabp.pumping
       ? { text: `PUMPING 1:${iabp.ratio}`, cls: "bg-emerald-700" }
@@ -214,6 +255,11 @@ export default function IabpConsole() {
         <span className={`rounded px-2 py-0.5 text-xs font-bold ${chip.cls}`}>{chip.text}</span>
       </header>
       <ConsoleAlarmBanner source="iabp" titles={ALARM_TITLES} />
+      {iabp.blood_in_gas_line && (
+        <p className="border-b border-red-500/40 bg-red-950/70 px-3 py-1.5 text-sm font-semibold text-red-200">
+          Blood in the shuttle-gas line.
+        </p>
+      )}
       <div className="grid grid-cols-[1fr_158px]">
         <div className="divide-y divide-white/10">
           <ScrollingTrace
@@ -294,6 +340,7 @@ export default function IabpConsole() {
         </div>
         <div className="space-y-2">
           <TimingControls iabp={iabp} />
+          <CatheterCheck iabp={iabp} />
           <RemoveBalloon />
           {lastReply && <p className={`text-xs ${lastReply.ok ? "text-emerald-400" : "text-red-400"}`}>{lastReply.text}</p>}
         </div>

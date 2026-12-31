@@ -66,6 +66,7 @@ class PatientOverrides(_Model):
     vsd_conductance: float | None = Field(default=None, ge=0, le=10, description="Ventricular septal defect conductance, mL/s/mmHg.")
     r_aortic_regurgitation: float | None = Field(default=None, gt=0, description="Aortic regurgitant orifice resistance, mmHg*s/mL (None = competent).")
     lvot_obstruction: float | None = Field(default=None, ge=0, le=1, description="Dynamic LVOT obstruction substrate.")
+    aortic_compliance_factor: float | None = Field(default=None, ge=0.6, le=1.8, description="Aortic / large-artery size and compliance vs a typical adult.")
     extra_volume_ml: float | None = None
     lv_edv_ml: float | None = Field(default=None, ge=35, le=360, description="LV end-diastolic volume the echo shows at the start, mL (size only: pressures and flows are unchanged).")
     rv_edv_ml: float | None = Field(default=None, ge=50, le=360, description="RV end-diastolic volume the echo shows at the start, mL (size only).")
@@ -110,6 +111,7 @@ class ImpellaConfig(_Model):
 class IABPConfig(_Model):
     ratio: int = Field(default=1, ge=1, le=3)
     balloon_volume_ml: float = 40.0
+    position: str = Field(default="correct", pattern="^(correct|proximal|distal)$", description="Catheter position at the start (instructor).")
     inflate_offset_ms: float = Field(default=0.0, ge=-250, le=250, description="Starting timing error (instructor).")
     deflate_offset_ms: float = Field(default=0.0, ge=-400, le=250)
 
@@ -240,6 +242,9 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     for name in ("svr", "pvr", "pericardial_pressure", "septal_coupling", "functional_mr", "mr_onset_ml", "structural_mr", "vsd_conductance", "r_aortic_regurgitation", "lvot_obstruction"):
         if getattr(o, name) is not None:
             circ = replace(circ, **{name: getattr(o, name)})
+    if o.aortic_compliance_factor is not None:
+        k = o.aortic_compliance_factor
+        circ = replace(circ, c_sa=circ.c_sa * k, c_ao=circ.c_ao * k)
     resp = preset.respiratory
     if o.shunt_fraction is not None:
         resp = replace(resp, shunt_fraction=o.shunt_fraction)
@@ -276,6 +281,8 @@ def build_simulation(scenario: Scenario, warm_up: bool = True) -> "ScenarioRunne
     if d.iabp:
         sim.attach_iabp(d.iabp.balloon_volume_ml, d.iabp.ratio)
         sim.iabp.set_timing(d.iabp.inflate_offset_ms, d.iabp.deflate_offset_ms)  # type: ignore[union-attr]
+        if d.iabp.position != "correct":
+            sim.iabp.set_position(d.iabp.position)  # type: ignore[union-attr]
     if d.heartmate3:
         sim.attach_heartmate3(d.heartmate3.speed_rpm)
     if d.impella_rp:
