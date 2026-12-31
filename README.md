@@ -181,7 +181,8 @@ and afterload; lung compliance only sets the ventilator's plateau pressure.
 **IABP console:** assist ratio 1:1 / 1:2 / 1:3, ECG or pressure trigger, augmentation volume 10-100 %,
 inflation and deflation sliders (±100 ms around the dicrotic notch and the systolic upstroke) and
 I / D markers with the balloon-assisted interval shaded on the arterial trace. Readouts: unassisted
-systole, augmented diastole, assisted (BAEDP) and unassisted end-diastole, assisted systole, MAP,
+systole, augmented diastole, assisted (BAEDP) and unassisted end-diastole (each its own tile; blank at 1:1,
+where no beat is unassisted), assisted systole, MAP,
 helium. Faults: helium leak (the console stops pumping on gas loss and cannot restart until the
 balloon is removed), ECG trigger loss (switch to pressure trigger), no pressure trigger without a
 pulse. The console never names a timing error; the timing ground truth is used only by the debrief.
@@ -193,7 +194,11 @@ panel (driveline, mains/batteries, battery %), and an echo-guided **speed ramp s
 opening and septal position, stops on suction and returns to the programmed speed. Alarms: driveline
 disconnected and low flow (red); suction, PI event, high power, low battery (yellow).
 
-Known model limits: the balloon sits in the distal arterial compartment, so early deflation loses only
-part of the afterload reduction (no "U-shaped" dip recovery); an outflow graft twist is modelled with
+With a balloon in place the arterial trace is the catheter's central aortic pressure: one clean systolic
+peak, a sharp notch, an augmented peak above systole that slopes down, and an assisted end-diastole below
+the unassisted one. The five console landmarks are read off that same trace.
+
+Known model limits: early deflation leaves a flat shelf before the next beat and loses only part of the
+afterload reduction; an outflow graft twist is modelled with
 high, erratic power as CLAUDE.md asks, although a pure outflow obstruction usually lowers power in
 practice.

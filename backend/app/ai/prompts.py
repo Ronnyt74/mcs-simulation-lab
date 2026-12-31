@@ -131,7 +131,8 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         b = frame.iabp
         lines.append(
             f"IABP {'pumping' if b.pumping else 'standby'} 1:{b.ratio}, {b.trigger} trigger, inflation {b.inflate_offset_ms:+.0f} ms, "
-            f"deflation {b.deflate_offset_ms:+.0f} ms, augmentation {_f(b.diastolic_augmentation)}{', GAS LOSS' if b.gas_loss else ''}."
+            f"deflation {b.deflate_offset_ms:+.0f} ms, augmentation {_f(b.diastolic_augmentation)}, "
+            f"end-diastole assisted {_f(b.assisted_aortic_end_diastolic)} / unassisted {_f(b.unassisted_aortic_end_diastolic)}{', GAS LOSS' if b.gas_loss else ''}."
         )
     if frame.heartmate3:
         m = frame.heartmate3

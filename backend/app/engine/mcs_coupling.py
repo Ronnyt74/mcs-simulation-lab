@@ -22,7 +22,7 @@ import math
 from collections import deque
 from dataclasses import replace
 
-from app.engine.arterial_waveform import NEUTRAL, ArterialLineShaper, ArterialMorphology
+from app.engine.arterial_waveform import NEUTRAL, ArterialLineShaper, ArterialMorphology, central_aortic_line
 from app.engine.circulation import LA, LV, PA, PACED_BEAT_CONTRACTILITY, RA, RV, CirculationParams, ExternalFlows
 from app.engine.chamber_size import ChamberSize, smoke_density
 from app.engine.cxr import CXR_TURNAROUND_S, CXRTracker, cxr_findings
@@ -153,7 +153,7 @@ def steady_state_lactate(o2_extraction: float) -> float:
     return min(20.0, LACTATE_BASELINE + 40.0 * max(0.0, o2_extraction - 0.35) ** 1.5)
 
 
-def dicrotic_notch(tau: float, amplitude: float) -> float:
+def dicrotic_notch(tau: float, amplitude: float, wave_scale: float = 1.0) -> float:
     """Arterial-line incisura and dicrotic wave after aortic valve closure (mmHg added to the trace).
 
     The aortic root compartment gives the trace its own fall from peak systole to valve closure, but the
@@ -165,7 +165,7 @@ def dicrotic_notch(tau: float, amplitude: float) -> float:
         return 0.0
     onset = 1.0 - math.exp(-tau / 0.004)
     dip = -math.exp(-(((tau - 0.016) / 0.011) ** 2))
-    wave = 0.55 * math.exp(-(((tau - 0.065) / 0.035) ** 2))
+    wave = 0.55 * wave_scale * math.exp(-(((tau - 0.065) / 0.035) ** 2))
     return amplitude * onset * (dip + wave)
 
 
@@ -298,6 +298,7 @@ class MCSSimulation:
         self._notch_at: float | None = None  # sim time of the last aortic valve closure
         self._notch_amp = 0.0
         self.art_line = ArterialLineShaper(NEUTRAL, dt)  # per-case arterial-line morphology (display)
+        self._line_case_profile = NEUTRAL
         self.line_sbp: float | None = None  # monitor SBP/DBP read off the displayed trace
         self.line_dbp: float | None = None
         self._line_svr_ref = self.circ.params.svr
@@ -314,12 +315,18 @@ class MCSSimulation:
 
     # ------------------------------------------------------------ devices
     def set_arterial_morphology(self, profile: ArterialMorphology) -> None:
-        self.art_line.set_profile(profile)
+        self._line_case_profile = profile
+        self._select_line()
         self._line_svr_ref = self.circ.params.svr
 
     @property
     def arterial_morphology(self) -> ArterialMorphology:
-        return self.art_line.profile
+        """The case's own line; with a balloon in place the trace is read centrally (``_select_line``)."""
+        return self._line_case_profile
+
+    def _select_line(self) -> None:
+        p = self._line_case_profile
+        self.art_line.set_profile(central_aortic_line(p) if self.iabp is not None else p)
 
     def attach_ecmo(
         self,
@@ -346,6 +353,7 @@ class MCSSimulation:
 
     def attach_iabp(self, balloon_volume_ml: float = 40.0, ratio: int = 1) -> IABP:
         self.iabp = IABP(balloon_volume_ml, ratio)
+        self._select_line()
         return self.iabp
 
     def attach_heartmate3(self, speed_rpm: float = 5400.0) -> HeartMate3:
@@ -435,6 +443,7 @@ class MCSSimulation:
             self.circ.conduction.pacer = None
         if name == "iabp":
             self.circ.arterial_displacement = 0.0
+            self._select_line()
             self.circ.outflow_impedance = 0.0
 
     # -------------------------------------------------------------- stepping
@@ -560,12 +569,12 @@ class MCSSimulation:
             a.vsd_lr += f.vsd * dt
         elif f.vsd < 0.0:
             a.vsd_rl -= f.vsd * dt
-        if self.iabp is not None:
-            self.iabp.observe(p_art, c.t_in_beat, av_open)
 
-        notch = dicrotic_notch(c.t - self._notch_at, self._notch_amp) if self._notch_at is not None else 0.0
+        notch = dicrotic_notch(c.t - self._notch_at, self._notch_amp, self.art_line.profile.dicrotic_wave) if self._notch_at is not None else 0.0
         line = self.art_line
         p_line = line.transduce(line.step(p_art, f.aortic) + notch)
+        if self.iabp is not None:  # console landmarks are read off the same trace the team sees
+            self.iabp.observe(p_line, c.t_in_beat, av_open, dt)
         a.disp_max = max(a.disp_max, p_line)
         a.disp_min = min(a.disp_min, p_line)
 
@@ -696,10 +705,9 @@ class MCSSimulation:
         self.hemodynamics = h
         self.history.append(h)
         self.line_sbp, self.line_dbp = a.disp_max, a.disp_min
-        # Reflection follows vascular tone (pressors stiffen, vasoplegia softens); damped under IABP.
+        # Reflection follows vascular tone (pressors stiffen, vasoplegia softens).
         tone = c.params.svr / self._line_svr_ref if self._line_svr_ref > 0 else 1.0
-        iabp_on = self.iabp is not None and self.iabp.nominal_volume > 0 and getattr(self.iabp, "pumping", True)
-        self.art_line.gain_scale = min(1.6, max(0.4, tone ** 0.7)) * (0.5 if iabp_on else 1.0)
+        self.art_line.gain_scale = min(1.6, max(0.4, tone ** 0.7))
         self.art_line.wave_scale = h.pulse_pressure / a.aortic_peak if a.aortic_peak > 1.0 else 0.0
         lv_output_lpm = a.lv_out_volume / T * ML_S_TO_LPM
 

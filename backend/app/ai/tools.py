@@ -669,9 +669,12 @@ class ToolBridge:
         if frame.iabp is not None:
             b = frame.iabp
             aug = "n/a" if b.diastolic_augmentation is None else f"{b.diastolic_augmentation:.0f}"
+            end_dia = " / ".join(
+                "n/a" if x is None else f"{x:.0f}" for x in (b.assisted_aortic_end_diastolic, b.unassisted_aortic_end_diastolic)
+            )
             text = (
                 f"IABP: {'pumping' if b.pumping else 'standby'} 1:{b.ratio}, {b.trigger.upper() if b.trigger == 'ecg' else 'pressure'} trigger, "
-                f"augmentation {aug}, helium {b.helium_volume_ml:.0f} of {b.nominal_volume_ml:.0f} mL"
+                f"augmentation {aug}, assisted / unassisted end-diastole {end_dia}, helium {b.helium_volume_ml:.0f} of {b.nominal_volume_ml:.0f} mL"
                 + (", GAS LOSS" if b.gas_loss else "") + (", TRIGGER LOST" if b.trigger_lost else "") + "."
             )
             return await self._say("result", ToolResult("info", owner, text))

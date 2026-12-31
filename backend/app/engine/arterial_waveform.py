@@ -16,8 +16,9 @@ lines differ case to case. This module adds, on top of the modelled aortic-root 
 
 Device effects come through unchanged because every term is proportional to the pulsatile part of
 the modelled pressure, and the reflected wave is shaped by native ejection: a closed aortic valve on
-full VA-ECMO / durable LVAD support has no reflected wave. Reflection is reduced while an IABP pumps, so the
-textbook timing waveforms stay readable.
+full VA-ECMO / durable LVAD support has no reflected wave. While an intra-aortic balloon is in place the
+trace is the balloon catheter's central aortic pressure instead (``central_aortic_line``), so the textbook
+timing landmarks stay readable.
 
 The profile is chosen deterministically from the case id (seeded) and the virtual patient (age, sex,
 SVR, LV function, aortic regurgitation), so a case looks the same every run.
@@ -29,7 +30,7 @@ import hashlib
 import math
 import random
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 # Switched off in tests (tests/conftest.py) so beat snapshots stay identical; marker ``morphology`` turns it on.
@@ -48,6 +49,9 @@ class ArterialMorphology:
     notch_delay_s: float = 0.0
     natural_freq_hz: float = 0.0  # 0 = ideal transducer (no filter)
     damping_ratio: float = 0.65
+    characteristic_impedance: float = 0.0  # mmHg per mL/s of ejection: the forward wave itself
+    runoff_gain: float = 0.0  # mmHg per mL/s of recent ejection, decaying over CENTRAL_RUNOFF_TAU_S
+    dicrotic_wave: float = 1.0  # size of the rebound after the incisura
     label: str = "neutral"
 
     @property
@@ -134,6 +138,36 @@ def morphology_for_patient(
     )
 
 
+CENTRAL_IMPEDANCE = 0.018  # mmHg*s/mL, ascending-aortic characteristic impedance
+CENTRAL_RUNOFF_GAIN = 0.03  # mmHg per mL/s: early-diastolic run-off, so diastole falls as a curve, not a line
+CENTRAL_RUNOFF_TAU_S = 0.12
+CENTRAL_DICROTIC_WAVE = 0.35  # the rebound after the incisura is mostly a peripheral-line feature
+
+
+def central_aortic_line(profile: ArterialMorphology) -> ArterialMorphology:
+    """The same patient read through the balloon catheter's own central aortic sensor.
+
+    With a balloon in place the console and monitor show central aortic pressure, not a radial line: a
+    single clean systolic peak that follows ejection flow, a sharp incisura and a smooth diastolic
+    run-off, without the reflected late-systolic hump or the ringing of a fluid-filled peripheral line.
+    That is what makes the timing landmarks readable. Patient features that arise at the valve (slow
+    upstroke of aortic stenosis, faint notch) stay.
+    """
+    if profile == NEUTRAL:
+        return profile
+    return replace(
+        profile,
+        reflection_gain=0.0,
+        characteristic_impedance=CENTRAL_IMPEDANCE,
+        runoff_gain=CENTRAL_RUNOFF_GAIN,
+        dicrotic_wave=CENTRAL_DICROTIC_WAVE,
+        notch_delay_s=0.0,
+        natural_freq_hz=25.0,
+        damping_ratio=0.7,
+        label=f"{profile.label}, central aortic (balloon sensor)",
+    )
+
+
 class ArterialLineShaper:
     """Stateful per-step filter: modelled aortic pressure in, displayed arterial-line pressure out."""
 
@@ -141,6 +175,8 @@ class ArterialLineShaper:
         self.profile = profile
         self.dt = dt
         self._mean: float | None = None  # running mean of the reflected wave
+        self._flow_mean = 0.0  # running mean of ejection flow
+        self._runoff = 0.0  # recent ejection, still running off to the periphery
         self._rise: float | None = None
         n = max(1, round(profile.reflection_delay_s / dt))
         self._buf: deque[float] = deque([0.0] * n, maxlen=n)
@@ -175,7 +211,14 @@ class ArterialLineShaper:
         self._buf.append(aortic_flow * self.wave_scale)
         self._refl += (delayed - self._refl) * min(1.0, dt / pr.reflection_width_s)
         self._mean += (self._refl - self._mean) * dt / 2.0
-        return self._rise + pr.reflection_gain * self.gain_scale * (self._refl - self._mean)
+        self._flow_mean += (aortic_flow - self._flow_mean) * dt / 2.0
+        self._runoff += (aortic_flow - self._runoff) * dt / CENTRAL_RUNOFF_TAU_S
+        return (
+            self._rise
+            + pr.reflection_gain * self.gain_scale * (self._refl - self._mean)
+            + pr.characteristic_impedance * (aortic_flow - self._flow_mean)
+            + pr.runoff_gain * (self._runoff - self._flow_mean)
+        )
 
     def transduce(self, x: float) -> float:
         """Second-order catheter-transducer response (semi-implicit Euler, stable at dt 0.5 ms)."""
@@ -194,4 +237,4 @@ def notch_profile(profile: ArterialMorphology, amplitude: float) -> tuple[float,
     return amplitude * profile.notch_scale, profile.notch_delay_s
 
 
-__all__ = ["NEUTRAL", "ArterialLineShaper", "ArterialMorphology", "morphology_for_patient", "notch_profile"]
+__all__ = ["NEUTRAL", "ArterialLineShaper", "ArterialMorphology", "central_aortic_line", "morphology_for_patient", "notch_profile"]
