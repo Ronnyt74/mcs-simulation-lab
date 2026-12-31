@@ -78,7 +78,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "perfusionist",
-        "text": "Right-sided pump is running about 3.3 litres. CVP 13, PA 28 over 28, wedge 18, mean pressure 73. The echo earlier put the left ventricular ejection fraction around 15%."
+        "text": "Right-sided pump is running about 3.3 litres. CVP 13, PA 28 over 28, wedge 18, mean pressure 73."
       }
     },
     {

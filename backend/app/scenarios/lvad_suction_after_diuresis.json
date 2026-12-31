@@ -192,7 +192,7 @@
     ]
   },
   "case_summary": {
-    "one_liner": "Recurrent suction alarms two days into a hard diuresis, with a central venous pressure of 2.",
+    "one_liner": "Recurrent low-flow alarms two days into a hard diuresis, with a central venous pressure of 2.",
     "presentation": "A 60-year-old man, 80 kg, with a durable left ventricular assist device implanted two years ago, admitted a week ago with leg oedema and diuresed hard since.",
     "history": [
       "Durable LVAD for two years for non-ischaemic cardiomyopathy",
@@ -210,7 +210,7 @@
     "think_about": [
       "Which chamber does this pump have to empty, and how full is it?",
       "What does the central venous pressure add that the alarm does not?",
-      "Why does ectopy come with the alarms?"
+      "Why does ventricular ectopy come with the alarms?"
     ]
   }
 }
