@@ -67,7 +67,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Flow is down to 2.5 from 4.8, power 3.8, pulsatility index 1.7, and I am getting pulsatility index and suction alarms every minute. Heart rate is up to 130 with runs of VT, mean 57, CVP 20, PA 23 over 19, wedge 6. Index 1.45, lactate 5.0 and she has made almost no urine this hour. Should I hang a litre of Ringer's to fill the ventricle?"
+        "text": "Flow is down to 2.5 from 4.8, power 3.8, pulsatility index 1.7, and I am getting pulsatility index and suction alarms every minute. Heart rate is up to 130 with runs of VT, mean 57, CVP 20, PA 23 over 19, wedge 6. Index 1.45, lactate 5.0 and she has made almost no urine this hour. She looks dry to me on the numbers, but I have not given anything yet."
       }
     },
     {
@@ -136,7 +136,7 @@
       "trigger_condition": "hm3_speed > 5700",
       "callout": {
         "role": "perfusionist",
-        "text": "At the higher speed the septum has pulled hard onto the inflow cannula. Flow is 2.6, no better than before, the low-flow alarm has not cleared and the lactate is climbing."
+        "text": "At the higher speed the flow is 2.6, no better than before, the low-flow alarm has not cleared, the pulsatility index has fallen again and the lactate is climbing."
       }
     },
     {
@@ -158,7 +158,7 @@
       "trigger_condition": "hm3_flow > 3.2 and hm3_speed < 5500 and cvp < 22",
       "callout": {
         "role": "nurse",
-        "text": "Suction alarms have stopped and the ectopy has settled. Flow is steady at 3.9, CVP 19, wedge 7, mean pressure 74, the septum is sitting midline on the echo and she has started making urine."
+        "text": "Suction alarms have stopped and the ectopy has settled. Flow is steady at 3.9, CVP 19, wedge 7, mean pressure 74, the pulsatility index is back to 3.1 and she has started making urine."
       }
     },
     {

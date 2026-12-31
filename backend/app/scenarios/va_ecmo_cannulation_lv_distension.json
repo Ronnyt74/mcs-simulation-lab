@@ -143,7 +143,7 @@
       "trigger_condition": "has_ecmo and pcwp > 32 and pulse_pressure < 12",
       "callout": {
         "role": "nurse",
-        "text": "The arterial trace has gone flat, pulse pressure is about 4. Wedge is up to 34, her saturation has come off to 88 and the peak airway pressure is 36. There is pink froth in the tube."
+        "text": "The arterial trace has gone flat, pulse pressure is about 4. Wedge is up to 34, his saturation has come off to 88 and the peak airway pressure is 36. There is pink froth in the tube."
       }
     },
     {
@@ -160,7 +160,7 @@
       "trigger_condition": "has_ecmo and ecmo_rpm > 4400 and pcwp > 50 and not has_impella and not has_lv_vent",
       "callout": {
         "role": "perfusionist",
-        "text": "Flow is 6 and the pulse pressure is gone. The wedge is 69, the aortic valve is barely opening and the ventricle is full of smoke on the echo."
+        "text": "Circuit flow is 6 and the pulse pressure is gone, the trace is almost flat. The wedge is 69 and the venous saturation on the circuit has come up to 82."
       }
     },
     {
@@ -199,7 +199,7 @@
       "trigger_condition": "has_ecmo and spo2 < 93 and spo2_lower > 97 and t > 300",
       "callout": {
         "role": "nurse",
-        "text": "The saturation probe on her right hand is reading 86, the one on her foot reads 99. Nothing else has changed."
+        "text": "The saturation probe on his right hand is reading 86, the one on his foot reads 99. Nothing else has changed."
       }
     }
   ],
