@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "scenario_id": "bivad_right_pump_outruns_the_left",
+  "title": "Two pumps in series: the right one was turned up and the lungs filled",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A patient with profound biventricular failure is supported by two temporary centrifugal pumps: a right-sided pump from the right atrium to the pulmonary artery and a left-sided pump from the left atrium to the aorta. Both are balanced at about 3.8 L/min with a central venous pressure of 14, a wedge of 11, a mean pressure of 87 and clear lungs. If the right-sided pump speed is increased for the peripheral oedema, it reads about 4.6 L/min, the central venous pressure falls to 7, the wedge climbs towards 40, the left ventricle dilates and pulmonary oedema appears.",
+  "learning_objectives": [
+    "Describe the two pumps as a series circuit coupled through the lungs: the right one sets delivery, the left one sets clearance",
+    "Predict where blood accumulates when right-sided flow exceeds left-sided flow, and read the wedge as that compartment's pressure",
+    "Rebalance the pair rather than maximise both pumps, and know which one to move in this patient",
+    "Treat oedema with the right lever rather than with more right-sided pump flow"
+  ],
+  "synthetic_patient": {
+    "age_years": 55,
+    "sex": "F",
+    "weight_kg": 74.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 96.0,
+    "lvef_percent": 10.0,
+    "rvef_percent": 10.0,
+    "svr_dynes": 1150.0,
+    "pvr_dynes": 210.0,
+    "blood_volume_ml": 5700.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.35,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 35.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.2,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 2.6,
+    "baseline_hco3_meq": 21.0,
+    "hemoglobin_g_dl": 9.6,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.35,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false,
+    "lv_edv_ml": 210.0,
+    "rv_edv_ml": 200.0,
+    "functional_mr_onset_ml": 110.0
+  },
+  "initial_devices": {
+    "temporary_rvad": {
+      "speed_rpm": 2900.0
+    },
+    "temporary_lvad": {
+      "speed_rpm": 3100.0,
+      "inflow_site": "la"
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ],
+    "active_infusions": {
+      "norepinephrine": 0.06,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 10.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Perfusion reads both pumps",
+      "changes": [],
+      "trigger_time_sec": 30.0,
+      "callout": {
+        "role": "perfusionist",
+        "text": "Both pumps are running. Right-sided pump about 3.8 litres, left-sided pump about 3.9. CVP 14, wedge 11, mean pressure 87. The chest film this morning was clear."
+      }
+    },
+    {
+      "id": "oedema",
+      "description": "Nurse reports the peripheral oedema",
+      "changes": [],
+      "trigger_time_sec": 85.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Her legs and her hands are still very swollen and she is about four litres positive since theatre."
+      }
+    },
+    {
+      "id": "speed_offer",
+      "description": "Fellow offers more right-sided flow for the oedema",
+      "changes": [],
+      "trigger_time_sec": 130.0,
+      "callout": {
+        "role": "fellow",
+        "text": "The oedema is not shifting. Shall we take the right-sided pump up towards four and a half or five to drain her better?"
+      }
+    },
+    {
+      "id": "left_side_floods",
+      "description": "Right-sided delivery outruns left-sided clearance",
+      "changes": [
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.35
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 255.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.4
+        }
+      ],
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "pcwp > 22 and t > 30",
+      "callout": {
+        "role": "nurse",
+        "text": "New frothy secretions and the saturations are falling. CVP is down to 7 and the wedge is up near 40."
+      }
+    },
+    {
+      "id": "rebalanced",
+      "description": "The pair is rebalanced",
+      "changes": [
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.2
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.4
+        }
+      ],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "pcwp < 18 and t > 60",
+      "callout": {
+        "role": "perfusionist",
+        "text": "With the two pumps balanced again the wedge is back under 18, the secretions are clearing and the saturations are better."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_the_series_circuit",
+        "description": "Name it: the right-sided pump is delivering more than the left-sided pump can clear",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 14.0,
+        "success_condition": "said('balance') or said('series') or said('wedge') or said('pcwp') or said('left-sided pump') or said('between the')",
+        "mode": "achieve",
+        "anchor_event_id": "handoff",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "rebalance",
+        "description": "Rebalance the pumps: bring right-sided flow back, or raise left-sided clearance to match",
+        "target_role": "perfusionist",
+        "max_latency_sec": 600.0,
+        "weight_points": 18.0,
+        "success_condition": "action('set_temporary_vad', vad='rvad', speed_rpm__lte=2800) or action('set_temporary_vad', vad='lvad', speed_rpm__gte=3400)",
+        "mode": "achieve",
+        "anchor_event_id": "handoff",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "decongest_properly",
+        "description": "Treat the fluid overload with fluid removal rather than with pump flow",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 8.0,
+        "success_condition": "action('administer_diuretic') or action('set_infusion', drug='furosemide', rate__gte=5) or action('start_crrt')",
+        "mode": "achieve",
+        "anchor_event_id": "oedema",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_unbalanced_right_flow",
+        "description": "Do not drive right-sided flow past what the left-sided pump is clearing",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_temporary_vad', vad='rvad', speed_rpm__gte=3300) and pcwp > 22",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Two temporary pumps balanced at 3.8 litres each, and a plan to turn the right one up for the oedema.",
+    "presentation": "A 55-year-old woman, 74 kg, with profound biventricular failure supported by two temporary centrifugal pumps placed in theatre: right atrium to pulmonary artery, and left atrium to aorta. Ventilated and sedated.",
+    "history": [
+      "Fulminant myocarditis with biventricular failure",
+      "Two temporary centrifugal pumps placed in theatre two days ago",
+      "This morning: both pumps about 3.8 L/min, CVP 14, wedge 11, clear chest film",
+      "About four litres positive since theatre, with marked peripheral oedema"
+    ],
+    "support": [
+      "Temporary right-sided pump (right atrium to pulmonary artery), about 3.8 L/min",
+      "Temporary left-sided pump (left atrium to aorta), about 3.9 L/min",
+      "Noradrenaline 0.06 mcg/kg/min, heparin",
+      "Ventilated, FiO2 50%, PEEP 8",
+      "Mediastinal and pericardial drains, arterial line and pulmonary artery catheter"
+    ],
+    "situation": "Afternoon. Perfusion, the nurse and the fellow are at the bedside discussing what to do about the oedema.",
+    "think_about": [
+      "If the right-sided pump delivers more, which chamber has to take it?",
+      "What happens to the pressure between two pumps in series when the upstream one moves more?",
+      "Which number would tell you the pair is balanced?"
+    ]
+  }
+}

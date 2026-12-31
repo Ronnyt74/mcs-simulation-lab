@@ -164,6 +164,35 @@ CASE_TAGS: dict[str, CaseTags] = {
     "device_selection_lvot_obstruction": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "IABP")),
     "device_selection_pah_rv_failure": _T("masterclass", ("Device selection", "RV failure"), ("VA-ECMO",)),
     "device_selection_transplant_pgd": _T("masterclass", ("Device selection", "RV failure", "Post-cardiotomy"), ("VA-ECMO", "Temporary VAD / BiVAD")),
+    # Balloon pump teaching series (app/ai/iabp_nodes.py).
+    "iabp_late_deflation_post_mi": _T("foundations", ("Balloon pump timing",)),
+    "iabp_late_inflation_missed_diastole": _T("foundations", ("Balloon pump timing", "Valve & structural lesions")),
+    "iabp_early_deflation_short_augmentation": _T("foundations", ("Balloon pump timing",)),
+    "iabp_early_inflation_systolic_load": _T("foundations", ("Balloon pump timing",)),
+    "iabp_working_but_not_enough": _T("advanced", ("Balloon pump timing", "Device selection"), ("Microaxial pump",)),
+    "iabp_augmentation_falls_vasoplegia": _T("advanced", ("Balloon pump timing", "Shock states & vasoactive drugs")),
+    "iabp_variable_augmentation_af": _T("advanced", ("Balloon pump timing", "Pacing & rhythm")),
+    "iabp_augmentation_falls_rv_failure": _T("advanced", ("Balloon pump timing", "RV failure")),
+    "iabp_rv_failure_fluid_question": _T("team_crisis", ("RV failure", "Balloon pump timing"), ("Temporary VAD / BiVAD",)),
+    "iabp_support_ceiling_escalation": _T("team_crisis", ("Device selection", "Balloon pump timing", "Shock states & vasoactive drugs"), ("Microaxial pump", "VA-ECMO")),
+    "iabp_acute_mitral_regurgitation": _T("team_crisis", ("Valve & structural lesions", "Balloon pump timing")),
+    "iabp_balloon_rupture": _T("team_crisis", ("Balloon pump timing", "Bleeding & tamponade")),
+    "iabp_migration_distal_oliguria": _T("advanced", ("Balloon pump timing", "Kidneys & CRRT")),
+    "iabp_migration_proximal_left_arm": _T("advanced", ("Balloon pump timing",)),
+    "iabp_undersized_balloon": _T("advanced", ("Balloon pump timing",)),
+    # ---------------------------------------------------------------- assist-device teaching series
+    # A low (or high) pump number is a finding, not a diagnosis: left-sided, right-sided and both.
+    "lvad_rv_failure_starves_the_pump": _T("advanced", ("RV failure", "Suction & preload"), ("Temporary VAD / BiVAD",)),
+    "lvad_afterload_lowers_the_flow": _T("advanced", ("Shock states & vasoactive drugs",)),
+    "lvad_power_up_flow_looks_better": _T("advanced", ("Pump thrombosis",)),
+    "lvad_aortic_insufficiency_recirculation": _T("advanced", ("Valve & structural lesions", "LV distension & venting")),
+    "lvad_suction_after_diuresis": _T("foundations", ("Suction & preload",)),
+    "lvad_tamponade_after_implant": _T("advanced", ("Bleeding & tamponade", "Post-cardiotomy")),
+    "rvad_flow_outruns_the_left_ventricle": _T("advanced", ("RV failure", "LV distension & venting")),
+    "rvad_underfilled_after_bleeding": _T("advanced", ("Suction & preload", "Bleeding & tamponade")),
+    "bivad_right_pump_outruns_the_left": _T("team_crisis", ("RV failure", "LV distension & venting")),
+    "bivad_left_pump_thrombosis_bottleneck": _T("team_crisis", ("Pump thrombosis", "RV failure")),
+    "bivad_right_side_underdelivers": _T("team_crisis", ("RV failure", "Suction & preload")),
 }
 
 _DIFFICULTY_LEVEL: dict[str, Level] = {

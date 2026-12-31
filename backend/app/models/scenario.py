@@ -93,6 +93,10 @@ class PatientBaseline(_Strict):
     arterial_line_damping: Literal["optimal", "underdamped", "overdamped"] | None = Field(
         default=None, description="Arterial-line transducer response; None = chosen per case.")
     aortic_stenosis: bool = Field(default=False, description="Arterial line shows a slow, late-peaking (parvus et tardus) upstroke.")
+    aortic_compliance_factor: float = Field(
+        default=1.0, ge=0.6, le=1.8,
+        description="Size and compliance of the aorta and large arteries vs a typical adult (1.0). > 1 = a large, capacious aorta, so a "
+                    "volume displacer (balloon pump) and each stroke volume produce a smaller pressure swing; < 1 = a small or stiff one.")
 
 
 # ------------------------------------------------------------------ devices
@@ -179,6 +183,12 @@ class ImpellaRPState(_Strict):
 
 class IABPState(_Strict):
     ratio: Literal["1:1", "1:2", "1:3"] = "1:1"
+    balloon_volume_ml: Literal[30, 40, 50] = Field(default=40, description="Balloon size. Sized to the patient's aorta: 30-34 mL for a small adult, 40 mL for most, 50 mL for a large one.")
+    position: Literal["correct", "proximal", "distal"] = Field(
+        default="correct",
+        description="Where the catheter is sitting: correct (tip just distal to the left subclavian), proximal (migrated into the arch: "
+                    "left subclavian / arch vessel obstruction) or distal (migrated across the visceral segment: renal hypoperfusion). "
+                    "A migrated balloon still cycles correctly and augments less.")
     inflation_offset_ms: float = Field(default=0, ge=-250, le=250, description="0 = dicrotic notch; negative = early inflation.")
     deflation_offset_ms: float = Field(default=0, ge=-400, le=250, description="0 = just before systolic upstroke; negative = early deflation.")
 
@@ -253,8 +263,10 @@ EventParameter = Literal[
     "ecmo_delta_p", "vv_recirculation_fraction",
     "impella_malpositioned", "impella_position", "impella_inlet_proximity", "impella_thrombosis", "impella_purge_pressure_mmhg",
     "impella_rp_p_level", "impella_rp_position", "impella_rp_inlet_proximity", "start_impella_rp_p_level",
-    "iabp_helium_leak", "iabp_trigger_loss", "iabp_inflation_offset_ms", "iabp_deflation_offset_ms",
+    "iabp_helium_leak", "iabp_trigger_loss", "iabp_inflation_offset_ms", "iabp_deflation_offset_ms", "iabp_position",
+    "iabp_balloon_volume_ml",
     "hm3_outflow_obstruction", "hm3_thrombosis", "hm3_driveline_disconnect",
+    "rvad_thrombosis", "temp_lvad_thrombosis",
     "hit_onset",
     "intra_abdominal_pressure_mmhg", "lactate_mmol", "renal_injury", "oxygenator_thrombosis_delta_p", "oxygenator_co2_failure", "sweep_delivery_loss",
     "heparin_units_kg_hr", "ecmo_rpm", "norepinephrine_mcg_kg_min", "vasopressin_units_min", "dobutamine_mcg_kg_min",
@@ -267,7 +279,8 @@ EventParameter = Literal[
     "lv_edv_ml", "rv_edv_ml",
 ]
 FLAG_PARAMETERS = {"start_iabp", "impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
-SEVERITY_PARAMETERS = {"renal_injury", "impella_thrombosis", "hm3_outflow_obstruction", "hm3_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
+SEVERITY_PARAMETERS = {"renal_injury", "impella_thrombosis", "hm3_outflow_obstruction", "hm3_thrombosis",
+                       "rvad_thrombosis", "temp_lvad_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
                        "aortic_regurgitation", "lvot_obstruction"}
 REMOVABLE_DEVICES = ("ecmo", "impella", "lv_vent", "rvad", "temp_lvad", "iabp", "impella_rp")
 STARTS_DEVICE = {"start_va_ecmo_rpm": "ecmo", "start_impella_p_level": "impella", "start_impella55_p_level": "impella", "start_rvad_rpm": "rvad", "start_lv_vent_open_pct": "lv_vent", "start_iabp": "iabp",
@@ -280,6 +293,7 @@ DEVICE_OF_PARAMETER = {
     "impella_rp_p_level": "impella_rp", "impella_rp_position": "impella_rp", "impella_rp_inlet_proximity": "impella_rp",
     "impella_purge_pressure_mmhg": "impella",
     "iabp_helium_leak": "iabp", "iabp_trigger_loss": "iabp", "iabp_inflation_offset_ms": "iabp", "iabp_deflation_offset_ms": "iabp",
+    "iabp_position": "iabp", "iabp_balloon_volume_ml": "iabp",
     "hm3_outflow_obstruction": "heartmate3", "hm3_thrombosis": "heartmate3", "hm3_driveline_disconnect": "heartmate3",
 }
 
@@ -319,6 +333,10 @@ class ParameterChange(_Strict):
     @model_validator(mode="after")
     def _value_kind(self) -> ParameterChange:
         p, v = self.parameter, self.value
+        if p == "iabp_position":
+            if self.operation != "set" or self.value not in ("correct", "proximal", "distal"):
+                raise ValueError("iabp_position needs operation 'set' and one of correct, proximal, distal")
+            return self
         if p == "impella_rp_position":
             if self.operation != "set" or self.value not in ("correct", "outlet_in_rv", "inlet_against_wall"):
                 raise ValueError("impella_rp_position needs operation 'set' and one of correct, outlet_in_rv, inlet_against_wall")

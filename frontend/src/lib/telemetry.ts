@@ -317,6 +317,14 @@ export interface IABPStatus {
   unassisted_systole: number | null;
   assisted_aortic_end_diastolic: number | null;
   unassisted_aortic_end_diastolic: number | null;
+  /** Blood tracking back along the shuttle-gas line: balloon rupture. */
+  blood_in_gas_line: boolean;
+  /** Where the catheter sits: correct, proximal (arch) or distal (visceral segment). */
+  position: "correct" | "proximal" | "distal";
+  /** Change in insertion depth at the skin, cm (positive = further in). */
+  depth_change_cm: number;
+  /** Left radial pulse on examination (a proximal balloon obstructs the left subclavian). */
+  left_radial_pulse: "normal" | "diminished";
 }
 
 export interface HM3RampRow {
@@ -343,7 +351,11 @@ export interface HM3Ramp {
 export interface HeartMate3Status {
   speed_set_rpm: number;
   speed_rpm: number;
+  /** True pump flow (engine ground truth). */
   flow_lpm: number;
+  /** The flow the controller displays: derived from motor power and speed, so friction from a
+   *  thrombosed rotor or an obstructed graft is read as flow and the number can over-read. */
+  estimated_flow_lpm?: number | null;
   pulsatility_index: number;
   power_w: number;
   suction_events: number;
@@ -1121,6 +1133,10 @@ export interface IabpChanges {
   deflate_offset_ms?: number;
   trigger?: "ecg" | "pressure";
   augmentation_pct?: number;
+  /** Reposition the catheter (a procedural act, not a console setting). */
+  position?: "correct" | "proximal" | "distal";
+  /** Exchange the balloon for one of this displacement volume. */
+  balloon_volume_ml?: 30 | 40 | 50;
 }
 
 export interface Hm3Changes {

@@ -116,6 +116,22 @@ def test_septal_rupture_next_morning_small_lv_and_reversed_shunt() -> None:
     ("mixed_biventricular_shock_preserved_lungs", 92, (230, 310), None),  # markedly dilated
     ("impella_trap_normal_pump_inadequate_support", 172, (230, 300), None),
     ("impella_rp_unmasks_the_left_ventricle", 200, (215, 270), (140, 195)),  # RV smaller, LV dilating
+    # Balloon pump series: the echo the case describes at the moment it is spoken.
+    ("iabp_rv_failure_fluid_question", 360, (115, 175), (250, 320)),  # dilated RV, small LV, leftward septum
+    ("iabp_augmentation_falls_rv_failure", 230, (95, 155), (240, 310)),
+    ("iabp_support_ceiling_escalation", 70, (290, 360), None),  # markedly dilated LV, EF 10-15%
+    # Assist-device teaching series: the echo has to show the chamber each case describes.
+    ("lvad_rv_failure_starves_the_pump", 102, (70, 110), (235, 300)),  # small LV, big RV
+    ("lvad_afterload_lowers_the_flow", 102, (150, 195), None),  # not small
+    ("lvad_power_up_flow_looks_better", 102, (240, 320), None),  # larger than baseline
+    ("lvad_aortic_insufficiency_recirculation", 102, (210, 280), None),  # dilated, volume-loaded
+    ("lvad_suction_after_diuresis", 102, (45, 85), None),  # small and underfilled
+    ("lvad_tamponade_after_implant", 102, (50, 98), None),  # small, constrained
+    ("rvad_flow_outruns_the_left_ventricle", 102, (160, 215), (180, 240)),  # LV dilating
+    ("rvad_underfilled_after_bleeding", 102, (70, 110), (115, 170)),  # decompressed on both sides
+    ("bivad_right_pump_outruns_the_left", 102, (230, 300), None),  # LV filling faster than it empties
+    ("bivad_left_pump_thrombosis_bottleneck", 102, (330, 400), None),  # markedly dilated
+    ("bivad_right_side_underdelivers", 102, (55, 100), (225, 290)),  # tiny LV, congested RV
 ])
 def test_chamber_size_matches_the_spoken_echo(sid: str, at: float, lv: tuple[float, float], rv: tuple[float, float] | None) -> None:
     r = run(sid, at)

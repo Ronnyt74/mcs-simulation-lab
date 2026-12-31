@@ -186,6 +186,8 @@ def describe(cmd: Command) -> str:  # noqa: C901 - one branch per command type
                 parts.append(f"{cmd.trigger.upper() if cmd.trigger == 'ecg' else 'pressure'} trigger")
             if cmd.augmentation_pct is not None:
                 parts.append(f"augmentation {cmd.augmentation_pct}%")
+            if cmd.position is not None:
+                parts.append("repositioned" if cmd.position == "correct" else f"position {cmd.position}")
             return "IABP: " + ", ".join(parts)
         case ChestTube():
             where = cmd.site.replace("_", " ")

@@ -139,7 +139,7 @@ function OxygenationBar() {
         {hm3 && (
           <div className="font-mono text-sm leading-5">
             <div className="text-xs font-semibold text-white/60">LVAD</div>
-            {Math.round(hm3.speed_set_rpm)} rpm · {hm3.flow_lpm.toFixed(1)} L/min
+            {Math.round(hm3.speed_set_rpm)} rpm · {(hm3.estimated_flow_lpm ?? hm3.flow_lpm).toFixed(1)} L/min
             <div>
               PI {hm3.pulsatility_index.toFixed(1)} · {hm3.power_w.toFixed(1)} W
             </div>

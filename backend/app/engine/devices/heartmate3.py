@@ -37,6 +37,16 @@ SUCTION_TAU_S = 3.0
 PI_EVENT_DEVIATION = 0.45
 PI_EVENT_HOLD_S = 15.0
 BATTERY_WH = 85.0  # a pair of batteries, approximate
+# Power model: P = base + speed term + flow term + friction (thrombus / obstructed graft).
+POWER_BASE_W = 1.0
+POWER_SPEED_W = 2.4
+POWER_PER_ML_S = 0.0135
+# The controller has no flow probe: it derives the flow it displays from motor power and speed,
+# assuming a clean rotor. Friction from a thrombosed rotor or an obstructed graft is therefore read
+# as if it were flow, so the displayed number can RISE while effective pump output falls (the
+# high-power / "increased flow" trap). Real controllers bound the estimate, so the over-read here is
+# capped - an approximate behaviour for teaching, not a manufacturer algorithm.
+MAX_FLOW_OVERREAD_LPM = 2.0
 RAMP_START_RPM = 4800.0
 RAMP_STEP_RPM = 200.0
 RAMP_MAX_RPM = 6200.0
@@ -136,6 +146,8 @@ class HeartMate3:
         self.mean_power = 0.0
         self.pulsatility_index = 0.0
         self._initialised = False
+        self.mean_estimated_flow = 0.0
+        self._beat_flow_estimate = 0.0
         self._reset_acc()
         self._thrombus_noise = 0.0
         # Alarms / controller
@@ -153,6 +165,8 @@ class HeartMate3:
         self._t = 0.0
         self._q = 0.0
         self._p = 0.0
+        self._p_noflow = 0.0  # power the motor would draw at this speed with no flow and a clean rotor
+        self._s2 = 0.0  # time average of (speed / reference)^2, the flow term's coefficient
         self._qmin = float("inf")
         self._qmax = float("-inf")
 
@@ -215,7 +229,8 @@ class HeartMate3:
         s = self.speed / REFERENCE_RPM
         # Thrombus (rotor friction) and an obstructed outflow both give high, erratic power.
         friction = (self.thrombus_burden * 4.0 + self.outflow_obstruction * 2.5) * (1.0 + 0.4 * self._thrombus_noise)
-        self.power = 0.0 if self.speed <= 0.0 else 1.0 + 2.4 * s**3 + 0.0135 * max(q, 0.0) * s * s + friction
+        self.power = (0.0 if self.speed <= 0.0
+                      else POWER_BASE_W + POWER_SPEED_W * s**3 + POWER_PER_ML_S * max(q, 0.0) * s * s + friction)
         return q
 
     def accumulate(self, dt: float) -> None:
@@ -224,6 +239,9 @@ class HeartMate3:
         self._t += dt
         self._q += dt * self.flow
         self._p += dt * self.power
+        s = self.speed / REFERENCE_RPM
+        self._p_noflow += dt * (POWER_BASE_W + POWER_SPEED_W * s**3 if self.speed > 0.0 else 0.0)
+        self._s2 += dt * s * s
         self._qmin = min(self._qmin, self.flow)
         self._qmax = max(self._qmax, self.flow)
 
@@ -234,10 +252,13 @@ class HeartMate3:
             a = 1.0 - math.exp(-beat_s / 3.0)
             beat_flow = self._q / self._t
             beat_power = self._p / self._t
+            self._beat_flow_estimate = self._flow_estimate(beat_power, self._p_noflow / self._t, self._s2 / self._t)
             if not self._initialised:
                 self.mean_flow, self.mean_power, a = beat_flow, beat_power, 1.0
+                self.mean_estimated_flow = self._beat_flow_estimate
             self.mean_flow += a * (beat_flow - self.mean_flow)
             self.mean_power += a * (beat_power - self.mean_power)
+            self.mean_estimated_flow += a * (self._beat_flow_estimate - self.mean_estimated_flow)
             if not self._modulated and self._qmax >= self._qmin:
                 pi_beat = 10.0 * (self._qmax - self._qmin) / beat_flow if beat_flow > 1.0 else 0.0
                 if not self._initialised:
@@ -330,6 +351,25 @@ class HeartMate3:
     def flow_lpm(self) -> float:
         return self.mean_flow / ML_S_PER_LPM
 
+    def _flow_estimate(self, power: float, power_no_flow: float, s2: float) -> float:
+        """Invert the power model for flow (L/min), as a controller without a flow probe must.
+
+        ``power_no_flow`` and ``s2`` are this beat's averages of the speed-dependent terms, so with a
+        clean rotor the inversion returns the true flow even through the artificial-pulse speed
+        changes. Friction from a thrombosed rotor or an obstructed graft is not in the model, so it
+        is attributed to flow and the estimate over-reads.
+        """
+        if self.speed <= 0.0 or s2 <= 0.0:
+            return 0.0
+        q_ml_s = (power - power_no_flow) / (POWER_PER_ML_S * s2)
+        est = max(0.0, q_ml_s / ML_S_PER_LPM)
+        return min(est, max(self.flow, 0.0) / ML_S_PER_LPM + MAX_FLOW_OVERREAD_LPM)
+
+    @property
+    def estimated_flow_lpm(self) -> float:
+        """The flow the controller displays: inferred from motor power and speed, not measured."""
+        return self.mean_estimated_flow
+
     @property
     def in_suction_response(self) -> bool:
         return self.speed == self.low_speed_limit and self.speed < self.speed_set
@@ -355,6 +395,7 @@ class HeartMate3:
             speed_set_rpm=self.speed_set,
             speed_rpm=self.speed,
             flow_lpm=round(self.flow_lpm, 2),
+            estimated_flow_lpm=round(self.estimated_flow_lpm, 2),
             pulsatility_index=round(self.pulsatility_index, 1),
             power_w=round(self.mean_power, 1),
             suction_events=self.suction_events,

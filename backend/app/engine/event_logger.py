@@ -128,6 +128,12 @@ def _iabp_timing(f: TelemetryFrame) -> float | None:
     return max(abs(i.inflate_offset_ms), abs(i.deflate_offset_ms))
 
 
+def _iabp_malposition(f: TelemetryFrame) -> float | None:
+    # Ground truth: the balloon has migrated. Value = the change in external depth marking, cm.
+    i = f.iabp
+    return abs(i.depth_change_cm) if i is not None and i.position != "correct" else None
+
+
 def _do2_critical(f: TelemetryFrame) -> float | None:
     return f.labs.do2i if f.labs and f.labs.do2i < 280 else None
 
@@ -182,6 +188,7 @@ BREACHES: tuple[BreachDef, ...] = (
     BreachDef("hm3_low_flow", "LVAD low flow", _alarm("hm3.low_flow", lambda f: f.heartmate3.flow_lpm if f.heartmate3 else 0.0), "min"),
     BreachDef("hm3_suction", "LVAD suction", _alarm("hm3.suction", lambda f: f.heartmate3.flow_lpm if f.heartmate3 else 0.0), "min"),
     BreachDef("iabp_timing_error", "IABP timing error", _iabp_timing, "max"),
+    BreachDef("iabp_malposition", "Balloon pump migrated in the aorta", _iabp_malposition, "max"),
     BreachDef("do2_critical", "DO2I < 280 mL/min/m² (critical O2 delivery)", _do2_critical, "min"),
     BreachDef("hemolysis", "Plasma-free Hb > 40 mg/dL (haemolysis)", _hemolysis, "max"),
     BreachDef("anemia", "Hb < 8 g/dL", _anemia, "min"),
@@ -270,6 +277,8 @@ def _before(f: TelemetryFrame | None, cmd: dict, param: str) -> Any:
         ("set_iabp", "deflate_offset_ms"): lambda: f.iabp.deflate_offset_ms,
         ("set_iabp", "trigger"): lambda: f.iabp.trigger,
         ("set_iabp", "augmentation_pct"): lambda: f.iabp.augmentation_pct,
+        ("set_iabp", "position"): lambda: f.iabp.position,
+        ("set_iabp", "balloon_volume_ml"): lambda: f.iabp.nominal_volume_ml,
         ("set_heartmate3", "speed_rpm"): lambda: f.heartmate3.speed_set_rpm,
         ("set_heartmate3", "low_speed_limit_rpm"): lambda: f.heartmate3.low_speed_limit_rpm,
         ("set_heartmate3", "low_flow_alarm_lpm"): lambda: f.heartmate3.low_flow_alarm_lpm,

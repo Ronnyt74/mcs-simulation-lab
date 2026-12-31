@@ -659,7 +659,9 @@ class ToolBridge:
         if frame.heartmate3 is not None:
             m = frame.heartmate3
             text = (
-                f"LVAD: {m.speed_set_rpm:.0f} RPM, flow {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}, power {m.power_w:.1f} watts, "
+                # The teammate reads the console, which displays the flow it computes from power and speed.
+                f"LVAD: {m.speed_set_rpm:.0f} RPM, flow {(m.estimated_flow_lpm if m.estimated_flow_lpm is not None else m.flow_lpm):.1f} L/min, "
+                f"PI {m.pulsatility_index:.1f}, power {m.power_w:.1f} watts, "
                 f"{m.suction_events} suction events, driveline {'connected' if m.driveline_connected else 'DISCONNECTED'}, on {m.power_source}"
                 + (f" at {m.battery_pct:.0f}%" if m.power_source == "batteries" else "") + "."
             )
@@ -675,7 +677,10 @@ class ToolBridge:
             text = (
                 f"IABP: {'pumping' if b.pumping else 'standby'} 1:{b.ratio}, {b.trigger.upper() if b.trigger == 'ecg' else 'pressure'} trigger, "
                 f"augmentation {aug}, assisted / unassisted end-diastole {end_dia}, helium {b.helium_volume_ml:.0f} of {b.nominal_volume_ml:.0f} mL"
-                + (", GAS LOSS" if b.gas_loss else "") + (", TRIGGER LOST" if b.trigger_lost else "") + "."
+                + (", GAS LOSS" if b.gas_loss else "") + (", TRIGGER LOST" if b.trigger_lost else "")
+                + (", blood in the shuttle-gas line" if b.blood_in_gas_line else "")
+                + (f", insertion depth {b.depth_change_cm:+.0f} cm against the recorded depth" if abs(b.depth_change_cm) >= 1 else "")
+                + (", left radial pulse diminished" if b.left_radial_pulse == "diminished" else "") + "."
             )
             return await self._say("result", ToolResult("info", owner, text))
         return await self._say("result", ToolResult("info", owner, "There is no extracorporeal circuit on this patient."))
