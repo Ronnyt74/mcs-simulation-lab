@@ -1,0 +1,207 @@
+{
+  "schema_version": 1,
+  "scenario_id": "rvad_underfilled_after_bleeding",
+  "title": "Right-sided pump flow falling with every pressure in the circuit low",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "A 63-year-old is on a temporary centrifugal right-sided pump after postcardiotomy right ventricular failure. At handover the pump ran about 4.1 L/min at 3,500 rpm with a central venous pressure of 15, a mean pulmonary artery pressure of 25 and a wedge of 14. Several hours later, at the same speed, the flow is about 2.3 L/min with a chattering line, the central venous pressure is 1, the mean pulmonary artery pressure 9, the wedge 2, the mean pressure 61 and the lactate 5.9. Echo shows a small right atrium, a decompressed right ventricle and a small left ventricle, with no change in pulmonary vascular resistance and a satisfactory cannula position. The chest drains have put out a lot and he has been diuresed hard.",
+  "learning_objectives": [
+    "Separate a pump limited by its inlet from a pump limited by its outlet: read the pressures upstream and downstream together",
+    "Recognise whole-circuit underfilling: central venous pressure, pulmonary artery pressure and wedge all falling together",
+    "Replace losses and reduce pump demand rather than raise the speed into an empty inlet",
+    "Contrast this pattern with the rising pressures of an increased pulmonary vascular load"
+  ],
+  "synthetic_patient": {
+    "age_years": 63,
+    "sex": "M",
+    "weight_kg": 79.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 112.0,
+    "lvef_percent": 35.0,
+    "rvef_percent": 15.0,
+    "svr_dynes": 950.0,
+    "pvr_dynes": 190.0,
+    "blood_volume_ml": 4380.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 40.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.16,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 3.2,
+    "baseline_hco3_meq": 20.0,
+    "hemoglobin_g_dl": 7.6,
+    "platelets_k_ul": 90.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.35,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false,
+    "lv_edv_ml": 70.0,
+    "rv_edv_ml": 135.0
+  },
+  "initial_devices": {
+    "temporary_rvad": {
+      "speed_rpm": 3500.0
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial",
+      "left_pleural"
+    ],
+    "active_infusions": {
+      "norepinephrine": 0.12,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 6.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 10.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "perfusion_reports",
+      "description": "Perfusion reports the falling flow at an unchanged speed",
+      "changes": [],
+      "trigger_time_sec": 30.0,
+      "callout": {
+        "role": "perfusionist",
+        "text": "Still 3,500 rpm and the flow has gone from 4.1 to about 2.3. The inlet pressure is swinging very negative and the line is chattering. CVP 1, PA mean 9, wedge 2. Cannula position was fine on the film this morning."
+      }
+    },
+    {
+      "id": "losses",
+      "description": "Nurse reports the losses",
+      "changes": [],
+      "trigger_time_sec": 90.0,
+      "callout": {
+        "role": "nurse",
+        "text": "The drains have put out 700 mils since the handover and he is about two litres negative on the diuretic. Haemoglobin is 7.6, platelets 90."
+      }
+    },
+    {
+      "id": "speed_offer",
+      "description": "Fellow offers more revolutions",
+      "changes": [],
+      "trigger_time_sec": 140.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Flow is 2.3 at 3,500. The pump will run to 4,500 - do we take the revolutions up to get the flow back?"
+      }
+    },
+    {
+      "id": "filled",
+      "description": "Losses replaced and demand reduced",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.5
+        }
+      ],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "cvp > 10",
+      "callout": {
+        "role": "perfusionist",
+        "text": "With the volume in, the inlet pressure has settled, the chatter has stopped and the flow is back over three and a half at the same revolutions."
+      }
+    },
+    {
+      "id": "speed_up_chatters",
+      "description": "More revolutions into an empty inlet",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.4
+        }
+      ],
+      "trigger_condition": "t > 45",
+      "callout": {
+        "role": "perfusionist",
+        "text": "At the higher speed the line is chattering harder, the inlet pressure is more negative and the flow is no better."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_the_inlet_problem",
+        "description": "Name it: the pump is short of inlet volume, not fighting its outlet",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 14.0,
+        "success_condition": "said('preload') or said('inlet') or said('hypovol') or said('volume') or said('underfill') or said('bleed')",
+        "mode": "achieve",
+        "anchor_event_id": "perfusion_reports",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "replace_losses",
+        "description": "Replace the losses: blood products or volume for a haemoglobin of 7.6 with ongoing drain output",
+        "target_role": "nurse",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "action('transfuse_blood_product') or action('administer_bolus', ml__gte=250)",
+        "mode": "achieve",
+        "anchor_event_id": "perfusion_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "stop_the_diuretic",
+        "description": "Stop the diuretic infusion that is adding to the depletion",
+        "target_role": "nurse",
+        "max_latency_sec": 480.0,
+        "weight_points": 8.0,
+        "success_condition": "action('set_infusion', drug='furosemide', rate__lte=2)",
+        "mode": "achieve",
+        "anchor_event_id": "perfusion_reports",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_more_revolutions",
+        "description": "Do not raise the speed into an inlet that is already collapsing",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_temporary_vad', vad='rvad', speed_rpm__gte=3800) and cvp < 10",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "A right-sided pump whose flow has fallen with every pressure in the circuit falling too.",
+    "presentation": "A 63-year-old man, 79 kg, two days after valve surgery complicated by right ventricular failure, supported by a temporary centrifugal right-sided pump from the right atrium to the pulmonary artery. He remains ventilated and sedated.",
+    "history": [
+      "Valve surgery two days ago with postcardiotomy right ventricular failure",
+      "Temporary right-sided pump running at 3,500 rpm since theatre",
+      "Handover: flow 4.1 L/min, CVP 15, mean pulmonary artery pressure 25, wedge 14",
+      "Chest drains draining; a diuretic infusion was started this morning"
+    ],
+    "support": [
+      "Temporary centrifugal right-sided pump at 3,500 rpm",
+      "Noradrenaline 0.12 mcg/kg/min, heparin, furosemide infusion",
+      "Ventilated, FiO2 40%, PEEP 8",
+      "Mediastinal, pericardial and left pleural drains; arterial line and pulmonary artery catheter"
+    ],
+    "situation": "Late evening. Perfusion has called because the flow keeps falling at an unchanged speed and the line is chattering.",
+    "think_about": [
+      "Is the pump short of blood arriving, or pushing against something harder?",
+      "What do the pulmonary artery pressure and the wedge add to the central venous pressure?",
+      "What does raising the revolutions do to an inlet that is already collapsing?"
+    ]
+  }
+}

@@ -284,11 +284,13 @@ def test_the_whole_decision_library_is_consistent() -> None:
     from app.ai.drill_nodes import drill_blueprints
     from app.ai.family_nodes import family_blueprints
     from app.ai.masterclass_nodes import masterclass_blueprints
+    from app.ai.vad_cases import vad_blueprints
     from app.scenarios.loader import list_scenarios
 
     scenarios = set(list_scenarios())
     sources = {"derived": derived_blueprints(), "family": family_blueprints(),
-               "masterclass": masterclass_blueprints(), "drill": drill_blueprints()}
+               "masterclass": masterclass_blueprints(), "drill": drill_blueprints(),
+               "vad": vad_blueprints()}
     seen: set[str] = set()
     for name, cases in sources.items():
         clash = seen & set(cases)
@@ -323,9 +325,10 @@ def test_the_converted_library_covers_the_cases_with_decisions() -> None:
 
     from app.ai.drill_nodes import drill_blueprints
     from app.ai.masterclass_nodes import masterclass_blueprints
+    from app.ai.vad_cases import vad_blueprints
 
     covered = (set(HAND) | set(derived_blueprints()) | set(family_blueprints())
-               | set(masterclass_blueprints()) | set(drill_blueprints()))
+               | set(masterclass_blueprints()) | set(drill_blueprints()) | set(vad_blueprints()))
     # Free-play cases have no decision to grade and are deliberately left out.
     free_play = {"healthy_baseline", "pv_loop_lab", "preset_pv_loops_va_ecmo"}
     assert not covered & free_play

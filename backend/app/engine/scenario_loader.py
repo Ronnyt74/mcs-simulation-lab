@@ -684,6 +684,12 @@ class DefinitionRuntime:
                 return [SetIABP(deflate_offset_ms=_clamp(new(sim.iabp.deflate_offset_s * 1000.0), -400, 250))]
             case "hm3_outflow_obstruction":
                 return [InjectFault(fault="hm3_outflow_twist", severity=float(ch.value))]  # type: ignore[arg-type]
+            case "rvad_thrombosis" | "temp_lvad_thrombosis":
+                vad = sim.rvad if ch.parameter == "rvad_thrombosis" else sim.temp_lvad
+                if vad is None:
+                    raise ValueError(f"no temporary {'RVAD' if ch.parameter == 'rvad_thrombosis' else 'LVAD'}")
+                fault = "rvad_circuit_thrombus" if ch.parameter == "rvad_thrombosis" else "temp_lvad_circuit_thrombus"
+                return [InjectFault(fault=fault, severity=float(ch.value))]  # type: ignore[arg-type]
             case "hm3_thrombosis":
                 return [InjectFault(fault="hm3_thrombosis", severity=float(ch.value))]  # type: ignore[arg-type]
             case "hit_onset":

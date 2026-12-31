@@ -332,10 +332,12 @@ def decision_path(log: dict) -> DecisionPath | None:
     from app.ai.family_nodes import family_blueprints
     from app.ai.drill_nodes import drill_blueprints
     from app.ai.masterclass_nodes import masterclass_blueprints
+    from app.ai.vad_cases import vad_blueprints
 
     scenario_id = log.get("scenario_id", "")
     bp = (BLUEPRINTS.get(scenario_id) or family_blueprints().get(scenario_id) or masterclass_blueprints().get(scenario_id)
-          or drill_blueprints().get(scenario_id) or derived_blueprints().get(scenario_id))
+          or drill_blueprints().get(scenario_id) or derived_blueprints().get(scenario_id)
+          or vad_blueprints().get(scenario_id))
     if bp is None or not log.get("trends"):
         return None
     results = [evaluate_node(log, n) for n in bp.nodes]

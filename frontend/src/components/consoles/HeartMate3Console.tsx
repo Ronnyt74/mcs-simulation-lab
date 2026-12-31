@@ -227,6 +227,8 @@ export default function HeartMate3Console() {
   if (!hm) return null;
 
   const suctionResponse = hm.speed_rpm < hm.speed_set_rpm && hm.speed_rpm === hm.low_speed_limit_rpm;
+  // The console has no flow probe: it shows the flow it computes from motor power and speed.
+  const shownFlow = hm.estimated_flow_lpm ?? hm.flow_lpm;
   const lowFlow = hm.flow_lpm < hm.low_flow_alarm_lpm;
   return (
     <section className="@container overflow-hidden rounded-lg border border-white/20 bg-zinc-950 text-white">
@@ -238,7 +240,7 @@ export default function HeartMate3Console() {
       </header>
       <ConsoleAlarmBanner source="heartmate3" titles={ALARM_TITLES} />
       <div className="grid grid-cols-2 gap-2 bg-black p-3 @min-[560px]:grid-cols-4">
-        <Readout label="Flow" value={hm.flow_lpm.toFixed(1)} unit="L/min" tone={lowFlow ? "text-red-400" : "text-emerald-300"} size="text-4xl" />
+        <Readout label="Flow (est.)" value={shownFlow.toFixed(1)} unit="L/min" tone={lowFlow ? "text-red-400" : "text-emerald-300"} size="text-4xl" />
         <Readout
           label="Speed"
           value={Math.round(hm.speed_set_rpm).toLocaleString()}

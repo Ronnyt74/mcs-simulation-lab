@@ -164,6 +164,19 @@ CASE_TAGS: dict[str, CaseTags] = {
     "device_selection_lvot_obstruction": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "IABP")),
     "device_selection_pah_rv_failure": _T("masterclass", ("Device selection", "RV failure"), ("VA-ECMO",)),
     "device_selection_transplant_pgd": _T("masterclass", ("Device selection", "RV failure", "Post-cardiotomy"), ("VA-ECMO", "Temporary VAD / BiVAD")),
+    # ---------------------------------------------------------------- assist-device teaching series
+    # A low (or high) pump number is a finding, not a diagnosis: left-sided, right-sided and both.
+    "lvad_rv_failure_starves_the_pump": _T("advanced", ("RV failure", "Suction & preload"), ("Temporary VAD / BiVAD",)),
+    "lvad_afterload_lowers_the_flow": _T("advanced", ("Shock states & vasoactive drugs",)),
+    "lvad_power_up_flow_looks_better": _T("advanced", ("Pump thrombosis",)),
+    "lvad_aortic_insufficiency_recirculation": _T("advanced", ("Valve & structural lesions", "LV distension & venting")),
+    "lvad_suction_after_diuresis": _T("foundations", ("Suction & preload",)),
+    "lvad_tamponade_after_implant": _T("advanced", ("Bleeding & tamponade", "Post-cardiotomy")),
+    "rvad_flow_outruns_the_left_ventricle": _T("advanced", ("RV failure", "LV distension & venting")),
+    "rvad_underfilled_after_bleeding": _T("advanced", ("Suction & preload", "Bleeding & tamponade")),
+    "bivad_right_pump_outruns_the_left": _T("team_crisis", ("RV failure", "LV distension & venting")),
+    "bivad_left_pump_thrombosis_bottleneck": _T("team_crisis", ("Pump thrombosis", "RV failure")),
+    "bivad_right_side_underdelivers": _T("team_crisis", ("RV failure", "Suction & preload")),
 }
 
 _DIFFICULTY_LEVEL: dict[str, Level] = {

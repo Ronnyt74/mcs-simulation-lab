@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "scenario_id": "lvad_tamponade_after_implant",
+  "title": "Day three after implant: low flow with both filling pressures up",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "Three days after implantation of a durable left ventricular assist device the controller alarms for low flow. The speed is 5,400 rpm, the flow reads about 2.4 L/min and the power 3.4 W with a pulsatility index of 2.1. Mean pressure 72, central venous pressure 17, wedge 16, lactate 5.3 and the urine output has almost stopped. The echo is technically difficult: the left ventricle is small, right ventricular filling looks impaired, there is no dramatic chamber collapse, and a moderate posterior pericardial collection is seen. The drains have stopped draining.",
+  "learning_objectives": [
+    "Recognise that pericardial constraint restricts filling of both ventricles and so starves the pump of preload",
+    "Use the relationship between the two filling pressures: they rise together in tamponade and separate in isolated right ventricular failure",
+    "Know that classic echo signs of tamponade are muted on mechanical support and after surgery, and that a loculated collection can compress one chamber",
+    "Treat the cause: surgical re-exploration rather than more speed, with volume and support only as a bridge"
+  ],
+  "synthetic_patient": {
+    "age_years": 58,
+    "sex": "F",
+    "weight_kg": 68.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 118.0,
+    "lvef_percent": 15.0,
+    "rvef_percent": 31.0,
+    "svr_dynes": 1300.0,
+    "pvr_dynes": 240.0,
+    "blood_volume_ml": 5300.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 15.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.18,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 2.8,
+    "baseline_hco3_meq": 20.0,
+    "hemoglobin_g_dl": 9.2,
+    "platelets_k_ul": 140.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.4,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false,
+    "lv_edv_ml": 95.0,
+    "rv_edv_ml": 135.0,
+    "ecg": {
+      "conduction": "lbbb"
+    }
+  },
+  "initial_devices": {
+    "heartmate3": {
+      "rpm": 5400.0
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial",
+      "left_pleural"
+    ],
+    "active_infusions": {
+      "norepinephrine": 0.08,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 6.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "alarm_report",
+      "description": "Nurse reports the controller and the pressures",
+      "changes": [],
+      "trigger_time_sec": 30.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Low-flow and suction alarms. Speed 5,400, the flow reads 2.4, power 3.4, pulsatility index 2.1. Mean pressure 72 on noradrenaline 0.08, CVP 17, wedge 16, heart rate 118, lactate 5.3. She has made 5 mils in the last hour, and the mediastinal drain has not put anything out for three hours."
+      }
+    },
+    {
+      "id": "speed_offer",
+      "description": "Fellow offers more speed",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "fellow",
+        "text": "Flow is 2.4 on the controller. Should we take the speed up to get it back over 4?"
+      }
+    },
+    {
+      "id": "echo_report",
+      "description": "Echo at the bedside",
+      "changes": [],
+      "trigger_time_sec": 165.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: difficult windows. The left ventricle is small, right ventricular filling looks restricted without dramatic collapse, and there is a moderate posterior pericardial collection with what looks like clot. The inflow cannula is well positioned."
+      }
+    },
+    {
+      "id": "speed_up_no_help",
+      "description": "More speed against a constrained heart",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.5
+        }
+      ],
+      "trigger_condition": "hm3_speed > 5600",
+      "callout": {
+        "role": "nurse",
+        "text": "The flow reading has not improved at the higher speed and she is having suction alarms now."
+      }
+    },
+    {
+      "id": "decompressed",
+      "description": "The pericardium is decompressed",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.8
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 120.0
+        }
+      ],
+      "trigger_time_sec": null,
+      "trigger_condition": "cvp < 12 and pcwp < 13 and hm3_flow > 3.8",
+      "callout": {
+        "role": "perfusionist",
+        "text": "Since the chest was opened the CVP is 10, the wedge is 11 and the controller flow is up over 4 and a half and steady."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_tamponade",
+        "description": "Name tamponade: both filling pressures up together, three days after a sternotomy with drains that have stopped",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 14.0,
+        "success_condition": "said('tamponade') or said('collection') or said('effusion') or said('clot') or said('pericard')",
+        "mode": "achieve",
+        "anchor_event_id": "alarm_report",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "image_early",
+        "description": "Image early: echo and the chest film for the collection and the cannula",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee') or action('order_cxr')",
+        "mode": "achieve",
+        "anchor_event_id": "alarm_report",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "decompress",
+        "description": "Decompress the pericardium: call the surgeon and re-explore",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 18.0,
+        "success_condition": "action('relieve_tamponade')",
+        "mode": "achieve",
+        "anchor_event_id": "alarm_report",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_speed_increase",
+        "description": "Do not treat pericardial constraint with more pump speed",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_heartmate3', speed_rpm__gte=5600)",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Day three after implant: the controller alarms and both filling pressures are up together.",
+    "presentation": "A 58-year-old woman, 68 kg, three days after implantation of a durable left ventricular assist device for non-ischaemic cardiomyopathy. Extubated yesterday, back on oxygen, drains still in.",
+    "history": [
+      "Durable LVAD implanted three days ago",
+      "Right ventricle was borderline before surgery; came off bypass on noradrenaline",
+      "Drain output was 40-60 mL an hour yesterday and has stopped this evening",
+      "Haemoglobin 9.2 g/dL, platelets 140, heparin running"
+    ],
+    "support": [
+      "Durable LVAD at 5,400 rpm",
+      "Noradrenaline 0.08 mcg/kg/min, heparin",
+      "Oxygen by mask, PEEP 8 while ventilated earlier",
+      "Mediastinal, pericardial and left pleural drains; arterial line and pulmonary artery catheter"
+    ],
+    "situation": "Late evening. The controller has alarmed for low flow twice, the urine has fallen away and echo has been called.",
+    "think_about": [
+      "What do the two filling pressures do in tamponade, and what do they do in right ventricular failure?",
+      "Why might the textbook echo signs be missing in this patient?",
+      "What does a drain that suddenly stops draining tell you?"
+    ]
+  }
+}

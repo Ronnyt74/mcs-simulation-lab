@@ -343,7 +343,11 @@ export interface HM3Ramp {
 export interface HeartMate3Status {
   speed_set_rpm: number;
   speed_rpm: number;
+  /** True pump flow (engine ground truth). */
   flow_lpm: number;
+  /** The flow the controller displays: derived from motor power and speed, so friction from a
+   *  thrombosed rotor or an obstructed graft is read as flow and the number can over-read. */
+  estimated_flow_lpm?: number | null;
   pulsatility_index: number;
   power_w: number;
   suction_events: number;

@@ -270,7 +270,12 @@ class HM3Ramp(_Frozen):
 class HeartMate3Status(_Frozen):
     speed_set_rpm: float
     speed_rpm: float
+    #: True pump flow (ground truth for the engine and for scenario triggers).
     flow_lpm: float
+    #: The flow the controller displays, derived from motor power and speed. Equal to ``flow_lpm``
+    #: with a clean rotor; higher than it when friction (rotor thrombosis, an obstructed outflow
+    #: graft) is read as flow.
+    estimated_flow_lpm: float | None = None
     pulsatility_index: float
     power_w: float
     suction_events: int

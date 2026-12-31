@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "scenario_id": "lvad_afterload_lowers_the_flow",
+  "title": "The flow fell and the pulsatility index rose: the same finding, the opposite mechanism",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "A 57-year-old woman with a durable left ventricular assist device for non-ischaemic cardiomyopathy has a falling flow reading. Yesterday the controller read 5.6 L/min at 5,100 rpm with a power of 4.6 W, a pulsatility index of 4.0 and a mean pressure of 78. Today, at the same speed, the flow reads about 4.5 L/min, the power 4.3 W, the pulsatility index 8.2 and the mean pressure 107. Central venous pressure 6, wedge 20. She is warm and well perfused but her urine output has fallen. The echo shows a left ventricle that is not small, a midline septum, unchanged right ventricular function, no suction events, a well positioned inflow cannula and an aortic valve that opens more often than on her previous study.",
+  "learning_objectives": [
+    "Explain pump flow as a function of the pressure head across the device at a fixed speed",
+    "Separate a falling flow from under-support: here the pump is working against a larger gradient",
+    "Explain why the pulsatility index rises in this mechanism and falls in preload starvation",
+    "Lower systemic afterload rather than raise the speed, and read the aortic valve as the confirmation"
+  ],
+  "synthetic_patient": {
+    "age_years": 57,
+    "sex": "F",
+    "weight_kg": 71.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 84.0,
+    "lvef_percent": 15.0,
+    "rvef_percent": 42.0,
+    "svr_dynes": 1800.0,
+    "pvr_dynes": 150.0,
+    "blood_volume_ml": 5300.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.1,
+    "vent_fio2": 0.21,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 1.5,
+    "baseline_hco3_meq": 22.0,
+    "hemoglobin_g_dl": 11.8,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.2,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false,
+    "lv_edv_ml": 170.0,
+    "rv_edv_ml": 150.0,
+    "ecg": {
+      "conduction": "lbbb"
+    }
+  },
+  "initial_devices": {
+    "heartmate3": {
+      "rpm": 5100.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.0,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "controller_numbers",
+      "description": "Nurse reads the controller and the pressures",
+      "changes": [],
+      "trigger_time_sec": 30.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Same speed as yesterday, 5,100. Flow reads about 4.5 where it was 5.6, power 4.3, and the pulsatility index is 8.2, up from 4.0. Doppler mean pressure is 107. CVP 6, wedge 20. She is warm, and the urine is down from where it was."
+      }
+    },
+    {
+      "id": "speed_offer",
+      "description": "Resident offers more speed",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "resident",
+        "text": "The flow is down to 4.5 from 5.6. Do we take the speed up to 5,400 to get it back?"
+      }
+    },
+    {
+      "id": "echo_report",
+      "description": "Echo at the bedside",
+      "changes": [],
+      "trigger_time_sec": 165.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the left ventricle is not small, the septum is midline, right ventricular function is unchanged and the inflow cannula is well positioned. The aortic valve is opening on most beats, which it was not doing on her last study."
+      }
+    },
+    {
+      "id": "afterload_down",
+      "description": "Systemic afterload comes down",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.2
+        }
+      ],
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "map < 95",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean pressure is down to the high 80s, the controller flow is back up and the pulsatility index has settled. Urine is picking up."
+      }
+    },
+    {
+      "id": "speed_up_without_afterload",
+      "description": "More speed against the same high pressure",
+      "changes": [
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 150.0
+        }
+      ],
+      "trigger_condition": "hm3_speed > 5500 and map > 95",
+      "callout": {
+        "role": "nurse",
+        "text": "At the higher speed the flow reading is a little better, the mean pressure is still over 100 and the urine has not changed."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_afterload",
+        "description": "Name the mechanism: high systemic pressure has raised the pressure head across the pump",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "said('afterload') or said('pressure head') or said('hypertens') or said('blood pressure is') or said('gradient')",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "lower_the_afterload",
+        "description": "Lower systemic afterload rather than raise the speed",
+        "target_role": "attending",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_infusion', drug='milrinone', rate__gte=0.125) or map < 95",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "check_perfusion",
+        "description": "Check perfusion rather than judge the pump on its flow number",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 8.0,
+        "success_condition": "diagnostic('abg') or action('order_lab_panel') or diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "avoid_speed_first",
+        "description": "Do not treat a high-afterload flow fall with more speed",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_heartmate3', speed_rpm__gte=5400) and map > 95",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "A durable pump patient whose flow has fallen while her pulsatility index has risen.",
+    "presentation": "A 57-year-old woman, 71 kg, with a durable left ventricular assist device for non-ischaemic cardiomyopathy, admitted for a progressively falling flow reading over two days. She feels well and is warm and dry.",
+    "history": [
+      "Non-ischaemic cardiomyopathy, durable LVAD for two years",
+      "Yesterday: flow 5.6 L/min, power 4.6 W, pulsatility index 4.0, mean pressure 78",
+      "Home blood pressure readings have been difficult to obtain for a fortnight",
+      "No bleeding, no fever, anticoagulation in range"
+    ],
+    "support": [
+      "Durable LVAD at 5,100 rpm",
+      "Room air",
+      "Arterial line and pulmonary artery catheter"
+    ],
+    "situation": "Ward round. The controller numbers and a Doppler pressure have just been taken, and the echo machine is in the room.",
+    "think_about": [
+      "What does the pump have to push against to move blood out of the ventricle?",
+      "Why would the aortic valve start opening again?",
+      "If less blood leaves through the pump, where does it go?"
+    ]
+  }
+}

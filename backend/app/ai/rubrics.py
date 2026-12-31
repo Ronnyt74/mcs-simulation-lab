@@ -1808,3 +1808,8 @@ from app.ai.blueprints import items as _blueprint_items  # noqa: E402
 
 for _sid, _node_items in _blueprint_items(RubricItem).items():
     SCENARIO_EXTRAS.setdefault(_sid, []).extend(_node_items)
+
+# Assist-device teaching series: answer key + pearl per case (app/ai/vad_cases.py).
+from app.ai.vad_cases import items as _vad_case_items  # noqa: E402
+
+SCENARIO_EXTRAS.update(_vad_case_items(RubricItem))

@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "scenario_id": "lvad_aortic_insufficiency_recirculation",
+  "title": "Six and a half litres of pump flow and a cardiac index of 1.4: where is the blood going?",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 68-year-old man has been supported by a continuous-flow durable left ventricular assist device for three years and has progressive breathlessness and congestion. The controller reads 5,100 rpm, a flow of about 6.6 L/min, power 4.7 W and a pulsatility index of 4.3. Mean pressure 66, central venous pressure 14, wedge 19, and the cardiac output measured at right heart catheterisation is 2.9 L/min, an index of about 1.4 L/min/m2, with a mixed venous saturation of 26%. Echo shows a dilated left ventricle, an aortic valve that rarely opens, severe aortic regurgitation, only mildly reduced right ventricular function and a well positioned inflow cannula.",
+  "learning_objectives": [
+    "Separate pump flow from effective systemic flow and calculate the difference from the regurgitant volume",
+    "Describe the closed loop that severe aortic regurgitation creates: ventricle to pump to aorta to incompetent valve to ventricle",
+    "Explain why raising the speed increases the regurgitant driving force and does not relieve the congestion",
+    "Name the definitive options - valve intervention, speed and afterload management, decongestion - and who has to be in the room"
+  ],
+  "synthetic_patient": {
+    "age_years": 68,
+    "sex": "M",
+    "weight_kg": 84.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 92.0,
+    "lvef_percent": 13.0,
+    "rvef_percent": 34.0,
+    "svr_dynes": 1500.0,
+    "pvr_dynes": 300.0,
+    "blood_volume_ml": 5900.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.3,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.42,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.18,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 2.2,
+    "baseline_hco3_meq": 21.0,
+    "hemoglobin_g_dl": 10.6,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.35,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false,
+    "lv_edv_ml": 245.0,
+    "rv_edv_ml": 180.0,
+    "functional_mr_onset_ml": 110.0,
+    "ecg": {
+      "conduction": "lbbb"
+    }
+  },
+  "initial_devices": {
+    "heartmate3": {
+      "rpm": 5100.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.0,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 9.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "controller_numbers",
+      "description": "Nurse reads the controller and the catheter numbers",
+      "changes": [],
+      "trigger_time_sec": 30.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Speed 5,100, flow reading about 6.6, power 4.7, pulsatility index 4.3. Mean pressure 66, CVP 14, wedge 19, and the catheter study gives a cardiac output of 2.9 litres, an index of 1.4, with a mixed venous saturation of 26%. He is breathless lying flat and his urine is down."
+      }
+    },
+    {
+      "id": "speed_offer",
+      "description": "Fellow offers more speed for the congestion",
+      "changes": [],
+      "trigger_time_sec": 100.0,
+      "callout": {
+        "role": "fellow",
+        "text": "The wedge is up and he is congested. If the controller already says 6.6 litres, should we take the speed up to move more?"
+      }
+    },
+    {
+      "id": "echo_report",
+      "description": "Echo at the bedside",
+      "changes": [],
+      "trigger_time_sec": 160.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the left ventricle is dilated, the aortic valve barely opens, and there is severe aortic regurgitation with a broad jet filling the outflow tract in diastole. Right ventricular function is only mildly reduced and the inflow cannula is well positioned."
+      }
+    },
+    {
+      "id": "speed_up_feeds_the_leak",
+      "description": "More speed, more regurgitation",
+      "changes": [
+        {
+          "parameter": "aortic_regurgitation",
+          "operation": "set",
+          "value": 0.85
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 265.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.4
+        }
+      ],
+      "trigger_condition": "hm3_speed > 5300",
+      "callout": {
+        "role": "nurse",
+        "text": "The flow number is higher at the new speed, the wedge is up again and his saturations are worse."
+      }
+    },
+    {
+      "id": "decongestion_helps",
+      "description": "Decongestion and afterload reduction",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.3
+        }
+      ],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "pcwp < 20",
+      "callout": {
+        "role": "nurse",
+        "text": "The wedge is coming down and he is lying flatter, with the controller flow a little lower than before."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_the_recirculation",
+        "description": "Name the loop: part of the pump output returns through the incompetent valve instead of perfusing the body",
+        "target_role": "fellow",
+        "max_latency_sec": 360.0,
+        "weight_points": 14.0,
+        "success_condition": "said('regurgit') or said('recirculat') or said('aortic insufficiency') or said('leak') or said('back into the')",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "quantify_effective_flow",
+        "description": "Work out effective forward flow from the pump flow and the regurgitant volume",
+        "target_role": "fellow",
+        "max_latency_sec": 480.0,
+        "weight_points": 10.0,
+        "success_condition": "action('order_lab_panel', panel='cardiac_output_study') or diagnostic('tee') or said('effective flow') or said('forward flow')",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "definitive_plan",
+        "description": "Name the definitive treatment: the valve, with the surgical and structural team",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 12.0,
+        "success_condition": "said('valve') or said('surgery') or said('surgical') or said('avr') or said('occluder') or said('transcatheter')",
+        "mode": "achieve",
+        "anchor_event_id": "echo_report",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "decongest",
+        "description": "Treat the congestion while the valve is dealt with",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 8.0,
+        "success_condition": "action('administer_diuretic') or action('set_infusion', drug='furosemide', rate__gte=5) or action('start_crrt')",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_speed_increase",
+        "description": "Do not raise the speed into a severely regurgitant valve",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_heartmate3', speed_rpm__gte=5300)",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Three years on a durable pump, now congested, with a flow reading of 6.6 litres and a cardiac index of 1.4.",
+    "presentation": "A 68-year-old man, 84 kg, supported by a continuous-flow durable left ventricular assist device for three years as destination therapy, admitted with two weeks of worsening breathlessness, orthopnoea and leg swelling.",
+    "history": [
+      "Durable LVAD for three years for ischaemic cardiomyopathy",
+      "Aortic regurgitation was mild at implant and moderate at one year",
+      "The aortic valve has not been seen to open on recent studies",
+      "Anticoagulation in range; no bleeding and no haemolysis on the last panel"
+    ],
+    "support": [
+      "Durable LVAD at 5,100 rpm",
+      "Oxygen by nasal cannula",
+      "Arterial line, pulmonary artery catheter, right heart study done"
+    ],
+    "situation": "Afternoon in the CICU. The catheter numbers are back, echo is at the bedside and the fellow is asking about the speed.",
+    "think_about": [
+      "If the controller says 6.6 litres a minute, how much of it reaches the body?",
+      "Where does blood go when the aortic valve does not hold?",
+      "What does more speed do to the pressure across a leaking valve?"
+    ]
+  }
+}

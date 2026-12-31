@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "scenario_id": "bivad_left_pump_thrombosis_bottleneck",
+  "title": "The right side looks perfect and the wedge keeps climbing: which pump is the bottleneck?",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A patient with severe biventricular failure is supported by a durable left ventricular assist device and a temporary centrifugal right-sided pump from the right atrium to the pulmonary artery. Six hours ago the right-sided pump ran 3.8 L/min and the durable pump read 4.8 L/min with a central venous pressure of 11, a mean pulmonary artery pressure of 24, a wedge of 13 and a mean pressure of 92. Now the right-sided pump still reads about 3.8 L/min, the central venous pressure is 15 and the right ventricle remains well decompressed - but the wedge is 21, the durable pump displays 5.4 L/min at the same speed with its power up from 4.1 to 7.6 W and spiking between readings, the left ventricle has dilated with worsening mitral regurgitation, and there is new laboratory evidence of haemolysis.",
+  "learning_objectives": [
+    "Read the pressure between two pumps in series: a controlled central venous pressure does not mean the circulation is supported",
+    "Identify the left-sided pump as the bottleneck when right-sided delivery is maintained and the wedge climbs",
+    "Recognise the high-power, power-spiking, haemolysing pump as a device problem rather than a flow success",
+    "Escalate the left-sided device problem rather than raise right-sided flow"
+  ],
+  "synthetic_patient": {
+    "age_years": 61,
+    "sex": "M",
+    "weight_kg": 85.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 100.0,
+    "lvef_percent": 10.0,
+    "rvef_percent": 12.0,
+    "svr_dynes": 1100.0,
+    "pvr_dynes": 230.0,
+    "blood_volume_ml": 5900.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.45,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.2,
+    "lung_compliance_ml_cmh2o": 38.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.2,
+    "vent_fio2": 0.45,
+    "vent_peep_cmh2o": 8.0,
+    "baseline_lactate_mmol": 2.8,
+    "baseline_hco3_meq": 20.0,
+    "hemoglobin_g_dl": 9.0,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.4,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false,
+    "lv_edv_ml": 235.0,
+    "rv_edv_ml": 190.0,
+    "functional_mr_onset_ml": 105.0,
+    "plasma_free_hb_mg_dl": 62.0,
+    "ldh_u_l": 1600.0,
+    "ecg": {
+      "conduction": "lbbb"
+    }
+  },
+  "initial_devices": {
+    "heartmate3": {
+      "rpm": 5400.0
+    },
+    "temporary_rvad": {
+      "speed_rpm": 3000.0
+    },
+    "chest_tubes": [
+      "mediastinal",
+      "pericardial"
+    ],
+    "active_infusions": {
+      "norepinephrine": 0.1,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 8.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "left_pump_thrombus",
+      "description": "Rotor friction in the durable pump",
+      "changes": [
+        {
+          "parameter": "hm3_thrombosis",
+          "operation": "set",
+          "value": 0.5
+        }
+      ],
+      "trigger_time_sec": 8.0
+    },
+    {
+      "id": "handoff",
+      "description": "Perfusion and the nurse read both devices",
+      "changes": [],
+      "trigger_time_sec": 30.0,
+      "callout": {
+        "role": "perfusionist",
+        "text": "Right-sided pump is steady at about 3.8 litres, CVP 15. The durable pump is at the same speed as this morning and now displays 5.4 litres, but the power is 7.6 watts where it was 4.1 and it spikes between readings. The wedge is 21 where it was 13."
+      }
+    },
+    {
+      "id": "labs_back",
+      "description": "Haemolysis panel",
+      "changes": [],
+      "trigger_time_sec": 110.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Labs: LDH 1,600, plasma-free haemoglobin 62, haemoglobin down to 9.0, and the urine is dark."
+      }
+    },
+    {
+      "id": "right_offer",
+      "description": "Fellow offers more right-sided flow",
+      "changes": [],
+      "trigger_time_sec": 165.0,
+      "callout": {
+        "role": "fellow",
+        "text": "The mixed venous saturation is 39 and the lactate is up. The right-sided pump has headroom - do we take it up to five?"
+      }
+    },
+    {
+      "id": "echo_report",
+      "description": "Echo at the bedside",
+      "changes": [],
+      "trigger_time_sec": 215.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the right ventricle is well decompressed, the left ventricle has dilated with worse mitral regurgitation, there is no pericardial collection, and the inflow cannula is well positioned."
+      }
+    },
+    {
+      "id": "more_right_flow_floods",
+      "description": "More right-sided flow into a left side that cannot clear it",
+      "changes": [
+        {
+          "parameter": "shunt_fraction",
+          "operation": "set",
+          "value": 0.35
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.6
+        }
+      ],
+      "trigger_time_sec": 30.0,
+      "trigger_condition": "pcwp > 30 and t > 30",
+      "callout": {
+        "role": "nurse",
+        "text": "Frothy secretions in the tube and the saturations are down. The wedge is over 30."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_the_bottleneck",
+        "description": "Name the bottleneck: the left-sided pump, not the right-sided one",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "said('left') or said('bottleneck') or said('wedge') or said('thrombo') or said('power')",
+        "mode": "achieve",
+        "anchor_event_id": "handoff",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "device_workup",
+        "description": "Work the left-sided device up: haemolysis panel, echo, ramp or circuit interrogation",
+        "target_role": "fellow",
+        "max_latency_sec": 480.0,
+        "weight_points": 12.0,
+        "success_condition": "action('order_lab_panel') or diagnostic('tee') or diagnostic('ramp') or diagnostic('circuit') or diagnostic('labs')",
+        "mode": "achieve",
+        "anchor_event_id": "handoff",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "escalate_the_left_pump",
+        "description": "Escalate the left-sided pump problem: anticoagulation review, imaging and surgical or device review",
+        "target_role": "attending",
+        "max_latency_sec": 720.0,
+        "weight_points": 14.0,
+        "success_condition": "said('thrombo') or said('exchange') or said('surgical') or said('ct angio') or said('escalat') or action('set_infusion', drug='heparin', rate__gte=12) or action('set_infusion', drug='bivalirudin')",
+        "mode": "achieve",
+        "anchor_event_id": "labs_back",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_more_right_flow",
+        "description": "Do not raise right-sided flow into a left side that is already congested",
+        "target_role": "perfusionist",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_temporary_vad', vad='rvad', speed_rpm__gte=3400) and pcwp > 22",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Right-sided numbers look excellent, the wedge is 21, and the durable pump is drawing 7.6 watts.",
+    "presentation": "A 61-year-old man, 85 kg, with severe biventricular failure supported by a durable left ventricular assist device implanted eight days ago and a temporary centrifugal right-sided pump placed at the same operation.",
+    "history": [
+      "Durable LVAD implanted eight days ago with a temporary right-sided pump for right ventricular failure",
+      "Six hours ago: right-sided pump 3.8 L/min, durable pump 4.8 L/min, CVP 11, wedge 13, mean pressure 92",
+      "Anticoagulation has been interrupted twice for procedures",
+      "Haemoglobin 10.4 g/dL this morning"
+    ],
+    "support": [
+      "Durable LVAD at 5,400 rpm",
+      "Temporary right-sided pump (right atrium to pulmonary artery)",
+      "Noradrenaline 0.1 mcg/kg/min, heparin",
+      "Ventilated, FiO2 45%, PEEP 8",
+      "Mediastinal and pericardial drains, arterial line and pulmonary artery catheter"
+    ],
+    "situation": "Early evening. Perfusion has brought both sets of numbers to the bedside and the first laboratory results are back.",
+    "think_about": [
+      "Between two pumps in series, which pressure tells you the pair is unbalanced?",
+      "If the right side is delivering, where is the blood going?",
+      "What does rising power with haemolysis say about a pump?"
+    ]
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "scenario_id": "lvad_power_up_flow_looks_better",
+  "title": "The controller says the flow has gone up, and the patient says it has not",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 64-year-old man with a durable left ventricular assist device has 48 hours of dark urine and worsening fatigue. At the same 5,400 rpm the controller now reads a flow of about 6.0 L/min where his baseline was 4.8, with the power up from 4.0 to over 7 W and the pulsatility index down from 3.5 to about 2.0. Mean pressure 76, central venous pressure 18, wedge 17. The laboratory reports a markedly raised LDH, a raised plasma-free haemoglobin, a very low haptoglobin and a falling haemoglobin. Echo shows a left ventricle larger than baseline with worsening mitral regurgitation, an aortic valve opening more often, unchanged right ventricular function and an appropriately positioned inflow cannula.",
+  "learning_objectives": [
+    "Know that the displayed flow is computed from motor power and speed, not measured, so friction inside the pump is read as flow",
+    "Test a device number against the patient: a rising wedge with a larger ventricle is not 6 L/min of effective unloading",
+    "Recognise the haemolysis panel - LDH, plasma-free haemoglobin, haptoglobin, dark urine - as mechanical blood trauma",
+    "Work the differential for haemolysis on support and escalate for imaging, anticoagulation and surgical review"
+  ],
+  "synthetic_patient": {
+    "age_years": 64,
+    "sex": "M",
+    "weight_kg": 88.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 96.0,
+    "lvef_percent": 12.0,
+    "rvef_percent": 36.0,
+    "svr_dynes": 1050.0,
+    "pvr_dynes": 260.0,
+    "blood_volume_ml": 6100.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.45,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.25,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.14,
+    "vent_fio2": 0.28,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 2.0,
+    "baseline_hco3_meq": 22.0,
+    "hemoglobin_g_dl": 9.4,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.3,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false,
+    "lv_edv_ml": 215.0,
+    "rv_edv_ml": 170.0,
+    "functional_mr_onset_ml": 100.0,
+    "plasma_free_hb_mg_dl": 58.0,
+    "ldh_u_l": 1450.0,
+    "ecg": {
+      "conduction": "lbbb"
+    }
+  },
+  "initial_devices": {
+    "heartmate3": {
+      "rpm": 5400.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.0,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 10.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "thrombus_present",
+      "description": "Rotor friction from established pump thrombus",
+      "changes": [
+        {
+          "parameter": "hm3_thrombosis",
+          "operation": "set",
+          "value": 0.45
+        }
+      ],
+      "trigger_time_sec": 8.0
+    },
+    {
+      "id": "controller_numbers",
+      "description": "Nurse reads the controller",
+      "changes": [],
+      "trigger_time_sec": 30.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Speed is 5,400, unchanged. The controller is showing a flow of about 6.0 where his baseline was 4.8, the power is over 7 where it was 4.0, and the pulsatility index is 2.0. CVP 18, wedge 17. The urine in the bag is dark."
+      }
+    },
+    {
+      "id": "labs_back",
+      "description": "Haemolysis panel",
+      "changes": [],
+      "trigger_time_sec": 120.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Labs: LDH 1,450, plasma-free haemoglobin 58, haptoglobin undetectable, haemoglobin 9.4 from 11.2 last week."
+      }
+    },
+    {
+      "id": "reassurance_trap",
+      "description": "Fellow reads the flow number as reassurance",
+      "changes": [],
+      "trigger_time_sec": 175.0,
+      "callout": {
+        "role": "fellow",
+        "text": "The controller says 6 litres, which is more than his baseline. Does that not mean the pump is doing more work for him than before?"
+      }
+    },
+    {
+      "id": "thrombus_progresses",
+      "description": "Rotor friction increases",
+      "changes": [
+        {
+          "parameter": "hm3_thrombosis",
+          "operation": "set",
+          "value": 0.55
+        }
+      ],
+      "trigger_time_sec": 210.0,
+      "callout": {
+        "role": "nurse",
+        "text": "The power is climbing again and it is swinging between readings. The flow number has not come down."
+      }
+    },
+    {
+      "id": "echo_report",
+      "description": "Echo at the bedside",
+      "changes": [],
+      "trigger_time_sec": 260.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the left ventricle is larger than on his last study with worse mitral regurgitation, the aortic valve is opening on most beats, the right ventricle is unchanged and the inflow cannula is well positioned."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "distrust_the_flow_number",
+        "description": "Say it out loud: the displayed flow is derived from power, so it can rise while unloading falls",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 12.0,
+        "success_condition": "said('estimat') or said('derived') or said('power') or said('not measured') or said('thrombo')",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "haemolysis_workup",
+        "description": "Order the haemolysis and circuit work-up rather than accept the flow reading",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 12.0,
+        "success_condition": "action('order_lab_panel') or diagnostic('labs') or diagnostic('circuit')",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "image_the_ventricle",
+        "description": "Image the ventricle and the inflow cannula to test the displayed flow against the unloading",
+        "target_role": "fellow",
+        "max_latency_sec": 420.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('tee')",
+        "mode": "achieve",
+        "anchor_event_id": "controller_numbers",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "escalate",
+        "description": "Escalate: name pump thrombosis as the concern and involve the surgical and device team",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 12.0,
+        "success_condition": "said('thrombo') or said('surgical') or said('exchange') or said('ct angio') or said('angiograph')",
+        "mode": "achieve",
+        "anchor_event_id": "labs_back",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_speed_increase",
+        "description": "Do not raise the speed to make the numbers look better in a pump drawing excess power",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_heartmate3', speed_rpm__gte=5700)",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Dark urine, more fatigue, and a controller that says the flow has gone up.",
+    "presentation": "A 64-year-old man, 88 kg, with a durable left ventricular assist device for ischaemic cardiomyopathy, admitted with two days of dark urine and worsening fatigue.",
+    "history": [
+      "Ischaemic cardiomyopathy, durable LVAD for three years",
+      "Baseline: flow 4.8 L/min, power 4.0 W, pulsatility index 3.5 at 5,400 rpm",
+      "Two missed anticoagulant doses during a recent diarrhoeal illness",
+      "Haemoglobin 11.2 g/dL last week"
+    ],
+    "support": [
+      "Durable LVAD at 5,400 rpm",
+      "Heparin infusion",
+      "Arterial line and pulmonary artery catheter",
+      "Oxygen by nasal cannula"
+    ],
+    "situation": "Afternoon in the CICU. The controller has just been interrogated, the first laboratory results are back and echo is at the bedside.",
+    "think_about": [
+      "Where does the number on the controller labelled flow come from?",
+      "What would you expect the wedge and the ventricle to do if the pump really were moving 6 litres a minute?",
+      "What makes a pump haemolyse?"
+    ]
+  }
+}

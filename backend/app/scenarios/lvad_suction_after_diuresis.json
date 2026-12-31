@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "scenario_id": "lvad_suction_after_diuresis",
+  "title": "Suction alarms after a hard diuresis: the same console picture, a central venous pressure of 2",
+  "difficulty": "junior_fellow",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "A 60-year-old man with a durable left ventricular assist device has recurrent low-flow alarms after two days of aggressive diuresis for leg oedema. The speed is 5,800 rpm, the flow reading swings around 4.5 L/min with repeated suction alarms, power is 4.5 W and the pulsatility index has fallen to about 1.2. Mean pressure 80, central venous pressure 2, wedge 2. Echo shows a very small left ventricle with the septum shifted towards it, a right ventricle that is not dilated, no significant tricuspid regurgitation, and an inflow cannula that intermittently contacts the ventricular wall. Frequent ventricular ectopy accompanies the low-flow episodes.",
+  "learning_objectives": [
+    "Recognise inflow suction: a swinging flow, a falling pulsatility index and ectopy with a very small ventricle",
+    "Use the central venous pressure to separate true preload depletion from a congested, failing right ventricle",
+    "Reduce pump demand to what the ventricle can supply and restore preload, rather than raise the speed",
+    "Link ventricular ectopy during low-flow episodes to mechanical contact with the inflow cannula"
+  ],
+  "synthetic_patient": {
+    "age_years": 60,
+    "sex": "M",
+    "weight_kg": 80.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 98.0,
+    "lvef_percent": 16.0,
+    "rvef_percent": 40.0,
+    "svr_dynes": 1250.0,
+    "pvr_dynes": 150.0,
+    "blood_volume_ml": 4550.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "functional_mr": 0.0,
+    "structural_mr": 0.0,
+    "vsd_severity": 0.0,
+    "aortic_regurgitation": 0.0,
+    "lvot_obstruction": 0.0,
+    "catecholamine_resistance": 0.0,
+    "lv_diastolic_stiffness": 1.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "recruitable_shunt_fraction": 0.5,
+    "shunt_fraction": 0.1,
+    "vent_fio2": 0.21,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 2.0,
+    "baseline_hco3_meq": 22.0,
+    "hemoglobin_g_dl": 12.6,
+    "platelets_k_ul": 220.0,
+    "metabolic_rate_percent": 100.0,
+    "renal_injury": 0.35,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "aortic_stenosis": false,
+    "lv_edv_ml": 75.0,
+    "rv_edv_ml": 120.0,
+    "ecg": {
+      "conduction": "lbbb"
+    }
+  },
+  "initial_devices": {
+    "heartmate3": {
+      "rpm": 5800.0
+    },
+    "chest_tubes": [],
+    "active_infusions": {
+      "norepinephrine": 0.0,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 10.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    }
+  },
+  "events": [
+    {
+      "id": "alarm_report",
+      "description": "Nurse reports the alarms and the pressures",
+      "changes": [],
+      "trigger_time_sec": 30.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Suction alarms every couple of minutes. The flow reading swings around 4.5, the pulsatility index is down to 1.2, power 4.5. Mean pressure 80, CVP 2, wedge 2. He has run about four litres negative over two days and he is getting runs of ectopy with the alarms."
+      }
+    },
+    {
+      "id": "speed_offer",
+      "description": "Resident offers more speed for the low-flow alarm",
+      "changes": [],
+      "trigger_time_sec": 95.0,
+      "callout": {
+        "role": "resident",
+        "text": "The console is alarming and the pulsatility index is 1.2. Do we turn the speed up to steady the flow?"
+      }
+    },
+    {
+      "id": "echo_report",
+      "description": "Echo at the bedside",
+      "changes": [],
+      "trigger_time_sec": 155.0,
+      "callout": {
+        "role": "attending",
+        "text": "Echo: the left ventricle is very small with the septum shifted towards it, the right ventricle is not dilated and there is no significant tricuspid regurgitation. The inflow cannula touches the ventricular wall intermittently."
+      }
+    },
+    {
+      "id": "speed_up_worse",
+      "description": "More speed into an empty ventricle",
+      "changes": [
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 55.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.4
+        }
+      ],
+      "trigger_condition": "hm3_speed > 5950",
+      "callout": {
+        "role": "nurse",
+        "text": "The alarms are more frequent since the speed went up and the ectopy is worse."
+      }
+    },
+    {
+      "id": "preload_restored",
+      "description": "Preload restored and demand reduced",
+      "changes": [
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 105.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.4
+        }
+      ],
+      "trigger_time_sec": 45.0,
+      "trigger_condition": "hm3_speed < 5600 or cvp > 8",
+      "callout": {
+        "role": "nurse",
+        "text": "The alarms have stopped, the flow reading is steady and the ectopy has settled. CVP is 9 and the wedge is 10."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_suction",
+        "description": "Name it: inflow suction from an underfilled ventricle, with a low central venous pressure",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "said('suction') or said('hypovol') or said('underfill') or said('under-fill') or said('empty') or said('preload')",
+        "mode": "achieve",
+        "anchor_event_id": "alarm_report",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "stop_the_diuretic",
+        "description": "Stop the diuresis that produced the depletion",
+        "target_role": "nurse",
+        "max_latency_sec": 420.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_infusion', drug='furosemide', rate__lte=0) or action('set_infusion', drug='furosemide', rate__lte=2)",
+        "mode": "achieve",
+        "anchor_event_id": "alarm_report",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "reduce_demand_or_fill",
+        "description": "Reduce pump demand or restore preload",
+        "target_role": "attending",
+        "max_latency_sec": 420.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_heartmate3', speed_rpm__lte=5600) or action('administer_bolus', ml__gte=250) or action('transfuse_blood_product')",
+        "mode": "achieve",
+        "anchor_event_id": "alarm_report",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "avoid_speed_increase",
+        "description": "Do not raise the speed to clear a suction alarm",
+        "target_role": "attending",
+        "max_latency_sec": 1500.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_heartmate3', speed_rpm__gte=5950)",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Recurrent suction alarms two days into a hard diuresis, with a central venous pressure of 2.",
+    "presentation": "A 60-year-old man, 80 kg, with a durable left ventricular assist device implanted two years ago, admitted a week ago with leg oedema and diuresed hard since.",
+    "history": [
+      "Durable LVAD for two years for non-ischaemic cardiomyopathy",
+      "Admitted with peripheral oedema; about four litres negative over two days on a diuretic infusion",
+      "Usual settings 5,800 rpm with a flow of 4.5 L/min and a pulsatility index of 4.5",
+      "No bleeding, no fever, anticoagulation in range"
+    ],
+    "support": [
+      "Durable LVAD at 5,800 rpm",
+      "Furosemide infusion running",
+      "Room air",
+      "Arterial line and pulmonary artery catheter"
+    ],
+    "situation": "Evening. The nurse has silenced three alarms in the last ten minutes and the echo machine has just arrived.",
+    "think_about": [
+      "Which chamber does this pump have to empty, and how full is it?",
+      "What does the central venous pressure add that the alarm does not?",
+      "Why does ectopy come with the alarms?"
+    ]
+  }
+}

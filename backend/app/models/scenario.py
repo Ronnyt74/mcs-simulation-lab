@@ -255,6 +255,7 @@ EventParameter = Literal[
     "impella_rp_p_level", "impella_rp_position", "impella_rp_inlet_proximity", "start_impella_rp_p_level",
     "iabp_helium_leak", "iabp_trigger_loss", "iabp_inflation_offset_ms", "iabp_deflation_offset_ms",
     "hm3_outflow_obstruction", "hm3_thrombosis", "hm3_driveline_disconnect",
+    "rvad_thrombosis", "temp_lvad_thrombosis",
     "hit_onset",
     "intra_abdominal_pressure_mmhg", "lactate_mmol", "renal_injury", "oxygenator_thrombosis_delta_p", "oxygenator_co2_failure", "sweep_delivery_loss",
     "heparin_units_kg_hr", "ecmo_rpm", "norepinephrine_mcg_kg_min", "vasopressin_units_min", "dobutamine_mcg_kg_min",
@@ -267,7 +268,8 @@ EventParameter = Literal[
     "lv_edv_ml", "rv_edv_ml",
 ]
 FLAG_PARAMETERS = {"start_iabp", "impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
-SEVERITY_PARAMETERS = {"renal_injury", "impella_thrombosis", "hm3_outflow_obstruction", "hm3_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
+SEVERITY_PARAMETERS = {"renal_injury", "impella_thrombosis", "hm3_outflow_obstruction", "hm3_thrombosis",
+                       "rvad_thrombosis", "temp_lvad_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
                        "aortic_regurgitation", "lvot_obstruction"}
 REMOVABLE_DEVICES = ("ecmo", "impella", "lv_vent", "rvad", "temp_lvad", "iabp", "impella_rp")
 STARTS_DEVICE = {"start_va_ecmo_rpm": "ecmo", "start_impella_p_level": "impella", "start_impella55_p_level": "impella", "start_rvad_rpm": "rvad", "start_lv_vent_open_pct": "lv_vent", "start_iabp": "iabp",

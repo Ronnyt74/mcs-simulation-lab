@@ -659,7 +659,9 @@ class ToolBridge:
         if frame.heartmate3 is not None:
             m = frame.heartmate3
             text = (
-                f"LVAD: {m.speed_set_rpm:.0f} RPM, flow {m.flow_lpm:.1f} L/min, PI {m.pulsatility_index:.1f}, power {m.power_w:.1f} watts, "
+                # The teammate reads the console, which displays the flow it computes from power and speed.
+                f"LVAD: {m.speed_set_rpm:.0f} RPM, flow {(m.estimated_flow_lpm if m.estimated_flow_lpm is not None else m.flow_lpm):.1f} L/min, "
+                f"PI {m.pulsatility_index:.1f}, power {m.power_w:.1f} watts, "
                 f"{m.suction_events} suction events, driveline {'connected' if m.driveline_connected else 'DISCONNECTED'}, on {m.power_source}"
                 + (f" at {m.battery_pct:.0f}%" if m.power_source == "batteries" else "") + "."
             )
