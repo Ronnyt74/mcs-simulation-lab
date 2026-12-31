@@ -232,9 +232,9 @@ class DecisionNode:
     weight: float = 1.5
     source: str = ""
     #: How a node that never opened is scored. Nodes that only open while the patient is still in
-    #: trouble ("still in shock two hours on") are "pass": a team whose earlier moves worked never
-    #: faces the decision, and must not be marked down for it.
-    not_reached_status: Literal["pass", "partial"] = "partial"
+    #: trouble ("still in shock two hours on") are "n/a": a team whose earlier moves worked never
+    #: faces the decision, so the node is left out of the score rather than passed for free.
+    not_reached_status: Literal["n/a", "partial"] = "n/a"
 
 
 @dataclass(frozen=True)
@@ -288,7 +288,7 @@ def evaluate_node(log: dict, node: DecisionNode) -> DecisionNodeResult:
             status="not_reached", taken=[], options=options, key_points=list(node.key_points), source=node.source,
             summary=("This decision point was not reached in this session; the answer key is below."
                      + (" The earlier management kept the patient out of this situation, so it is not counted against the team."
-                        if node.not_reached_status == "pass" else "")))
+                        if node.not_reached_status == "n/a" else "")))
     taken = _taken(log, node, t0)
     status = _status(taken)
     if taken:

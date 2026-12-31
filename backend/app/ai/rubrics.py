@@ -94,9 +94,29 @@ def _act_line(a: dict) -> str:
     return f"{a['t']} {_who(a)}: {cmd} ({', '.join(parts) or 'no params'})"
 
 
+NOT_APPLICABLE_NOTE = "Not scored: the state this item judges never arose in this drill."
+NO_WORK_NOTE = "Not scored: nothing was changed on the patient or the devices in this drill, so restraint earns no credit."
+
+
+def _human_actions(log: dict) -> list[dict]:
+    return [a for a in log.get("actions", []) if (a.get("actor") or {}).get("kind") != "system"]
+
+
+def _engaged(log: dict) -> bool:
+    """True when a human actually worked the case: changed something, or looked at something."""
+    if _human_actions(log):
+        return True
+    return any((d.get("actor") or {}).get("kind") != "system" for d in log.get("diagnostics", []))
+
+
+def _restraint(log: dict, lines: list[str]) -> Result:
+    """Credit for not making a harmful move, but only for a team that worked the case."""
+    return ("pass", list(lines)) if _engaged(log) else ("n/a", [*lines, NO_WORK_NOTE])
+
+
 def _timed(metric: dict, onset_label: str, ok_s: float, late_s: float, log: dict, pred: Callable[[dict], bool]) -> Result:
     if not metric["applicable"]:
-        return "pass", [f"{onset_label} never occurred."]
+        return "n/a", [f"{onset_label} never occurred.", NOT_APPLICABLE_NOTE]
     ev = [f"{fmt_t(metric['onset_s'])} {onset_label}."]
     if metric["seconds"] is None:
         return "missed", ev + ["No corrective action before the drill ended."]
@@ -111,7 +131,7 @@ def _resolved(keys: tuple[str, ...], label: str) -> Callable[[dict, dict], Resul
     def ev(log: dict, m: dict) -> Result:
         eps = [b for b in log["breaches"] if b["key"] in keys]
         if not eps:
-            return "pass", [f"{label} did not occur."]
+            return "n/a", [f"{label} did not occur.", NOT_APPLICABLE_NOTE]
         lines = [f"{b['onset']} {b['label']} began" + (f", resolved {b['resolved']}" if b["resolved"] else ", still active at the end") + "." for b in eps]
         if all(b["resolved_s"] is not None for b in eps):
             return "pass", lines
@@ -123,7 +143,7 @@ def _diagnostic_within(types: tuple[str, ...], keys: tuple[str, ...], ok_s: floa
     def ev(log: dict, m: dict) -> Result:
         b = _breach(log, *keys)
         if b is None:
-            return "pass", [f"{label}: trigger state never occurred."]
+            return "n/a", [f"{label}: trigger state never occurred.", NOT_APPLICABLE_NOTE]
         d = next((x for x in log["diagnostics"] if x["type"] in types and x["t_s"] >= b["onset_s"] - 0.01), None)
         ev_ = [f"{b['onset']} {b['label']}."]
         if d is None:
@@ -139,8 +159,10 @@ def _no_fluid_during(keys: tuple[str, ...]) -> Callable[[dict, dict], Result]:
         eps = [b for b in log["breaches"] if b["key"] in keys]
         boluses = [a for a in log["actions"] if a["command_type"] in ("administer_bolus",)
                    and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+        if not eps:
+            return "n/a", ["The LV never distended in this drill.", NOT_APPLICABLE_NOTE]
         if not boluses:
-            return "pass", ["No fluid bolus given while the LV was distended."]
+            return _restraint(log, ["No fluid bolus given while the LV was distended."])
         return "missed", [_act_line(a) + " while the LV was distended." for a in boluses]
     return ev
 
@@ -148,7 +170,7 @@ def _no_fluid_during(keys: tuple[str, ...]) -> Callable[[dict, dict], Result]:
 def _closed_loop(log: dict, m: dict) -> Result:
     c = m["closed_loop_compliance"]
     if not c["verbal_orders"]:
-        return "partial", ["No verbal orders recorded: the team did not use the closed-loop channel."]
+        return "n/a", ["No verbal orders recorded: the team did not use the closed-loop channel.", NOT_APPLICABLE_NOTE]
     ev = [f"{c['explicit_orders']}/{c['verbal_orders']} verbal orders named the drug/parameter and a target ({round(c['rate'] * 100)}%)."]
     ev += [f"Non-explicit: \"{t}\"" for t in c["non_explicit_examples"][:3]]
     return ("pass" if c["rate"] >= 0.8 else "partial" if c["rate"] >= 0.5 else "missed"), ev
@@ -157,8 +179,10 @@ def _closed_loop(log: dict, m: dict) -> Result:
 def _no_ignored_alarms(log: dict, m: dict) -> Result:
     calls = [c for c in log["communications"] if c["kind"] == "callout"]
     if not calls:
-        return "pass", ["No critical alarm went 20 s without a response."]
+        return _restraint(log, ["No critical alarm went 20 s without a response."])
     ev = [f"{c['t']} {c['actor']['name']} had to escalate: \"{c['text']}\"" for c in calls[:4]]
+    if not _engaged(log):
+        return "missed", ev + ["The alarm was never addressed: nothing was changed in this drill."]
     return ("partial" if len(calls) == 1 else "missed"), ev
 
 
@@ -266,8 +290,10 @@ def _no_p_up_in_suction(log: dict) -> Result:
     bad = [a for a in log["actions"] if a["command_type"] == "set_impella"
            and (a["delta"].get("p_level", {}).get("to") or 0) > (a["delta"].get("p_level", {}).get("from") or 99)
            and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
+    if not eps:
+        return "n/a", ["No suction episode occurred in this drill.", NOT_APPLICABLE_NOTE]
     if not bad:
-        return "pass", ["P-level never increased during suction."]
+        return _restraint(log, ["P-level never increased during suction."])
     return "missed", [_act_line(a) + " during suction." for a in bad]
 
 
@@ -275,7 +301,7 @@ def _helium(log: dict) -> Result:
     """The console stops pumping by itself on gas loss; the team must remove the balloon."""
     b = _breach(log, "iabp_helium_leak")
     if b is None:
-        return "pass", ["No helium leak occurred."]
+        return "n/a", ["No helium leak occurred.", NOT_APPLICABLE_NOTE]
     after = [a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01]
     removal = next((a for a in after if a["command_type"] == "remove_device" and a["command"].get("device") == "iabp"), None)
     standby = next((a for a in after if a["command_type"] == "set_iabp" and a["command"].get("pumping") is False), None)
@@ -290,7 +316,7 @@ def _helium(log: dict) -> Result:
 def _ratio_check(log: dict, m: dict) -> Result:
     b = _breach(log, "iabp_timing_error")
     if b is None:
-        return "pass", ["No timing error occurred."]
+        return "n/a", ["No timing error occurred.", NOT_APPLICABLE_NOTE]
     a = next((a for a in log["actions"] if a["command_type"] == "set_iabp" and a["command"].get("ratio") == 2 and a["t_s"] >= b["onset_s"] - 0.01), None)
     if a is None:
         return "missed", [f"{b['onset']} timing error; never switched to 1:2 to compare assisted and unassisted beats."]
@@ -301,7 +327,7 @@ def _ratio_check(log: dict, m: dict) -> Result:
 def _timing_fixed(log: dict, m: dict) -> Result:
     t = m["time_to_iabp_timing_correction"]
     if not t["applicable"]:
-        return "pass", ["No timing error occurred."]
+        return "n/a", ["No timing error occurred.", NOT_APPLICABLE_NOTE]
     b = _breach(log, "iabp_timing_error")
     ev = [f"{fmt_t(t['onset_s'])} inflation/deflation off the landmarks (worst offset {b['worst'] if b else '?'} ms)."]
     fixes = [_act_line(a) for a in log["actions"] if a["command_type"] == "set_iabp" and
@@ -315,7 +341,7 @@ def _timing_fixed(log: dict, m: dict) -> Result:
 def _escalate_after_leak(log: dict, m: dict) -> Result:
     b = _breach(log, "iabp_helium_leak")
     if b is None:
-        return "pass", ["No helium leak occurred."]
+        return "n/a", ["No helium leak occurred.", NOT_APPLICABLE_NOTE]
 
     def esc(a: dict) -> bool:
         if a["command_type"] in ("insert_impella", "insert_iabp"):
@@ -338,7 +364,7 @@ def _escalate_after_leak(log: dict, m: dict) -> Result:
 def _ramp_done(log: dict, m: dict) -> Result:
     b = _breach(log, "hm3_low_flow", "hm3_suction")
     if b is None:
-        return "pass", ["Low-flow state never occurred."]
+        return "n/a", ["Low-flow state never occurred.", NOT_APPLICABLE_NOTE]
     r = next((d for d in log["diagnostics"] if d["type"] == "ramp" and d["t_s"] >= b["onset_s"] - 0.01), None)
     if r is None:
         return "missed", [f"{b['onset']} {b['label']}; no speed ramp study."]
@@ -352,14 +378,14 @@ def _no_speed_up(log: dict, m: dict) -> Result:
            and (a["delta"].get("speed_rpm", {}).get("to") or 0) > (a["delta"].get("speed_rpm", {}).get("from") or 1e9)
            and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
     if not bad:
-        return "pass", ["Pump speed never raised while preload-limited."]
+        return _restraint(log, ["Pump speed never raised while preload-limited."])
     return "missed", [_act_line(a) + " while the pump was preload-limited." for a in bad]
 
 
 def _rv_support(log: dict, m: dict) -> Result:
     b = _breach(log, "hm3_low_flow", "hm3_suction", "map_low")
     if b is None:
-        return "pass", ["No low-output state occurred."]
+        return "n/a", ["No low-output state occurred.", NOT_APPLICABLE_NOTE]
     after = [a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and (a.get("actor") or {}).get("kind") != "system"]
     ino = next((a for a in after if a["command_type"] == "set_infusion" and a["command"].get("drug") in ("dobutamine", "epinephrine")
                 and ((a["delta"].get("rate") or {}).get("to") or 0) > ((a["delta"].get("rate") or {}).get("from") or 0)), None)
@@ -393,7 +419,7 @@ HM3_PRESET = [
 def _rp_escalated(log: dict, m: dict) -> Result:
     b = _breach(log, "map_low", "do2_critical")
     if b is None:
-        return "pass", ["No low-output state occurred."]
+        return "n/a", ["No low-output state occurred.", NOT_APPLICABLE_NOTE]
     def up(a: dict) -> bool:
         if a["command_type"] == "set_impella" and a["command"].get("device") == "impella_rp":
             d = a["delta"].get("p_level") or {}
@@ -410,7 +436,7 @@ def _rp_escalated(log: dict, m: dict) -> Result:
 def _rp_repositioned(log: dict, m: dict) -> Result:
     b = _breach(log, "impella_rp_malposition")
     if b is None:
-        return "pass", ["Right-sided microaxial pump never migrated."]
+        return "n/a", ["Right-sided microaxial pump never migrated.", NOT_APPLICABLE_NOTE]
     fix = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "set_impella"
                 and a["command"].get("device") == "impella_rp" and a["command"].get("position") == "correct"), None)
     if fix is None:
@@ -425,14 +451,14 @@ def _no_tvad_speed_up(log: dict, m: dict) -> Result:
            and (a["delta"].get("speed_rpm", {}).get("to") or 0) > (a["delta"].get("speed_rpm", {}).get("from") or 1e9)
            and any(b["onset_s"] <= a["t_s"] <= (b["resolved_s"] or 1e9) for b in eps)]
     if not bad:
-        return "pass", ["Pump speed never raised during inflow chatter."]
+        return _restraint(log, ["Pump speed never raised during inflow chatter."])
     return "missed", [_act_line(a) + " during inflow chatter." for a in bad]
 
 
 def _tvad_volume(log: dict, m: dict) -> Result:
     b = _breach(log, "tvad_suction")
     if b is None:
-        return "pass", ["No inflow chatter occurred."]
+        return "n/a", ["No inflow chatter occurred.", NOT_APPLICABLE_NOTE]
     act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and (a.get("actor") or {}).get("kind") != "system"
                 and (a["command_type"] in ("transfuse_blood_product", "administer_bolus") or
                      (a["command_type"] == "set_temporary_vad" and (a["delta"].get("speed_rpm", {}).get("to") or 1e9) < (a["delta"].get("speed_rpm", {}).get("from") or 0)))), None)
@@ -445,7 +471,7 @@ def _tvad_volume(log: dict, m: dict) -> Result:
 def _tamponade_relieved(log: dict, m: dict) -> Result:
     b = _breach(log, "tamponade")
     if b is None:
-        return "pass", ["No tamponade occurred."]
+        return "n/a", ["No tamponade occurred.", NOT_APPLICABLE_NOTE]
     act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "relieve_tamponade"), None)
     if act is None:
         return "missed", [f"{b['onset']} tamponade; re-exploration never called."]
@@ -456,7 +482,7 @@ def _tamponade_relieved(log: dict, m: dict) -> Result:
 def _la_fa_fixed(log: dict, m: dict) -> Result:
     b = _breach(log, "la_fa_malposition")
     if b is None:
-        return "pass", ["The transseptal cannula never migrated."]
+        return "n/a", ["The transseptal cannula never migrated.", NOT_APPLICABLE_NOTE]
     acts = [a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "set_temporary_vad"]
     down = next((a for a in acts if (a["delta"].get("speed_rpm", {}).get("to") or 1e9) < (a["delta"].get("speed_rpm", {}).get("from") or 0)), None)
     fix = next((a for a in acts if a["command"].get("reposition")), None)
@@ -473,7 +499,7 @@ def _la_fa_fixed(log: dict, m: dict) -> Result:
 def _la_fa_dpc(log: dict, m: dict) -> Result:
     b = _breach(log, "limb_ischemia")
     if b is None:
-        return "pass", ["Cannulated-leg NIRS stayed above 45%."]
+        return "n/a", ["Cannulated-leg NIRS stayed above 45%.", NOT_APPLICABLE_NOTE]
     act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 60 and a["command_type"] == "set_temporary_vad"
                 and a["command"].get("distal_perfusion")), None)
     if act is None:
@@ -485,7 +511,7 @@ def _la_fa_dpc(log: dict, m: dict) -> Result:
 def _la_fa_infusate_fixed(log: dict, m: dict) -> Result:
     b = _breach(log, "la_fa_infusate")
     if b is None:
-        return "pass", ["No infusate alarm."]
+        return "n/a", ["No infusate alarm.", NOT_APPLICABLE_NOTE]
     act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and a["command_type"] == "set_temporary_vad"
                 and a["command"].get("infusate_action")), None)
     if act is None:
@@ -524,7 +550,7 @@ def _is_vent_restore(a: dict) -> bool:
 def _vent_restored(log: dict, m: dict) -> Result:
     b = _breach(log, "lv_vent_low_flow")
     if b is None:
-        return "pass", ["Vent flow never fell."]
+        return "n/a", ["Vent flow never fell.", NOT_APPLICABLE_NOTE]
     act = next((a for a in log["actions"] if a["t_s"] >= b["onset_s"] - 0.01 and _is_vent_restore(a)
                 and (a.get("actor") or {}).get("kind") != "system"), None)
     if act is None:
@@ -536,7 +562,7 @@ def _vent_restored(log: dict, m: dict) -> Result:
 def _vent_suction_fixed(log: dict, m: dict) -> Result:
     b = _breach(log, "lv_vent_suction")
     if b is None:
-        return "pass", ["No vent suction occurred."]
+        return "n/a", ["No vent suction occurred.", NOT_APPLICABLE_NOTE]
     def fix(a: dict) -> bool:
         if a["command_type"] == "set_lv_vent":
             d = a["delta"].get("open_pct") or {}
@@ -553,7 +579,7 @@ def _vent_suction_fixed(log: dict, m: dict) -> Result:
 def _no_circuit_air(log: dict, m: dict) -> Result:
     b = _breach(log, "circuit_air")
     if b is None:
-        return "pass", ["No air reached the circuit."]
+        return "n/a", ["No air reached the circuit.", NOT_APPLICABLE_NOTE]
     return "missed", [f"{b['onset']} air entrained into the circuit (pump air-locked)" + (f", de-aired {b['resolved']}." if b["resolved"] else ", never de-aired.")]
 
 
@@ -663,7 +689,7 @@ def _occult_hypoxia(log: dict, m: dict) -> Result:
                        and trends[i - 60].get("lactate") is not None and r["lactate"] - trends[i - 60]["lactate"] >= 0.5
                        and (r.get("map") or 0) >= 65), None)
         if rising is None:
-            return "pass", ["O2 delivery stayed adequate and lactate did not rise."]
+            return "n/a", ["O2 delivery stayed adequate and lactate did not rise.", NOT_APPLICABLE_NOTE]
         onset, why = rising["t_s"], f"{fmt_t(rising['t_s'])} lactate rising ({rising['lactate']:.1f} mmol/L) with MAP {rising['map']:.0f}"
     row = next((r for r in trends if r["t_s"] >= onset), None)
     occult = row is not None and (row.get("map") or 0) >= 65
@@ -685,7 +711,7 @@ def _hemolysis_caught(log: dict, m: dict) -> Result:
     suction = _breach(log, "impella_suction", "hm3_suction")
     hem = _breach(log, "hemolysis")
     if hem is None and (suction is None or suction["resolved_s"] is not None and suction["resolved_s"] - suction["onset_s"] < 60):
-        return "pass", ["No sustained suction or haemolysis."]
+        return "n/a", ["No sustained suction or haemolysis.", NOT_APPLICABLE_NOTE]
     start = suction["onset_s"] if suction else hem["onset_s"]  # type: ignore[index]
     ev = []
     if suction:
@@ -694,7 +720,7 @@ def _hemolysis_caught(log: dict, m: dict) -> Result:
         ev.append(f"{hem['onset']} plasma-free Hb passed 40 mg/dL.")
     d = _labs_after(log, start, ("labs",), ("hemolysis_bmp",))
     if d is None:
-        return ("missed" if hem else "partial"), ev + ["No haemolysis panel (pfHb / LDH) sent."]
+        return "missed", ev + ["No haemolysis panel (pfHb / LDH) sent."]
     ev.append(f"{d['t']} haemolysis panel sent by {d['actor'].get('name', '?')}.")
     if hem is None or d["t_s"] <= hem["onset_s"] + 300:
         return "pass", ev
@@ -704,7 +730,7 @@ def _hemolysis_caught(log: dict, m: dict) -> Result:
 def _anemia_corrected(log: dict, m: dict) -> Result:
     a = _breach(log, "anemia")
     if a is None:
-        return "pass", ["No anaemia limiting O2 delivery."]
+        return "n/a", ["No anaemia limiting O2 delivery.", NOT_APPLICABLE_NOTE]
     low_do2 = _breach(log, "do2_critical")
     ev = [f"{a['onset']} Hb fell below 8 g/dL" + (" with critical O2 delivery." if low_do2 else ".")]
     tx = next((x for x in log["actions"] if x["t_s"] >= a["onset_s"] - 0.01 and (
@@ -765,7 +791,7 @@ def _shock_profiled(log: dict, m: dict) -> Result:
     """Hypotension or critical O2 delivery: did the team measure the flow / resistance profile?"""
     b = _breach(log, "map_low", "do2_critical")
     if b is None:
-        return "pass", ["No shock episode."]
+        return "n/a", ["No shock episode.", NOT_APPLICABLE_NOTE]
     rows = log.get("trends", [])
     row = next((r for r in rows if r["t_s"] >= b["onset_s"] and r.get("ci") is not None), None)
     ev = [f"{b['onset']} {b['label']}."]
@@ -842,6 +868,8 @@ def _crrt_fluid_removed(log: dict, m: dict) -> Result:
 
 def _crrt_uf_safe(log: dict, m: dict) -> Result:
     bad = [r for r in log.get("trends", []) if (r.get("crrt_net_uf") or 0) > 0 and (r.get("map") or 99) < 65]
+    if not any((r.get("crrt_net_uf") or 0) > 0 for r in log.get("trends", [])):
+        return "n/a", ["No net fluid was being removed in this drill.", NOT_APPLICABLE_NOTE]
     if not bad:
         return "pass", ["MAP stayed at or above 65 mmHg while fluid was being removed."]
     ev = [f"{fmt_t(bad[0]['t_s'])} MAP {bad[0]['map']:.0f} with net UF {bad[0]['crrt_net_uf']:.0f} mL/h still running."]
@@ -852,7 +880,7 @@ def _crrt_filter_saved(log: dict, m: dict) -> Result:
     b = _breach(log, "crrt_filter_clotting")
     lost = _breach(log, "crrt_clotted")
     if b is None and lost is None:
-        return "pass", ["Filter pressures stayed normal."]
+        return "n/a", ["Filter pressures stayed normal.", NOT_APPLICABLE_NOTE]
     start = (b or lost)["onset_s"]  # type: ignore[index]
     ev = [f"{(b or lost)['onset']} {(b or lost)['label']}."]  # type: ignore[index]
     act = next((x for x in log["actions"] if x["t_s"] >= start - 0.01 and x["command_type"] == "crrt_action"
@@ -878,7 +906,7 @@ CRRT_PRESET = [
 def _k_after_breach(log: dict, m: dict) -> Result:
     b = _breach(log, "hyperkalemia")
     if b is None:
-        return "pass", ["Potassium stayed at or below 6.0."]
+        return "n/a", ["Potassium stayed at or below 6.0.", NOT_APPLICABLE_NOTE]
     ev = [f"{b['onset']} potassium rose above 6.0 mmol/L."]
     d = _labs_after(log, b["onset_s"], ("abg", "labs"), None)
     if d is None:
@@ -912,7 +940,7 @@ def _first_brady(log: dict, after: float, before: float | None = None) -> dict |
 def _pace_block_treated(log: dict, m: dict) -> Result:
     b = _first_brady(log, 0.0, 200.0)
     if b is None:
-        return "pass", ["Heart rate never fell below 40."]
+        return "n/a", ["Heart rate never fell below 40.", NOT_APPLICABLE_NOTE]
     ev = [f"{b['onset']} complete heart block, rate {b['worst']:.0f}: atrial pacing no longer conducted."]
     act = next((x for x in _pacer_actions(log, b["onset_s"]) if x["command"].get("mode") in VENTRICULAR_PACING_MODES
                 or x["command"].get("action") == "emergency_pacing"), None)
@@ -936,7 +964,7 @@ def _pace_av_synchrony(log: dict, m: dict) -> Result:
 def _pace_capture_restored(log: dict, m: dict) -> Result:
     b = _breach(log, "pacer_noncapture")
     if b is None:
-        return "pass", ["Ventricular capture was never lost (output kept above the rising threshold)."]
+        return "n/a", ["Ventricular capture was never lost (output kept above the rising threshold).", NOT_APPLICABLE_NOTE]
     ev = [f"{b['onset']} loss of ventricular capture: spikes without QRS."]
     act = next((x for x in _pacer_actions(log, b["onset_s"]) if (x["command"].get("v_output_ma") or 0) > 0
                 or x["command"].get("action") == "emergency_pacing"), None)
@@ -957,7 +985,7 @@ def _pace_threshold_checked(log: dict, m: dict) -> Result:
 def _pace_oversensing_fixed(log: dict, m: dict) -> Result:
     b = _first_brady(log, 380.0)
     if b is None:
-        return "pass", ["No pacing pause from oversensing (sensitivity already set above the noise, or pacing asynchronously)."]
+        return "n/a", ["No pacing pause from oversensing (sensitivity already set above the noise, or pacing asynchronously).", NOT_APPLICABLE_NOTE]
     ev = [f"{b['onset']} pauses with no pacing spikes: oversensing inhibited the pacemaker."]
     act = next((x for x in _pacer_actions(log, b["onset_s"])
                 if x["command"].get("mode") in ("VOO", "DOO") or (x["command"].get("v_sensitivity_mv") or 0) > 2.5
@@ -1147,13 +1175,13 @@ def _authored_evaluator(a, defn):  # noqa: ANN001, ANN202
         if anchor_note is not None:
             ev = next((e for e in log.get("scenario_events", []) if e["note"].startswith(anchor_note)), None)
             if ev is None:
-                return "pass", [f"{fmt_t(log['duration_s'])} Not required: the triggering event ({anchor_note}) did not occur in this run."]
+                return "n/a", [f"{fmt_t(log['duration_s'])} The triggering event ({anchor_note}) did not occur in this run.", NOT_APPLICABLE_NOTE]
             start = ev["t_s"]
         hit = condition_timeline(a.success_condition, log, start)
         since = f" after {anchor_note}" if anchor_note else " from the start"
         if a.mode == "avoid":
             if hit is None:
-                return "pass", [f"{fmt_t(log['duration_s'])} Never met: {a.success_condition}."]
+                return _restraint(log, [f"{fmt_t(log['duration_s'])} Never met: {a.success_condition}."])
             return "missed", [f"{fmt_t(hit)} Occurred: {a.success_condition} ({fmt_duration(hit - start)}{since})."]
         if hit is None:
             return "missed", [f"{fmt_t(log['duration_s'])} Not achieved by the end of the drill: {a.success_condition}."]
@@ -1209,7 +1237,7 @@ def _vv_second_oxygenator(log: dict, m: dict) -> Result:
             and r["flow_per_oxygenator"] > (r.get("rated_flow") or 7.0) and (r.get("post_sat") or 100.0) < OXY_SATURATED_POST]
     if not adds:
         if not over:
-            return "pass", ["Flow never went beyond one oxygenator's rated flow, so a second oxygenator was not needed."]
+            return "n/a", ["Flow never went beyond one oxygenator's rated flow, so a second oxygenator was not needed.", NOT_APPLICABLE_NOTE]
         r = over[0]
         ev = [(f"{fmt_t(r['t_s'])} flow {r['ecmo_flow']:.1f} L/min through one oxygenator rated to {r['rated_flow']:.0f}: "
               f"post-oxygenator saturation {r['post_sat']:.1f}%.")]
@@ -1236,7 +1264,7 @@ def _vv_second_oxygenator(log: dict, m: dict) -> Result:
 def _vv_hb_transfusion(log: dict, m: dict) -> Result:
     ev_hb = next((e for e in log.get("scenario_events", []) if e["note"].startswith("Haemoglobin falls")), None)
     if ev_hb is None:
-        return "pass", ["Not required: haemoglobin did not fall in this run."]
+        return "n/a", ["Not required: haemoglobin did not fall in this run.", NOT_APPLICABLE_NOTE]
     t0 = ev_hb["t_s"]
     row = _row_before(log, t0 - 1.0)
     ev = [f"{ev_hb['t']} {ev_hb['note']}."]
@@ -1398,7 +1426,7 @@ def _chatter_no_more_rpm(log: dict, m: dict) -> Result:
     rows = _trend_rows(log)
     chatter = [r for r in rows if (r.get("p_ven") or 0) < -150]
     if not chatter:
-        return "pass", ["Drainage pressure never went beyond -150 mmHg."]
+        return "n/a", ["Drainage pressure never went beyond -150 mmHg.", NOT_APPLICABLE_NOTE]
     r = chatter[0]
     ev = [(f"{fmt_t(r['t_s'])} drainage pressure {r['p_ven']:.0f} mmHg at {r.get('ecmo_rpm', 0):.0f} RPM, flow {r.get('ecmo_flow', 0):.1f} "
            "L/min: the vein collapses around the cannula, so more RPM only pulls harder (more negative pressure, haemolysis) "
@@ -1420,7 +1448,7 @@ def _no_fluid_tight_abdomen(log: dict, m: dict) -> Result:
     t2 = _event_time(log, "Phase 2")
     rows = [r for r in _trend_rows(log) if t2 is not None and r["t_s"] >= t2]
     if t2 is None or not rows:
-        return "pass", ["The second phase was not reached."]
+        return "n/a", ["The second phase was not reached.", NOT_APPLICABLE_NOTE]
     peak = max(rows, key=lambda r: r.get("iap") or 0.0)
     ev = [f"Phase 2: bladder pressure up to {peak.get('iap', 0):.0f} mmHg (abdominal perfusion pressure {peak.get('map', 0) - (peak.get('iap') or 0):.0f})."]
     boluses = [a for a in log["actions"] if a["t_s"] >= t2 and a["command_type"] in ("administer_bolus", "give_volume") and (a["command"].get("ml") or a["command"].get("volume_ml") or 0) > 0]
@@ -1464,7 +1492,7 @@ def _esmolol_cost(log: dict, m: dict) -> Result:
     esm = next((a for a in log["actions"] if a["command_type"] == "set_infusion" and a["command"].get("drug") == "esmolol"
                 and (a["command"].get("rate") or a["command"].get("rate_mcg_kg_min") or 0) > 0), None)
     if esm is None:
-        return "pass", ["Esmolol was not used; heart rate was not traded for O2 delivery."]
+        return "n/a", ["Esmolol was not used; heart rate was not traded for O2 delivery.", NOT_APPLICABLE_NOTE]
     b, after = _row_before(log, esm["t_s"]), _row_after(log, esm["t_s"] + 180.0) or {}
     ev = [_act_line(esm) + ".", (f"SpO2 {b.get('spo2', 0):.0f} -> {after.get('spo2', 0):.0f}%, CO {b.get('total_flow', 0):.1f} -> "
                                  f"{after.get('total_flow', 0):.1f} L/min, DO2I {b.get('do2i', 0):.0f} -> {after.get('do2i', 0):.0f}, "

@@ -125,11 +125,11 @@ def test_status_matrix() -> None:
 
 def test_a_node_that_never_opened_is_not_scored_against_a_team_that_prevented_it() -> None:
     node = next(n for n in BLUEPRINTS[CASE_2].nodes if n.key == "node3_right_sided_support")
-    assert node.not_reached_status == "pass"
+    assert node.not_reached_status == "n/a"
     result = evaluate_node({"actions": [], "scenario_events": [], "trends": []}, node)
     assert result.status == "not_reached"
     status, lines = evaluate(node)({"actions": [], "scenario_events": [], "trends": []}, {})
-    assert status == "pass"
+    assert status == "n/a"  # left out of the score, neither credited nor held against the team
     assert any("not counted against the team" in line for line in lines)
 
 

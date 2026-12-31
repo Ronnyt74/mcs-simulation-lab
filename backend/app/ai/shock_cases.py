@@ -63,8 +63,12 @@ def evaluate(case: ShockCase) -> Callable[[dict, dict], Result]:
         lines: list[str] = []
         good, bad = _first(log, case.right), _first(log, case.wrong)
         if case.inverted:
-            status = "missed" if bad else "pass"
+            # Restraint only counts for a team that worked the case; an untouched drill is not scored.
+            from app.ai.rubrics import NO_WORK_NOTE, _engaged
+            status = "missed" if bad else "pass" if _engaged(log) else "n/a"
             lines.append(f"{case.wrong_text} ({_act(bad)})" if bad else case.right_text + ".")
+            if status == "n/a":
+                lines.append(NO_WORK_NOTE)
         else:
             status = "pass" if good else "missed"
             lines.append(f"{case.right_text} ({_act(good)})" if good

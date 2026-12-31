@@ -27,6 +27,7 @@ const STATUS: Record<ActionStatus, { label: string; icon: string; cls: string }>
   pass: { label: "Pass", icon: "✓", cls: "bg-emerald-900/60 text-emerald-200 border-emerald-600/50" },
   partial: { label: "Partial", icon: "◐", cls: "bg-amber-900/50 text-amber-200 border-amber-600/50" },
   missed: { label: "Missed", icon: "✗", cls: "bg-red-900/50 text-red-200 border-red-600/50" },
+  "n/a": { label: "Not scored", icon: "–", cls: "bg-white/10 text-white/60 border-white/20" },
 };
 const TABS: { key: "team" | FeedbackRole; label: string }[] = [
   { key: "team", label: "Team summary" },
@@ -332,9 +333,21 @@ function ScoreBreakdown({ report }: { report: DebriefReport }) {
 }
 
 function Checklist({ report }: { report: DebriefReport }) {
+  // Scored items first; the ones that never applied sit at the end, greyed out.
+  const ordered = [
+    ...report.critical_actions.filter((a) => a.status !== "n/a"),
+    ...report.critical_actions.filter((a) => a.status === "n/a"),
+  ];
+  const skipped = report.critical_actions.length - ordered.filter((a) => a.status !== "n/a").length;
   return (
     <ul className="space-y-2">
-      {report.critical_actions.map((a) => {
+      {skipped > 0 && (
+        <li className="text-[11px] text-white/45">
+          {skipped} item{skipped === 1 ? "" : "s"} marked “Not scored” never applied in this run, so they are left out of
+          the score rather than passed.
+        </li>
+      )}
+      {ordered.map((a) => {
         const s = STATUS[a.status];
         return (
           <li key={a.id} className="rounded-lg border border-white/10 bg-white/5 p-3">

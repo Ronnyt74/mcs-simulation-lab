@@ -49,7 +49,8 @@ from .decision_nodes import KIND_LABEL, decision_path
 from .orders import DRUGS
 from .shock_framework import shock_framework
 from .team_debrief import team_comms_report
-from .rubrics import GOLD, REFERENCES, SCENARIO_GOLD, circuit_rubric, hemodynamic_rubric, oxygen_rubric, renal_rubric, rubric_for
+from .rubrics import (GOLD, NO_WORK_NOTE, REFERENCES, SCENARIO_GOLD, _engaged, circuit_rubric, hemodynamic_rubric, oxygen_rubric,
+                      renal_rubric, rubric_for)
 
 log = logging.getLogger(__name__)
 
@@ -200,7 +201,7 @@ def _latency_factor(m: dict) -> float:
         return 1.0
     s = m["seconds"]
     if s is None:
-        return 0.2
+        return 0.0  # a critical alarm with no diagnostic at all earns nothing
     return 1.0 if s <= 60 else 0.8 if s <= 120 else 0.5 if s <= 300 else 0.3
 
 
@@ -209,26 +210,33 @@ def _domain_scores(items: list[CriticalAction], domains_of: dict[str, str], metr
     scores = []
     weights = weights or {}
     for d in DOMAINS:
-        mine = [i for i in items if domains_of[i.id] == d]
+        # Points are earned, never granted: items that did not apply ("n/a") are left out of the average,
+        # and a domain with nothing in play scores 0 rather than a default.
+        mine = [i for i in items if domains_of[i.id] == d and i.status != "n/a"]
+        skipped = [i for i in items if domains_of[i.id] == d and i.status == "n/a"]
         total_w = sum(weights.get(i.id, 1.0) for i in mine)
-        avg = sum(weights.get(i.id, 1.0) * STATUS_VALUE[i.status] for i in mine) / total_w if mine else None
+        avg = sum(weights.get(i.id, 1.0) * STATUS_VALUE[i.status] for i in mine) / total_w if mine and total_w else None
         why = [f"{i.action}: {i.status}" for i in mine]
+        if skipped:
+            why.append(f"{len(skipped)} item(s) not scored (never applied)")
         if d == "Hemodynamic Recognition":
-            lf = _latency_factor(metrics["time_to_first_diagnostic"])
-            value = 25 * (0.5 * (avg if avg is not None else lf) + 0.5 * lf)
+            applicable = metrics["time_to_first_diagnostic"]["applicable"]
+            lf = _latency_factor(metrics["time_to_first_diagnostic"]) if applicable else None
+            parts = [x for x in (avg, lf) if x is not None]
+            value = 25 * (sum(parts) / len(parts)) if parts else 0.0
             why.append(f"alarm-to-diagnostic {fmt_duration(metrics['time_to_first_diagnostic']['seconds'])}"
-                       if metrics["time_to_first_diagnostic"]["applicable"] else "no critical alarm needed a diagnostic")
+                       if applicable else "no critical alarm needed a diagnostic")
         elif d == "Safety & Complications Avoidance":
-            value = 25 * (avg if avg is not None else 1.0) - 3 * len(metrics["unresolved_breaches"])
+            value = 25 * (avg if avg is not None else 0.0) - 3 * len(metrics["unresolved_breaches"])
             if metrics["unresolved_breaches"]:
                 why.append("unresolved at end: " + ", ".join(BREACH_LABEL[k] for k in metrics["unresolved_breaches"]))
         elif d == "Crisis Resource Management & Closed-Loop Communication" and team is not None and team.score is not None:
             # Human-to-human closed loop: 30% of the domain when the team used directed orders / callouts.
-            value = 25 * (0.7 * (avg if avg is not None else 0.8) + 0.3 * team.score)
+            value = 25 * (0.7 * avg + 0.3 * team.score) if avg is not None else 25 * 0.3 * team.score
             why.append(f"team orders acknowledged {team.orders_acknowledged}/{team.orders_sent}"
                        + (f", callouts answered {team.callouts_answered}/{team.callouts}" if team.callouts else ""))
         else:
-            value = 25 * (avg if avg is not None else 0.8)
+            value = 25 * (avg if avg is not None else 0.0)
         scores.append(DomainScore(domain=d, score=round(max(0.0, min(25.0, value)), 1), rationale="; ".join(why) or "no scored items"))
     return scores
 
@@ -267,19 +275,26 @@ def deterministic_report(session: dict, metrics: dict | None = None, counterfact
     metrics = metrics or compute_metrics(session, classify_order)
     rubric = rubric_for(session["scenario_id"]) + oxygen_rubric(session) + hemodynamic_rubric(session) + renal_rubric(session) + circuit_rubric(session)
     items, domains_of, weights = [], {}, {}
+    worked = _engaged(session)
     for r in rubric:
         status, evidence = r.evaluate(session, metrics)
+        if not worked and status in ("pass", "partial"):
+            # Nothing was done in this drill, so nothing can be credited: no item may stand above "missed".
+            status, evidence = "missed", [*evidence, NO_WORK_NOTE]
         items.append(CriticalAction(id=r.id, action=r.action, status=status, evidence=evidence, guideline=r.guideline, owner=r.owner))  # type: ignore[arg-type]
         domains_of[r.id] = r.domain
         weights[r.id] = r.weight
     team = team_comms_report(session)
     domains = _domain_scores(items, domains_of, metrics, weights, team)
     overall = round(sum(d.score for d in domains), 1)
-    passed = sum(1 for i in items if i.status == "pass")
-    worst = min(items, key=lambda i: STATUS_VALUE[i.status])
+    scored = [i for i in items if i.status != "n/a"]
+    passed = sum(1 for i in scored if i.status == "pass")
+    worst = min(scored, key=lambda i: STATUS_VALUE[i.status]) if scored else None
     summary = (
-        f"{session['scenario_title']}: {passed}/{len(items)} critical actions met, overall {overall:.0f}/100 over {fmt_duration(session['duration_s'])}. "
-        + (f"Biggest gap: {worst.action.lower()} ({worst.status})." if worst.status != "pass" else "All gold-standard actions were completed.")
+        f"{session['scenario_title']}: {passed}/{len(scored)} critical actions met, overall {overall:.0f}/100 over {fmt_duration(session['duration_s'])}. "
+        + ("Nothing was done in this drill, so no action could be scored." if not scored
+           else f"Biggest gap: {worst.action.lower()} ({worst.status})." if worst is not None and worst.status != "pass"
+           else "All gold-standard actions were completed.")
     )
     if team is not None and team.orders_sent:
         summary += (f" Teammates sent {team.orders_sent} directed order(s); {team.orders_acknowledged} acknowledged"
@@ -416,7 +431,7 @@ async def generate_debrief(session: dict, llm: LlmFn | None = None, use_env_llm:
 
 # ------------------------------------------------------------------ exports
 def to_markdown(report: DebriefReport, session: dict) -> str:
-    icon = {"pass": "✅ Pass", "partial": "🟡 Partial", "missed": "❌ Missed"}
+    icon = {"pass": "✅ Pass", "partial": "🟡 Partial", "missed": "❌ Missed", "n/a": "➖ Not scored"}
     lines = [
         f"# Simulation debrief: {report.scenario_title}",
         "",
@@ -439,7 +454,10 @@ def to_markdown(report: DebriefReport, session: dict) -> str:
         "## Critical action checklist",
         "",
     ]
-    for a in report.critical_actions:
+    ordered = [a for a in report.critical_actions if a.status != "n/a"] + [a for a in report.critical_actions if a.status == "n/a"]
+    if any(a.status == "n/a" for a in report.critical_actions):
+        lines += ["Items marked *Not scored* never applied in this run: they are left out of the score rather than passed.", ""]
+    for a in ordered:
         lines += [f"### {icon[a.status]} · {a.action}", "", *[f"- {e}" for e in a.evidence], f"- *Guideline:* {a.guideline}", ""]
     if report.shock_framework:
         f = report.shock_framework

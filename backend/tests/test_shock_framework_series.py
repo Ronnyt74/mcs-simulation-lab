@@ -189,10 +189,13 @@ def test_framework_names_the_unloading_step_only_when_a_circuit_is_running() -> 
 
 
 def test_futility_case_passes_by_placing_nothing_and_fails_on_a_device() -> None:
-    quiet = _run("shock_when_not_to_offer_a_pump", 200)
+    untouched = _run("shock_when_not_to_offer_a_pump", 200)
+    quiet = _run("shock_when_not_to_offer_a_pump", 200, (60.0, SetInfusion(drug="norepinephrine", rate=0.2)))
     placed = _run("shock_when_not_to_offer_a_pump", 200, (60.0, InsertIABP()))
     item = next(i for i in rubric_for("shock_when_not_to_offer_a_pump") if i.id == "shock_contraindications")
+    # A team that worked the case and still declined a pump passes; a drill nobody touched is not scored at all.
     assert item.evaluate(quiet, {})[0] == "pass"
+    assert item.evaluate(untouched, {})[0] == "n/a"
     status, lines = item.evaluate(placed, {})
     assert status == "missed" and any("class III" in line for line in lines)
     f = shock_framework(placed)
