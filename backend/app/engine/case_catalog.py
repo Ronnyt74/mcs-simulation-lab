@@ -164,6 +164,22 @@ CASE_TAGS: dict[str, CaseTags] = {
     "device_selection_lvot_obstruction": _T("masterclass", ("Device selection", "Valve & structural lesions"), ("VA-ECMO", "IABP")),
     "device_selection_pah_rv_failure": _T("masterclass", ("Device selection", "RV failure"), ("VA-ECMO",)),
     "device_selection_transplant_pgd": _T("masterclass", ("Device selection", "RV failure", "Post-cardiotomy"), ("VA-ECMO", "Temporary VAD / BiVAD")),
+    # Balloon pump teaching series (app/ai/iabp_nodes.py).
+    "iabp_late_deflation_post_mi": _T("foundations", ("Balloon pump timing",)),
+    "iabp_late_inflation_missed_diastole": _T("foundations", ("Balloon pump timing", "Valve & structural lesions")),
+    "iabp_early_deflation_short_augmentation": _T("foundations", ("Balloon pump timing",)),
+    "iabp_early_inflation_systolic_load": _T("foundations", ("Balloon pump timing",)),
+    "iabp_working_but_not_enough": _T("advanced", ("Balloon pump timing", "Device selection"), ("Microaxial pump",)),
+    "iabp_augmentation_falls_vasoplegia": _T("advanced", ("Balloon pump timing", "Shock states & vasoactive drugs")),
+    "iabp_variable_augmentation_af": _T("advanced", ("Balloon pump timing", "Pacing & rhythm")),
+    "iabp_augmentation_falls_rv_failure": _T("advanced", ("Balloon pump timing", "RV failure")),
+    "iabp_rv_failure_fluid_question": _T("team_crisis", ("RV failure", "Balloon pump timing"), ("Temporary VAD / BiVAD",)),
+    "iabp_support_ceiling_escalation": _T("team_crisis", ("Device selection", "Balloon pump timing", "Shock states & vasoactive drugs"), ("Microaxial pump", "VA-ECMO")),
+    "iabp_acute_mitral_regurgitation": _T("team_crisis", ("Valve & structural lesions", "Balloon pump timing")),
+    "iabp_balloon_rupture": _T("team_crisis", ("Balloon pump timing", "Bleeding & tamponade")),
+    "iabp_migration_distal_oliguria": _T("advanced", ("Balloon pump timing", "Kidneys & CRRT")),
+    "iabp_migration_proximal_left_arm": _T("advanced", ("Balloon pump timing",)),
+    "iabp_undersized_balloon": _T("advanced", ("Balloon pump timing",)),
 }
 
 _DIFFICULTY_LEVEL: dict[str, Level] = {

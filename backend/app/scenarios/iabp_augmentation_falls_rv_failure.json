@@ -1,0 +1,179 @@
+{
+  "scenario_id": "iabp_augmentation_falls_rv_failure",
+  "title": "Augmentation collapses and the timing has not changed",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 68-year-old man has a balloon pump for cardiogenic shock after an anterior infarct with severe left ventricular dysfunction. Earlier the balloon was augmenting to about 116 with a mean pressure near 77 at 1:2 with good timing. The nurse has called because the augmentation has deteriorated over the last hour. The rate is still about 99 in sinus rhythm and the landmarks have not moved: inflation is at the dicrotic notch, deflation is before the upstroke, and the assisted end-diastolic pressure is still clearly below the unassisted one. He is cool now.",
+  "learning_objectives": [
+    "Separate the two halves of counterpulsation when augmentation falls but unloading is preserved",
+    "Recognise that diastolic augmentation depends on the stroke volume and pressure the circulation presents to the balloon",
+    "Read a rising central venous pressure with a falling wedge as right ventricular transport failure",
+    "Treat the right ventricle rather than the balloon"
+  ],
+  "synthetic_patient": {
+    "age_years": 68,
+    "sex": "M",
+    "weight_kg": 85.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 88.0,
+    "lvef_percent": 19.0,
+    "rvef_percent": 44.0,
+    "svr_dynes": 880.0,
+    "pvr_dynes": 190.0,
+    "blood_volume_ml": 5750.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 2.4,
+    "baseline_hco3_meq": 23.0,
+    "hemoglobin_g_dl": 11.5,
+    "platelets_k_ul": 210.0,
+    "metabolic_rate_percent": 100.0,
+    "intubated": false,
+    "septal_coupling": 0.35,
+    "rv_diastolic_stiffness": 1.5,
+    "lv_edv_ml": 235.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.1,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": [],
+    "iabp": {
+      "ratio": "1:2"
+    }
+  },
+  "events": [
+    {
+      "id": "rv_fails",
+      "description": "The right ventricle gives way",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "percent",
+          "value": -30.0
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "percent",
+          "value": 15.0
+        },
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 270.0
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 140.0
+        }
+      ],
+      "trigger_time_sec": 120.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Mean's 54, it was 77. CVP is 18, it was 15. Pulmonary artery 17/11, wedge 6. Index 1.1. The augmented peak is 89, it was 116. Assisted end-diastolic is 37 against an unassisted 47."
+      }
+    },
+    {
+      "id": "rv_supported",
+      "description": "The right ventricle gets support",
+      "changes": [
+        {
+          "parameter": "rvef_percent",
+          "operation": "percent",
+          "value": 45.0
+        },
+        {
+          "parameter": "pvr_dynes",
+          "operation": "percent",
+          "value": -25.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -0.8
+        }
+      ],
+      "trigger_time_sec": 150.0,
+      "trigger_condition": "dobutamine >= 2.5 or milrinone >= 0.125 or has_rvad or rv_support_flow > 0.5",
+      "callout": {
+        "role": "nurse",
+        "text": "CVP's coming down, 17 to 13. Wedge is 16, index 2.2, and the augmented peak is back up to 104."
+      }
+    },
+    {
+      "id": "rv_flooded",
+      "description": "Volume into a congested right ventricle",
+      "changes": [
+        {
+          "parameter": "rv_edv_ml",
+          "operation": "set",
+          "value": 320.0
+        },
+        {
+          "parameter": "rvef_percent",
+          "operation": "percent",
+          "value": -15.0
+        }
+      ],
+      "trigger_time_sec": 150.0,
+      "trigger_condition": "cvp >= 20",
+      "callout": {
+        "role": "nurse",
+        "text": "CVP's 22 now, index 1.5, wedge 10, and the augmented peak is 81."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_the_side",
+        "description": "Name the right ventricle from the filling pressures",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "said('right vent') or said('right heart') or said('cvp') or diagnostic('tee')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Anterior infarct shock on a balloon pump, with augmentation that is fading.",
+    "presentation": "A 68-year-old man, 85 kg, with an anterior infarct and severe left ventricular dysfunction, on balloon pump support since this morning. The augmentation was excellent at the start of the shift.",
+    "history": [
+      "Anterior infarct, severe left ventricular dysfunction",
+      "Balloon pump since this morning",
+      "Augmenting to about 116 earlier today",
+      "No fever, no bleeding"
+    ],
+    "support": [
+      "Intra-aortic balloon pump at 1:2 for assessment, ECG trigger",
+      "Noradrenaline 0.1 mcg/kg/min",
+      "Arterial line and pulmonary artery catheter"
+    ],
+    "situation": "The nurse has called about the falling augmentation; the rhythm and the heart rate are unchanged.",
+    "think_about": [
+      "What does the balloon need from the circulation to produce a big augmented peak?",
+      "Which filling pressures would tell you where the blood is?",
+      "Does poor augmentation always mean poor balloon function?"
+    ]
+  },
+  "schema_version": 1
+}

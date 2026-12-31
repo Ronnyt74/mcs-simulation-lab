@@ -130,7 +130,11 @@ def _devices(sim: "MCSSimulation") -> list[CXRDevice]:
         out.append(CXRDevice(kind="impella_rp", label="Right-sided microaxial pump (femoral vein)", tip="outlet in the main pulmonary artery" if ok else "pulled back: outlet in the RV outflow tract",
                              ok=ok, position=pos))
     if sim.iabp is not None:
-        out.append(CXRDevice(kind="iabp", label="Intra-aortic balloon", tip="radiopaque tip 2 cm below the aortic knob", ok=True))
+        pos = sim.iabp.position
+        tips = {"correct": "radiopaque tip 2 cm below the aortic knob",
+                "proximal": "radiopaque tip at the level of the aortic knob / left subclavian origin: too high",
+                "distal": "radiopaque tip below the level of the carina and the diaphragmatic dome, in the upper abdominal aorta: too low"}
+        out.append(CXRDevice(kind="iabp", label="Intra-aortic balloon", tip=tips[pos], ok=pos == "correct", position=pos))
     if sim.hm3 is not None:
         out.append(CXRDevice(kind="lvad", label="Durable centrifugal LVAD", tip="pump at the LV apex, outflow graft to the ascending aorta", ok=True))
         out.append(CXRDevice(kind="sternal_wires", label="Sternotomy wires", tip="", ok=True))

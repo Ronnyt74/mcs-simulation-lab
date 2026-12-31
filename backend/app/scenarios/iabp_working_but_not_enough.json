@@ -1,0 +1,160 @@
+{
+  "scenario_id": "iabp_working_but_not_enough",
+  "title": "The balloon is working. Is it enough?",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 59-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction has been on a balloon pump for six hours. The balloon is at 1:1 with timing that has looked right all evening. Sinus tachycardia about 108, mean pressure 71, noradrenaline 0.12 mcg/kg/min. Lactate was 4.1 two hours ago and is 4.0 now, urine output is down to 36 mL an hour and the mixed venous saturation is 48%. The pulmonary artery catheter shows a central venous pressure of 8, a wedge of 22 and a cardiac index of 1.8. Echo: ejection fraction 15%, a severely dilated left ventricle, no significant mitral regurgitation, mildly reduced right ventricular function. He is cold and mottled. The balloon is doing what a balloon does.",
+  "learning_objectives": [
+    "Verify counterpulsation on the waveform before concluding anything about the device",
+    "Separate three questions: is the device functioning, is the ventricle being unloaded, and is systemic perfusion adequate",
+    "Recognise a wedge that stays high as the severity of the ventricular failure rather than as device failure",
+    "Escalate from timing optimisation to support escalation when perfusion does not follow"
+  ],
+  "synthetic_patient": {
+    "age_years": 59,
+    "sex": "M",
+    "weight_kg": 84.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 105.0,
+    "lvef_percent": 16.0,
+    "rvef_percent": 36.0,
+    "svr_dynes": 900.0,
+    "pvr_dynes": 170.0,
+    "blood_volume_ml": 5250.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "shunt_fraction": 0.2,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 4.1,
+    "baseline_hco3_meq": 19.0,
+    "hemoglobin_g_dl": 11.5,
+    "platelets_k_ul": 210.0,
+    "metabolic_rate_percent": 100.0,
+    "intubated": false,
+    "lv_diastolic_stiffness": 1.25,
+    "functional_mr": 0.2,
+    "renal_injury": 0.35,
+    "lv_edv_ml": 300.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.12,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": [],
+    "iabp": {
+      "ratio": "1:1"
+    }
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Nurse hands over the trend",
+      "changes": [],
+      "trigger_time_sec": 25.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 71 on norepi 0.12, rate 108. CVP 8, wedge 22, index 1.8. Mixed venous 48. Lactate 4.0, it was 4.1 two hours ago. 36 mils of urine this hour. He's cold to the knees."
+      }
+    },
+    {
+      "id": "escalated",
+      "description": "Greater support restores forward flow",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -1.1
+        },
+        {
+          "parameter": "renal_injury",
+          "operation": "set",
+          "value": 0.25
+        }
+      ],
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "has_impella or has_ecmo or dobutamine >= 2.5 or milrinone >= 0.125",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean is 71 now, index 2.3, wedge 21. Lactate 3.6 from 4.8 and she's given 45 mils of urine this hour."
+      }
+    },
+    {
+      "id": "ceiling",
+      "description": "Nothing escalated: the shock deepens",
+      "changes": [
+        {
+          "parameter": "lvef_percent",
+          "operation": "percent",
+          "value": -12.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 1.6
+        },
+        {
+          "parameter": "heart_rate_bpm",
+          "operation": "add",
+          "value": 8.0
+        }
+      ],
+      "trigger_time_sec": 480.0,
+      "trigger_condition": "lactate > 3.5 and not has_impella and not has_ecmo and dobutamine < 2.5 and milrinone < 0.125",
+      "callout": {
+        "role": "nurse",
+        "text": "Lactate's 6.2, mean 57, index 1.4 and there's almost nothing in the catheter bag."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "confirm_counterpulsation",
+        "description": "Confirm counterpulsation on the waveform at 1:2 before drawing conclusions",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_iabp', ratio=2) or diagnostic('circuit')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Six hours of balloon pump support for infarct shock, and the numbers are going the wrong way.",
+    "presentation": "A 59-year-old man, 84 kg, with an anterior ST-elevation infarct and severe left ventricular dysfunction. A balloon pump was placed six hours ago and he has been on noradrenaline since.",
+    "history": [
+      "Anterior infarct, late presentation",
+      "Ejection fraction 15%, severely dilated left ventricle",
+      "Lactate 4.1 two hours ago",
+      "Urine output falling all evening"
+    ],
+    "support": [
+      "Intra-aortic balloon pump at 1:1, ECG trigger",
+      "Noradrenaline 0.12 mcg/kg/min",
+      "Arterial line and pulmonary artery catheter",
+      "High-flow oxygen"
+    ],
+    "situation": "Night handover. The balloon console looks the same as it did at the start of the shift and the patient does not.",
+    "think_about": [
+      "Is the device working, and how would you show that?",
+      "Is working the same as being enough?",
+      "What would change your plan in the next half hour?"
+    ]
+  },
+  "schema_version": 1
+}

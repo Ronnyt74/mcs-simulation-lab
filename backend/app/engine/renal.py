@@ -63,6 +63,9 @@ class RenalModel:
         self.urine_appearance: str | None = None
         self.gfr = GFR_NORMAL
         self.rpp = 80.0
+        # Share of renal arterial inflow mechanically obstructed (e.g. a balloon pump lying across
+        # the visceral segment of the aorta). Perfusion pressure is unchanged; flow is not.
+        self.obstruction = 0.0
         self.urine_ml_h: float | None = None
         self.maintenance_ml_h: float | None = None  # fixed at scenario start (recapture)
         self.weight_kg = 80.0
@@ -117,7 +120,7 @@ class RenalModel:
         f_q = min(1.0, max(0.0, ci / 2.2))
         f_c = min(1.0, max(0.25, 1.0 - 0.05 * max(0.0, venous - 12.0)))
         perfusion = f_p * f_q
-        self.gfr = GFR_NORMAL * perfusion * f_c * (1.0 - self.injury)
+        self.gfr = GFR_NORMAL * perfusion * f_c * (1.0 - self.injury) * (1.0 - self.obstruction)
 
         # Acute kidney injury: hypoperfusion, critical O2 delivery, free haemoglobin.
         tr = sim.labs.transport

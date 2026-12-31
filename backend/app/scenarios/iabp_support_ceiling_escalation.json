@@ -1,0 +1,230 @@
+{
+  "scenario_id": "iabp_support_ceiling_escalation",
+  "title": "Beautifully timed, still dying: the escalation decision",
+  "difficulty": "multidisciplinary_crisis",
+  "estimated_duration_min": 35,
+  "clinical_vignette": "A 62-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction is on a balloon pump at 1:2 with excellent timing. Mean pressure 57 on noradrenaline 0.08 mcg/kg/min, rate about 94. Over the last two hours the lactate has gone from 2.9 to 3.5, urine output from 35 to 36 mL an hour, mixed venous saturation to 41%, and he is increasingly cold. The pulmonary artery catheter reads a central venous pressure of 8, a wedge of 21, a cardiac index of 1.4 and a systemic vascular resistance of about 1463. Echo: a severely dilated left ventricle with an ejection fraction of 10-15%, preserved right ventricular function, an aortic valve that opens every beat. The nurse wants to know why he is getting worse when the augmentation is excellent and the timing is perfect.",
+  "learning_objectives": [
+    "Distinguish device function, ventricular response and adequacy of systemic perfusion",
+    "Recognise the support ceiling of counterpulsation in profound pump failure",
+    "Predict what rising systemic vascular resistance does to forward flow in a failing ventricle",
+    "Choose an inotrope trial with defined physiological endpoints, and name the point at which support must be escalated",
+    "Compare assisted with unassisted pressures within one haemodynamic state, not across two"
+  ],
+  "synthetic_patient": {
+    "age_years": 62,
+    "sex": "M",
+    "weight_kg": 80.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 92.0,
+    "lvef_percent": 14.0,
+    "rvef_percent": 45.0,
+    "svr_dynes": 1000.0,
+    "pvr_dynes": 170.0,
+    "blood_volume_ml": 5250.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "shunt_fraction": 0.18,
+    "vent_fio2": 0.5,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 3.0,
+    "baseline_hco3_meq": 20.0,
+    "hemoglobin_g_dl": 11.5,
+    "platelets_k_ul": 210.0,
+    "metabolic_rate_percent": 100.0,
+    "intubated": false,
+    "lv_diastolic_stiffness": 1.0,
+    "rv_diastolic_stiffness": 1.6,
+    "functional_mr": 0.25,
+    "renal_injury": 0.25,
+    "lv_edv_ml": 305.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "evolving"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.08,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": [],
+    "iabp": {
+      "ratio": "1:2"
+    }
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Nurse hands over the two-hour trend",
+      "changes": [],
+      "trigger_time_sec": 25.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 57 on norepi 0.08, rate 94. CVP 8, wedge 21, index 1.4. Mixed venous 41. Lactate 3.5, it was 2.9 two hours ago. 36 mils of urine this hour. Timing's unchanged and the augmentation looks the same as it did at four o'clock."
+      }
+    },
+    {
+      "id": "pressor_paradox",
+      "description": "More vasopressor: better pressure, less flow",
+      "changes": [
+        {
+          "parameter": "svr_dynes",
+          "operation": "percent",
+          "value": 35.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": 0.7
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 325.0
+        }
+      ],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "norepinephrine >= 0.18",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean's up to 68 from 58. Index has come down to 1.3 from 1.4, wedge is 30 and he's colder than he was. Mixed venous 44."
+      }
+    },
+    {
+      "id": "inotrope_response",
+      "description": "An inodilator restores forward flow",
+      "changes": [
+        {
+          "parameter": "lvef_percent",
+          "operation": "percent",
+          "value": 30.0
+        },
+        {
+          "parameter": "svr_dynes",
+          "operation": "percent",
+          "value": -12.0
+        },
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -1.3
+        },
+        {
+          "parameter": "renal_injury",
+          "operation": "set",
+          "value": 0.15
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 270.0
+        }
+      ],
+      "trigger_time_sec": 60.0,
+      "trigger_condition": "dobutamine >= 3 or milrinone >= 0.2",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 70, index 2.0, wedge 22. Mixed venous is 59 from 42, lactate 4.9 and falling, and he's given 32 mils this hour. He is warmer and more awake. The assisted systolic has gone from 72 to 88 and the unassisted systolic from 81 to 101."
+      }
+    },
+    {
+      "id": "timing_drifts",
+      "description": "The timing drifts late",
+      "changes": [
+        {
+          "parameter": "iabp_deflation_offset_ms",
+          "operation": "set",
+          "value": 95.0
+        }
+      ],
+      "trigger_time_sec": 330.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Mean's dropped from 70 to 54, index 1.4, wedge 31. The augmented peak is 87, it was 119. Assisted end-diastolic 56 against an unassisted 58, and the assisted systolic is 82 against an unassisted 79."
+      }
+    },
+    {
+      "id": "mechanical_escalation",
+      "description": "Greater mechanical support takes the work",
+      "changes": [
+        {
+          "parameter": "lactate_mmol",
+          "operation": "add",
+          "value": -1.6
+        },
+        {
+          "parameter": "lv_edv_ml",
+          "operation": "set",
+          "value": 240.0
+        },
+        {
+          "parameter": "renal_injury",
+          "operation": "set",
+          "value": 0.12
+        }
+      ],
+      "trigger_time_sec": 90.0,
+      "trigger_condition": "has_impella or has_ecmo",
+      "callout": {
+        "role": "nurse",
+        "text": "Mean 74, index 2.6, wedge 18. Lactate is coming down and the urine is picking up."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "three_questions",
+        "description": "Say which of the three questions is failing: device, ventricle or perfusion",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "said('enough') or said('ceiling') or said('escalat') or said('contractil')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "no_pressor_chasing",
+        "description": "Do not treat a falling cardiac index with vasopressor alone",
+        "target_role": "attending",
+        "max_latency_sec": 900.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_infusion', drug='norepinephrine', rate__gte=0.25) and vis >= 25 and t > 420",
+        "mode": "avoid",
+        "domain": "Safety & Complications Avoidance"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Infarct shock with a well-timed balloon pump and a patient who keeps deteriorating.",
+    "presentation": "A 62-year-old man, 80 kg, with an anterior ST-elevation infarct and severe left ventricular dysfunction. A balloon pump has been running since the catheter laboratory, now at 1:2, and the timing has been checked twice.",
+    "history": [
+      "Anterior infarct, severe left ventricular dysfunction",
+      "Ejection fraction 10-15%, severely dilated ventricle",
+      "Lactate 2.9 two hours ago",
+      "Urine output 35 mL an hour two hours ago"
+    ],
+    "support": [
+      "Intra-aortic balloon pump at 1:2, ECG trigger",
+      "Noradrenaline 0.08 mcg/kg/min",
+      "Arterial line and pulmonary artery catheter",
+      "High-flow oxygen"
+    ],
+    "situation": "The team is at the bedside because the perfusion markers keep worsening while the balloon console looks perfect.",
+    "think_about": [
+      "Is the device working, is the ventricle being unloaded, and is the patient being perfused?",
+      "What does a wedge of 26 mean in a ventricle with an ejection fraction of 12%?",
+      "What would make you stop adjusting and start escalating?"
+    ]
+  },
+  "schema_version": 1
+}

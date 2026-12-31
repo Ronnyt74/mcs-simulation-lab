@@ -226,6 +226,7 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         ventilator_fio2=b.vent_fio2,
         peep=b.vent_peep_cmh2o,
         initial_lactate=b.baseline_lactate_mmol,
+        aortic_compliance_factor=b.aortic_compliance_factor if b.aortic_compliance_factor != 1.0 else None,
         arterial_line=ArterialLineSpec(damping=b.arterial_line_damping, aortic_stenosis=b.aortic_stenosis)
         if b.arterial_line_damping or b.aortic_stenosis else None,
     )
@@ -239,7 +240,8 @@ def compile_definition(defn: ScenarioDefinition, scenario_id: str | None = None)
         ecmo=ecmo,
         impella=ImpellaConfig(model=d.impella.model, p_level=d.impella.p_level) if d.impella else None,
         iabp=IABPConfig(ratio=int(d.iabp.ratio.split(":")[1]), inflate_offset_ms=d.iabp.inflation_offset_ms,
-                        deflate_offset_ms=d.iabp.deflation_offset_ms) if d.iabp else None,
+                        deflate_offset_ms=d.iabp.deflation_offset_ms, balloon_volume_ml=float(d.iabp.balloon_volume_ml),
+                        position=d.iabp.position) if d.iabp else None,
         heartmate3=HeartMate3Config(speed_rpm=d.heartmate3.rpm) if d.heartmate3 else None,
         pacemaker=PacemakerConfig(**d.temporary_pacemaker.model_dump()) if d.temporary_pacemaker else None,
         impella_rp=ImpellaRPConfig(p_level=d.impella_rp.p_level) if d.impella_rp else None,
@@ -672,6 +674,14 @@ class DefinitionRuntime:
                 return [SetImpellaPurge(purge_resistance=round(purge_resistance_for(target, sim.impella.purge_dextrose_percent), 2))]
             case "iabp_helium_leak":
                 return [InjectFault(fault="iabp_helium_leak", severity=1.0 if ch.value else 0.0)]
+            case "iabp_position":
+                if sim.iabp is None:
+                    raise ValueError("no IABP")
+                return [SetIABP(position=str(ch.value))]  # type: ignore[arg-type]
+            case "iabp_balloon_volume_ml":
+                if sim.iabp is None:
+                    raise ValueError("no IABP")
+                return [SetIABP(balloon_volume_ml=int(ch.value))]  # type: ignore[arg-type]
             case "iabp_trigger_loss":
                 return [InjectFault(fault="iabp_trigger_loss", severity=1.0 if ch.value else 0.0)]
             case "iabp_inflation_offset_ms":
