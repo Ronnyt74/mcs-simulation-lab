@@ -309,3 +309,27 @@ def test_session_log_carries_pv_loop_snapshots(ecpella_session: dict) -> None:
     assert end["lv"]["pva_mmhg_ml"] < start["lv"]["pva_mmhg_ml"]
     assert {"lv_edv", "lv_ea", "lv_sw_j"} <= set(ecpella_session["trends"][0])
     json.dumps(snaps)
+
+
+# ------------------------------------------------------------------ nothing done, nothing earned
+IDLE_CASES = ("ecpella_shock", "preset_impella_suction", "cs_va_ecmo_lv_distension",
+              "lvad_acute_rv_failure_suction", "impella_trap_low_flow_underfilled",
+              "shock_when_not_to_offer_a_pump", "device_selection_postcardiotomy_lv_vent")
+
+
+@pytest.mark.parametrize("scenario_id", IDLE_CASES)
+def test_a_drill_nobody_touched_scores_nothing(scenario_id: str) -> None:
+    """Opening a case and watching it must score 0: points are for work done, not for staying still.
+
+    Items whose trigger state never arose are reported as "n/a" (not scored) rather than passed, and
+    credit for not making a harmful move goes only to a team that actually worked the case.
+    """
+    room = SimRunner(f"idle-{scenario_id}", scenario_id)
+    for _ in range(300 * TICK_HZ):
+        room.tick()
+    log = room.end_session()
+    report = deterministic_report(log, compute_metrics(log))
+    assert report.overall_score == 0.0
+    assert all(d.score == 0.0 for d in report.domains)
+    assert all(a.status in ("missed", "n/a") for a in report.critical_actions)
+    assert "## Critical action checklist" in to_markdown(report, log)

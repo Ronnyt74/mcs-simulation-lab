@@ -14,7 +14,8 @@ Domain = Literal[
 ]
 DOMAINS: tuple[str, ...] = Domain.__args__  # type: ignore[attr-defined]
 FeedbackRole = Literal["physician", "perfusionist", "nursing"]
-ActionStatus = Literal["pass", "partial", "missed"]
+ActionStatus = Literal["pass", "partial", "missed", "n/a"]
+"""n/a = not scored: the state the item judges never arose, so it is left out of the domain average."""
 
 
 class DomainScore(BaseModel):

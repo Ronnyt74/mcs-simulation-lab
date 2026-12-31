@@ -16,6 +16,7 @@ from app.engine.oxygenation import content, saturation
 from app.engine.scenario_loader import load_definition, validate_scenario_physics
 from app.engine.sim_runner import TICK_HZ, SimRunner
 from app.models.commands import EcmoCircuitAction, SetECMO, SetPatient, TransfuseBloodProduct
+from app.models.timeline import Actor
 from app.scenarios.loader import build_simulation, load_scenario
 
 EVOLVING = "vv_ecmo_oxygenation_limits"
@@ -228,9 +229,11 @@ def test_fever_raises_o2_use_and_co2_production() -> None:
 # ------------------------------------------------------------------ debrief items
 def _drill_session(sid: str, script: dict[int, object], seconds: int) -> dict:
     room = SimRunner(f"t-{sid}", sid)
+    # A named clinician, not the system actor: the debrief only credits work a human (or the AI covering a role) did.
+    actor = Actor(name="Dr Vega", role="attending")
     for tick in range(seconds * TICK_HZ):
         if tick % TICK_HZ == 0 and tick // TICK_HZ in script:
-            room.apply(script[tick // TICK_HZ])  # type: ignore[arg-type]
+            room.apply(script[tick // TICK_HZ], actor)  # type: ignore[arg-type]
         room.tick()
     return room.end_session()
 

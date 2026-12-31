@@ -400,7 +400,7 @@ RVF_NODES = (
         domain="Device & Circuit Management",
         weight=2.0,
         source=f"{ISHLT_2023}; {TMCS_2025}",
-        not_reached_status="pass",
+        not_reached_status="n/a",
         branches=(
             Branch(
                 kind="optimal",

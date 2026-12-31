@@ -2,7 +2,8 @@
 
 import type { PVLoop } from "@/lib/telemetry";
 
-export type ActionStatus = "pass" | "partial" | "missed";
+/** "n/a" = not scored: the state this item judges never arose, so it is left out of the score. */
+export type ActionStatus = "pass" | "partial" | "missed" | "n/a";
 export type FeedbackRole = "physician" | "perfusionist" | "nursing";
 
 export interface DomainScore {
