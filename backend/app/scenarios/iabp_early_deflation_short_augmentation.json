@@ -1,0 +1,108 @@
+{
+  "scenario_id": "iabp_early_deflation_short_augmentation",
+  "title": "Balloon timing: augmentation that does not last",
+  "difficulty": "junior_fellow",
+  "estimated_duration_min": 20,
+  "clinical_vignette": "A 64-year-old man with ischaemic cardiomyopathy is on balloon pump support after high-risk coronary intervention. The balloon is at 1:2, the rate is about 80 and the mean pressure is 79. Inflation starts at the dicrotic notch and the augmented pressure rises briskly to 110, but instead of holding through diastole the trace starts to fall away in mid-diastole and the balloon is largely empty well before the next beat. The console reads unassisted systole 99, unassisted end-diastole 50, assisted end-diastole 43 and assisted systole 98.",
+  "learning_objectives": [
+    "Recognise deflation that begins in mid-diastole from the shape of the augmented pressure",
+    "Explain why presystolic unloading can be preserved when deflation is early",
+    "Name what is lost when augmentation is short: the duration of diastolic coronary perfusion support",
+    "Correct deflation timing and confirm the augmented pressure is held to the end of diastole"
+  ],
+  "synthetic_patient": {
+    "age_years": 64,
+    "sex": "M",
+    "weight_kg": 86.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 78.0,
+    "lvef_percent": 22.0,
+    "rvef_percent": 48.0,
+    "svr_dynes": 1000.0,
+    "pvr_dynes": 170.0,
+    "blood_volume_ml": 5000.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 2.0,
+    "baseline_hco3_meq": 23.0,
+    "hemoglobin_g_dl": 11.5,
+    "platelets_k_ul": 210.0,
+    "metabolic_rate_percent": 100.0,
+    "intubated": false,
+    "lv_edv_ml": 225.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "old"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.0,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 0.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": [],
+    "iabp": {
+      "ratio": "1:2",
+      "deflation_offset_ms": -170
+    }
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Nurse reads the console",
+      "changes": [],
+      "trigger_time_sec": 25.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Balloon at 1:2. Unassisted systolic 99, unassisted end-diastolic 50, augmented diastolic 110, assisted end-diastolic 43, assisted systolic 98. Mean 79, rate 80."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_the_landmark",
+        "description": "Say which landmark is wrong before changing it",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "said('deflation') or said('deflate') or said('diastole') or diagnostic('circuit')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Ischaemic cardiomyopathy on a balloon pump after high-risk coronary intervention.",
+    "presentation": "A 64-year-old man, 86 kg, with ischaemic cardiomyopathy who had a high-risk multivessel intervention this afternoon with a balloon pump placed for support before the first wire went in.",
+    "history": [
+      "Ischaemic cardiomyopathy, ejection fraction about 25%",
+      "High-risk multivessel intervention today",
+      "No vasopressor",
+      "Chronic kidney disease, stage 3"
+    ],
+    "support": [
+      "Intra-aortic balloon pump at 1:2, ECG trigger",
+      "Arterial line and pulmonary artery catheter",
+      "Breathing room air"
+    ],
+    "situation": "The bedside nurse has set the balloon to 1:2 for the routine waveform check after the patient settled in.",
+    "think_about": [
+      "Where on the arterial waveform should the balloon inflate, and where should it deflate?",
+      "Which two numbers tell you what the ventricle is experiencing?",
+      "What does the augmented peak tell you, and what does it not tell you?"
+    ]
+  },
+  "schema_version": 1
+}

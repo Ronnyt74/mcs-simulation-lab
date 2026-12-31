@@ -322,10 +322,11 @@ def test_the_converted_library_covers_the_cases_with_decisions() -> None:
     from app.engine.case_catalog import CASE_TAGS
 
     from app.ai.drill_nodes import drill_blueprints
+    from app.ai.iabp_nodes import iabp_blueprints
     from app.ai.masterclass_nodes import masterclass_blueprints
 
     covered = (set(HAND) | set(derived_blueprints()) | set(family_blueprints())
-               | set(masterclass_blueprints()) | set(drill_blueprints()))
+               | set(masterclass_blueprints()) | set(drill_blueprints()) | set(iabp_blueprints()))
     # Free-play cases have no decision to grade and are deliberately left out.
     free_play = {"healthy_baseline", "pv_loop_lab", "preset_pv_loops_va_ecmo"}
     assert not covered & free_play

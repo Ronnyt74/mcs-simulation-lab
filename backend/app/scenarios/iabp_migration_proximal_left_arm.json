@@ -1,0 +1,137 @@
+{
+  "scenario_id": "iabp_migration_proximal_left_arm",
+  "title": "A cold left hand and an augmented peak that has fallen",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 25,
+  "clinical_vignette": "A 73-year-old woman is on balloon pump support for ischaemic cardiogenic shock. The console says it is cycling normally and the timing landmarks are unchanged, but the augmented peak has fallen from 114 to 102 while the mean pressure, 88, has hardly moved. The left radial pulse is diminished and the left hand is cooler than the right; the right radial pulse is preserved. Urine output is unchanged. The depth marking at the skin has changed by several centimetres.",
+  "learning_objectives": [
+    "Separate balloon cycling, balloon position and effective augmentation",
+    "Recognise proximal migration from new left arm ischaemia with falling augmentation",
+    "Relate the tip position to the origin of the left subclavian artery and to cerebral perfusion",
+    "Confirm with imaging and have the catheter withdrawn to the correct depth"
+  ],
+  "synthetic_patient": {
+    "age_years": 73,
+    "sex": "F",
+    "weight_kg": 68.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 90.0,
+    "lvef_percent": 19.0,
+    "rvef_percent": 44.0,
+    "svr_dynes": 880.0,
+    "pvr_dynes": 170.0,
+    "blood_volume_ml": 5200.0,
+    "lung_compliance_ml_cmh2o": 45.0,
+    "shunt_fraction": 0.12,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 5.0,
+    "baseline_lactate_mmol": 2.4,
+    "baseline_hco3_meq": 23.0,
+    "hemoglobin_g_dl": 11.5,
+    "platelets_k_ul": 210.0,
+    "metabolic_rate_percent": 100.0,
+    "intubated": false,
+    "lv_edv_ml": 220.0,
+    "ecg": {
+      "infarct_territory": "anterior",
+      "infarct_stage": "old"
+    }
+  },
+  "initial_devices": {
+    "active_infusions": {
+      "norepinephrine": 0.08,
+      "dobutamine": 0.0,
+      "epinephrine": 0.0,
+      "vasopressin": 0.0,
+      "heparin": 12.0,
+      "milrinone": 0.0,
+      "dopamine": 0.0,
+      "furosemide": 0.0,
+      "esmolol": 0.0,
+      "inhaled_nitric_oxide": 0.0
+    },
+    "chest_tubes": [],
+    "iabp": {
+      "ratio": "1:2"
+    }
+  },
+  "events": [
+    {
+      "id": "migrates_up",
+      "description": "The balloon rides up into the arch",
+      "changes": [
+        {
+          "parameter": "iabp_position",
+          "operation": "set",
+          "value": "proximal"
+        }
+      ],
+      "trigger_time_sec": 60.0,
+      "callout": {
+        "role": "nurse",
+        "text": "Augmented peak is 102, it was 114. Mean is 88. Her left radial is weaker than the right and the left hand is cool. Urine is unchanged. The marking at the skin has moved."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "name_proximal",
+        "description": "Name proximal migration from the arm findings",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 12.0,
+        "success_condition": "said('subclavian') or said('migrat') or said('too high') or said('position')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "migrates_up"
+      },
+      {
+        "id": "image_it",
+        "description": "Confirm the tip with a chest film",
+        "target_role": "fellow",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "diagnostic('cxr')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition",
+        "anchor_event_id": "migrates_up"
+      },
+      {
+        "id": "reposition",
+        "description": "Have the balloon withdrawn to the correct depth",
+        "target_role": "attending",
+        "max_latency_sec": 600.0,
+        "weight_points": 12.0,
+        "success_condition": "action('set_iabp', position='correct')",
+        "mode": "achieve",
+        "domain": "Safety & Complications Avoidance",
+        "anchor_event_id": "migrates_up"
+      }
+    ]
+  },
+  "case_summary": {
+    "one_liner": "Falling augmentation on a balloon pump, with a cold left hand.",
+    "presentation": "A 73-year-old woman, 68 kg, with ischaemic cardiomyopathy and cardiogenic shock, on balloon pump support since last night.",
+    "history": [
+      "Ischaemic cardiomyopathy, cardiogenic shock",
+      "Balloon pump placed last night",
+      "Augmenting to about 114 earlier",
+      "Mean pressure in the 80s earlier"
+    ],
+    "support": [
+      "Intra-aortic balloon pump at 1:2, ECG trigger",
+      "Noradrenaline 0.08 mcg/kg/min",
+      "Arterial line in the right radial artery",
+      "Arterial line and pulmonary artery catheter"
+    ],
+    "situation": "The nurse has called about the augmentation and about the left hand.",
+    "think_about": [
+      "Which vessel leaves the aorta nearest the balloon tip?",
+      "Does a console that says it is cycling tell you the balloon is in the right place?",
+      "What else sits above the left subclavian origin?"
+    ]
+  },
+  "schema_version": 1
+}

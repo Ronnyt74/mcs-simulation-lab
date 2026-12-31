@@ -675,7 +675,10 @@ class ToolBridge:
             text = (
                 f"IABP: {'pumping' if b.pumping else 'standby'} 1:{b.ratio}, {b.trigger.upper() if b.trigger == 'ecg' else 'pressure'} trigger, "
                 f"augmentation {aug}, assisted / unassisted end-diastole {end_dia}, helium {b.helium_volume_ml:.0f} of {b.nominal_volume_ml:.0f} mL"
-                + (", GAS LOSS" if b.gas_loss else "") + (", TRIGGER LOST" if b.trigger_lost else "") + "."
+                + (", GAS LOSS" if b.gas_loss else "") + (", TRIGGER LOST" if b.trigger_lost else "")
+                + (", blood in the shuttle-gas line" if b.blood_in_gas_line else "")
+                + (f", insertion depth {b.depth_change_cm:+.0f} cm against the recorded depth" if abs(b.depth_change_cm) >= 1 else "")
+                + (", left radial pulse diminished" if b.left_radial_pulse == "diminished" else "") + "."
             )
             return await self._say("result", ToolResult("info", owner, text))
         return await self._say("result", ToolResult("info", owner, "There is no extracorporeal circuit on this patient."))

@@ -116,6 +116,10 @@ def test_septal_rupture_next_morning_small_lv_and_reversed_shunt() -> None:
     ("mixed_biventricular_shock_preserved_lungs", 92, (230, 310), None),  # markedly dilated
     ("impella_trap_normal_pump_inadequate_support", 172, (230, 300), None),
     ("impella_rp_unmasks_the_left_ventricle", 200, (215, 270), (140, 195)),  # RV smaller, LV dilating
+    # Balloon pump series: the echo the case describes at the moment it is spoken.
+    ("iabp_rv_failure_fluid_question", 360, (115, 175), (250, 320)),  # dilated RV, small LV, leftward septum
+    ("iabp_augmentation_falls_rv_failure", 230, (95, 155), (240, 310)),
+    ("iabp_support_ceiling_escalation", 70, (290, 360), None),  # markedly dilated LV, EF 10-15%
 ])
 def test_chamber_size_matches_the_spoken_echo(sid: str, at: float, lv: tuple[float, float], rv: tuple[float, float] | None) -> None:
     r = run(sid, at)

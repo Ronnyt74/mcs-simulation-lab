@@ -231,6 +231,10 @@ class IABPStatus(_Frozen):
     trigger_lost: bool = False
     augmentation_pct: int = 100
     gas_loss: bool = Field(default=False, description="Console detected helium loss and stopped pumping (latched until removal).")
+    blood_in_gas_line: bool = Field(default=False, description="Blood tracking back up the shuttle-gas line: balloon membrane rupture.")
+    position: str = Field(default="correct", description="Ground truth: 'correct', 'proximal' (arch) or 'distal' (visceral/renal segment).")
+    depth_change_cm: float = Field(default=0.0, description="External depth marking vs the documented insertion depth, cm (+ = pulled back). Visible at the bedside.")
+    left_radial_pulse: str = Field(default="normal", description="Bedside finding: 'normal' or 'diminished' (left subclavian obstruction).")
     retrograde_coronary_flow_risk: bool = Field(default=False, description="Ground truth for debriefing (early deflation); not shown on the console.")
     dicrotic_notch: float | None = None
     inflate_offset_ms: float
