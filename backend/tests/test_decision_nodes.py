@@ -272,3 +272,65 @@ def test_blueprint_text_stays_device_neutral() -> None:
         ).lower()
         for name in trade_names:
             assert name not in text, f"{scenario_id} names {name}"
+
+
+# ------------------------------------------------------------------ the converted library
+def test_the_whole_decision_library_is_consistent() -> None:
+    """Every case carrying nodes: unique keys, an optimal branch, a real scenario, no double scoring."""
+    from app.ai.blueprints import BLUEPRINTS as HAND
+    from app.ai.derived_nodes import derived_blueprints
+    from app.ai.family_nodes import family_blueprints
+    from app.ai.rubrics import SCENARIO_EXTRAS
+    from app.scenarios.loader import list_scenarios
+
+    scenarios = set(list_scenarios())
+    derived, families = derived_blueprints(), family_blueprints()
+    assert not set(derived) & set(families), "a case cannot be both derived and family-authored"
+    for source, cases in (("derived", derived), ("family", families)):
+        for scenario_id, bp in cases.items():
+            assert scenario_id in scenarios, f"{source}: {scenario_id} is not a scenario"
+            assert scenario_id not in HAND, f"{source}: {scenario_id} is also hand-authored"
+            keys = [n.key for n in bp.nodes]
+            assert len(keys) == len(set(keys)), f"{scenario_id}: duplicate node keys"
+            for node in bp.nodes:
+                assert node.objective.strip() and node.question.strip()
+                assert "optimal" in [b.kind for b in node.branches], f"{scenario_id}/{node.key}: no optimal branch"
+                assert node.opens is None, f"{scenario_id}/{node.key}: converted cases open at the case start"
+                # Scored once: the node's key must not also be a rubric item id for the same case.
+                assert node.key not in {i.id for i in SCENARIO_EXTRAS.get(scenario_id, [])} or source == "derived"
+
+
+def test_the_converted_library_covers_the_cases_with_decisions() -> None:
+    from app.ai.blueprints import BLUEPRINTS as HAND
+    from app.ai.derived_nodes import derived_blueprints
+    from app.ai.family_nodes import family_blueprints
+    from app.engine.case_catalog import CASE_TAGS
+
+    covered = set(HAND) | set(derived_blueprints()) | set(family_blueprints())
+    # Free-play cases have no decision to grade and are deliberately left out.
+    free_play = {"healthy_baseline", "pv_loop_lab", "preset_pv_loops_va_ecmo"}
+    assert not covered & free_play
+    assert len(covered) >= 60, len(covered)
+    assert covered <= set(CASE_TAGS)
+
+
+def test_a_family_case_grades_the_branch_the_team_took() -> None:
+    from app.models.commands import SetECMO
+
+    harmful = play("cs_va_ecmo_lv_distension", 240, (60, SetECMO(rpm=4600)))
+    assert statuses(harmful)["family_lv_distension"] == "missed"
+
+    good = play("cs_va_ecmo_lv_distension", 240, (60, InsertImpella(model="CP", p_level=6)))
+    assert statuses(good)["family_lv_distension"] == "pass"
+
+
+def test_a_trap_case_keeps_one_score_and_gains_the_section() -> None:
+    from app.models.commands import SetImpella
+
+    log = play("impella_trap_low_flow_underfilled", 180, (60, SetImpella(p_level=4)))
+    report = deterministic_report(log, compute_metrics(log))
+    assert report.decision_path is not None
+    assert [n.status for n in report.decision_path.nodes] == ["pass"]
+    ids = [a.id for a in report.critical_actions]
+    assert ids.count("trap_low_flow_underfilled") == 1
+    assert "## Decision path" in to_markdown(report, log)

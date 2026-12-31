@@ -459,9 +459,13 @@ def to_markdown(report: DebriefReport, session: dict) -> str:
         for n in dp.nodes:
             lines += [f"### {mark[n.status]} · {n.title}" + (f" (opened {n.opens_t})" if n.opens_t else ""), "",
                       f"*Objective:* {n.objective}", "", f"*Decision:* {n.question}", "", n.summary, ""]
-            lines += [f"- **{KIND_LABEL[b.kind]} — {b.label}** · {b.evidence} → {b.consequence}" for b in n.taken]
-            lines += [f"- *Branch not taken ({KIND_LABEL[o.kind].lower()}) — {o.label}:* {o.consequence} {o.teaching}".rstrip()
-                      for o in n.options if not any(b.label == o.label for b in n.taken)]
+            lines += [f"- **{KIND_LABEL[b.kind]} — {b.label}** · {b.evidence}" + (f" → {b.consequence}" if b.consequence else "")
+                      for b in n.taken]
+            for o in n.options:
+                if any(b.label == o.label for b in n.taken):
+                    continue
+                tail = " ".join(x for x in (o.consequence, o.teaching) if x)
+                lines.append(f"- *Branch not taken ({KIND_LABEL[o.kind].lower()}) — {o.label}" + (f":* {tail}" if tail else "*"))
             lines += ["", *[f"- {k}" for k in n.key_points], ""]
             if n.source:
                 lines += [f"*Guidance:* {n.source}", ""]

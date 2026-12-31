@@ -197,7 +197,7 @@ CANNULATION_NODES = (
                 kind="optimal",
                 label="Sample the right radial artery and treat the lungs, then consider adding a venous return limb",
                 detect=either(
-                    did(any_of(is_cmd("draw_abg", site="right_radial"), is_cmd("order_lab_panel", panel="abg_right_radial"))),
+                    did(any_of(is_cmd("draw_abg", site="right_radial"), is_cmd("order_lab_panel", panel="abg_radial"))),
                     did(any_of(raised("set_ventilator", "fio2", by=0.05), raised("set_patient", "ventilator_fio2", by=0.05),
                                raised("set_ventilator", "peep", by=2), raised("set_patient", "peep", by=2))),
                     did(field_at_least("set_ecmo", "venous_return_fraction", 0.2)),

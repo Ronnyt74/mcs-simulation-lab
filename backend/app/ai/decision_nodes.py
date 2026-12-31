@@ -109,6 +109,21 @@ def spoke(*words: str) -> Finder:
     return find
 
 
+def never(pred: Pred, human_only: bool = True) -> Finder:
+    """Restraint as a branch: matches when nothing in the window did ``pred``.
+
+    Some cases are passed by *not* acting (offering no device to a patient who cannot benefit). The
+    hit is recorded at the end of the window, because that is when the absence is established.
+    """
+
+    def find(log: dict, start: float, end: float) -> dict | None:
+        if did(pred, human_only)(log, start, end) is not None:
+            return None
+        return {"t_s": end, "t": fmt_t(end), "how": "nothing of the kind was done in this window"}
+
+    return find
+
+
 def either(*finders: Finder) -> Finder:
     """The earliest record any of these finders returns."""
 
@@ -188,8 +203,9 @@ class Branch:
     label: str
     #: How the session log shows this branch was taken.
     detect: Finder
-    #: What the simulated patient does on this branch (the engine produces the numbers).
-    consequence: str
+    #: What the simulated patient does on this branch (the engine produces the numbers). May be empty
+    #: where the reasoning lives in the node's key points instead.
+    consequence: str = ""
     #: Why, in one or two sentences. Printed whether or not the branch was taken.
     teaching: str = ""
     #: Only count this branch when no optimal branch was taken (e.g. "diuresis *instead of* venting").
@@ -294,10 +310,11 @@ def evaluate(node: DecisionNode) -> Callable[[dict, dict], Result]:
         r = evaluate_node(log, node)
         lines = [f"Objective: {r.objective}", r.summary]
         for b in r.taken:
-            lines.append(f"{KIND_LABEL[b.kind]} - {b.label} at {b.t}: {b.consequence}")
+            lines.append(f"{KIND_LABEL[b.kind]} - {b.label} at {b.t}" + (f": {b.consequence}" if b.consequence else ""))
         for o in r.options:
             if o.kind in GOOD and not any(b.label == o.label for b in r.taken):
-                lines.append(f"Answer key, the {KIND_LABEL[o.kind].lower()} branch - {o.label}: {o.consequence}"
+                lines.append(f"Answer key, the {KIND_LABEL[o.kind].lower()} branch - {o.label}"
+                             + (f": {o.consequence}" if o.consequence else "")
                              + (f" {o.teaching}" if o.teaching else ""))
         lines.extend(r.key_points)
         if r.source:
@@ -311,8 +328,11 @@ def evaluate(node: DecisionNode) -> Callable[[dict, dict], Result]:
 def decision_path(log: dict) -> DecisionPath | None:
     """The decision-path section of the debrief, or None for a case that is not authored as nodes."""
     from app.ai.blueprints import BLUEPRINTS
+    from app.ai.derived_nodes import derived_blueprints
+    from app.ai.family_nodes import family_blueprints
 
-    bp = BLUEPRINTS.get(log.get("scenario_id", ""))
+    scenario_id = log.get("scenario_id", "")
+    bp = BLUEPRINTS.get(scenario_id) or family_blueprints().get(scenario_id) or derived_blueprints().get(scenario_id)
     if bp is None or not log.get("trends"):
         return None
     results = [evaluate_node(log, n) for n in bp.nodes]

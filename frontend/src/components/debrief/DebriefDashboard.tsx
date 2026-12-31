@@ -256,7 +256,8 @@ function DecisionPathPanel({ path }: { path: DecisionPath }) {
                     <span className={`font-semibold ${BRANCH_TONE[b.kind].cls}`}>{BRANCH_TONE[b.kind].label}</span>
                     <span className="text-white/80">
                       {" "}
-                      — {b.label} <span className="font-mono text-white/50">{b.t}</span>: {b.consequence}
+                      — {b.label} <span className="font-mono text-white/50">{b.t}</span>
+                      {b.consequence ? `: ${b.consequence}` : ""}
                     </span>
                   </li>
                 ))}
@@ -267,7 +268,8 @@ function DecisionPathPanel({ path }: { path: DecisionPath }) {
               <ul className="mt-1 space-y-1 text-xs text-white/70">
                 {n.options.map((o, i) => (
                   <li key={i}>
-                    <span className={`font-semibold ${BRANCH_TONE[o.kind].cls}`}>{BRANCH_TONE[o.kind].label}</span> — {o.label}: {o.consequence}
+                    <span className={`font-semibold ${BRANCH_TONE[o.kind].cls}`}>{BRANCH_TONE[o.kind].label}</span> — {o.label}
+                    {o.consequence ? `: ${o.consequence}` : ""}
                     {o.teaching && <span className="text-white/50"> {o.teaching}</span>}
                   </li>
                 ))}
