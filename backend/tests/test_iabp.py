@@ -74,8 +74,7 @@ def test_early_deflation_loses_afterload_reduction(correct) -> None:
     ok, early = _m(correct), _m(sim)
     reduction_ok = ok["unassisted_aortic_end_diastolic"] - ok["assisted_aortic_end_diastolic"]
     reduction_early = early["unassisted_aortic_end_diastolic"] - early["assisted_aortic_end_diastolic"]
-    # The balloon sits in the distal arterial compartment: the early dip does not "recover", so the loss
-    # is partial (see README limitations).
+    # The early dip only partly recovers before the next beat, so the loss is partial (see README limitations).
     assert reduction_early < 0.75 * reduction_ok
     assert early["assisted_systole"] >= ok["assisted_systole"]
     assert sim.iabp.retrograde_coronary_flow_risk
@@ -147,3 +146,51 @@ def test_timing_alarm_does_not_name_the_error() -> None:
     sim = _on_iabp(inflate_ms=-100)
     msg = {a.code: a.message for a in sim.alarms()}["iabp.timing"]
     assert "early" not in msg.lower() and "late" not in msg.lower()
+
+
+# --- Shape of the trace: the textbook 1:3 strip Ronny supplied (one augmented beat, then two without the balloon)
+@pytest.mark.morphology
+def test_strip_at_1_to_3_matches_the_textbook_landmarks() -> None:
+    from app.engine.scenario_loader import build_simulation
+    from app.scenarios.loader import load_scenario
+
+    sim = build_simulation(load_scenario("iabp_timing"), warm_up=False).sim
+    sim.apply_command(SetIABP(ratio=3, inflate_offset_ms=0, deflate_offset_ms=0))
+    sim.run(15)
+    m = _m(sim)
+    pulse = m["unassisted_systole"] - m["unassisted_aortic_end_diastolic"]
+    # Order of the landmarks, highest to lowest
+    assert m["diastolic_augmentation"] > m["unassisted_systole"] + 0.15 * pulse
+    assert m["unassisted_systole"] > m["assisted_systole"]
+    assert m["unassisted_aortic_end_diastolic"] - m["assisted_aortic_end_diastolic"] > 0.1 * pulse
+    # The numbers on the console are the ones on the trace
+    sim.clear_waveforms()
+    sim.run(3 * sim.circ.period)
+    abp = sim.frame().waveforms.abp
+    assert max(abp) == pytest.approx(m["diastolic_augmentation"], abs=4)
+    assert min(abp) == pytest.approx(m["assisted_aortic_end_diastolic"], abs=4)
+
+
+def test_augmentation_peaks_early_and_slopes_down(correct) -> None:
+    """The augmented wave is a peak that runs off, not a plateau."""
+    sim = _on_iabp()
+    sim.clear_waveforms()
+    sim.run(2 * sim.circ.period)
+    w = sim.frame().waveforms
+    inflated = [p for p, v in zip(w.abp, w.iabp_balloon_volume, strict=True) if v > 36]
+    peak = max(inflated)
+    assert inflated.index(peak) < len(inflated) / 3
+    assert inflated[-1] < peak - 15
+
+
+@pytest.mark.morphology
+def test_balloon_sensor_replaces_the_line_only_while_the_balloon_is_in() -> None:
+    from app.engine.scenario_loader import build_simulation
+    from app.models.commands import RemoveDevice
+    from app.scenarios.loader import load_scenario
+
+    sim = build_simulation(load_scenario("iabp_timing"), warm_up=False).sim
+    case_line = sim.arterial_morphology
+    assert sim.art_line.profile != case_line
+    sim.apply_command(RemoveDevice(device="iabp"))
+    assert sim.art_line.profile == case_line

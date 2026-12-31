@@ -193,7 +193,11 @@ panel (driveline, mains/batteries, battery %), and an echo-guided **speed ramp s
 opening and septal position, stops on suction and returns to the programmed speed. Alarms: driveline
 disconnected and low flow (red); suction, PI event, high power, low battery (yellow).
 
-Known model limits: the balloon sits in the distal arterial compartment, so early deflation loses only
-part of the afterload reduction (no "U-shaped" dip recovery); an outflow graft twist is modelled with
+With a balloon in place the arterial trace is the catheter's central aortic pressure: one clean systolic
+peak, a sharp notch, an augmented peak above systole that slopes down, and an assisted end-diastole below
+the unassisted one. The five console landmarks are read off that same trace.
+
+Known model limits: early deflation leaves a flat shelf before the next beat and loses only part of the
+afterload reduction; an outflow graft twist is modelled with
 high, erratic power as CLAUDE.md asks, although a pure outflow obstruction usually lowers power in
 practice.

@@ -45,6 +45,15 @@ DEFLATION_LEAD_S = 0.07  # deflation starts this long before the systolic upstro
 BALLOON_BASELINE_MMHG = -5.0  # deflated, slight vacuum on the shuttle gas
 SHUTTLE_OVERSHOOT_MMHG_S_PER_ML = 0.05  # inflation overshoot / deflation undershoot per mL/s
 SHUTTLE_LAG_S = 0.03  # gas transit lag: the overshoot peaks as the balloon reaches full volume
+# Dynamic part of the balloon's pressure effect. The displaced blood does not just sit in the aorta: it
+# is accelerated away from the balloon and runs off to the periphery, so augmented pressure peaks early
+# and slopes down through diastole, and when the balloon collapses it leaves an aorta that has already
+# given that blood up. Assisted end-diastole therefore falls below the unassisted level. It is a
+# high-pass of balloon volume: zero on average, so it moves no blood and does not shift MAP by itself.
+RUNOFF_GAIN = 0.6
+RUNOFF_TAU_S = 0.15
+RUNOFF_FULL_MAP = 80.0  # mmHg: below this a slack aorta gives a smaller swing (poor augmentation in hypotension)
+UPSTROKE_RISE_MMHG = 1.0  # the trace has turned up from its trough: end-diastole is behind us
 GAS_LOSS_ALARM_FRACTION = 0.9  # helium below this fraction of nominal: leak alarm
 GAS_LOSS_STOP_FRACTION = 0.8  # console stops pumping (gas loss detected)
 PRESSURE_TRIGGER_MIN_PP = 8.0  # mmHg: below this the pressure trigger cannot find the upstroke
@@ -84,6 +93,8 @@ class IABP:
         self.volume = 0.0
         self.balloon_pressure = BALLOON_BASELINE_MMHG
         self._dvdt = 0.0
+        self._runoff = 0.0  # mL, transient part of the displacement (see RUNOFF_GAIN)
+        self._mean_p = RUNOFF_FULL_MAP  # running mean aortic pressure
         self.tau = 0.025  # inflation/deflation time constant, s
         self._windows: list[tuple[float, float]] = []
         self._notch_phase = 0.30  # last measured aortic valve closure time within the beat
@@ -169,7 +180,8 @@ class IABP:
 
     # -------------------------------------------------------------- physics
     def update(self, t: float, dt: float) -> float:
-        """Advance balloon volume; returns displacement volume (mL) in the aorta."""
+        """Advance balloon volume; returns the effective displacement (mL) in the aorta:
+        balloon volume plus its transient acceleration / run-off part."""
         if self.helium_leak_ml_per_s > 0.0 and self.pumping:
             self.helium_volume = max(0.0, self.helium_volume - self.helium_leak_ml_per_s * dt)
         if self.helium_volume < GAS_LOSS_STOP_FRACTION * self.nominal_volume and not self.gas_loss:
@@ -180,11 +192,13 @@ class IABP:
         target = min(self.helium_volume, self.nominal_volume * self.augmentation_pct / 100.0) if inflate else 0.0
         dv = (target - self.volume) * min(1.0, dt / self.tau)
         self.volume += dv
+        self._runoff += dv - self._runoff * dt / RUNOFF_TAU_S
         dvdt = dv / dt if dt > 0 else 0.0
         self._dvdt += (dvdt - self._dvdt) * min(1.0, dt / SHUTTLE_LAG_S)
-        return self.volume
+        tone = min(1.0, max(0.2, self._mean_p / RUNOFF_FULL_MAP))
+        return self.volume + RUNOFF_GAIN * tone * self._runoff
 
-    def observe(self, p_aortic: float, t_in_beat: float, aortic_valve_open: bool) -> None:
+    def observe(self, p_aortic: float, t_in_beat: float, aortic_valve_open: bool, dt: float) -> None:
         fill = min(1.0, self.volume / self.nominal_volume) if self.nominal_volume > 0 else 0.0
         self.balloon_pressure = (
             fill * p_aortic
@@ -194,13 +208,13 @@ class IABP:
         # End-diastole of the previous beat = lowest pressure before this beat's upstroke
         # (the balloon deflates into this window, so BAEDP is read here, not at the ECG R wave).
         if not self._upstroke_seen:
-            if aortic_valve_open:
+            self._pre_min = min(self._pre_min, p_aortic)
+            if aortic_valve_open and p_aortic > self._pre_min + UPSTROKE_RISE_MMHG:
                 self._upstroke_seen = True
                 self._finalise_previous()
-            else:
-                self._pre_min = min(self._pre_min, p_aortic)
         if self._prev_t_in_beat < self._notch_phase <= t_in_beat:
             self._notch_p = p_aortic
+        self._mean_p += (p_aortic - self._mean_p) * dt / 2.0
         self._prev_t_in_beat = t_in_beat
         if aortic_valve_open or t_in_beat < self._notch_phase:
             self._sys_peak = max(self._sys_peak, p_aortic)
