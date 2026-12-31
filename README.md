@@ -181,7 +181,8 @@ and afterload; lung compliance only sets the ventilator's plateau pressure.
 **IABP console:** assist ratio 1:1 / 1:2 / 1:3, ECG or pressure trigger, augmentation volume 10-100 %,
 inflation and deflation sliders (±100 ms around the dicrotic notch and the systolic upstroke) and
 I / D markers with the balloon-assisted interval shaded on the arterial trace. Readouts: unassisted
-systole, augmented diastole, assisted (BAEDP) and unassisted end-diastole, assisted systole, MAP,
+systole, augmented diastole, assisted (BAEDP) and unassisted end-diastole (each its own tile; blank at 1:1,
+where no beat is unassisted), assisted systole, MAP,
 helium. Faults: helium leak (the console stops pumping on gas loss and cannot restart until the
 balloon is removed), ECG trigger loss (switch to pressure trigger), no pressure trigger without a
 pulse. The console never names a timing error; the timing ground truth is used only by the debrief.

@@ -194,3 +194,26 @@ def test_balloon_sensor_replaces_the_line_only_while_the_balloon_is_in() -> None
     assert sim.art_line.profile != case_line
     sim.apply_command(RemoveDevice(device="iabp"))
     assert sim.art_line.profile == case_line
+
+
+@pytest.mark.parametrize("ratio", [2, 3])
+def test_unassisted_end_diastole_is_reported_when_there_is_an_unassisted_beat(ratio: int) -> None:
+    sim = _on_iabp(ratio=ratio)
+    for _ in range(8):  # stays on screen on every beat of the cycle
+        sim.run(sim.circ.period)
+        s = sim.iabp.status()
+        assert s.unassisted_aortic_end_diastolic is not None and s.assisted_aortic_end_diastolic is not None
+        assert s.unassisted_aortic_end_diastolic > s.assisted_aortic_end_diastolic
+
+
+def test_no_unassisted_reading_at_1_to_1() -> None:
+    sim = _on_iabp(ratio=2)
+    sim.apply_command(SetIABP(ratio=1))
+    sim.run(8 * sim.circ.period)
+    s = sim.iabp.status()
+    assert s.unassisted_aortic_end_diastolic is None and s.unassisted_systole is None
+    assert s.assisted_aortic_end_diastolic is not None
+    sim.apply_command(SetIABP(pumping=False))
+    sim.run(4 * sim.circ.period)
+    s = sim.iabp.status()  # standby: every beat is unassisted
+    assert s.unassisted_aortic_end_diastolic is not None and s.assisted_aortic_end_diastolic is None

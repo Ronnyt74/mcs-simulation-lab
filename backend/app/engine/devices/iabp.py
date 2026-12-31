@@ -57,6 +57,9 @@ UPSTROKE_RISE_MMHG = 1.0  # the trace has turned up from its trough: end-diastol
 GAS_LOSS_ALARM_FRACTION = 0.9  # helium below this fraction of nominal: leak alarm
 GAS_LOSS_STOP_FRACTION = 0.8  # console stops pumping (gas loss detected)
 PRESSURE_TRIGGER_MIN_PP = 8.0  # mmHg: below this the pressure trigger cannot find the upstroke
+# Landmarks come from the last few beats only: enough to hold an assisted and an unassisted beat at 1:3,
+# short enough that the unassisted numbers go blank soon after a switch to 1:1.
+RECENT_BEATS = 5
 OFFSET_LIMIT_MS = 100.0  # console timing adjustment range around each landmark
 
 
@@ -255,7 +258,7 @@ class IABP:
 
     # ------------------------------------------------------------ reporting
     def _latest(self, pred: str, value: bool) -> _BeatRecord | None:
-        for rec in reversed(self.records):
+        for rec in reversed(self.records[-RECENT_BEATS:]):
             if rec.final and getattr(rec, pred) is value:
                 return rec
         return None

@@ -38,7 +38,7 @@ function TimingControls({ iabp }: { iabp: IABPStatus }) {
 
   const clamp = (v: number) => Math.max(-OFFSET_LIMIT, Math.min(OFFSET_LIMIT, v));
   const slider = (label: string, landmark: string, value: number, set: (v: number) => void) => (
-    <label className="grid grid-cols-[96px_1fr_64px] items-center gap-2 text-sm">
+    <label className="grid grid-cols-[96px_minmax(0,1fr)_56px] items-center gap-2 text-sm">
       <span className="leading-tight text-white/70">
         {label}
         <span className="block text-[10px] text-white/40">{landmark}</span>
@@ -54,7 +54,7 @@ function TimingControls({ iabp }: { iabp: IABPStatus }) {
           set(Number(e.target.value));
           setDirty(true);
         }}
-        className="accent-cyan-400"
+        className="w-full min-w-0 accent-cyan-400"
       />
       <span className={`text-right font-mono tabular-nums ${Math.abs(value) > OFFSET_LIMIT ? "text-yellow-300" : ""}`}>
         {value > 0 ? "+" : ""}
@@ -200,6 +200,8 @@ export default function IabpConsole() {
   }
 
   const heliumLow = iabp.helium_volume_ml < 0.9 * iabp.nominal_volume_ml;
+  // At 1:1 every beat is assisted, so there is nothing to measure: show "--" and say why.
+  const noUnassistedBeat = iabp.pumping && iabp.ratio === 1 && iabp.unassisted_aortic_end_diastolic == null;
   const chip = iabp.gas_loss
     ? { text: "GAS LOSS · STOPPED", cls: "bg-red-600" }
     : iabp.pumping
@@ -251,7 +253,13 @@ export default function IabpConsole() {
             label="Assisted end-diastole"
             value={round(iabp.assisted_aortic_end_diastolic)}
             unit="mmHg"
-            sub={`unassisted ${round(iabp.unassisted_aortic_end_diastolic)}`}
+            size="text-xl"
+          />
+          <Readout
+            label="Unassisted end-diastole"
+            value={round(iabp.unassisted_aortic_end_diastolic)}
+            unit="mmHg"
+            sub={noUnassistedBeat ? "no unassisted beat at 1:1" : undefined}
             size="text-xl"
           />
           <Readout label="Assisted systole" value={round(iabp.assisted_systole)} unit="mmHg" size="text-xl" />
