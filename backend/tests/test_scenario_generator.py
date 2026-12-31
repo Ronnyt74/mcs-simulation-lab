@@ -518,7 +518,8 @@ def test_debrief_scores_the_authored_rubric() -> None:
 
 
 def test_rubric_anchor_not_triggered_is_not_penalised() -> None:
+    """An item whose triggering event never fired is left out of the score, neither passed nor missed."""
     s = _session([])
     s["scenario_events"] = []
     by_id = {c.id: c for c in deterministic_report(s).critical_actions}
-    assert by_id["check_circuit"].status == "pass" and "did not occur" in by_id["check_circuit"].evidence[0]
+    assert by_id["check_circuit"].status == "n/a" and "did not occur" in by_id["check_circuit"].evidence[0]
