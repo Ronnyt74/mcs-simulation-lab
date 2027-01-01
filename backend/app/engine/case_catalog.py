@@ -193,6 +193,9 @@ CASE_TAGS: dict[str, CaseTags] = {
     "bivad_right_pump_outruns_the_left": _T("team_crisis", ("RV failure", "LV distension & venting")),
     "bivad_left_pump_thrombosis_bottleneck": _T("team_crisis", ("Pump thrombosis", "RV failure")),
     "bivad_right_side_underdelivers": _T("team_crisis", ("RV failure", "Suction & preload")),
+    # Circuit pressure and haemolysis pair (app/ai/ecmo_circuit_cases.py).
+    "vv_ecmo_more_speed_no_more_flow": _T("advanced", ("Suction & preload", "Oxygenator & circuit", "Oxygenation & CO2")),
+    "va_ecmo_hemolysis_not_the_drainage": _T("advanced", ("Oxygenator & circuit", "Pump thrombosis")),
 }
 
 _DIFFICULTY_LEVEL: dict[str, Level] = {

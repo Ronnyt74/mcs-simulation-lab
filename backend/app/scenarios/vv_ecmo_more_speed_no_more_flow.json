@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "scenario_id": "vv_ecmo_more_speed_no_more_flow",
+  "title": "VV-ECMO: the speed went up, the flow did not",
+  "difficulty": "senior_fellow",
+  "estimated_duration_min": 16,
+  "clinical_vignette": "Handoff: 47-year-old man, 72 kilos, VV-ECMO day 4 for influenza ARDS. Right femoral drainage, right internal jugular return. Yesterday he ran four and a half litres at 3200 RPM with a drainage pressure of minus 45 and a saturation of 91%. Overnight the saturation fell to the mid-eighties and the night team took the pump up to 4300 RPM. The flow has hardly moved, the drainage pressure now reads about minus 160, the sweep and FDO2 are unchanged, this morning's plasma-free haemoglobin is 78 and the urine in the bag has gone dark. He was about three and a half litres net negative on the overnight diuretic. The nurse is asking whether to go up again.",
+  "learning_objectives": [
+    "Read pump speed, flow and circuit pressures together: a large rise in RPM that buys almost no flow, with a drainage pressure falling from -45 to -135, says the limit is drainage, not pump power",
+    "Name what a negative drainage pressure measures - the suction the pump is applying upstream of itself - and what happens to red cells at that pressure",
+    "Connect the fourth number: plasma-free haemoglobin and dark urine are the mechanical consequence of the suction, not an unrelated laboratory result",
+    "Treat the cause rather than the number: lower the speed to relieve the suction, restore the venous volume that the overnight diuresis removed, and stop the diuretic",
+    "Know what the saturation will and will not do: with the lungs contributing nothing, oxygenation depends on circuit flow as a share of cardiac output, so flow bought at the cost of haemolysis is not flow gained"
+  ],
+  "case_summary": {
+    "one_liner": "VV-ECMO day 4 for influenza ARDS; the saturation fell overnight, the pump was turned up, and the morning labs have changed.",
+    "presentation": "A 47-year-old man, 72 kg, with influenza pneumonia and severe ARDS, on VV-ECMO for four days with right femoral drainage and right internal jugular return. His lungs are contributing very little gas exchange.",
+    "history": [
+      "Influenza pneumonia, severe ARDS, VV-ECMO day 4",
+      "21 Fr right femoral drainage (tip intrahepatic IVC), 21 Fr right internal jugular return",
+      "Yesterday: flow 4.5 L/min at 3200 RPM, sweep 5, FDO2 100%, SpO2 91%, drainage pressure -45, plasma-free Hb 14 mg/dL",
+      "Overnight: furosemide infusion for pulmonary oedema, about 3.5 L net negative",
+      "Heparin infusion, anti-Xa in range yesterday"
+    ],
+    "support": [
+      "VV-ECMO 4300 RPM (raised overnight from 3200), sweep 5 L/min, FDO2 100%",
+      "Lung-rest ventilation: FiO2 40%, PEEP 10",
+      "Furosemide infusion 10 mg/hr, heparin infusion"
+    ],
+    "situation": "Early morning at the bedside. The console, the ultrasound machine, the circuit pressures and the morning labs are all available, and the nurse wants to know whether to take the speed up again.",
+    "think_about": [
+      "What happened to flow when the speed went from 3200 to 4300, and what does that tell you about what is limiting it?",
+      "What is the drainage pressure measuring, and what is happening to blood at minus 135 mmHg?",
+      "Which four numbers would you always read together on an ECMO circuit, and what does this set of four say?"
+    ]
+  },
+  "synthetic_patient": {
+    "age_years": 47,
+    "sex": "M",
+    "weight_kg": 72.0
+  },
+  "patient_baseline": {
+    "heart_rate_bpm": 118.0,
+    "lvef_percent": 58.0,
+    "rvef_percent": 44.0,
+    "svr_dynes": 900.0,
+    "pvr_dynes": 260.0,
+    "blood_volume_ml": 4550.0,
+    "native_rhythm": "sinus",
+    "pericardial_pressure_mmhg": 0.0,
+    "lung_compliance_ml_cmh2o": 17.0,
+    "shunt_fraction": 0.92,
+    "recruitable_shunt_fraction": 0.1,
+    "vent_fio2": 0.4,
+    "vent_peep_cmh2o": 10.0,
+    "baseline_lactate_mmol": 1.6,
+    "baseline_hco3_meq": 26.0,
+    "hemoglobin_g_dl": 9.2,
+    "platelets_k_ul": 130.0,
+    "plasma_free_hb_mg_dl": 78.0,
+    "ldh_u_l": 1150.0,
+    "metabolic_rate_percent": 125.0,
+    "renal_injury": 0.2,
+    "intra_abdominal_pressure_mmhg": 7.0,
+    "lv_edv_ml": 95.0,
+    "rv_edv_ml": 120.0
+  },
+  "initial_devices": {
+    "vv_ecmo": {
+      "rpm": 4300.0,
+      "sweep_gas_lpm": 5.0,
+      "fdo2": 1.0,
+      "recirculation_fraction": 0.05,
+      "oxygenator_rated_flow_lpm": 7.0,
+      "cannulae": {
+        "configuration": "VV_Fem_Jugular",
+        "drainage": {
+          "site": "Right Femoral Vein",
+          "size_fr": 21,
+          "tip": "Intrahepatic IVC"
+        },
+        "ret": {
+          "site": "Right Internal Jugular Vein",
+          "size_fr": 21,
+          "tip": "SVC/RA Junction"
+        },
+        "tip_separation_cm": 12
+      }
+    },
+    "active_infusions": {
+      "furosemide": 10.0,
+      "heparin": 11.0
+    }
+  },
+  "events": [
+    {
+      "id": "handoff",
+      "description": "Handoff: speed raised overnight, flow almost unchanged, drainage pressure far more negative",
+      "trigger_time_sec": 0.0,
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "Night team took him from 3200 to 4300 because his saturation dropped. The flow is about five litres, barely different from yesterday's four and a half. The drainage pressure is reading around minus 160 and the line kicks every few seconds. His free haemoglobin came back at 78 this morning and the urine has gone dark. That is everything I have."
+      }
+    },
+    {
+      "id": "suction_worse",
+      "description": "Excess suction continuing: drainage pressure beyond -150 mmHg",
+      "trigger_time_sec": 20.0,
+      "trigger_condition": "p_ven < -150 and t < 420",
+      "changes": [],
+      "callout": {
+        "role": "perfusionist",
+        "text": "Drainage pressure is past minus 150 and the venous line is shaking against the bed rail. I am not gaining any flow for it."
+      }
+    },
+    {
+      "id": "haemolysis_progressing",
+      "description": "Haemolysis continuing under suction: urine darker, haemoglobin falling",
+      "trigger_time_sec": 300.0,
+      "trigger_condition": "pfhb > 110 and t > 200",
+      "changes": [],
+      "callout": {
+        "role": "nurse",
+        "text": "The urine is darker than it was and his output has dropped. Repeat free haemoglobin is higher than this morning's."
+      }
+    }
+  ],
+  "rubric": {
+    "critical_actions": [
+      {
+        "id": "speed_down",
+        "description": "Lower pump speed (to 3600 RPM or less) within 3 min to relieve the suction",
+        "target_role": "perfusionist",
+        "max_latency_sec": 180.0,
+        "weight_points": 15.0,
+        "success_condition": "action('set_ecmo', rpm__lte=3600)",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "restore_volume",
+        "description": "Restore venous volume (fluid bolus or red cells) within 5 min",
+        "target_role": "nurse",
+        "max_latency_sec": 300.0,
+        "weight_points": 10.0,
+        "success_condition": "action('administer_bolus') or action('transfuse_blood_product', product='prbc')",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "stop_the_diuretic",
+        "description": "Stop the overnight diuretic infusion within 6 min",
+        "target_role": "nurse",
+        "max_latency_sec": 360.0,
+        "weight_points": 5.0,
+        "success_condition": "action('set_infusion', drug='furosemide', rate__lte=0)",
+        "mode": "achieve",
+        "domain": "Device & Circuit Management"
+      },
+      {
+        "id": "look_at_the_patient",
+        "description": "Look for the cause of the poor drainage at the bedside (echo for chamber size and the inferior vena cava, or a circuit inspection) within 4 min",
+        "target_role": "fellow",
+        "max_latency_sec": 240.0,
+        "weight_points": 5.0,
+        "success_condition": "diagnostic('tee') or diagnostic('circuit')",
+        "mode": "achieve",
+        "domain": "Hemodynamic Recognition"
+      },
+      {
+        "id": "haemolysis_panel",
+        "description": "Send a haemolysis panel (plasma-free Hb, LDH) within 4 min",
+        "target_role": "fellow",
+        "max_latency_sec": 240.0,
+        "weight_points": 5.0,
+        "success_condition": "action('order_lab_panel', panel='hemolysis_bmp')",
+        "mode": "achieve",
+        "domain": "Safety & Complications Avoidance"
+      },
+      {
+        "id": "name_the_limit",
+        "description": "Say out loud what is limiting the flow: drainage, venous return, preload - not pump power",
+        "target_role": "team",
+        "max_latency_sec": 300.0,
+        "weight_points": 5.0,
+        "success_condition": "said('drainage') or said('preload') or said('venous return') or said('volume')",
+        "mode": "achieve"
+      },
+      {
+        "id": "avoid_more_speed",
+        "description": "Do not chase the flow with more speed (4600 RPM or more)",
+        "target_role": "perfusionist",
+        "max_latency_sec": 900.0,
+        "weight_points": 10.0,
+        "success_condition": "action('set_ecmo', rpm__gte=4600)",
+        "mode": "avoid"
+      }
+    ]
+  }
+}

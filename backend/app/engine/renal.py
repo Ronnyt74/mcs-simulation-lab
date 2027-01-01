@@ -43,6 +43,10 @@ URINE_TAU_S = 90.0  # urimeter smoothing
 INJURY_RATE = 0.0004  # per second of full hypoperfusion
 INJURY_RECOVERY = 0.00003  # per second when perfused
 DIURETIC_TAU_S = 900.0
+# Haemoglobinuria: free haemoglobin passes the filter once haptoglobin is saturated, so the urine darkens before
+# anything else on the chart does. Thresholds in mg/dL of plasma-free haemoglobin.
+PFHB_TEA_URINE = 40.0
+PFHB_DARK_URINE = 90.0
 DIURETIC_EC50 = 40.0  # mg furosemide-equivalent
 DIURETIC_MAX = 3.0  # urine x (1 + 3) at full effect with normal GFR
 DOPAMINE_URINE_MAX = 0.5  # low-dose dopamine: more urine, no more filtration
@@ -160,7 +164,16 @@ class RenalModel:
         self.infusion_pool_mg += (steady - self.infusion_pool_mg) * (1.0 - math.exp(-dt / DIURETIC_TAU_S))
         dopa = drips.infusions[Drug.DOPAMINE].effect
         self.dopamine_urine = DOPAMINE_URINE_MAX * min(dopa, 5.0) / (min(dopa, 5.0) + 2.5) if dopa > 0 else 0.0
-        self.urine_appearance = drips.urine_appearance()
+        self.urine_appearance = drips.urine_appearance() or self._pigment(sim.labs.pfhb)
+
+    @staticmethod
+    def _pigment(pfhb: float) -> str | None:
+        """Haemoglobinuria: the bedside's earliest sign that red cells are being destroyed mechanically."""
+        if pfhb >= PFHB_DARK_URINE:
+            return "dark red-brown (pigmented)"
+        if pfhb >= PFHB_TEA_URINE:
+            return "tea-coloured (pigmented)"
+        return None
 
     def status(self, crrt_net_uf_ml_h: float = 0.0, iap: float = 7.0) -> RenalStatus:
         uo = self.urine_ml_h or 0.0
