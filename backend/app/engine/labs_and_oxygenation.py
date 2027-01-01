@@ -78,7 +78,13 @@ PRODUCT_ML = {"prbc": PRBC_UNIT_ML, "platelets": PLATELET_UNIT_ML, "ffp": FFP_UN
 # Kinetics (s)
 ANTICOAG_TAU_S = 600.0
 PFHB_CLEAR_TAU_S = 1800.0
-OXY_THROMBUS_PFHB_GEN = 3.7  # mg/dL per minute at full oxygenator thrombus burden
+OXY_THROMBUS_PFHB_GEN = 5.5  # mg/dL per minute at full oxygenator thrombus burden, at the reference operating point
+# Shear across a thrombosed blood path rises with both the pressure drop across the clot and the flow being forced
+# through it, so the same clot haemolyses harder when the pump is pushed. The reference point is the one the constant
+# above was calibrated at (a heavily thrombosed membrane running about 110 mmHg of gradient at 4.8 L/min).
+OXY_THROMBUS_REF_DP = 110.0  # mmHg
+OXY_THROMBUS_REF_FLOW = 4.8  # L/min
+OXY_THROMBUS_SHEAR_MAX = 3.0
 LDH_TAU_S = 600.0
 BILI_TAU_S = 2400.0
 K_TAU_S = 90.0
@@ -331,7 +337,11 @@ class LabEngine:
         if sim.hm3 is not None:
             gen += 6.0 * sim.hm3.thrombus_burden
         if sim.ecmo is not None and sim.ecmo.flow_lpm > 0.2:
-            gen += OXY_THROMBUS_PFHB_GEN * sim.ecmo.thrombus_burden  # shear across a thrombosed oxygenator
+            # Shear across a thrombosed oxygenator: the clot burden, the pressure drop across it and the flow forced
+            # through it. Pushing pump speed to hold the flow therefore costs red cells as well as gradient.
+            shear = ((sim.ecmo.thrombus_pressure_drop / OXY_THROMBUS_REF_DP)
+                     * (sim.ecmo.flow_per_oxygenator_lpm / OXY_THROMBUS_REF_FLOW))
+            gen += OXY_THROMBUS_PFHB_GEN * sim.ecmo.thrombus_burden * min(OXY_THROMBUS_SHEAR_MAX, shear)
         if sim.impella_rp is not None and sim.impella_rp.suction:
             gen += 8.0
         for vad in (sim.rvad, sim.temp_lvad):

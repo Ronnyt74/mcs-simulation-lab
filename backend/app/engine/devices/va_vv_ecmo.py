@@ -671,6 +671,15 @@ class ECMOCircuit:
         r_fibre = sum(1.0 + 8.0 * m.clot for m in self.membranes)
         return tmp * r_fibre / r_tot
 
+    @property
+    def thrombus_pressure_drop(self) -> float:
+        """Part of the transmembrane gradient produced by blood-path thrombus (mmHg).
+
+        Blood is forced through the channels the clot has narrowed, so this drop - together with the flow carried
+        through them - is what shears red cells; the fibrin part of the gradient blocks fibres instead.
+        """
+        return max(0.0, self.transmembrane_pressure - self._fibre_tmp())
+
     def _tmp_factor(self) -> float:
         """O2 transfer falls once the fibre gradient exceeds 50 mmHg (fibres blocked by clot)."""
         excess = max(0.0, self._fibre_tmp() - 50.0)

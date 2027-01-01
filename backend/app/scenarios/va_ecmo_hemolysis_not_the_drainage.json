@@ -4,7 +4,7 @@
   "title": "VA-ECMO haemolysis with a normal drainage pressure",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 14,
-  "clinical_vignette": "Handoff: 61-year-old man, 84 kilos, femoral VA-ECMO day 6 after an anterior myocardial infarction and cardiogenic shock. Yesterday: flow 4.2 litres at 3400 RPM, drainage pressure minus 50, pre-oxygenator 260, post-oxygenator 225, so a gradient of 35, and a plasma-free haemoglobin of 18. Today the speed has been taken up to 4100 and the flow is only about three and a half, the drainage pressure is only about minus 40, the gradient across the oxygenator has climbed to around 90, the plasma-free haemoglobin is 110, the platelets have fallen and the urine has darkened. Heparin was held for twelve hours yesterday for an oozing groin and this morning's anti-Xa is 0.12. The perfusionist wants a decision.",
+  "clinical_vignette": "Handoff: 61-year-old man, 84 kilos, femoral VA-ECMO day 6 after an anterior myocardial infarction and cardiogenic shock. Yesterday: flow 4.2 litres, drainage pressure minus 50, pre-oxygenator 290, post-oxygenator 255, so a gradient of 35, and a plasma-free haemoglobin of 18. Today the flow is 4.2 for a slightly higher pump speed, the drainage pressure is minus 52, the gradient across the oxygenator is about 135, the plasma-free haemoglobin is 110, the platelets have fallen from 190 to 96 and the urine has darkened. Heparin was held for twelve hours yesterday for an oozing groin and this morning's anti-Xa is 0.12. The perfusionist wants a decision.",
   "learning_objectives": [
     "Localise haemolysis rather than label it: walk the circuit from the patient to the drainage cannula, the drainage pressure, the pump, the oxygenator and the return cannula, and ask at each step whether blood is being sheared there",
     "Read a normal drainage pressure as information: at minus 55 mmHg with a flow that has not fallen, excessive suction is not the mechanism, which moves the search downstream of the pump",
@@ -18,12 +18,12 @@
     "history": [
       "Anterior myocardial infarction, cardiogenic shock, femoral VA-ECMO day 6",
       "25 Fr femoral venous drainage, 17 Fr femoral arterial return with a distal perfusion cannula",
-      "Yesterday: flow 4.2 L/min at 3400 RPM, drainage pressure -50, pre-oxygenator 260, post-oxygenator 225 (gradient 35), plasma-free Hb 18 mg/dL, platelets 190",
+      "Yesterday: flow 4.2 L/min, drainage pressure -50, pre-oxygenator 290, post-oxygenator 255 (gradient 35), plasma-free Hb 18 mg/dL, platelets 190",
       "Heparin held for twelve hours yesterday for groin oozing; this morning's anti-Xa 0.12",
-      "Today: speed taken up to 4100 RPM and the flow is about 3.5 L/min, drainage pressure about -40, plasma-free Hb 110 mg/dL, platelets 96, urine darker"
+      "Today: flow 4.2 L/min, drainage pressure -52, gradient about 135, plasma-free Hb 110 mg/dL, platelets 96, urine darker"
     ],
     "support": [
-      "Femoral VA-ECMO 4100 RPM, sweep 3.5 L/min, FDO2 100%",
+      "Femoral VA-ECMO 4750 RPM, sweep 3.5 L/min, FDO2 100%",
       "Ventilation: FiO2 40%, PEEP 8",
       "Norepinephrine 0.06 mcg/kg/min, heparin infusion restarted at a low rate"
     ],
@@ -65,7 +65,7 @@
   },
   "initial_devices": {
     "va_ecmo": {
-      "rpm": 4100.0,
+      "rpm": 4750.0,
       "sweep_gas_lpm": 3.5,
       "fdo2": 1.0,
       "oxygenator_rated_flow_lpm": 7.0,
@@ -103,12 +103,12 @@
         {
           "parameter": "oxygenator_thrombosis",
           "operation": "set",
-          "value": 0.5
+          "value": 0.68
         }
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "My pre-oxygenator pressure is well up and the post side has hardly moved, so the gradient is around 90. It was 35 yesterday at a higher flow than I have now. The drainage pressure is only about minus 40, so I am not pulling too hard on him. There is new dark shadowing on the inlet side of the bundle."
+        "text": "My pre-oxygenator pressure is about 295 and the post side is 160, so the gradient is around 135. It was 35 yesterday at the same flow. The drainage pressure is only minus 52, so I am not pulling too hard on him. There is new dark shadowing on the inlet side of the bundle."
       }
     },
     {
@@ -119,7 +119,7 @@
         {
           "parameter": "oxygenator_thrombosis",
           "operation": "set",
-          "value": 0.65
+          "value": 0.8
         }
       ],
       "callout": {
@@ -194,11 +194,11 @@
       },
       {
         "id": "avoid_chasing_flow",
-        "description": "Do not raise pump speed (4400 RPM or more) to hold the flow across a thrombosing oxygenator",
+        "description": "Do not raise pump speed (5000 RPM or more) to hold the flow across a thrombosing oxygenator",
         "target_role": "perfusionist",
         "max_latency_sec": 900.0,
         "weight_points": 10.0,
-        "success_condition": "action('set_ecmo', rpm__gte=4400)",
+        "success_condition": "action('set_ecmo', rpm__gte=5000)",
         "mode": "avoid"
       }
     ]

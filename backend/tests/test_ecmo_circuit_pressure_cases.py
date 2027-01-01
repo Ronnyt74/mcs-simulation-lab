@@ -106,9 +106,9 @@ def test_the_drainage_pressure_is_normal_while_the_membrane_resistance_has_tripl
     r.run(70)
     e, labs = r.sim.ecmo, r.sim.labs
     assert e is not None
-    assert e.mean_inlet > -60, ("the pump is not pulling excessively on the patient", e.mean_inlet)
-    assert e.transmembrane_pressure > 60, e.transmembrane_pressure
-    assert _resistance(r.sim) > 18, _resistance(r.sim)  # a clean membrane runs about 5-7 mmHg per L/min
+    assert e.mean_inlet > -65, ("the pump is not pulling excessively on the patient", e.mean_inlet)
+    assert e.transmembrane_pressure > 120, e.transmembrane_pressure
+    assert _resistance(r.sim) > 25, _resistance(r.sim)  # a clean membrane runs about 4-7 mmHg per L/min
     assert labs.pfhb > 95 and labs.platelets < 110
     assert r.sim.gas.post_oxy_po2 is not None
     assert saturation(r.sim.gas.post_oxy_po2) > 0.97, "gas transfer is the last thing to fail"
@@ -126,16 +126,37 @@ def test_changing_the_oxygenator_restores_the_resistance_and_the_flow() -> None:
 
 
 def test_chasing_the_flow_with_speed_is_a_poor_trade() -> None:
-    r = build_simulation(load_scenario(OXYGENATOR))
-    r.run(70)
-    dp, flow, pre = r.sim.ecmo.transmembrane_pressure, r.sim.ecmo.flow_lpm, r.sim.ecmo.mean_pre
-    r.sim.apply_command(SetECMO(rpm=4600))
-    r.run(240)
-    e = r.sim.ecmo
+    left = build_simulation(load_scenario(OXYGENATOR))
+    left.run(70)
+    dp, flow, pre = left.sim.ecmo.transmembrane_pressure, left.sim.ecmo.flow_lpm, left.sim.ecmo.mean_pre
+    control = build_simulation(load_scenario(OXYGENATOR))
+    control.run(70)
+    left.sim.apply_command(SetECMO(rpm=5000))
+    for _ in range(2):
+        left.run(120)
+        control.run(120)
+    e = left.sim.ecmo
     assert e.transmembrane_pressure > dp + 10, "more blood forced through the same clot costs gradient"
     assert e.mean_pre > pre + 20, "and builds pressure on the inlet side of the bundle"
     assert e.flow_lpm < flow + 0.6, "for very little flow"
-    assert e.mean_inlet < -50, "and starts pulling harder on the patient as well"
+    assert left.sim.labs.pfhb > control.sim.labs.pfhb + 1.5, "and shears more red cells than leaving the speed alone"
+
+
+def test_shear_across_a_clot_follows_the_pressure_drop_and_the_flow() -> None:
+    """The same clot haemolyses harder when more blood is forced through it at a higher gradient."""
+    r = build_simulation(load_scenario(OXYGENATOR))
+    r.run(70)
+    e = r.sim.ecmo
+    assert e.thrombus_pressure_drop > 0.8 * e.transmembrane_pressure, "this membrane's gradient is thrombus, not fibrin"
+    slow, fast = r.sim.labs.pfhb, None
+    r.sim.apply_command(SetECMO(rpm=3600))
+    r.run(120)
+    at_low_speed = r.sim.labs.pfhb
+    assert at_low_speed < slow, "less blood through the clot at a lower gradient destroys fewer cells"
+    r.sim.apply_command(SetECMO(rpm=5000))
+    r.run(120)
+    fast = r.sim.labs.pfhb
+    assert fast > at_low_speed, (at_low_speed, fast)
 
 
 # ------------------------------------------------------------------ haemoglobinuria
