@@ -96,12 +96,13 @@ TELEMETRY_VARIABLES: dict[str, str] = {
     "has_lv_vent": "true while a surgical LV / LA vent is in place",
     "has_iabp": "true while an intra-aortic balloon pump is in place",
     "vis": "vasoactive-inotropic score of the running infusions",
-    "norepinephrine": "noradrenaline infusion, mcg/kg/min",
-    "epinephrine": "adrenaline infusion, mcg/kg/min",
+    "norepinephrine": "norepinephrine infusion, mcg/kg/min",
+    "epinephrine": "epinephrine infusion, mcg/kg/min",
     "dobutamine": "dobutamine infusion, mcg/kg/min",
     "milrinone": "milrinone infusion, mcg/kg/min",
     "dopamine": "dopamine infusion, mcg/kg/min",
     "vasopressin": "vasopressin infusion, units/min",
+    "nicardipine": "nicardipine infusion, mg/hr",
 }
 
 # Variables a rubric success_condition can use: the session log keeps a 1 Hz trend of these.

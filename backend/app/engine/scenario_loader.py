@@ -403,7 +403,7 @@ def telemetry_namespace(sim: MCSSimulation, t: float) -> dict[str, Any]:
     if sim.iabp:
         env["iabp_augmentation"] = sim.iabp.status().diastolic_augmentation
     rates = sim.drugs.rates()
-    env.update({d: rates.get(d, 0.0) for d in ("norepinephrine", "epinephrine", "dobutamine", "milrinone", "dopamine", "vasopressin")})
+    env.update({d: rates.get(d, 0.0) for d in ("norepinephrine", "epinephrine", "dobutamine", "milrinone", "dopamine", "vasopressin", "nicardipine")})
     env["vis"] = vis_score(rates)
     return env
 
@@ -624,7 +624,8 @@ class DefinitionRuntime:
                     raise ValueError("no ECMO")
                 return [SetECMO(rpm=_clamp(new(sim.ecmo.rpm), 1000, 5000))]
             case ("heparin_units_kg_hr" | "norepinephrine_mcg_kg_min" | "vasopressin_units_min" | "dobutamine_mcg_kg_min"
-                  | "epinephrine_mcg_kg_min" | "milrinone_mcg_kg_min" | "dopamine_mcg_kg_min" | "furosemide_mg_hr"):
+                  | "epinephrine_mcg_kg_min" | "milrinone_mcg_kg_min" | "dopamine_mcg_kg_min" | "furosemide_mg_hr"
+                  | "nicardipine_mg_hr"):
                 from app.engine.pharmacology import MAX_DOSE, Drug as _Drug
 
                 drug = _Drug(ch.parameter.split("_")[0])

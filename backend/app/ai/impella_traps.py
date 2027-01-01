@@ -406,7 +406,7 @@ TRAPS.update({
         missed_text="The left-sided pump was never eased, so the inlet went on obstructing while perfusion stayed marginal.",
         key=(
             "Answer key: the inlet alarms have the same mechanism as the earlier two-pump case, and the answer is the opposite. There, perfusion was "
-            "excellent and the circuit was carrying more flow than the patient needed. Here the mean is in the low 60s on high-dose noradrenaline with "
+            "excellent and the circuit was carrying more flow than the patient needed. Here the mean is in the low 60s on high-dose norepinephrine with "
             "a low mixed venous, a rising lactate and almost no urine: oxygen delivery is already inadequate at this circuit flow, so there is no "
             "reserve for an empirical reduction.",
             "At the same time the CVP is 20 against a wedge of 8 with a markedly dilated, severely hypokinetic right ventricle and a septum pushed "
@@ -500,7 +500,7 @@ TRAPS.update({
             "urine are unchanged. The ventricle is saying: give me less mechanical help and I can take the missing work without much more filling "
             "pressure and without compromising delivery.",
             "A modest fall in mean pressure is expected when relatively continuous pump flow is replaced by more native pulsatile ejection, along with "
-            "the change in loading and total mechanical contribution - so do not read it in isolation. And do not give noradrenaline to put the number "
+            "the change in loading and total mechanical contribution - so do not read it in isolation. And do not give norepinephrine to put the number "
             "back: that hides the very physiology you are testing.",
         ),
         pearl="During a wean, ask where the flow you removed went - not whether the mean pressure stayed the same.",

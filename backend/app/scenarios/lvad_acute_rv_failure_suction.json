@@ -3,7 +3,7 @@
   "title": "Fourteen hours after the pump: right ventricular failure, septal shift and suction",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 64-year-old woman with non-ischaemic dilated cardiomyopathy, fourteen hours after implantation of a durable continuous-flow left ventricular assist device. Ventilated on PEEP 8 and FiO2 0.5, on milrinone 0.25 mcg/kg/min, adrenaline 0.04 mcg/kg/min and noradrenaline 0.08 mcg/kg/min. She was stable through the evening: speed 5,600 rpm, flow 4.8 L/min, power 4.3 W, pulsatility index 3.8, mean pressure 74, central venous pressure 12, pulmonary artery 38 over 18, index 2.4. Over the last half hour the controller has been alarming: flow down to 2.5 L/min, power 3.8 W, pulsatility index 1.7 with repeated pulsatility-index and suction alarms, heart rate 130 with frequent ectopy and short runs of ventricular tachycardia, mean pressure 57, central venous pressure 20, pulmonary artery 23 over 19 with a pulmonary artery pulsatility index of 0.2, wedge 6, index 1.45, lactate 5.0 and almost no urine. The bedside nurse is asking whether to hang a litre of crystalloid to fill the ventricle.",
+  "clinical_vignette": "A 64-year-old woman with non-ischaemic dilated cardiomyopathy, fourteen hours after implantation of a durable continuous-flow left ventricular assist device. Ventilated on PEEP 8 and FiO2 0.5, on milrinone 0.25 mcg/kg/min, epinephrine 0.04 mcg/kg/min and norepinephrine 0.08 mcg/kg/min. She was stable through the evening: speed 5,600 rpm, flow 4.8 L/min, power 4.3 W, pulsatility index 3.8, mean pressure 74, central venous pressure 12, pulmonary artery 38 over 18, index 2.4. Over the last half hour the controller has been alarming: flow down to 2.5 L/min, power 3.8 W, pulsatility index 1.7 with repeated pulsatility-index and suction alarms, heart rate 130 with frequent ectopy and short runs of ventricular tachycardia, mean pressure 57, central venous pressure 20, pulmonary artery 23 over 19 with a pulmonary artery pulsatility index of 0.2, wedge 6, index 1.45, lactate 5.0 and almost no urine. The bedside nurse is asking whether to hang a litre of crystalloid to fill the ventricle.",
   "learning_objectives": [
     "Distinguish congested right ventricular failure from true hypovolaemia and from tamponade using the controller parameters, the central venous pressure and the pulmonary artery catheter",
     "Interpret the echo (septal position, chamber sizes, tricuspid regurgitation) to titrate pump speed and to optimise right ventricular afterload and contractility",
@@ -263,12 +263,12 @@
     "history": [
       "Non-ischaemic dilated cardiomyopathy, implanted yesterday evening",
       "Stable overnight: flow 4.8 L/min, pulsatility index 3.8, CVP 12, index 2.4",
-      "Milrinone, adrenaline and noradrenaline running since theatre",
+      "Milrinone, epinephrine and norepinephrine running since theatre",
       "Mediastinal and left pleural drains in, ventilated on PEEP 8"
     ],
     "support": [
       "Durable continuous-flow LVAD at 5,600 rpm",
-      "Milrinone 0.25 mcg/kg/min, adrenaline 0.04 mcg/kg/min, noradrenaline 0.08 mcg/kg/min",
+      "Milrinone 0.25 mcg/kg/min, epinephrine 0.04 mcg/kg/min, norepinephrine 0.08 mcg/kg/min",
       "Ventilated, PEEP 8, FiO2 0.5",
       "Arterial line, pulmonary artery catheter, chest drains, urinary catheter"
     ],

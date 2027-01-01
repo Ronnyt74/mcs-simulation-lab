@@ -101,7 +101,7 @@ CASES: dict[str, ShockCase] = {
             "mixed venous of 58% and a cardiac power output of 0.52 W are hypoperfusion on treatment, which is classic shock - SCAI "
             "stage C, and stage D as soon as the vasopressor has to climb. The profile is left-sided: wedge 30, CVP 5, CVP/wedge 0.17, "
             "PAPi 1.2, right ventricle preserved on echo.",
-            "More noradrenaline buys pressure and costs flow: in this patient it raises resistance about 20%, the index falls to 1.8, "
+            "More norepinephrine buys pressure and costs flow: in this patient it raises resistance about 20%, the index falls to 1.8, "
             "the wedge rises to 34 and the urine halves. That is the loop that turns stage C into stage D while the chart says the "
             "pressure improved.",
             "For infarct-related left-sided shock the evidence favours a transvalvular microaxial pump in selected patients with severe "
@@ -184,12 +184,12 @@ CASES: dict[str, ShockCase] = {
         wrong_text="The catecholamines were pushed further instead",
         missed_text="No mechanical support was established while the lactate climbed and the kidneys stopped.",
         key=(
-            "Answer key: the vasoactive-inotropic score here is noradrenaline 0.12 (12) plus adrenaline 0.05 (5) plus milrinone 0.25 "
+            "Answer key: the vasoactive-inotropic score here is norepinephrine 0.12 (12) plus epinephrine 0.05 (5) plus milrinone 0.25 "
             "(2.5), about 19, and it has been climbing all evening. A score above 20, or a score that is still rising, is the point at "
             "which temporary support is favoured over more drug. With an index of 1.6, a cardiac power output of 0.34 W, a mixed venous "
             "of 37%, a lactate of 4.7 rising from 3.1 and 1 mL of urine, this is low cardiac output syndrome after cardiac surgery with "
             "organ failure already starting.",
-            "Adrenaline at 0.15 buys a mean of 58 at a heart rate of 134 and a lactate of 5.7: more oxygen demand on a ventricle that "
+            "Epinephrine at 0.15 buys a mean of 58 at a heart rate of 134 and a lactate of 5.7: more oxygen demand on a ventricle that "
             "was stunned four hours ago, with no more forward flow. Dry drains and a wedge of 24 with a CVP of 4 argue against tamponade "
             "and against hypovolaemia, which is worth saying out loud before the device goes in - after surgery, re-exploration is "
             "always on the list.",

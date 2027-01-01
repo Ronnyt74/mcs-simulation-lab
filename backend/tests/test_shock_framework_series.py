@@ -102,7 +102,7 @@ def test_right_ventricular_infarct_answers_to_the_right_sided_pump_only() -> Non
     assert left[0] <= none[0] + 2, "a left-sided pump has nothing to draw on"
 
 
-def test_post_cardiotomy_low_output_improves_on_support_and_not_on_more_adrenaline() -> None:
+def test_post_cardiotomy_low_output_improves_on_support_and_not_on_more_epinephrine() -> None:
     def play(cmd: object) -> tuple[float, float]:
         r = build_simulation(load_scenario("shock_low_output_after_cabg"))
         r.run(60)
@@ -112,7 +112,7 @@ def test_post_cardiotomy_low_output_improves_on_support_and_not_on_more_adrenali
 
     pump, epi = play(InsertImpella(model="CP", p_level=8)), play(SetInfusion(drug="epinephrine", rate=0.15))
     assert pump[0] > epi[0] + 0.2
-    assert epi[1] > pump[1], "more adrenaline buys heart rate"
+    assert epi[1] > pump[1], "more epinephrine buys heart rate"
 
 
 def test_circuit_without_unloading_raises_the_wedge_in_the_post_cardiotomy_case() -> None:

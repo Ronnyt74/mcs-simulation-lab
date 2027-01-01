@@ -81,7 +81,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "nurse",
-        "text": "Low-flow and suction alarms. Speed 5,400, the flow reads 2.4, power 3.4, pulsatility index 2.1. Mean pressure 72 on noradrenaline 0.08, CVP 17, wedge 16, heart rate 118, lactate 5.3. She has made 5 mils in the last hour, and the mediastinal drain has not put anything out for three hours."
+        "text": "Low-flow and suction alarms. Speed 5,400, the flow reads 2.4, power 3.4, pulsatility index 2.1. Mean pressure 72 on norepinephrine 0.08, CVP 17, wedge 16, heart rate 118, lactate 5.3. She has made 5 mils in the last hour, and the mediastinal drain has not put anything out for three hours."
       }
     },
     {
@@ -195,13 +195,13 @@
     "presentation": "A 58-year-old woman, 68 kg, three days after implantation of a durable left ventricular assist device for non-ischaemic cardiomyopathy. Extubated yesterday, back on oxygen, drains still in.",
     "history": [
       "Durable LVAD implanted three days ago",
-      "Right ventricle was borderline before surgery; came off bypass on noradrenaline",
+      "Right ventricle was borderline before surgery; came off bypass on norepinephrine",
       "Drain output was 40-60 mL an hour yesterday and has stopped this evening",
       "Haemoglobin 9.2 g/dL, platelets 140, heparin running"
     ],
     "support": [
       "Durable LVAD at 5,400 rpm",
-      "Noradrenaline 0.08 mcg/kg/min, heparin",
+      "Norepinephrine 0.08 mcg/kg/min, heparin",
       "Oxygen by mask, PEEP 8 while ventilated earlier",
       "Mediastinal, pericardial and left pleural drains; arterial line and pulmonary artery catheter"
     ],

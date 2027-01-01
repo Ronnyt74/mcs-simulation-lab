@@ -3,7 +3,7 @@
   "title": "Beautifully timed, still dying: the escalation decision",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 35,
-  "clinical_vignette": "A 62-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction is on a balloon pump at 1:2 with excellent timing. Mean pressure 57 on noradrenaline 0.08 mcg/kg/min, rate about 94. Over the last two hours the lactate has gone from 2.9 to 3.5, urine output from 35 to 36 mL an hour, mixed venous saturation to 41%, and he is increasingly cold. The pulmonary artery catheter reads a central venous pressure of 8, a wedge of 21, a cardiac index of 1.4 and a systemic vascular resistance of about 1463. Echo: a severely dilated left ventricle with an ejection fraction of 10-15%, preserved right ventricular function, an aortic valve that opens every beat. The nurse wants to know why he is getting worse when the augmentation is excellent and the timing is perfect.",
+  "clinical_vignette": "A 62-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction is on a balloon pump at 1:2 with excellent timing. Mean pressure 57 on norepinephrine 0.08 mcg/kg/min, rate about 94. Over the last two hours the lactate has gone from 2.9 to 3.5, urine output from 35 to 36 mL an hour, mixed venous saturation to 41%, and he is increasingly cold. The pulmonary artery catheter reads a central venous pressure of 8, a wedge of 21, a cardiac index of 1.4 and a systemic vascular resistance of about 1463. Echo: a severely dilated left ventricle with an ejection fraction of 10-15%, preserved right ventricular function, an aortic valve that opens every beat. The nurse wants to know why he is getting worse when the augmentation is excellent and the timing is perfect.",
   "learning_objectives": [
     "Distinguish device function, ventricular response and adequacy of systemic perfusion",
     "Recognise the support ceiling of counterpulsation in profound pump failure",
@@ -215,7 +215,7 @@
     ],
     "support": [
       "Intra-aortic balloon pump at 1:2, ECG trigger",
-      "Noradrenaline 0.08 mcg/kg/min",
+      "Norepinephrine 0.08 mcg/kg/min",
       "Arterial line and pulmonary artery catheter",
       "High-flow oxygen"
     ],

@@ -4,7 +4,7 @@
   "title": "Trap 2: the pump keeps alarming - is the patient empty, or is the left ventricle empty?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "Handoff: 71-year-old man, six hours after an inferior STEMI with right ventricular involvement. A percutaneous left-sided microaxial pump went in for severe left ventricular dysfunction and he was better for a while. Since then the flow reading has been swinging, the console alarms every few minutes, noradrenaline is at 0.14 and the urine has dropped to 15 mL an hour. Mean pressure is in the low 60s, CVP 22, wedge 11.",
+  "clinical_vignette": "Handoff: 71-year-old man, six hours after an inferior STEMI with right ventricular involvement. A percutaneous left-sided microaxial pump went in for severe left ventricular dysfunction and he was better for a while. Since then the flow reading has been swinging, the console alarms every few minutes, norepinephrine is at 0.14 and the urine has dropped to 15 mL an hour. Mean pressure is in the low 60s, CVP 22, wedge 11.",
   "learning_objectives": [
     "Separate total intravascular volume from left ventricular filling: the pump's preload is what gets through the right heart and the lungs",
     "Read a CVP of 22 with a wedge of 11 as a right-sided transport problem, not as proof of adequate pump preload",
@@ -225,7 +225,7 @@
     ],
     "support": [
       "Percutaneous left-sided microaxial pump at P6",
-      "Noradrenaline 0.14 mcg/kg/min, heparin running",
+      "Norepinephrine 0.14 mcg/kg/min, heparin running",
       "Ventilated, FiO2 45%, PEEP 8",
       "Arterial line (right radial), PA catheter and Foley"
     ],

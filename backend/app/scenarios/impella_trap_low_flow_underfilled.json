@@ -4,7 +4,7 @@
   "title": "Trap 1: low flow on a left-sided pump - more speed, or less?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff: 64-year-old man, day one after a large anterior STEMI, stented but with an ejection fraction around 15%. He has a percutaneous left-sided microaxial pump at P6, running about 2.7 litres. Noradrenaline is at 0.08. His mean pressure has drifted into the low 60s, the heart rate is up around 110 and the urine output has fallen off over the last two hours. The console has been alarming on and off.",
+  "clinical_vignette": "Handoff: 64-year-old man, day one after a large anterior STEMI, stented but with an ejection fraction around 15%. He has a percutaneous left-sided microaxial pump at P6, running about 2.7 litres. Norepinephrine is at 0.08. His mean pressure has drifted into the low 60s, the heart rate is up around 110 and the urine output has fallen off over the last two hours. The console has been alarming on and off.",
   "learning_objectives": [
     "Read a low flow reading on a left-sided microaxial pump against the filling pressures and the chamber size, not against the mean arterial pressure alone",
     "Recognise that raising the performance level into an underfilled ventricle lowers effective flow instead of raising it",
@@ -193,7 +193,7 @@
     ],
     "support": [
       "Percutaneous left-sided microaxial pump at P6",
-      "Noradrenaline 0.08 mcg/kg/min, heparin running",
+      "Norepinephrine 0.08 mcg/kg/min, heparin running",
       "Ventilated, arterial line (right radial) and PA catheter in place",
       "Foley; urine output has been falling"
     ],

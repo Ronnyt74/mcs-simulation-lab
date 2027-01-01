@@ -88,7 +88,7 @@ PACING_NODE = _node(
 VASOPLEGIA_NODE = _node(
     "drill_vasoplegia", "Warm shock after a long bypass run",
     "Recognise vasoplegia and treat the pathway rather than escalating one catecholamine",
-    "Low resistance, adequate flow, escalating noradrenaline, quiet drains and a stable film. What is this, and what do you give?",
+    "Low resistance, adequate flow, escalating norepinephrine, quiet drains and a stable film. What is this, and what do you give?",
     (Branch(kind="optimal", label="Broaden the vasoconstrictor strategy and rescue the nitric-oxide pathway",
             detect=did(any_of(infusion_at_least("vasopressin", 0.01), infusion_raised("methylene_blue"),
                               is_cmd("administer_dose", drug="methylene_blue"), is_cmd("administer_dose", drug="hydroxocobalamin"))),
@@ -96,7 +96,7 @@ VASOPLEGIA_NODE = _node(
                         "reading and turns the urine, with a normal blood gas saturation beside it.",
             teaching="In vasoplegia the alpha receptor response is blunted while the vasopressin pathway is spared, and blocking the nitric "
                      "oxide / cyclic GMP pathway restores the grip of the catecholamine that is already running."),
-     Branch(kind="harmful", label="Keep climbing the noradrenaline, or fill the patient",
+     Branch(kind="harmful", label="Keep climbing the norepinephrine, or fill the patient",
             detect=did(any_of(infusion_at_least("norepinephrine", 0.5), field_at_least("administer_bolus", "ml", 1000))),
             consequence="Pressure barely answers, the filling pressures rise without the pressure following, and the lactate and the arrhythmia "
                         "burden rise with the dose.",

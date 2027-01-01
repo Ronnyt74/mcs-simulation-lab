@@ -149,11 +149,11 @@
       },
       {
         "id": "lower_the_afterload",
-        "description": "Lower systemic afterload rather than raise the speed",
+        "description": "Lower systemic afterload (an arterial vasodilator or an inodilator) rather than raise the speed",
         "target_role": "attending",
         "max_latency_sec": 420.0,
         "weight_points": 15.0,
-        "success_condition": "action('set_infusion', drug='milrinone', rate__gte=0.125) or map < 95",
+        "success_condition": "action('set_infusion', drug='nicardipine', rate__gte=2.5) or action('set_infusion', drug='milrinone', rate__gte=0.125) or map < 95",
         "mode": "achieve",
         "anchor_event_id": "controller_numbers",
         "domain": "Device & Circuit Management"

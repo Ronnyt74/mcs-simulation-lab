@@ -4,7 +4,7 @@
   "title": "Weaning 4: the left ventricle looks ready and the circulation is not",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 61-year-old man, four days on a percutaneous left-sided microaxial pump after post-infarct cardiogenic shock. At P6 the ejection fraction is about 35%, the valve opens intermittently, there is no pulmonary oedema, noradrenaline is off and dobutamine is 2.5. Through a stepwise reduction the left ventricle looks better and better - pulse pressure doubles, the valve opens every beat, the ejection fraction reads 40%, the wedge barely moves. But the CVP climbs from 14 to 24, the PA pressure rises, the cardiac index falls, the mixed venous falls from 68% to 56% and the lactate starts to rise, while the right ventricle enlarges and the septum flattens. The fellow wants to remove the device.",
+  "clinical_vignette": "A 61-year-old man, four days on a percutaneous left-sided microaxial pump after post-infarct cardiogenic shock. At P6 the ejection fraction is about 35%, the valve opens intermittently, there is no pulmonary oedema, norepinephrine is off and dobutamine is 2.5. Through a stepwise reduction the left ventricle looks better and better - pulse pressure doubles, the valve opens every beat, the ejection fraction reads 40%, the wedge barely moves. But the CVP climbs from 14 to 24, the PA pressure rises, the cardiac index falls, the mixed venous falls from 68% to 56% and the lactate starts to rise, while the right ventricle enlarges and the septum flattens. The fellow wants to remove the device.",
   "learning_objectives": [
     "Read a right-left filling-pressure divergence (CVP rising while the wedge barely moves) as a right-sided problem",
     "Explain why reducing left-sided support unmasks limited right ventricular reserve, through interdependence and through transpulmonary flow",
@@ -253,7 +253,7 @@
     "history": [
       "Large infarct with right coronary and left anterior descending disease, both stented",
       "Ejection fraction about 35% at P6; right ventricle described as mildly impaired on day two",
-      "Noradrenaline off, dobutamine 2.5 mcg/kg/min",
+      "Norepinephrine off, dobutamine 2.5 mcg/kg/min",
       "Haemoglobin 10.5 g/dL"
     ],
     "support": [

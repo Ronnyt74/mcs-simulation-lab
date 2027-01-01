@@ -1074,7 +1074,7 @@ export type RemovableDevice = "iabp" | "impella" | "impella_rp" | "rvad" | "temp
 
 export type Drug =
   | "norepinephrine" | "dobutamine" | "epinephrine" | "dopamine" | "vasopressin" | "milrinone" | "esmolol" | "inhaled_nitric_oxide"
-  | "furosemide" | "methylene_blue" | "heparin" | "bivalirudin";
+  | "nicardipine" | "furosemide" | "methylene_blue" | "heparin" | "bivalirudin";
 
 /** Drugs given as a dose over minutes rather than titrated as a drip. */
 export type DoseDrug = "methylene_blue" | "hydroxocobalamin";
@@ -1159,6 +1159,7 @@ export const DRUG_LIMITS: Record<Drug, { max: number; step: number; label: strin
   dopamine: { max: 20, step: 0.5, label: "Dopamine", unit: "mcg/kg/min" },
   milrinone: { max: 0.75, step: 0.125, label: "Milrinone", unit: "mcg/kg/min" },
   esmolol: { max: 300, step: 25, label: "Esmolol", unit: "mcg/kg/min" },
+  nicardipine: { max: 15, step: 0.5, label: "Nicardipine", unit: "mg/hr" },
   inhaled_nitric_oxide: { max: 40, step: 5, label: "Inhaled nitric oxide", unit: "ppm" },
   heparin: { max: 40, step: 1, label: "Heparin", unit: "units/kg/hr" },
   bivalirudin: { max: 0.5, step: 0.01, label: "Bivalirudin", unit: "mg/kg/hr" },

@@ -61,14 +61,15 @@ _WORDS = {
     "seven": "7", "eight": "8", "nine": "9", "ten": "10", "a half": "0.5", "half": "0.5",
 }
 DRUGS: dict[str, str] = {
-    "norepinephrine": r"nor-?epinephrine|norepi|nor epi|levophed|levo|noradrenaline|norad",
+    "norepinephrine": r"nor-?epinephrine|norepi|nor epi|levophed|levo|norepinephrine|norad",
     "dobutamine": r"dobutamine|dobut|dobu|dobutrex",
-    "epinephrine": r"(?<!nor)(?<!nor-)(?<!nor )epinephrine|(?<!nor)(?<!nor-)(?<!nor )\bepi\b|adrenaline",
+    "epinephrine": r"(?<!nor)(?<!nor-)(?<!nor )epinephrine|(?<!nor)(?<!nor-)(?<!nor )\bepi\b|epinephrine",
     "vasopressin": r"vasopressin|\bvaso\b",
     "heparin": r"heparin|\bhep\b",
     "bivalirudin": r"bivalirudin|\bbival\b|\bbivi\b",
     "milrinone": r"milrinone|\bmilri\b|primacor",
     "esmolol": r"esmolol|brevibloc",
+    "nicardipine": r"nicardipine|\bcardene\b|\bnicard\b",
     "inhaled_nitric_oxide": r"nitric oxide|\bi-?no\b|inhaled no\b",
     "dopamine": r"dopamine|\bdopa\b|intropin",
 }

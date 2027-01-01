@@ -65,7 +65,7 @@ from .describe import DOSE_DRUG_LABEL, DRUG_LABEL, FLUID_LABEL, describe_cannula
 from .guardrails import has_alarm, review
 
 ToolStatus = Literal["done", "needs_confirmation", "refused", "info", "not_ai", "report"]
-DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "inhaled_nitric_oxide", "heparin", "bivalirudin",
+DrugName = Literal["norepinephrine", "dobutamine", "epinephrine", "vasopressin", "milrinone", "esmolol", "nicardipine", "inhaled_nitric_oxide", "heparin", "bivalirudin",
                    "dopamine", "furosemide", "methylene_blue"]
 DoseDrugName = Literal["methylene_blue", "hydroxocobalamin"]
 LabPanelName = Literal["abg_radial", "vbg", "ecmo_circuit_gas", "coags_act", "hemolysis_bmp", "cbc", "abg_left_radial", "abg_femoral", "oxygen_transport", "cardiac_output_study"]
@@ -1537,7 +1537,7 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
     },
     "titrate_infusion": {
         "description": "Bedside RN. Set an infusion rate. Units: norepinephrine/dobutamine/epinephrine/dopamine mcg/kg/min, vasopressin units/min, heparin units/kg/hr, bivalirudin mg/kg/hr, furosemide mg/hr, methylene blue mg/kg/hr. 0 stops it.",
-        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|dopamine|heparin|bivalirudin|milrinone|esmolol|inhaled_nitric_oxide|furosemide|methylene_blue", "rate": "number", "confirmed": "boolean"},
+        "parameters": {"drug_name": "norepinephrine|dobutamine|epinephrine|vasopressin|dopamine|heparin|bivalirudin|milrinone|esmolol|nicardipine|inhaled_nitric_oxide|furosemide|methylene_blue", "rate": "number", "confirmed": "boolean"},
     },
     "order_lab_panel": {
         "description": "RN sends labs (the RT runs arterial / venous gases, Perfusion the circuit gases): abg_radial, abg_left_radial, abg_femoral, vbg (PA gas), ecmo_circuit_gas (pre/post oxygenator), oxygen_transport (DO2/VO2 calculation), cardiac_output_study (PA catheter thermodilution x3 + estimated Fick + CI/SVR/PVR/CPO profile), cbc, coags_act (ACT, aPTT, anti-Xa, INR, fibrinogen), hemolysis_bmp (pfHb, LDH, bilirubin, creatinine, AST/ALT, K). Gases are point-of-care; the rest take 1-2 min unless stat.",

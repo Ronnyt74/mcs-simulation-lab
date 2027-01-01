@@ -67,7 +67,7 @@ class PatientBaseline(_Strict):
     vsd_severity: float = Field(default=0.0, ge=0, le=1, description="Ventricular septal defect size (0-1), e.g. post-infarct septal rupture; flow follows the LV-RV pressure difference.")
     aortic_regurgitation: float = Field(default=0.0, ge=0, le=1, description="Aortic regurgitation severity (0-1; ~0.6+ = acute severe, e.g. endocarditic leaflet destruction).")
     lvot_obstruction: float = Field(default=0.0, ge=0, le=1, description="Dynamic LVOT obstruction substrate with SAM (0-1): worse with inotropes, low preload and low afterload.")
-    catecholamine_resistance: float = Field(default=0.0, ge=0, le=1, description="Alpha-1 catecholamine resistance (0-1): in NO-mediated vasoplegia noradrenaline stops working, vasopressin still does, and a nitric oxide pathway agent restores most of the response.")
+    catecholamine_resistance: float = Field(default=0.0, ge=0, le=1, description="Alpha-1 catecholamine resistance (0-1): in NO-mediated vasoplegia norepinephrine stops working, vasopressin still does, and a nitric oxide pathway agent restores most of the response.")
     lv_diastolic_stiffness: float = Field(default=1.0, ge=0.5, le=3.0, description="LV diastolic stiffness vs normal (1): >1 = small stiff LV (hypertrophy, myocardial oedema), filling pressure rises at small volumes.")
     rv_diastolic_stiffness: float = Field(default=1.0, ge=0.5, le=3.0, description="RV diastolic stiffness vs normal (1): >1 = a dilated, stiff, pericardially constrained RV whose filling pressure climbs steeply with volume, so extra preload raises CVP without buying stroke volume.")
     septal_coupling: float = Field(default=0.0, ge=0.0, le=0.6, description="Interventricular dependence: share of the right ventricle's pressure (above 8 mmHg) that the left ventricle feels from outside through the shared septum. > 0 makes volume loading a distended RV steal left-sided filling (septal shift). Use 0.25-0.45 for acute right-heart failure.")
@@ -228,6 +228,7 @@ class ActiveInfusions(_Strict):
     furosemide: float = Field(default=0, ge=0, le=40, description="mg/hr (continuous loop diuretic)")
     esmolol: float = Field(default=0, ge=0, le=300, description="mcg/kg/min")
     inhaled_nitric_oxide: float = Field(default=0, ge=0, le=40, description="ppm")
+    nicardipine: float = Field(default=0, ge=0, le=15, description="mg/hr (arterial vasodilator)")
 
 
 class InitialDeviceState(_Strict):
@@ -271,6 +272,7 @@ EventParameter = Literal[
     "intra_abdominal_pressure_mmhg", "lactate_mmol", "renal_injury", "oxygenator_thrombosis_delta_p", "oxygenator_co2_failure", "sweep_delivery_loss",
     "heparin_units_kg_hr", "ecmo_rpm", "norepinephrine_mcg_kg_min", "vasopressin_units_min", "dobutamine_mcg_kg_min",
     "epinephrine_mcg_kg_min", "milrinone_mcg_kg_min", "dopamine_mcg_kg_min", "furosemide_mg_hr",
+    "nicardipine_mg_hr",
     "structural_mr", "vsd_severity", "catecholamine_resistance", "aortic_regurgitation", "lvot_obstruction",
     # Staged cases: a time jump where the team has already placed a device (no-op if it is already in).
     "start_va_ecmo_rpm", "start_impella_p_level", "start_impella55_p_level", "impella_p_level", "start_rvad_rpm", "rvad_rpm",
@@ -315,7 +317,7 @@ class ParameterChange(_Strict):
     intra_abdominal_pressure_mmhg is bladder pressure; lactate_mmol resets arterial lactate (a time jump), after which it follows O2 delivery; heparin_units_kg_hr changes the heparin infusion; ecmo_rpm is a scripted
     pump-speed change made off screen (e.g. the night team turned the pump up before the handoff); norepinephrine_mcg_kg_min,
     vasopressin_units_min, dobutamine_mcg_kg_min, epinephrine_mcg_kg_min, milrinone_mcg_kg_min, dopamine_mcg_kg_min
-    and furosemide_mg_hr are drip changes made
+    furosemide_mg_hr and nicardipine_mg_hr (arterial vasodilator) are drip changes made
     off screen. structural_mr (0-1, flail leaflet; 0 = valve replaced) and vsd_severity (0-1 septal rupture; 0 = closed)
     are structural lesions, as are aortic_regurgitation (0 = valve replaced) and lvot_obstruction (dynamic SAM substrate). Staged cases: start_va_ecmo_rpm (femoral VA-ECMO at that speed), start_impella_p_level
     (percutaneous microaxial pump; start_impella55_p_level = surgical microaxial pump, replacing a CP), start_rvad_rpm (temporary RVAD), start_lv_vent_open_pct (RSPV surgical vent; needs ECMO) and start_iabp (flag, 1:1 balloon pump) start a

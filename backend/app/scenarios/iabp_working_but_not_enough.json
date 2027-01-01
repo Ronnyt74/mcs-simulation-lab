@@ -3,7 +3,7 @@
   "title": "The balloon is working. Is it enough?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 59-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction has been on a balloon pump for six hours. The balloon is at 1:1 with timing that has looked right all evening. Sinus tachycardia about 108, mean pressure 71, noradrenaline 0.12 mcg/kg/min. Lactate was 4.1 two hours ago and is 4.0 now, urine output is down to 36 mL an hour and the mixed venous saturation is 48%. The pulmonary artery catheter shows a central venous pressure of 8, a wedge of 22 and a cardiac index of 1.8. Echo: ejection fraction 15%, a severely dilated left ventricle, no significant mitral regurgitation, mildly reduced right ventricular function. He is cold and mottled. The balloon is doing what a balloon does.",
+  "clinical_vignette": "A 59-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction has been on a balloon pump for six hours. The balloon is at 1:1 with timing that has looked right all evening. Sinus tachycardia about 108, mean pressure 71, norepinephrine 0.12 mcg/kg/min. Lactate was 4.1 two hours ago and is 4.0 now, urine output is down to 36 mL an hour and the mixed venous saturation is 48%. The pulmonary artery catheter shows a central venous pressure of 8, a wedge of 22 and a cardiac index of 1.8. Echo: ejection fraction 15%, a severely dilated left ventricle, no significant mitral regurgitation, mildly reduced right ventricular function. He is cold and mottled. The balloon is doing what a balloon does.",
   "learning_objectives": [
     "Verify counterpulsation on the waveform before concluding anything about the device",
     "Separate three questions: is the device functioning, is the ventricle being unloaded, and is systemic perfusion adequate",
@@ -136,7 +136,7 @@
   },
   "case_summary": {
     "one_liner": "Six hours of balloon pump support for infarct shock, and the numbers are going the wrong way.",
-    "presentation": "A 59-year-old man, 84 kg, with an anterior ST-elevation infarct and severe left ventricular dysfunction. A balloon pump was placed six hours ago and he has been on noradrenaline since.",
+    "presentation": "A 59-year-old man, 84 kg, with an anterior ST-elevation infarct and severe left ventricular dysfunction. A balloon pump was placed six hours ago and he has been on norepinephrine since.",
     "history": [
       "Anterior infarct, late presentation",
       "Ejection fraction 15%, severely dilated left ventricle",
@@ -145,7 +145,7 @@
     ],
     "support": [
       "Intra-aortic balloon pump at 1:1, ECG trigger",
-      "Noradrenaline 0.12 mcg/kg/min",
+      "Norepinephrine 0.12 mcg/kg/min",
       "Arterial line and pulmonary artery catheter",
       "High-flow oxygen"
     ],

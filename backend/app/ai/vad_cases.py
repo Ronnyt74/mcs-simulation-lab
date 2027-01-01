@@ -168,7 +168,8 @@ CASES: dict[str, VadCase] = {
     "lvad_afterload_lowers_the_flow": VadCase(
         item_id="vad_afterload_lowers_the_flow",
         action="Flow down and pulsatility index up with a mean pressure of 107: lower the afterload, do not raise the speed",
-        right=_any(_infusion_at_least("milrinone", 0.125), _infusion_at_most("norepinephrine", 0.0),
+        right=_any(_infusion_at_least("nicardipine", 2.5), _infusion_at_least("milrinone", 0.125),
+                   _infusion_at_most("norepinephrine", 0.0),
                    _infusion_at_most("vasopressin", 0.0), _is("order_lab_panel"), _is("draw_abg")),
         right_text="Systemic afterload was addressed, or perfusion was checked rather than the flow number chased",
         wrong=_hm3_at_least(5400),
@@ -188,9 +189,10 @@ CASES: dict[str, VadCase] = {
             "Compare the two cases directly. Right ventricular failure: flow down, wedge down, central venous pressure up, ventricle small, "
             "index down, raising the speed is harmful. High afterload: flow down, wedge preserved or up, central venous pressure normal, "
             "ventricle normal or larger, index up, raising the speed does not treat the cause.",
-            "Treatment is blood pressure control. In the lab the lever available is an inodilator, which lowers systemic vascular resistance "
-            "while supporting the ventricle; at the bedside this is also an oral or intravenous antihypertensive and a review of every "
-            "vasoconstrictor the patient is on, with a mean pressure target of roughly 70-90 mmHg for a continuous-flow pump.",
+            "Treatment is blood pressure control: an arterial vasodilator (nicardipine here, which dilates resistance vessels without "
+            "dropping preload or contractility), or an inodilator where the ventricle also needs support, together with a review of every "
+            "vasoconstrictor the patient is on and, at the bedside, an oral or intravenous antihypertensive. The mean pressure target for a "
+            "continuous-flow pump is roughly 70-90 mmHg.",
         ),
         pearl="At a fixed speed, flow is set by the pressure head. A rising pulsatility index with a falling flow points at the aorta, not at the right heart.",
         words=("afterload", "pressure head", "hypertens", "blood pressure", "gradient", "resistance"),

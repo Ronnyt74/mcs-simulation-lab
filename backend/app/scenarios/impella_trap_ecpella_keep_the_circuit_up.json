@@ -7,7 +7,7 @@
   "clinical_vignette": "A 57-year-old man with a massive anterior STEMI is on peripheral VA-ECMO at about 4.2 L/min with a percutaneous left-sided microaxial pump at P8 that is alarming: flow 2.1 to 2.5 L/min, aortic placement signal, intermittently unstable motor current. Mean pressure 57, pulse pressure 5, CVP 18, PA 36/21, wedge 10, mixed venous 49%, lactate 6.8 and rising, urine 10 mL an hour. Echo: position appropriate, a very small left ventricle, a markedly dilated and severely hypokinetic right ventricle with significant tricuspid regurgitation, a septum displaced to the left, a valve that rarely opens, no pericardial collection. The nurse remembers that last time they reduced the circuit flow for this, and asks whether to do it again.",
   "learning_objectives": [
     "Ask which pump this patient can afford to turn down, instead of applying the answer from the last patient",
-    "Read a mean in the low 60s on high-dose noradrenaline with a low mixed venous, a rising lactate and almost no urine as extracorporeal-dependent perfusion",
+    "Read a mean in the low 60s on high-dose norepinephrine with a low mixed venous, a rising lactate and almost no urine as extracorporeal-dependent perfusion",
     "Recognise that with severe right ventricular failure, reducing circuit flow does not reliably increase transpulmonary flow - the right ventricle cannot move the extra preload",
     "Reduce the left-sided pump's demand to control the alarms while treating the right ventricle and keeping the circuit where perfusion needs it"
   ],
@@ -102,7 +102,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Mean 62 on noradrenaline 0.22, pulse pressure 3, CVP 20, PA 23 over 20, wedge 8. Mixed venous 55, lactate 6.5 and climbing, urine 5 mL this hour."
+        "text": "Mean 62 on norepinephrine 0.22, pulse pressure 3, CVP 20, PA 23 over 20, wedge 8. Mixed venous 55, lactate 6.5 and climbing, urine 5 mL this hour."
       }
     },
     {
@@ -243,7 +243,7 @@
     "support": [
       "Peripheral VA-ECMO, about 4.2 L/min, sweep 4",
       "Percutaneous left-sided microaxial pump at P8",
-      "Noradrenaline 0.22 mcg/kg/min, heparin running",
+      "Norepinephrine 0.22 mcg/kg/min, heparin running",
       "Ventilated, FiO2 60%, PEEP 10; arterial line, PA catheter and Foley"
     ],
     "situation": "Night in the CICU. Perfusion, the bedside nurse and the fellow are at the bedside; echo is in the room.",

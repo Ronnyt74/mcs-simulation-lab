@@ -79,7 +79,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Mean 56 on noradrenaline 0.3 and dobutamine 5. CVP 24, PA 42 over 30, wedge 19, index 0.7, mixed venous 41, lactate 8.4. Almost no urine this hour."
+        "text": "Mean 56 on norepinephrine 0.3 and dobutamine 5. CVP 24, PA 42 over 30, wedge 19, index 0.7, mixed venous 41, lactate 8.4. Almost no urine this hour."
       }
     },
     {
@@ -222,7 +222,7 @@
     ],
     "support": [
       "No mechanical support yet",
-      "Noradrenaline 0.3 mcg/kg/min and dobutamine 5 mcg/kg/min",
+      "Norepinephrine 0.3 mcg/kg/min and dobutamine 5 mcg/kg/min",
       "Ventilated, FiO2 50%, PEEP 8",
       "Arterial line, PA catheter and Foley"
     ],

@@ -188,6 +188,8 @@ def test_default_doses_are_the_usual_ones() -> None:
         ("give 1.5 mg per kg of methylene blue", ("administer_drug_dose", {"drug": "methylene_blue", "dose": 1.5})),
         ("give hydroxocobalamin 5 grams", ("administer_drug_dose", {"drug": "hydroxocobalamin", "dose": 5.0})),
         ("hang methylene blue at 0.5 an hour", ("titrate_infusion", {"drug_name": "methylene_blue", "rate": 0.5})),
+        ("start nicardipine at 5 mg an hour", ("titrate_infusion", {"drug_name": "nicardipine", "rate": 5.0})),
+        ("turn the cardene up to 10", ("titrate_infusion", {"drug_name": "nicardipine", "rate": 10.0})),
     ],
 )
 def test_orders_parse(text: str, expected: tuple[str, dict]) -> None:
@@ -212,8 +214,38 @@ def test_infusion_units_and_limits() -> None:
         sim.drugs.give_dose(DoseDrug.HYDROXOCOBALAMIN, 50.0)
 
 
+# ------------------------------------------- nicardipine: an arterial vasodilator
+def test_nicardipine_lowers_resistance_without_touching_contractility() -> None:
+    r = build_simulation(load_scenario("healthy_baseline"))
+    r.run(30)
+    before_svr, before_cvp = r.sim.circ.params.svr, r.sim.hemodynamics.cvp
+    base_ees = r.sim.baseline_params.lv.ees
+    r.sim.apply_command(SetInfusion(drug="nicardipine", rate=7.5))
+    r.run(240)
+    assert r.sim.circ.params.svr < before_svr * 0.85, (before_svr, r.sim.circ.params.svr)
+    assert r.sim.circ.params.lv.ees == pytest.approx(base_ees, rel=1e-6), "no inotropy: a dihydropyridine is not an inodilator"
+    assert r.sim.hemodynamics.cvp <= before_cvp + 2, "arterial, not venous: preload should not collapse"
+
+
+def test_nicardipine_raises_the_flow_of_a_durable_pump_working_against_a_high_pressure() -> None:
+    r = build_simulation(load_scenario("lvad_afterload_lowers_the_flow"))
+    r.run(70)
+    hm = r.sim.hm3
+    assert hm is not None
+    before_flow, before_map = hm.flow_lpm, r.sim.hemodynamics.mean_arterial_pressure
+    r.sim.apply_command(SetInfusion(drug="nicardipine", rate=7.5))
+    r.run(180)
+    assert r.sim.hemodynamics.mean_arterial_pressure < before_map - 8
+    assert hm.flow_lpm > before_flow, "a lower pressure head means more flow at the same speed"
+
+
+def test_nicardipine_guardrail_catches_a_big_step() -> None:
+    assert review(SetInfusion(drug="nicardipine", rate=15.0), None) is not None
+    assert review(SetInfusion(drug="nicardipine", rate=5.0), None) is None
+
+
 # ------------------------------------------- catecholamine resistance / vasoplegia case
-def test_catecholamine_resistance_blunts_noradrenaline_and_a_rescue_agent_restores_it() -> None:
+def test_catecholamine_resistance_blunts_norepinephrine_and_a_rescue_agent_restores_it() -> None:
     sim = _vasoplegic()
     sim.apply_command(SetPatient(catecholamine_resistance=0.85))
     sim.apply_command(SetInfusion(drug="norepinephrine", rate=0.2))
@@ -236,7 +268,7 @@ def test_vasoplegia_case_is_warm_shock_that_answers_a_rescue_agent() -> None:
     assert v.cardiac_index >= 3.5  # but high output
     assert v.svr <= 620  # with a low calculated resistance
     assert r.sim.frame().renal.urine_ml_h < 50  # oliguric
-    r.run(200.0)  # the deterioration fires at 120 s: more noradrenaline, no better
+    r.run(200.0)  # the deterioration fires at 120 s: more norepinephrine, no better
     assert r.sim.frame().vitals.mean_arterial_pressure <= v.mean_arterial_pressure + 6
     before = r.sim.frame().vitals.mean_arterial_pressure
     r.sim.apply_command(AdministerDrugDose(drug="methylene_blue", dose=1.5))

@@ -86,7 +86,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The pump reads 3.4 at P7, the placement signal is aortic, the motor current is pulsatile and there are no alarms. But the mean is 71 on noradrenaline, CVP 20, wedge 20, the last lactate is 4.0 from 2.2 and he's made 15 mL this hour."
+        "text": "The pump reads 3.4 at P7, the placement signal is aortic, the motor current is pulsatile and there are no alarms. But the mean is 71 on norepinephrine, CVP 20, wedge 20, the last lactate is 4.0 from 2.2 and he's made 15 mL this hour."
       }
     },
     {
@@ -210,7 +210,7 @@
     ],
     "support": [
       "Percutaneous left-sided microaxial pump at P7",
-      "Noradrenaline 0.10 mcg/kg/min, heparin running",
+      "Norepinephrine 0.10 mcg/kg/min, heparin running",
       "Ventilated, FiO2 40%, PEEP 8",
       "Arterial line, PA catheter and Foley"
     ],

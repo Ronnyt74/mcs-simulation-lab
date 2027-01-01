@@ -3,7 +3,7 @@
   "title": "The augmentation is poor and the balloon is innocent",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 63-year-old woman had an inferior ST-elevation infarct complicated by shock, was stented and had a balloon pump placed. The augmentation looked excellent at first. Six hours later she has a temperature of 38.9 and worsening hypotension. The balloon is at 1:2, sinus tachycardia about 119, mean pressure 63 on noradrenaline 0.18 mcg/kg/min, lactate 3.7, and her extremities are surprisingly warm. The pulmonary artery catheter now reads a central venous pressure of 4, pulmonary artery 31/21, a wedge of 14, a cardiac index of 4.2 and a systemic vascular resistance of 631. Earlier this evening the index was 2.2 with a resistance of about 1050. The augmented peak has fallen and the inflation and deflation landmarks have not moved.",
+  "clinical_vignette": "A 63-year-old woman had an inferior ST-elevation infarct complicated by shock, was stented and had a balloon pump placed. The augmentation looked excellent at first. Six hours later she has a temperature of 38.9 and worsening hypotension. The balloon is at 1:2, sinus tachycardia about 119, mean pressure 63 on norepinephrine 0.18 mcg/kg/min, lactate 3.7, and her extremities are surprisingly warm. The pulmonary artery catheter now reads a central venous pressure of 4, pulmonary artery 31/21, a wedge of 14, a cardiac index of 4.2 and a systemic vascular resistance of 631. Earlier this evening the index was 2.2 with a resistance of about 1050. The augmented peak has fallen and the inflation and deflation landmarks have not moved.",
   "learning_objectives": [
     "Read the augmented peak as a product of the vascular environment as well as of the balloon",
     "Recognise distributive physiology from resistance, cardiac index and the examination rather than from blood pressure",
@@ -111,11 +111,11 @@
       "Inferior infarct, right coronary stented",
       "Balloon pump placed six hours ago",
       "Temperature 38.9 in the last hour",
-      "Noradrenaline has been climbing all evening"
+      "Norepinephrine has been climbing all evening"
     ],
     "support": [
       "Intra-aortic balloon pump at 1:2, ECG trigger",
-      "Noradrenaline 0.18 mcg/kg/min",
+      "Norepinephrine 0.18 mcg/kg/min",
       "Arterial line and pulmonary artery catheter",
       "Urinary catheter"
     ],

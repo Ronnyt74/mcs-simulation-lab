@@ -3,7 +3,7 @@
   "title": "Balloon timing: the augmentation looks beautiful",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 67-year-old man was brought in with a large anterior ST-elevation infarct and remains in cardiogenic shock after his left anterior descending artery was stented. An intra-aortic balloon pump was placed at the end of the procedure and he reached the unit twenty minutes ago. Sinus rhythm about 87, mean pressure 66, noradrenaline 0.08 mcg/kg/min, ejection fraction around 25%. The balloon is at 1:2 so the assisted and unassisted beats can be compared. The console reads unassisted systole 84, unassisted end-diastole 50, diastolic augmentation 98, assisted end-diastole 67 and assisted systole 89. The augmented peak looks impressive. The question is what this balloon is doing to this ventricle.",
+  "clinical_vignette": "A 67-year-old man was brought in with a large anterior ST-elevation infarct and remains in cardiogenic shock after his left anterior descending artery was stented. An intra-aortic balloon pump was placed at the end of the procedure and he reached the unit twenty minutes ago. Sinus rhythm about 87, mean pressure 66, norepinephrine 0.08 mcg/kg/min, ejection fraction around 25%. The balloon is at 1:2 so the assisted and unassisted beats can be compared. The console reads unassisted systole 84, unassisted end-diastole 50, diastolic augmentation 98, assisted end-diastole 67 and assisted systole 89. The augmented peak looks impressive. The question is what this balloon is doing to this ventricle.",
   "learning_objectives": [
     "Identify the inflation and deflation landmarks on the arterial waveform rather than pattern-matching the augmented peak",
     "Compare unassisted with assisted end-diastolic pressure as the measure of presystolic unloading",
@@ -90,12 +90,12 @@
     "history": [
       "Anterior ST-elevation infarct, left anterior descending stented",
       "Ejection fraction about 25%",
-      "Noradrenaline 0.08 mcg/kg/min",
+      "Norepinephrine 0.08 mcg/kg/min",
       "No prior heart failure"
     ],
     "support": [
       "Intra-aortic balloon pump at 1:2, ECG trigger",
-      "Noradrenaline 0.08 mcg/kg/min",
+      "Norepinephrine 0.08 mcg/kg/min",
       "Arterial line and pulmonary artery catheter",
       "Face mask oxygen"
     ],

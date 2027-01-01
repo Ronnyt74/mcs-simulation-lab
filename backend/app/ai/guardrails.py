@@ -36,6 +36,7 @@ HIGH_DOSE = {  # above this the AI asks for confirmation ("that's a big dose")
     "dopamine": 10.0,
     "furosemide": 20.0,
     "methylene_blue": 0.5,
+    "nicardipine": 10.0,
 }
 MAX_STEP = {  # single titration step that warrants a double-check
     "norepinephrine": 0.2,
@@ -50,6 +51,7 @@ MAX_STEP = {  # single titration step that warrants a double-check
     "dopamine": 5.0,
     "furosemide": 20.0,
     "methylene_blue": 0.5,
+    "nicardipine": 7.5,
 }
 MB_USUAL_MG_KG = 2.0  # 1-2 mg/kg is the usual rescue dose
 HYDROXO_USUAL_G = 5.0

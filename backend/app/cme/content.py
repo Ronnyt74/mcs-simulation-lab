@@ -422,7 +422,7 @@ ITEM_BANK: dict[str, tuple[Item, ...]] = {
     "Shock states & vasoactive drugs": (
         _I("vas1", "Three hours after a 170-minute bypass run the patient has a mean pressure of 58 mmHg, a cardiac index of "
            "4.8 L/min/m2, a CVP of 10 mmHg and a calculated systemic vascular resistance of 480 dyn·s·cm⁻⁵ on rising "
-           "noradrenaline. Which shock state is this?",
+           "norepinephrine. Which shock state is this?",
            ("Cardiogenic shock", "Vasoplegic (distributive) shock", "Hypovolaemic shock", "Obstructive shock from tamponade"),
            1, "A high cardiac index with a low calculated resistance and adequate filling pressures is vasoplegia; the pump "
            "and the pericardium are not the problem, so more inotrope or counterpulsation will not correct it.",
@@ -452,10 +452,10 @@ ITEM_BANK: dict[str, tuple[Item, ...]] = {
            1, "Hypoperfusion defines classic shock whatever the cuff reads; normotensive shock is classified as stage C. With a "
            "resistance above 2000 a vasopressor raises pressure and lowers cardiac output, so an inodilator or mechanical support "
            "is the step that improves perfusion.", ("scai_2022", "acc_cs_2025")),
-        _I("vas6", "Five hours after bypass surgery a patient is on noradrenaline 0.12 and adrenaline 0.05 mcg/kg/min with "
+        _I("vas6", "Five hours after bypass surgery a patient is on norepinephrine 0.12 and epinephrine 0.05 mcg/kg/min with "
            "milrinone 0.25 mcg/kg/min (vasoactive-inotropic score about 20, rising all evening), a cardiac index of 1.6 L/min/m2, "
            "a lactate rising from 3.1 to 4.7 mmol/L and 1 mL of urine in the last hour. What do the guidelines advise?",
-           ("Increase the adrenaline and reassess in the morning", "Start temporary mechanical circulatory support before severe "
+           ("Increase the epinephrine and reassess in the morning", "Start temporary mechanical circulatory support before severe "
             "organ dysfunction develops", "Give 2 litres of crystalloid", "Start renal replacement therapy and continue the drugs"),
            1, "An escalating vasoactive requirement with a rising lactate is itself an indication for temporary support "
            "(class IIa), and support for low cardiac output syndrome after a cardiac procedure is recommended before severe "

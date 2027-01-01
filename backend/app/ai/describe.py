@@ -52,6 +52,7 @@ DRUG_LABEL = {
     "dopamine": "Dopamine",
     "furosemide": "Furosemide infusion",
     "methylene_blue": "Methylene blue infusion",
+    "nicardipine": "Nicardipine",
 }
 DOSE_DRUG_LABEL = {"methylene_blue": "Methylene blue", "hydroxocobalamin": "Hydroxocobalamin"}
 FLUID_LABEL = {"crystalloid": "crystalloid", "albumin": "5% albumin", "prbc": "packed red cells"}
@@ -69,7 +70,7 @@ def fmt_rate(drug: str, rate: float) -> str:
     unit = UNITS[Drug(drug)]
     if drug == "vasopressin":
         num = f"{rate:.2f}".rstrip("0").rstrip(".") if rate else "0"
-    elif drug in ("dobutamine", "heparin", "esmolol", "inhaled_nitric_oxide", "dopamine", "furosemide"):
+    elif drug in ("dobutamine", "heparin", "esmolol", "inhaled_nitric_oxide", "dopamine", "furosemide", "nicardipine"):
         num = f"{rate:g}"
     elif drug == "bivalirudin":
         num = f"{rate:g}"

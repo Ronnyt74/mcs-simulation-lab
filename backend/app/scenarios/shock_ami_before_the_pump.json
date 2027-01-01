@@ -3,7 +3,7 @@
   "title": "Infarct shock: the hour before any pump goes in",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 62-year-old man had a left anterior descending occlusion stented two hours ago after six hours of chest pain. He is awake on a face mask. Mean pressure 61 on noradrenaline 0.1 mcg/kg/min, heart rate 111, CVP 5, pulmonary artery 41/35, wedge 30, cardiac index 2.0 L/min/m2, cardiac power output 0.52 W, mixed venous 58%, lactate 3.3 and up from 2.4 an hour ago, 29 mL of urine in the last hour. Echo: ejection fraction 18% with an akinetic anterior wall, right ventricle preserved. No device is in. The question is what this patient is, how severe it is, and what to do in the next hour.",
+  "clinical_vignette": "A 62-year-old man had a left anterior descending occlusion stented two hours ago after six hours of chest pain. He is awake on a face mask. Mean pressure 61 on norepinephrine 0.1 mcg/kg/min, heart rate 111, CVP 5, pulmonary artery 41/35, wedge 30, cardiac index 2.0 L/min/m2, cardiac power output 0.52 W, mixed venous 58%, lactate 3.3 and up from 2.4 an hour ago, 29 mL of urine in the last hour. Echo: ejection fraction 18% with an akinetic anterior wall, right ventricle preserved. No device is in. The question is what this patient is, how severe it is, and what to do in the next hour.",
   "learning_objectives": [
     "Stage the patient by perfusion rather than by blood pressure, and say the stage out loud",
     "Profile the shock from the pulmonary artery catheter: wedge, CVP/wedge, PAPi and cardiac power output",
@@ -211,11 +211,11 @@
       "Anterior infarct, stented two hours ago after a late presentation",
       "Ejection fraction 18%, akinetic anterior wall, right ventricle preserved",
       "Lactate 3.3 and rising from 2.4 an hour ago, 29 mL of urine in the last hour",
-      "Noradrenaline 0.1 mcg/kg/min, no inotrope, no device"
+      "Norepinephrine 0.1 mcg/kg/min, no inotrope, no device"
     ],
     "support": [
       "No mechanical support",
-      "Noradrenaline 0.1 mcg/kg/min",
+      "Norepinephrine 0.1 mcg/kg/min",
       "Face mask oxygen",
       "Arterial line, pulmonary artery catheter and urinary catheter"
     ],

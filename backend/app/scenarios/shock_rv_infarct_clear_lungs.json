@@ -3,7 +3,7 @@
   "title": "Right ventricular infarct shock with clear lungs",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 66-year-old man had a right coronary occlusion opened three hours ago. Mean pressure 58 on noradrenaline 0.08, heart rate 99, CVP 17, pulmonary artery 20/17, wedge 3, PAPi 0.2, cardiac index 1.5 L/min/m2, mixed venous 44%, lactate 3.8, no urine this hour. The chest is clear and the saturation is 97% on 40%. Echo: a dilated, poorly contracting right ventricle, a small underfilled left ventricle with an ejection fraction of 45%, no pericardial collection.",
+  "clinical_vignette": "A 66-year-old man had a right coronary occlusion opened three hours ago. Mean pressure 58 on norepinephrine 0.08, heart rate 99, CVP 17, pulmonary artery 20/17, wedge 3, PAPi 0.2, cardiac index 1.5 L/min/m2, mixed venous 44%, lactate 3.8, no urine this hour. The chest is clear and the saturation is 97% on 40%. Echo: a dilated, poorly contracting right ventricle, a small underfilled left ventricle with an ejection fraction of 45%, no pericardial collection.",
   "learning_objectives": [
     "Read a right-ventricular-dominant profile: high CVP, low wedge, CVP/wedge above 0.63 and a PAPi below 1.0",
     "Explain why a left-sided pump has almost nothing to draw on in this patient",
@@ -195,11 +195,11 @@
       "Inferior infarct with right coronary occlusion opened three hours ago",
       "Right ventricle enlarged and poorly contracting; left ventricle small, ejection fraction about 45%",
       "Lactate 3.8, mixed venous 44%, no urine in the last hour",
-      "Noradrenaline 0.08 mcg/kg/min, no device"
+      "Norepinephrine 0.08 mcg/kg/min, no device"
     ],
     "support": [
       "No mechanical support",
-      "Noradrenaline 0.08 mcg/kg/min",
+      "Norepinephrine 0.08 mcg/kg/min",
       "Oxygen 40% by mask, saturation 97%",
       "Arterial line, pulmonary artery catheter and urinary catheter"
     ],

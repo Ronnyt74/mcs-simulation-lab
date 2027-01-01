@@ -3,7 +3,7 @@
   "title": "Refractory infarct shock: the cannulation, then the ventricle that cannot open",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 58-year-old man, two hours after stenting a proximal left anterior descending occlusion with slow flow down the vessel. Mean pressure in the low 60s on noradrenaline 0.35 mcg/kg/min, vasopressin 0.04 units/min and dobutamine 7.5 mcg/kg/min. Heart rate 124 in sinus with frequent ectopy, central venous pressure 16, pulmonary artery 41 over 35, wedge 29, cardiac index 1.6 L/min/m2, central venous saturation 48%, lactate 6.8 and up from 4.1, under 20 mL of urine in the last hour. Echo: ejection fraction 15% with an akinetic anterior wall and apex, moderate functional mitral regurgitation, mild aortic regurgitation, mildly dilated right ventricle. The film shows early interstitial oedema. He is deteriorating on two vasopressors and an inotrope.",
+  "clinical_vignette": "A 58-year-old man, two hours after stenting a proximal left anterior descending occlusion with slow flow down the vessel. Mean pressure in the low 60s on norepinephrine 0.35 mcg/kg/min, vasopressin 0.04 units/min and dobutamine 7.5 mcg/kg/min. Heart rate 124 in sinus with frequent ectopy, central venous pressure 16, pulmonary artery 41 over 35, wedge 29, cardiac index 1.6 L/min/m2, central venous saturation 48%, lactate 6.8 and up from 4.1, under 20 mL of urine in the last hour. Echo: ejection fraction 15% with an akinetic anterior wall and apex, moderate functional mitral regurgitation, mild aortic regurgitation, mildly dilated right ventricle. The film shows early interstitial oedema. He is deteriorating on two vasopressors and an inotrope.",
   "learning_objectives": [
     "Stage the shock and choose an initial temporary support strategy from the haemodynamics, the lactate trend and the bedside echo",
     "Read the arterial pulsatility, the pulmonary artery catheter and the echo after cannulation to identify left ventricular distension and aortic valve closure",
@@ -256,7 +256,7 @@
       "Anterior infarct, stented two hours ago with slow flow down the vessel",
       "Ejection fraction 15%, akinetic anterior wall and apex, mildly dilated right ventricle",
       "Lactate 6.8 and rising from 4.1, under 20 mL of urine in the last hour",
-      "Noradrenaline 0.35 mcg/kg/min, vasopressin 0.04 units/min, dobutamine 7.5 mcg/kg/min"
+      "Norepinephrine 0.35 mcg/kg/min, vasopressin 0.04 units/min, dobutamine 7.5 mcg/kg/min"
     ],
     "support": [
       "No mechanical support",

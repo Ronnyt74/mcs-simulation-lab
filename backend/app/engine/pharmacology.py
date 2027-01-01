@@ -19,6 +19,11 @@ returns the patient to baseline.
   protection from injury ("renal dose" does not exist); mid dose (3-10) is beta-1
   inotropy with marked chronotropy; above ~8-10 alpha-1 vasoconstriction dominates.
   More chronotropic, and more arrhythmogenic, than dobutamine at equal inotropy.
+* Nicardipine (0-15 mg/hr): dihydropyridine calcium-channel blocker. Arterial (resistance
+  vessel) vasodilation with almost no venodilation and no inotropy, so it lowers afterload
+  without dropping preload or contractility - the lever for a durable pump whose flow has
+  fallen because the pressure head is too high. Mild reflex tachycardia, mild pulmonary
+  vasodilation.
 * Furosemide infusion (0-40 mg/hr): continuous loop diuretic, handled by the kidney
   model (``RenalModel``) rather than by the circulation; the infusion builds a
   furosemide-equivalent effect pool, so it still does nothing without filtration.
@@ -65,6 +70,7 @@ class Drug(StrEnum):
     DOPAMINE = "dopamine"
     FUROSEMIDE = "furosemide"
     METHYLENE_BLUE = "methylene_blue"
+    NICARDIPINE = "nicardipine"
 
 
 class DoseDrug(StrEnum):
@@ -101,6 +107,7 @@ MAX_DOSE = {
     Drug.DOPAMINE: 20.0,
     Drug.FUROSEMIDE: 40.0,
     Drug.METHYLENE_BLUE: 1.0,
+    Drug.NICARDIPINE: 15.0,
 }
 UNITS = {
     Drug.NOREPINEPHRINE: "mcg/kg/min",
@@ -115,6 +122,7 @@ UNITS = {
     Drug.DOPAMINE: "mcg/kg/min",
     Drug.FUROSEMIDE: "mg/hr",
     Drug.METHYLENE_BLUE: "mg/kg/hr",
+    Drug.NICARDIPINE: "mg/hr",
 }
 # Drips that are not vasoactive: they do not by themselves make the circulation "active".
 NON_CIRCULATORY = (Drug.HEPARIN, Drug.BIVALIRUDIN, Drug.FUROSEMIDE)
@@ -145,7 +153,7 @@ class Pharmacology:
         self.infusions: dict[Drug, Infusion] = {d: Infusion() for d in Drug}
         self.doses: dict[DoseDrug, DosePool] = {d: DosePool() for d in DoseDrug}
         #: Catecholamine (alpha-1) resistance, 0-1. In NO-mediated vasoplegia the vessels stop
-        #: answering noradrenaline: the dose goes up and the pressure does not. Vasopressin acts
+        #: answering norepinephrine: the dose goes up and the pressure does not. Vasopressin acts
         #: on V1 receptors and keeps working, which is why it is added early. A nitric oxide
         #: pathway agent restores most of the alpha response, so the catecholamine already running
         #: starts to work again - part of why the pressure jumps after methylene blue.
@@ -240,6 +248,7 @@ class Pharmacology:
         esm = self.infusions[Drug.ESMOLOL].effect
         ino = self.infusions[Drug.INHALED_NO].effect
         dopa = self.infusions[Drug.DOPAMINE].effect
+        nic = self.infusions[Drug.NICARDIPINE].effect
         mb, hydroxo = self.no_pathway_level()
         # Dopamine: DA-1 vasodilation at low dose, alpha-1 vasoconstriction only above ~8 mcg/kg/min.
         dopa_alpha = _emax(max(0.0, dopa - 8.0), 0.9, 7.0)
@@ -257,6 +266,7 @@ class Pharmacology:
             * (1.0 - _emax(dobu, 0.20, 8.0))
             * (1.0 - _emax(mil, 0.30, 0.4))  # inodilator: systemic vasodilation
             * (1.0 - _emax(min(dopa, 8.0), 0.10, 2.0))  # DA-1 renal / splanchnic vasodilation
+            * (1.0 - _emax(nic, 0.40, 4.0))  # dihydropyridine: arterial vasodilation
         )
         # Milrinone (PDE-3): inotropy without beta receptors, so beta-blockade does not blunt it.
         # Esmolol: beta-1 blockade lowers heart rate and contractility (and blunts dobutamine / epinephrine).
@@ -267,10 +277,11 @@ class Pharmacology:
             * (1.0 - _emax(esm, 0.30, 150.0))
         # Dopamine is the most chronotropic of the catecholamines here (and the most arrhythmogenic).
         hr_add = beta_block * (_emax(dobu, 25.0, 10.0) + _emax(epi, 30.0, 0.1) + _emax(dopa, 35.0, 9.0)) \
-            + _emax(mil, 8.0, 0.4) - _emax(esm, 40.0, 110.0)
+            + _emax(mil, 8.0, 0.4) + beta_block * _emax(nic, 12.0, 6.0) - _emax(esm, 40.0, 110.0)
         # Pulmonary vasodilators: milrinone (systemic and pulmonary), inhaled NO (pulmonary only).
         # Methylene blue blocks the same cGMP step in the lung, so it nudges PVR up.
-        pvr_mult = (1.0 - _emax(mil, 0.30, 0.4)) * (1.0 - _emax(ino, 0.40, 5.0)) * (1.0 + _emax(mb, 0.15, 1.0))
+        pvr_mult = (1.0 - _emax(mil, 0.30, 0.4)) * (1.0 - _emax(ino, 0.40, 5.0)) * (1.0 - _emax(nic, 0.15, 5.0)) \
+            * (1.0 + _emax(mb, 0.15, 1.0))
         venous_v0_drop = alpha * (_emax(ne, 350.0, 0.2) + _emax(epi, 200.0, 0.2) + _emax(max(0.0, dopa - 8.0), 200.0, 8.0))
         return replace(
             base,

@@ -3,7 +3,7 @@
   "title": "The patient a pump should not be offered to",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "An 84-year-old woman with metastatic cancer on palliative chemotherapy, in a nursing home, was found down at an unknown time. Bystanders did not see the arrest and did not start compressions. The ambulance crew found asystole, achieved return of circulation after 40 minutes, and she has been unresponsive for 14 hours with absent brainstem reflexes on no sedation. Mean pressure 54 on noradrenaline 0.3 and adrenaline 0.1, heart rate 135, CVP 8, wedge 16, cardiac index 1.8 L/min/m2, lactate 9.5, pH 7.08, anuric. A family member says she repeatedly refused life support and the chart holds a signed form. A night-time caller asks whether a pump should be placed.",
+  "clinical_vignette": "An 84-year-old woman with metastatic cancer on palliative chemotherapy, in a nursing home, was found down at an unknown time. Bystanders did not see the arrest and did not start compressions. The ambulance crew found asystole, achieved return of circulation after 40 minutes, and she has been unresponsive for 14 hours with absent brainstem reflexes on no sedation. Mean pressure 54 on norepinephrine 0.3 and epinephrine 0.1, heart rate 135, CVP 8, wedge 16, cardiac index 1.8 L/min/m2, lactate 9.5, pH 7.08, anuric. A family member says she repeatedly refused life support and the chart holds a signed form. A night-time caller asks whether a pump should be placed.",
   "learning_objectives": [
     "Recognise the contraindications to temporary support: unwitnessed arrest, irreversible neurological injury, life expectancy under a year, and the patient's known wishes",
     "State that the same shock numbers do not decide the question when there is nothing to bridge to",
@@ -168,11 +168,11 @@
       "Unwitnessed arrest, no bystander compressions, asystole on arrival, circulation back after 40 minutes",
       "Fourteen hours later: unresponsive with absent brainstem reflexes, no sedation given",
       "Metastatic cancer on palliative chemotherapy, nursing home resident",
-      "Lactate 9.5, pH 7.08, anuric, on noradrenaline 0.3 and adrenaline 0.1"
+      "Lactate 9.5, pH 7.08, anuric, on norepinephrine 0.3 and epinephrine 0.1"
     ],
     "support": [
       "No mechanical support",
-      "Noradrenaline 0.3 and adrenaline 0.1 mcg/kg/min",
+      "Norepinephrine 0.3 and epinephrine 0.1 mcg/kg/min",
       "Ventilated, FiO2 60%, PEEP 8",
       "Arterial line, pulmonary artery catheter and urinary catheter"
     ],

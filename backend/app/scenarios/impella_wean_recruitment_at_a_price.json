@@ -4,7 +4,7 @@
   "title": "Weaning 1: the pulse pressure doubled - is that a pass?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 63-year-old man, 48 hours on a percutaneous left-sided microaxial pump after a large anterior STEMI with cardiogenic shock. Lactate has normalised, creatinine is improving, noradrenaline is off, dobutamine 2.5, sinus rhythm at 88, no pulmonary oedema, and the ejection fraction at P6 is about 30% with a preserved right ventricle. Stepwise reduction begins. At P4 the pulse pressure almost doubles, the mean pressure is unchanged, the valve opens every beat - and the wedge climbs while the mitral regurgitation worsens. The fellow wants to go straight to P2.",
+  "clinical_vignette": "A 63-year-old man, 48 hours on a percutaneous left-sided microaxial pump after a large anterior STEMI with cardiogenic shock. Lactate has normalised, creatinine is improving, norepinephrine is off, dobutamine 2.5, sinus rhythm at 88, no pulmonary oedema, and the ejection fraction at P6 is about 30% with a preserved right ventricle. Stepwise reduction begins. At P4 the pulse pressure almost doubles, the mean pressure is unchanged, the valve opens every beat - and the wedge climbs while the mitral regurgitation worsens. The fellow wants to go straight to P2.",
   "learning_objectives": [
     "Separate native ejection from efficient native ejection",
     "Read a rising wedge and worsening mitral regurgitation during a step down as the price the ventricle is paying for that output",
@@ -213,7 +213,7 @@
     "presentation": "A 63-year-old man, 86 kg, body surface area 2.0 m2, 48 hours after a large anterior STEMI with cardiogenic shock, supported with a percutaneous left-sided microaxial pump.",
     "history": [
       "Anterior STEMI, LAD stented 48 hours ago",
-      "Lactate normalised, creatinine improving, noradrenaline stopped yesterday",
+      "Lactate normalised, creatinine improving, norepinephrine stopped yesterday",
       "Ejection fraction about 30% at P6, right ventricle preserved",
       "Dobutamine 2.5 mcg/kg/min, no pulmonary oedema"
     ],
