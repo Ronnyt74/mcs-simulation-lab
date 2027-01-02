@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.engine.narration import status_flow_phrase
 from app.models.telemetry import TelemetryFrame
 
 SYSTEM_PROMPT = """\
