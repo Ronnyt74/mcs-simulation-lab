@@ -32,12 +32,16 @@ class ECMOMode(StrEnum):
 
 @dataclass
 class ECMOCircuitParams:
-    head_coeff: float = 1.755e-5  # mmHg / rpm^2
+    # Calibrated so a clinical operating point reads like a bedside console: about 4.5 L/min at 3800 rpm through a
+    # 25 Fr drainage and a 17 Fr femoral arterial return gives a drainage pressure near -50 mmHg, a post-oxygenator
+    # (arterial line) pressure in the 230-260 range and a clean transmembrane gradient around 20 mmHg.
+    head_coeff: float = 2.30e-5  # mmHg / rpm^2
     pump_slope: float = 0.30  # mmHg per mL/s
     r_drain: float = 0.30  # linear drainage cannula resistance, mmHg*s/mL
     k_drain: float = 0.006  # quadratic drainage cannula loss, mmHg*s^2/mL^2
-    r_return: float = 0.40
-    k_return: float = 0.009
+    # Return cannulae are the circuit's biggest loss: a 17 Fr arterial cannula drops 150 mmHg or so at 4.5 L/min.
+    r_return: float = 0.80
+    k_return: float = 0.018
     r_membrane: float = 0.25
     collapse_pressure: float = -1.0  # drainage compartment pressure at which the vein collapses, mmHg
     collapse_width: float = 3.0

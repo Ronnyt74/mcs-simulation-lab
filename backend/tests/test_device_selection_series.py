@@ -79,14 +79,18 @@ def test_postcardiotomy_lv_distends_on_good_ecmo_flow() -> None:
 
 def test_la_vent_lowers_wedge_and_lv_size_and_over_venting_shuts_the_valve() -> None:
     r = build_simulation(load_scenario(VENT))
-    r.run(100)
+    r.run(60)
+    # The valve opens on only a minority of beats while the LV is distended. Beat-to-beat variability makes a short
+    # window noisy, so both windows here are 40 s.
+    open_distended = _av_open_fraction(r, 40)
     lvedv0 = r.sim.hemodynamics.lvedv
     r.sim.apply_command(InsertLVVent(site="la", size_fr=28, open_pct=40))
     r.run(100)
     pcwp = _mean(r, 20, lambda x: x.hemodynamics.pcwp)
     assert pcwp < 20
     assert r.sim.hemodynamics.lvedv < lvedv0 - 20  # LA vent: less LV preload and less functional MR
-    assert _av_open_fraction(r, 20) > 0.5  # decompressed LV recovers and ejects again
+    open_vented = _av_open_fraction(r, 40)  # decompressed LV recovers and ejects again
+    assert open_vented > open_distended + 0.2 and open_vented > 0.4
     r.sim.apply_command(SetLVVent(open_pct=100))
     r.sim.apply_command(SetECMO(rpm=4300))
     r.run(60)

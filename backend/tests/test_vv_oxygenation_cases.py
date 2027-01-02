@@ -119,12 +119,12 @@ def evolving_run() -> dict:
     out: dict = {}
     r.run(60)
     out["stage1"] = _sample(sim)
-    sim.apply_command(SetECMO(rpm=3700))
+    sim.apply_command(SetECMO(rpm=3900))
     r.run(200)
     out["flow_up"] = _sample(sim)
     r.run(60)  # septic surge at T+05:00
     out["sepsis"] = _sample(sim)
-    sim.apply_command(SetECMO(rpm=4700))
+    sim.apply_command(SetECMO(rpm=5000))
     r.run(60)
     out["above_rated"] = _sample(sim)
     sim.apply_command(EcmoCircuitAction(action="add_parallel_oxygenator"))
@@ -201,12 +201,12 @@ def test_case7_sweep_moves_co2_and_blood_flow_does_not() -> None:
     s = _sample(r.sim)
     assert s["flow"] == pytest.approx(4.5, abs=0.15) and s["post"] >= 99.9
     assert 89.5 <= s["sao2"] <= 92.5 and 57 <= s["paco2"] <= 63
-    r.sim.apply_command(SetECMO(rpm=3600))  # more blood flow, same sweep
+    r.sim.apply_command(SetECMO(rpm=3800))  # more blood flow, same sweep
     r.run(40)
     flow_up = _sample(r.sim)
     assert flow_up["flow"] > s["flow"] + 0.7 and abs(flow_up["paco2"] - s["paco2"]) < 3
     assert flow_up["sao2"] > s["sao2"]  # ...it is the oxygen lever
-    r.sim.apply_command(SetECMO(rpm=3200, sweep_lpm=5.0))
+    r.sim.apply_command(SetECMO(rpm=3350, sweep_lpm=5.0))
     r.run(40)
     sweep5 = _sample(r.sim)
     r.sim.apply_command(SetECMO(sweep_lpm=7.0))

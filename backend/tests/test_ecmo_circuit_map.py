@@ -32,14 +32,14 @@ def test_default_cannulae_are_reported_per_configuration() -> None:
 
 def test_undersized_venous_cannula_caps_flow_with_negative_pven_and_chatter() -> None:
     r, sim = _run("vv_ecmo_recirculation")
-    sim.apply_command(SetECMO(rpm=3500))
+    sim.apply_command(SetECMO(rpm=3600))
     r.run(20)
     good = sim.ecmo_circuit_map()
     assert good.nodes.pump_flow_lpm > 4.8 and not good.nodes.chatter
 
     r, sim = _run("vv_ecmo_recirculation")
     sim.ecmo.cannulae.drainage.size_fr = 19
-    sim.apply_command(SetECMO(rpm=3500))
+    sim.apply_command(SetECMO(rpm=3600))
     r.run(20)
     small = sim.ecmo_circuit_map()
     ceiling = small.cannulae.drainage_max_flow_lpm

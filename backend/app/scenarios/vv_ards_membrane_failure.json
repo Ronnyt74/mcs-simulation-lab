@@ -4,7 +4,7 @@
   "title": "VV-ECMO for severe ARDS: oxygenator failure",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 15,
-  "clinical_vignette": "Handoff: 46-year-old man, day 4 of VV-ECMO for influenza ARDS, femoral drainage and right internal jugular return. Lung-protective settings, FiO2 50%, PEEP 10, plateau in the high 30s. ECMO 3,000 rpm with about 4 litres of flow, sweep 4, FDO2 100%. Heparin infusing, last anti-Xa in range. Norepinephrine 0.05. He has been stable overnight.",
+  "clinical_vignette": "Handoff: 46-year-old man, day 4 of VV-ECMO for influenza ARDS, femoral drainage and right internal jugular return. Lung-protective settings, FiO2 50%, PEEP 10, plateau in the high 30s. ECMO 3,150 rpm with about 4 litres of flow, sweep 4, FDO2 100%. Heparin infusing, last anti-Xa in range. Norepinephrine 0.05. He has been stable overnight.",
   "learning_objectives": [
     "Recognise oxygenator failure from a rising transmembrane pressure and falling post-oxygenator saturation",
     "Distinguish membrane failure from recirculation and native lung deterioration",
@@ -19,7 +19,7 @@
       "Heparin infusion, last anti-Xa in range"
     ],
     "support": [
-      "VV-ECMO, 3,000 RPM, about 4 L/min, sweep 4 L/min, FdO2 100%",
+      "VV-ECMO, 3,150 RPM, about 4 L/min, sweep 4 L/min, FdO2 100%",
       "Lung-protective ventilation: FiO2 50%, PEEP 10",
       "Norepinephrine 0.05 mcg/kg/min"
     ],
@@ -53,7 +53,7 @@
   },
   "initial_devices": {
     "vv_ecmo": {
-      "rpm": 3000.0,
+      "rpm": 3150.0,
       "sweep_gas_lpm": 4.0,
       "fdo2": 1.0,
       "recirculation_fraction": 0.08
