@@ -37,6 +37,7 @@ from app.models.debrief import (
     DOMAINS,
     Counterfactual,
     CriticalAction,
+    DebriefNarrative,
     DebriefReport,
     DomainScore,
     LatencyBadge,
@@ -58,6 +59,8 @@ TICK_HZ = 30
 CF_DELAY_S = 30.0
 CF_WINDOW_S = 300.0
 LLM_SCORE_TOLERANCE = 5.0
+# The debrief page waits on one HTTP request, so the writing step gets less time than the proxy allows.
+LLM_TIMEOUT_S = 45.0
 STATUS_VALUE = {"pass": 1.0, "partial": 0.5, "missed": 0.0}
 LATENCY_TARGETS = {"time_to_first_diagnostic": 120.0, "time_to_lv_venting": 180.0, "time_to_suction_correction": 120.0,
                    "time_to_iabp_timing_correction": 180.0, "time_to_helium_response": 60.0}
@@ -315,9 +318,11 @@ virtual-patient crisis drill. Ground every judgement in ELSO, ISHLT and AHA/ACC 
 
 Rules:
 - Use ONLY facts in the session data. Cite times as T+MM:SS exactly as they appear. Never invent events, values or doses.
-- critical_actions, latencies, the counterfactual numbers and the decision path are computed by the simulator: copy them unchanged.
+- critical_actions, latencies, the counterfactual numbers and the decision path are computed by the simulator and are
+  not yours to write: you return only the domain scores with their rationales, the team summary, the role feedback and
+  the wording of the counterfactual.
 - Domain scores: start from the deterministic scores given; adjust by at most 5 points and say why in the rationale.
-  overall_score is the sum of the four domain scores.
+
 - team_summary: 3-4 sentences, specific, constructive (debriefing with good judgement).
 - role_feedback: one card per role (physician, perfusionist, nursing), 2-4 strengths and 2-4 improvements each, tied to that role's
   actions or omissions; say so when the AI team member covered the role.
@@ -336,7 +341,7 @@ def _llm_payload(session: dict, metrics: dict, base: DebriefReport) -> str:
     return json.dumps({"session": slim, "metrics": metrics, "deterministic_report": base.model_dump()}, default=str)
 
 
-LlmFn = Callable[[str, str], Awaitable[DebriefReport]]
+LlmFn = Callable[[str, str], Awaitable[DebriefNarrative]]
 
 
 def llm_provider() -> tuple[str, str] | None:
@@ -347,23 +352,24 @@ def llm_provider() -> tuple[str, str] | None:
     return None
 
 
-async def _claude(system: str, user: str, model: str) -> DebriefReport:
+async def _claude(system: str, user: str, model: str) -> DebriefNarrative:
     import anthropic
 
-    client = anthropic.AsyncAnthropic()
+    # Shorter than the frontend proxy's timeout, so a slow model shows the rule-based report rather than an error.
+    client = anthropic.AsyncAnthropic(timeout=LLM_TIMEOUT_S)
     resp = await client.messages.parse(
         model=model,
         max_tokens=16000,
         system=system,
         messages=[{"role": "user", "content": user}],
-        output_format=DebriefReport,
+        output_format=DebriefNarrative,
     )
     if resp.stop_reason == "refusal" or resp.parsed_output is None:
         raise RuntimeError(f"no structured debrief (stop_reason={resp.stop_reason})")
     return resp.parsed_output
 
 
-async def _gemini(system: str, user: str, model: str) -> DebriefReport:
+async def _gemini(system: str, user: str, model: str) -> DebriefNarrative:
     from google import genai
     from google.genai import types
 
@@ -371,12 +377,12 @@ async def _gemini(system: str, user: str, model: str) -> DebriefReport:
     resp = await client.aio.models.generate_content(
         model=model,
         contents=user,
-        config=types.GenerateContentConfig(system_instruction=system, response_mime_type="application/json", response_schema=DebriefReport),
+        config=types.GenerateContentConfig(system_instruction=system, response_mime_type="application/json", response_schema=DebriefNarrative),
     )
-    return DebriefReport.model_validate_json(resp.text)
+    return DebriefNarrative.model_validate_json(resp.text)
 
 
-def merge_llm(base: DebriefReport, llm: DebriefReport, model_label: str) -> DebriefReport:
+def merge_llm(base: DebriefReport, llm: DebriefNarrative, model_label: str) -> DebriefReport:
     """Keep the simulator's facts; take the LLM's narrative and bounded score adjustments."""
     llm_scores = {d.domain: d for d in llm.domains}
     domains = []
@@ -420,9 +426,9 @@ async def generate_debrief(session: dict, llm: LlmFn | None = None, use_env_llm:
     if llm is None:
         return base
     try:
-        out = await llm(SYSTEM_PROMPT, _llm_payload(session, metrics, base))
-        if not isinstance(out, DebriefReport):
-            out = DebriefReport.model_validate(out)
+        out = await asyncio.wait_for(llm(SYSTEM_PROMPT, _llm_payload(session, metrics, base)), LLM_TIMEOUT_S + 5.0)
+        if not isinstance(out, DebriefNarrative):
+            out = DebriefNarrative.model_validate(out)
         return merge_llm(base, out, label)
     except Exception as exc:  # noqa: BLE001 - the debrief must always be produced
         log.warning("LLM debrief failed (%s); using the deterministic report", exc)

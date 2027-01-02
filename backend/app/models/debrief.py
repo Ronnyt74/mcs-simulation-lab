@@ -194,6 +194,27 @@ class ShockFramework(BaseModel):
     duration: str
 
 
+class CounterfactualNarrative(BaseModel):
+    """The words of the counterfactual. Its numbers stay the simulator's."""
+
+    observed: str
+    alternative: str
+    expected_effect: str
+
+
+class DebriefNarrative(BaseModel):
+    """What an LLM is asked for: the writing and bounded score adjustments, nothing the simulator computed.
+
+    Asking a model for the whole :class:`DebriefReport` made the structured-output grammar too large to
+    compile, so every AI debrief was rejected and fell back to the rule-based report.
+    """
+
+    domains: list[DomainScore]
+    team_summary: str
+    role_feedback: list[RoleFeedback]
+    counterfactual: CounterfactualNarrative | None = None
+
+
 class DebriefReport(BaseModel):
     session_id: str
     scenario_id: str

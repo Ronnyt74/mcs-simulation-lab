@@ -17,7 +17,7 @@ from app.engine.event_logger import compute_metrics, fmt_t
 from app.engine.sim_runner import TICK_HZ, SimRunner
 from app.main import app
 from app.models.commands import InsertImpella
-from app.models.debrief import DOMAINS, DebriefReport
+from app.models.debrief import DOMAINS, DebriefNarrative, DebriefReport
 from app.models.timeline import Actor
 
 DR = Actor(name="Dr Lee", role="attending")
@@ -171,16 +171,14 @@ def test_counterfactual_replay_vents_earlier_and_lowers_pcwp(ecpella_session: di
 def test_llm_output_is_validated_and_kept_grounded() -> None:
     base = deterministic_report(SAMPLE_ECPELLA_LOG)
 
-    async def fake_llm(system: str, user: str) -> DebriefReport:
+    async def fake_llm(system: str, user: str) -> DebriefNarrative:
         payload = json.loads(user)
         assert "metrics" in payload and "ELSO" in system
-        data = base.model_dump()
-        for d in data["domains"]:
-            d["score"] = 25.0
-            d["rationale"] = "llm rationale"
-        data["critical_actions"] = [{**data["critical_actions"][0], "status": "missed", "evidence": ["T+99:99 invented"]}]
-        data["team_summary"] = "LLM summary."
-        return DebriefReport.model_validate(data)
+        return DebriefNarrative.model_validate({
+            "domains": [{"domain": d.domain, "score": 25.0, "rationale": "llm rationale"} for d in base.domains],
+            "team_summary": "LLM summary.",
+            "role_feedback": [r.model_dump() for r in base.role_feedback],
+        })
 
     rep = asyncio.run(generate_debrief({**SAMPLE_ECPELLA_LOG, "command_log": None}, llm=fake_llm))
     assert rep.generated_by == "llm:custom" and rep.team_summary == "LLM summary."
@@ -191,7 +189,7 @@ def test_llm_output_is_validated_and_kept_grounded() -> None:
 
 
 def test_llm_failure_falls_back_to_deterministic() -> None:
-    async def broken(system: str, user: str) -> DebriefReport:
+    async def broken(system: str, user: str) -> DebriefNarrative:
         return {"not": "a report"}  # type: ignore[return-value]
 
     rep = asyncio.run(generate_debrief({**SAMPLE_ECPELLA_LOG, "command_log": None}, llm=broken))
@@ -206,10 +204,13 @@ def test_claude_path_uses_structured_output(monkeypatch: pytest.MonkeyPatch) -> 
     class FakeMessages:
         async def parse(self, **kw):  # noqa: ANN003, ANN202
             seen.update(kw)
-            return type("R", (), {"stop_reason": "end_turn", "parsed_output": base})()
+            narrative = DebriefNarrative(domains=list(base.domains), team_summary=base.team_summary,
+                                         role_feedback=list(base.role_feedback))
+            return type("R", (), {"stop_reason": "end_turn", "parsed_output": narrative})()
 
     class FakeClient:
-        def __init__(self) -> None:
+        def __init__(self, **kw: object) -> None:
+            seen.update(kw)
             self.messages = FakeMessages()
 
     import anthropic
@@ -217,13 +218,15 @@ def test_claude_path_uses_structured_output(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(anthropic, "AsyncAnthropic", FakeClient)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     rep = asyncio.run(generate_debrief({**SAMPLE_ECPELLA_LOG, "command_log": None}))
-    assert seen["output_format"] is DebriefReport and seen["model"] == "claude-sonnet-5-5"
+    assert seen["output_format"] is DebriefNarrative and seen["model"] == "claude-sonnet-5-5"
+    assert seen["timeout"] < 60.0, "the call must give up before the debrief page's proxy does"
     assert rep.generated_by == "llm:claude-sonnet-5-5"
 
 
 def test_merge_clamps_scores() -> None:
     base = deterministic_report(SAMPLE_ECPELLA_LOG)
-    low = base.model_copy(update={"domains": [d.model_copy(update={"score": 0.0}) for d in base.domains]})
+    low = DebriefNarrative(domains=[d.model_copy(update={"score": 0.0}) for d in base.domains],
+                           team_summary=base.team_summary, role_feedback=list(base.role_feedback))
     merged = merge_llm(base, low, "llm:x")
     for m, b in zip(merged.domains, base.domains):
         assert m.score == pytest.approx(max(0.0, b.score - 5.0))
