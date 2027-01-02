@@ -3,7 +3,7 @@
   "title": "A falling pressure with a wedge of 13: would you give fluid?",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 65-year-old man with an anterior ST-elevation infarct is on balloon pump support at 1:2 with timing that has looked right since it went in. Over the last half hour the mean pressure has drifted from 76 to 59, the augmented peak from 114 to around 95, urine output is falling and the lactate has gone from 2.8 to 2.7. The pulmonary artery catheter has changed too: the central venous pressure was 13 and is 15, the wedge was 19 and is 8, the cardiac index was 2.0 and is 1.4. Systemic vascular resistance is unchanged at about 1219. He is cool. The balloon is still inflating at the notch and deflating before the upstroke, and the assisted end-diastolic pressure is still below the unassisted one. Formal echo is not available yet.",
+  "clinical_vignette": "Handoff: a 65-year-old man with an anterior ST-elevation infarct on balloon pump support at {iabp_ratio}. Half an hour ago the mean pressure was 76, the augmented peak 114, the CVP 13, the wedge 19 and the index 2.1. Nobody has changed the balloon settings. Now the mean is {map}, CVP {cvp}, wedge {pcwp} and index {ci}, and he is cool. Formal echo is not available yet.",
   "learning_objectives": [
     "Use the relation between central venous pressure and wedge pressure rather than either number alone",
     "Recognise right ventricular transport failure as the reason a wedge pressure falls while the patient deteriorates",
@@ -88,7 +88,7 @@
       "trigger_time_sec": 90.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean's 59, it was 76. CVP 15, it was 13. Wedge 8, it was 19. Index 1.4. Augmented peak around 95. 44 mils of urine this hour, and he's cool to the elbows."
+        "text": "Mean's {map}, it was 76. CVP {cvp}, it was 13. Wedge {pcwp}, it was 19. Index {ci}. Augmented peak {iabp_aug}. {urine} mL of urine this hour, and he's cool to the elbows."
       }
     },
     {
@@ -104,7 +104,7 @@
       "trigger_time_sec": 150.0,
       "callout": {
         "role": "resident",
-        "text": "His pressure's falling and the wedge is only 13. Should we give him a litre and see if it comes up?"
+        "text": "His mean's {map} and the wedge is only {pcwp}. Should we give him a litre and see if it comes up?"
       }
     },
     {
@@ -147,7 +147,7 @@
       "trigger_condition": "cvp >= 19",
       "callout": {
         "role": "nurse",
-        "text": "CVP's 21 now, index is 1.4, wedge 11 and the augmented peak is down again. Three mils of urine in the last hour."
+        "text": "CVP's {cvp} now, index is {ci}, wedge {pcwp} and the augmented peak is {iabp_aug}. {urine} mL of urine in the last hour."
       }
     },
     {
@@ -179,7 +179,7 @@
       "trigger_condition": "dobutamine >= 2.5 or milrinone >= 0.125 or has_rvad or rv_support_flow > 0.5",
       "callout": {
         "role": "nurse",
-        "text": "CVP's coming down from 15 to 12, wedge is 16, index 2.2, and the augmented peak is back up near 110."
+        "text": "CVP's {cvp}, it was {cvp@stage_one}. Wedge is {pcwp}, index {ci}, and the augmented peak is {iabp_aug}."
       }
     }
   ],

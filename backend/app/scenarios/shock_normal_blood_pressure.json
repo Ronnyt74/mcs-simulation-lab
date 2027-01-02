@@ -3,7 +3,7 @@
   "title": "Shock with a normal blood pressure",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 58-year-old woman with a long history of dilated cardiomyopathy, listed for transplant, has been admitted for three days with fatigue and swelling. Blood pressure 94/74, mean 81, heart rate 101, CVP 14, pulmonary artery 38/33, wedge 27, cardiac index 1.23 L/min/m2, cardiac power output 0.45 W, systemic resistance about 2150, mixed venous 32%, lactate 4.0 and up from 2.8, 33 mL of urine in the last hour, creatinine doubled in two days. Her blood pressure has never looked alarming. No vasoactive drugs are running.",
+  "clinical_vignette": "Handoff: a 58-year-old woman with a long history of dilated cardiomyopathy, listed for transplant, admitted three days ago with fatigue and swelling. Blood pressure {bp}, mean {map}, heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}. Lactate was 2.8 this morning and is {lactate} now. {urine} mL of urine in the last hour, and her creatinine has doubled in two days. No vasoactive drugs are running.",
   "learning_objectives": [
     "Recognise hypoperfusion with a normal blood pressure, and stage it as classic shock rather than as pre-shock",
     "Read a cold, vasoconstricted profile: high resistance, low cardiac power output, high filling pressures",
@@ -62,7 +62,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Blood pressure 94 over 74, mean 81, heart rate 101. CVP 14, PA 38 over 33, wedge 27. Index 1.2, mixed venous 32, lactate 4.0 from 2.8 this morning. Thirty-three mils of urine this hour and her hands are cold."
+        "text": "Blood pressure {bp}, mean {map}, heart rate {hr}. CVP {cvp}, PA {pa}, wedge {pcwp}. Index {ci}, mixed venous {svo2}%, lactate {lactate}, it was 2.8 this morning. {urine} mL of urine this hour and her hands are cold."
       }
     },
     {
@@ -94,7 +94,7 @@
       "trigger_condition": "norepinephrine >= 0.1 or vasopressin >= 0.02",
       "callout": {
         "role": "nurse",
-        "text": "Mean is 102 now. Index has gone from 1.2 to 1.1, wedge 34, mixed venous 20, lactate 7.2 and the urine has not picked up."
+        "text": "Mean is {map} now. Index is {ci}, it was {ci@handoff}, wedge {pcwp}, mixed venous {svo2}%, lactate {lactate} and the urine is {urine} mL this hour."
       }
     },
     {
@@ -111,7 +111,7 @@
       "trigger_condition": "milrinone >= 0.125 or dobutamine >= 2.5",
       "callout": {
         "role": "nurse",
-        "text": "Mean 96, index 1.8, resistance 1830, wedge 31, mixed venous 55. Lactate 3.5 and 47 mils of urine this hour."
+        "text": "Mean {map}, index {ci}, resistance {svr}, wedge {pcwp}, mixed venous {svo2}%. Lactate {lactate} and {urine} mL of urine this hour."
       }
     },
     {
@@ -133,7 +133,7 @@
       "trigger_condition": "lactate > 3.5 and not has_impella and iabp_augmentation < 5",
       "callout": {
         "role": "nurse",
-        "text": "Lactate 6.9, mixed venous 28, 10 mils of urine this hour, and she is harder to rouse."
+        "text": "Lactate {lactate}, mixed venous {svo2}%, {urine} mL of urine this hour, and she is harder to rouse."
       }
     }
   ],

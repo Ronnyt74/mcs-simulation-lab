@@ -4,7 +4,7 @@
   "title": "Preset 14: The oxygenator that oxygenates but will not clear CO2",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 8,
-  "clinical_vignette": "2 AM call: 52-year-old man, 90 kilos, VV-ECMO day 12 for ARDS. Over six hours the PaCO2 has gone from 44 to 75 and the pH to 7.17, even though the sweep has been turned up from 4 to 10. Blood flow is still five litres at the same RPM, delta-P about 40, oxygenation fine. No fever, no shivering, no change in the lungs. The ECMO specialist wants to change the oxygenator right now.",
+  "clinical_vignette": "2 AM call: 52-year-old man, 90 kilos, VV-ECMO day 12 for ARDS. Six hours ago the PaCO2 was 44; it is {paco2} now with a pH of {ph}, and the sweep has been turned up from 4 to {ecmo_sweep}. Blood flow is {ecmo_flow} litres at the same RPM, delta-P {delta_p}, sats {spo2}%. No fever, no shivering, no change in the lungs. The ECMO specialist wants to change the oxygenator right now.",
   "learning_objectives": [
     "Recognise selective failure of CO2 clearance with preserved O2 transfer: the pre/post-membrane PCO2 difference shrinks while post-oxygenator PO2 stays above 400",
     "Before any circuit intervention, verify that the set sweep is actually reaching the oxygenator (gas source, blender, flowmeter, line, gas outlet, condensate)",
@@ -96,7 +96,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Post-membrane PO2 is still 460, but the post-membrane CO2 is 72 against 82 pre. Six hours ago it was 52 in and 30 out on a sweep of 4. I've got 10 on the flowmeter now and the post-membrane CO2 hasn't moved."
+        "text": "Post-membrane PO2 is {post_po2}, but the post-membrane CO2 is {post_co2} against {pre_co2} pre. Six hours ago it was 52 in and 30 out on a sweep of 4. I've got {ecmo_sweep} on the flowmeter now and the post-membrane CO2 hasn't moved."
       }
     },
     {
@@ -112,7 +112,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "New gas: pH is drifting down again and the CO2 is higher. He's becoming more tachycardic."
+        "text": "New gas: pH {ph}, it was {ph@start}, and the CO2 is {paco2}, it was {paco2@start}. His heart rate is {hr}."
       }
     }
   ],

@@ -4,7 +4,7 @@
   "title": "Console reading 1: tiny pulse pressure, and everything is fine",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 61-year-old man with an anterior STEMI and severe left ventricular dysfunction is on a percutaneous left-sided microaxial pump at P8. The console shows a flow of about 3.4 L/min, an aortic placement signal of 84/60, a calculated ventricular pressure of 96/3, a motor current of 684/596 mA and no alarms. The arterial line reads 86/62 with a pulse pressure of about 24. Lactate has fallen from 5.1 to 2.0 and he is making 55 mL of urine an hour. The night team want to know whether the low pulse pressure means the pump is in trouble.",
+  "clinical_vignette": "Handoff: a 61-year-old man with an anterior STEMI and severe left ventricular dysfunction on a percutaneous left-sided microaxial pump at P{imp_p}. Flow is {imp_flow} litres and {imp_alarm}. The arterial line reads {bp}, pulse pressure {pp}. Lactate has come from 5.1 to {lactate} and he is making {urine} mL of urine an hour. The night team are asking about the low pulse pressure.",
   "learning_objectives": [
     "Read the two pressure traces on the console: an aortic placement signal with a separately displayed ventricular pressure is what correct position looks like",
     "Explain why the motor current is pulsatile: the pressure difference across the pump changes through the cardiac cycle",
@@ -84,7 +84,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "P8, flow 3.4. The placement signal is 84 over 60 and the calculated ventricular pressure is 96 over 3. Motor current 684 to 596. No alarms. Arterial line 86 over 62, urine 55 an hour."
+        "text": "P{imp_p}, flow {imp_flow}. The placement signal is {imp_placement}. Motor current {imp_motor}, and {imp_alarm}. Arterial line {bp}, urine {urine} an hour."
       }
     },
     {
@@ -94,7 +94,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "The pulse pressure is only 24 and the flow is 3.4 at P8. Is the pump failing, or is it too deep?"
+        "text": "The pulse pressure is only {pp} and the flow is {imp_flow} at P{imp_p}. Is the pump failing, or is it too deep?"
       }
     },
     {

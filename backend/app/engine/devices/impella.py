@@ -14,6 +14,9 @@ filling (hypovolaemia, tamponade, over-pumping) and the placement signal shows P
   sits against the septum/papillary muscle, inflow is obstructed: flow drops,
   motor current spikes and then flattens, and a "Suction" alarm is raised until
   the cause is corrected (lower P-level, volume/inotropes, reposition).
+  Suction is not a steady state: the wall is drawn onto the inlet, flow collapses, the chamber
+  refills behind it, the wall lets go, flow recovers, and it is drawn on again. The displayed flow
+  therefore swings over seconds (``_cycle_suction``) and the alarm is held between the episodes.
 * Motor current rises with flow, so it tracks the dP pulsatility of a contracting
   LV and flattens when the LV is failing or fully unloaded.
 * Thrombus on the rotor / in the blood path: the motor works against more mechanical
@@ -30,6 +33,7 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
+from app.engine.devices.flow_window import FlowWindow
 from app.models.telemetry import Alarm, AlarmPriority, ImpellaStatus
 
 ML_S_PER_LPM = 1000.0 / 60.0
@@ -77,6 +81,11 @@ SPECS: dict[ImpellaModel, ImpellaSpec] = {
 }
 
 SUCTION_OBSTRUCTION_THRESHOLD = 0.7
+#: The console holds the suction alarm this long after the last obstructed beat (between two episodes).
+SUCTION_HOLD_S = 5.0
+#: Time constant (s) with which the wall closes on the inlet and lets go of it.
+SUCTION_RPM_GAIN = 1.05  # how much of the cavity the inlet needs around it at full speed
+WALL_TAU_S = 0.25
 #: Thrombus burden 1 multiplies the pump's hydraulic resistance by this much (flow falls at the same speed).
 THROMBUS_R_GAIN = 1.8
 #: Extra motor current (mA) the rotor draws at full thrombus burden, and the size of its roughness.
@@ -94,6 +103,8 @@ class Impella:
         self.spec = SPECS[model]
         self.tag = "impella_rp" if model is ImpellaModel.RP else "impella"  # alarm source / code prefix
         self.p_level = 0
+        self.recent_flow = FlowWindow()  # displayed flow over the last seconds
+        self.recent_current = FlowWindow()  # mean motor current (mA) over the last seconds
         self.set_p_level(p_level)
         self.position = ImpellaPosition.CORRECT
         #: How close the inlet sits to the ventricular wall / subvalvular apparatus, 0-1. 0 = free in the
@@ -128,6 +139,13 @@ class Impella:
         self.placement_sys = 0.0
         self.placement_dia = 0.0
         self.suction = False
+        self._suction_hold = 0.0
+        # Wall drawn onto the inlet: share of the inflow left open now, its target, and the episode clock.
+        self._wall_open = 1.0
+        self._wall_target = 1.0
+        self._wall_caught = False
+        self._episode_left = 0.0
+        self._episodes = 0
         self._edv_prev = 0.0
         self._reset_acc()
 
@@ -141,6 +159,7 @@ class Impella:
         self._psmin = float("inf")
         self._psmax = float("-inf")
         self._obstructed_t = 0.0
+        self._geometric_t = 0.0
         self._vmax = 0.0
         self._qmin = float("inf")
         self._qmax = float("-inf")
@@ -149,6 +168,9 @@ class Impella:
     def set_p_level(self, p_level: int) -> None:
         if not 0 <= p_level <= 9:
             raise ValueError("P-level must be 0-9")
+        if p_level != self.p_level:
+            self.recent_flow.clear()
+            self.recent_current.clear()
         self.p_level = p_level
 
     @property
@@ -189,13 +211,22 @@ class Impella:
         if proximity > 0.0:
             # The nearer the inlet sits to the wall or subvalvular apparatus, the fuller the chamber
             # has to stay for it to keep a free column of blood around it (and the worse at high RPM).
-            rpm_frac = self.rpm / spec.rpm_by_p_level[-1]
-            collapse_volume = max(collapse_volume, lv_v0 + (0.95 * proximity * rpm_frac) * (self._edv_prev - lv_v0))
+            # Inlet suction pressure follows the pump head, which goes with the square of the speed,
+            # so easing the performance level lifts the obstruction faster than speed alone suggests.
+            rpm_frac = (self.rpm / spec.rpm_by_p_level[-1]) ** 2
+            if self.position is ImpellaPosition.INLET_AGAINST_WALL:
+                # Mechanically against the wall: easing the speed no longer frees the inlet.
+                rpm_frac = max(rpm_frac, 0.8)
+            collapse_volume = max(collapse_volume, lv_v0 + (SUCTION_RPM_GAIN * proximity * rpm_frac) * (self._edv_prev - lv_v0))
         self._vmax = max(self._vmax, lv_volume)
         patency = 1.0
         if self.position in (ImpellaPosition.CORRECT, ImpellaPosition.INLET_AGAINST_WALL) and q_hq > 0.0:
             x = (lv_volume - collapse_volume) / 20.0
             patency = 1.0 if x >= 1.0 else (0.0 if x <= 0.0 else x * x * (3.0 - 2.0 * x))
+            if patency < SUCTION_OBSTRUCTION_THRESHOLD:
+                self._geometric_t += dt
+            self._wall_open += (self._wall_target - self._wall_open) * min(1.0, dt / WALL_TAU_S)
+            patency *= self._wall_open
         q = q_hq * patency if q_hq > 0.0 else q_hq
 
         # Motor current: baseline load + flow-dependent term; inlet obstruction produces spikes, and
@@ -243,10 +274,41 @@ class Impella:
             self.placement_sys = self._psmax
             self.placement_dia = self._psmin
             self.motor_current_excess = self._iex / self._t
-            self.suction = self._obstructed_t / self._t > 0.05
+            self._cycle_suction(self._geometric_t / self._t, self._t)
+            obstructed = self._obstructed_t / self._t > 0.05
+            self._suction_hold = SUCTION_HOLD_S if obstructed else max(0.0, self._suction_hold - self._t)
+            self.suction = obstructed or (self._suction_hold > 0.0 and self.rpm > 0.0)
             self._edv_prev = self._vmax
+            self.recent_flow.push(self._t, self.flow_lpm)
+            self.recent_current.push(self._t, self.mean_current)
         self._update_purge(beat_s)
         self._reset_acc()
+
+    def _cycle_suction(self, severity: float, beat_s: float) -> None:
+        """Alternate between the wall caught on the inlet and free of it while the chamber is too empty.
+
+        ``severity`` is the share of the beat with the inlet obstructed by the size of the cavity alone. The
+        worse it is, the deeper flow falls in an episode, the longer it lasts and the shorter the recovery.
+        Timing is irregular but deterministic (golden-ratio sequence), so a replay is identical.
+        """
+        self._episode_left -= beat_s
+        if self._episode_left > 0.0:
+            return
+        if self._wall_caught or severity <= 0.05:  # let go, or nothing to catch on
+            if self._wall_caught:
+                u = (self._episodes * 0.618034) % 1.0
+                self._episode_left = (2.0 + 2.5 * u) * (1.0 - 0.6 * severity)
+            self._wall_caught = False
+            # Between episodes the inlet is free again, but a wall close enough to be drawn onto it at
+            # all still shadows part of the inlet, so the recovered flow stays under the nominal one.
+            self._wall_target = 1.0 - 0.25 * severity
+            return
+        self._episodes += 1
+        self._wall_caught = True
+        u = (self._episodes * 0.618034) % 1.0
+        depth = min(0.75, 0.35 + 0.35 * severity + 0.2 * (u - 0.5))
+        self._wall_target = 1.0 - depth
+        self._episode_left = 1.2 + 1.3 * u + 1.5 * severity
 
     def _update_purge(self, elapsed_s: float) -> None:
         if self.purge_leak:
@@ -274,7 +336,18 @@ class Impella:
 
     @property
     def motor_current_pulsatility(self) -> float:
+        """Within-beat swing (mA): the pulse the native ventricle puts into the motor current."""
         return self.max_current - self.min_current
+
+    @property
+    def motor_current_variation(self) -> float:
+        """Swing of the mean motor current over the last seconds (mA).
+
+        A suction cycle is slower than one beat: the inlet is drawn on, held, and let go over
+        seconds, so what the console shows is a motor current wandering between beats, which the
+        within-beat pulsatility does not capture."""
+        lo, hi = self.recent_current.low, self.recent_current.high
+        return 0.0 if lo is None or hi is None else hi - lo
 
     def alarms(self) -> list[Alarm]:
         out: list[Alarm] = []
@@ -308,6 +381,8 @@ class Impella:
             flow_lpm=round(self.flow_lpm, 2),
             flow_min_lpm=round(self.min_flow / ML_S_PER_LPM, 2),
             flow_max_lpm=round(self.max_flow / ML_S_PER_LPM, 2),
+            flow_recent_low_lpm=round(self.recent_flow.low if self.recent_flow.low is not None else self.flow_lpm, 2),
+            flow_recent_high_lpm=round(self.recent_flow.high if self.recent_flow.high is not None else self.flow_lpm, 2),
             position=self.position.value,
             motor_current_ma=round(self.mean_current, 0),
             motor_current_min_ma=round(self.min_current, 0),

@@ -3,7 +3,7 @@
   "title": "The augmentation is poor and the balloon is innocent",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 63-year-old woman had an inferior ST-elevation infarct complicated by shock, was stented and had a balloon pump placed. The augmentation looked excellent at first. Six hours later she has a temperature of 38.9 and worsening hypotension. The balloon is at 1:2, sinus tachycardia about 119, mean pressure 63 on norepinephrine 0.18 mcg/kg/min, lactate 3.7, and her extremities are surprisingly warm. The pulmonary artery catheter now reads a central venous pressure of 4, pulmonary artery 31/21, a wedge of 14, a cardiac index of 4.2 and a systemic vascular resistance of 631. Earlier this evening the index was 2.2 with a resistance of about 1050. The augmented peak has fallen and the inflation and deflation landmarks have not moved.",
+  "clinical_vignette": "Handoff: a 63-year-old woman with an inferior ST-elevation infarct complicated by shock, stented, with a balloon pump placed six hours ago. Earlier this evening the index was 2.6 with a resistance of about 1050 and the augmentation looked excellent. Now her temperature is 38.9, the rate is {hr}, the mean is {map} on {drips} and the augmented peak is lower than it was. Her hands and feet are warm.",
   "learning_objectives": [
     "Read the augmented peak as a product of the vascular environment as well as of the balloon",
     "Recognise distributive physiology from resistance, cardiac index and the examination rather than from blood pressure",
@@ -64,7 +64,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean 63 on norepi 0.18, rate 119, temperature 38.9. CVP 4, wedge 14, index 4.2, resistance 631. Lactate 3.7. Unassisted systolic 75, augmented peak 81, unassisted end-diastolic 34, assisted end-diastolic 24, assisted systolic 73. Her hands and feet are warm."
+        "text": "Mean {map} on norepi 0.18, rate {hr}, temperature 38.9. CVP {cvp}, wedge {pcwp}, index {ci}, resistance {svr}. Lactate {lactate}. Unassisted systolic {iabp_us}, augmented peak {iabp_aug}, unassisted end-diastolic {iabp_ud}, assisted end-diastolic {iabp_ad}, assisted systolic {iabp_as}. Her hands and feet are warm."
       }
     },
     {
@@ -86,7 +86,7 @@
       "trigger_condition": "vasopressin >= 0.02 or norepinephrine >= 0.3",
       "callout": {
         "role": "nurse",
-        "text": "Mean's 68 now, index 2.3, resistance is up to about 900 and the augmented peak is back to 103."
+        "text": "Mean's {map} now, index {ci}, resistance is {svr} and the augmented peak is {iabp_aug}."
       }
     }
   ],

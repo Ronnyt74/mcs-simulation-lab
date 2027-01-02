@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.engine.narration import status_flow_phrase
 from app.models.telemetry import TelemetryFrame
 
 SYSTEM_PROMPT = """\
@@ -126,7 +127,7 @@ def telemetry_summary(frame: TelemetryFrame | None) -> str:
         lines.append(pacemaker_summary(frame))
     if frame.impella:
         i = frame.impella
-        lines.append(f"{'Surgical' if i.model == '5.5' else 'Percutaneous'} microaxial pump: P{i.p_level}, {i.flow_lpm:.1f} L/min, position {i.position}, purge {i.purge_pressure_mmhg:.0f} mmHg{', SUCTION' if i.suction else ''}.")
+        lines.append(f"{'Surgical' if i.model == '5.5' else 'Percutaneous'} microaxial pump: P{i.p_level}, {status_flow_phrase(i)} L/min, position {i.position}, purge {i.purge_pressure_mmhg:.0f} mmHg{', SUCTION' if i.suction else ''}.")
     if frame.iabp:
         b = frame.iabp
         lines.append(

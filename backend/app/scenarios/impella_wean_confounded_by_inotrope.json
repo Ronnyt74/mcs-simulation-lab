@@ -4,7 +4,7 @@
   "title": "Weaning 5: a beautiful trial, on twice the milrinone",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 55-year-old woman, six days on a percutaneous left-sided microaxial pump for myocarditis, apparently ready for removal. The stepwise reduction looks beautiful: the mean pressure holds, the pulse pressure more than doubles, the wedge moves 13 to 15, the index and mixed venous improve, the ejection fraction reads 45%, the valve opens every beat, the right ventricle is normal and there are no arrhythmias. Then the nurse notices that the milrinone was inadvertently doubled about fifteen minutes before the last step. The fellow says she passed.",
+  "clinical_vignette": "Handoff: a 55-year-old woman, six days on a percutaneous left-sided microaxial pump for myocarditis, recovering. She is on {drips}. We are starting a stepwise reduction this morning from P{imp_p}. Mean {map}, heart rate {hr}, wedge {pcwp}, index {ci}.",
   "learning_objectives": [
     "State the standard for removal: adequate native output at acceptable filling pressures with no escalation of drug support",
     "Recognise a confounded trial and repeat it under stable conditions instead of acting on it",
@@ -83,7 +83,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At P6: pump flow 2.6, mean 73, pulse pressure 20, CVP 6, wedge 14, index 2.9, mixed venous 70, lactate 1.1, milrinone 0.25."
+        "text": "At P{imp_p}: pump flow {imp_flow}, mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}, milrinone 0.25."
       }
     },
     {
@@ -110,7 +110,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At the lowest setting: mean 71, pulse pressure 40, CVP 7, wedge 15, index 3.0, mixed venous 71, lactate 1.1."
+        "text": "At P{imp_p}: mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}."
       }
     },
     {
@@ -121,7 +121,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "She passed - the pulse pressure is 40, the wedge barely moved and the index is up. Let us take it out."
+        "text": "She passed - the pulse pressure is {pp}, the wedge is {pcwp} and the index is {ci}. Let us take it out."
       }
     },
     {
@@ -138,7 +138,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Repeat set at the lowest setting: mean 66, pulse pressure 30, wedge 20, index 2.5, mixed venous 64."
+        "text": "Repeat set at P{imp_p}: mean {map}, pulse pressure {pp}, wedge {pcwp}, index {ci}, mixed venous {svo2}%."
       }
     }
   ],

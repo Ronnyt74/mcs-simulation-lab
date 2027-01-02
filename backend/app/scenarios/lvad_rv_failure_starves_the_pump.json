@@ -4,7 +4,7 @@
   "title": "Low pump flow with a high filling pressure: is the pump under-supporting, or under-supplied?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 62-year-old man with a durable left ventricular assist device implanted eleven months ago comes in with a week of weakness. His speed has not changed: 5,100 rpm, and at his last clinic visit the controller read a flow of 5.2 L/min, power 4.4 W and a pulsatility index of 4.4 with a mean pressure of 80. Today the controller reads a flow near 3.9 L/min, power 3.8 W and a pulsatility index of about 2.2, the mean pressure is 78, the central venous pressure is 22 and the wedge is 4. The fellow asks whether the speed should be increased to bring the flow back to 5.2.",
+  "clinical_vignette": "Handoff: a 62-year-old man with a durable left ventricular assist device implanted eleven months ago, in with a week of weakness. At his last clinic visit the controller read 5.2 litres and 4.4 watts at 5,100 rpm, with a mean pressure of 80. Today at {hm3_rpm} the flow is {hm3_flow} litres, power {hm3_power}, mean {map}, CVP {cvp}, wedge {pcwp}.",
   "learning_objectives": [
     "Trace the circulation from right atrium to right ventricle to lungs to left atrium to left ventricle to pump to aorta and say which step has failed",
     "Read a high central venous pressure with a low wedge as under-delivery to the pump rather than under-support by the pump",
@@ -79,7 +79,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "nurse",
-        "text": "Speed is unchanged at 5,100. The controller is reading a flow around 3.9, power 3.8 and a pulsatility index of 2.2. Mean pressure 78, CVP 22, PA 25 over 22, wedge 4. At his last clinic visit the flow was 5.2 with a pulsatility index of 4.4."
+        "text": "Speed is unchanged at {hm3_rpm}. The controller is reading a flow {hm3_flow}, power {hm3_power} and a pulsatility index of {hm3_pi}. Mean pressure {map}, CVP {cvp}, PA {pa}, wedge {pcwp}. At his last clinic visit the flow was 5.2."
       }
     },
     {
@@ -89,7 +89,7 @@
       "trigger_time_sec": 95.0,
       "callout": {
         "role": "fellow",
-        "text": "His flow has dropped from 5.2 to 3.9 on the same speed. Should we just take the speed up until the flow comes back?"
+        "text": "His flow is {hm3_flow} on the same speed, it was 5.2. Should we just take the speed up until the flow comes back?"
       }
     },
     {
@@ -125,7 +125,7 @@
       "trigger_condition": "hm3_speed > 5600",
       "callout": {
         "role": "nurse",
-        "text": "Since the speed went up the flow reading has not improved, the pulsatility index is lower and he is throwing more ectopy."
+        "text": "At {hm3_rpm} the flow reading is {hm3_flow}, it was {hm3_flow@controller_numbers}, the pulsatility index is {hm3_pi} and he is throwing more ectopy."
       }
     },
     {
@@ -152,7 +152,7 @@
       "trigger_condition": "rv_support_flow > 1.0 or milrinone >= 0.25 or dobutamine >= 5",
       "callout": {
         "role": "nurse",
-        "text": "CVP is down to 15, the wedge is 11 and the controller flow is back up with a higher pulsatility index."
+        "text": "CVP is {cvp}, it was {cvp@controller_numbers}, the wedge is {pcwp}, the controller flow is {hm3_flow} and the pulsatility index is {hm3_pi}."
       }
     }
   ],

@@ -18,6 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.engine.narration import READINGS, START, tokens
 from app.engine.event_logger import BREACHES
 from app.engine.expressions import (
     TELEMETRY_VARIABLES,
@@ -370,7 +371,12 @@ class ParameterChange(_Strict):
 
 class Callout(_Strict):
     role: CalloutRole
-    text: str = Field(min_length=3, max_length=400, description="What the AI team member says out loud when the event fires.")
+    text: str = Field(min_length=3, max_length=400, description="What the AI team member says out loud when the event fires. "
+                      "Current readings are placeholders filled from the simulation, e.g. 'MAP {map}, CVP {cvp}'.")
+    after_sec: float | None = Field(
+        default=None, ge=0, le=120,
+        description="Seconds between the event and the line. Default: a line that quotes live readings waits for the "
+        "event's own changes to show on the monitor; any other line is said at once.")
 
 
 class ScenarioEvent(_Strict):
@@ -538,6 +544,12 @@ class ScenarioDefinition(_Strict):
                 need = DEVICE_OF_PARAMETER.get(c.parameter)
                 if need and not present[need]:
                     raise ValueError(f"event '{e.id}' changes {c.parameter} but initial_devices has no {need}")
+        for where, line in [("clinical_vignette", self.clinical_vignette), *((e.id, e.callout.text) for e in self.events if e.callout)]:
+            for key, moment in tokens(line):
+                if key not in READINGS:
+                    raise ValueError(f"'{where}' quotes an unknown reading {{{key}}}")
+                if moment is not None and moment != START and moment not in ids:
+                    raise ValueError(f"'{where}' looks back at unknown event '{moment}'")
         for a in self.rubric.critical_actions:
             if a.anchor_event_id is not None and a.anchor_event_id not in ids:
                 raise ValueError(f"critical action '{a.id}' anchors to unknown event '{a.anchor_event_id}'")

@@ -3,7 +3,7 @@
   "title": "Blood in the shuttle-gas line",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 69-year-old man has been on balloon pump support for two days after an anterior infarct, with good augmentation and stable numbers all morning. The console has just alarmed. The augmentation has fallen away, the mean pressure is 76, and the nurse points out flecks of blood tracking back along the shuttle-gas tubing towards the console.",
+  "clinical_vignette": "Handoff: a 69-year-old man on balloon pump support for two days after an anterior infarct, with good augmentation and stable numbers all morning. Balloon at {iabp_ratio}, augmented peak {iabp_aug}, mean {map}, heart rate {hr}.",
   "learning_objectives": [
     "Recognise blood in the shuttle-gas line as balloon rupture until proved otherwise",
     "Stop counterpulsation rather than troubleshoot the console",
@@ -70,7 +70,7 @@
       "trigger_time_sec": 60.0,
       "callout": {
         "role": "nurse",
-        "text": "Gas-loss alarm. Augmentation has gone, mean 76. There is blood in the gas line, up towards the console."
+        "text": "Gas-loss alarm. Augmentation has gone, mean {map}. There is blood in the gas line, up towards the console."
       }
     },
     {

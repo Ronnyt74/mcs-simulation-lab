@@ -4,7 +4,7 @@
   "title": "Right-sided pump 3: low flow with a CVP of 5",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 52-year-old man with acute right ventricular failure after durable left ventricular assist device implantation is on a percutaneous right-sided microaxial pump at high support. The displayed flow is 2.2 L/min, the CVP is 5, the PA pressure is 24/12, the wedge is 12, the mean pressure is 58, the lactate is 4.4 and the urine is falling. Echo: the right ventricle is still moderately dysfunctional, the device looks well positioned, there is no pericardial collection, and the inferior vena cava is small and collapsible. There is no hypoxaemia, hypercapnia or acidosis. The bedside team wonder whether the pulmonary vascular resistance is too high.",
+  "clinical_vignette": "Handoff: a 52-year-old man with acute right ventricular failure after durable left ventricular assist device implantation, on a percutaneous right-sided microaxial pump at P{rp_p}. The flow is {rp_flow} litres, CVP {cvp}, PA {pa}, wedge {pcwp}, mean {map}, lactate {lactate}, urine {urine} mL this hour. Gas exchange is fine.",
   "learning_objectives": [
     "Separate the two reasons a right-sided pump delivers less than expected: nothing to pump, or too much to pump against",
     "Use the CVP, the PA pressure and the inferior vena cava to tell them apart",
@@ -74,7 +74,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The right-sided pump is at high support and the flow is swinging around 2.5. Mean 58, CVP 3, PA 14 over 12, wedge 4. Lactate 4.4 and the urine is falling."
+        "text": "The right-sided pump is at P{rp_p}, the flow is {rp_flow} and {rp_alarm}. Mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}. Lactate {lactate} and the urine is {urine} mL this hour."
       }
     },
     {
@@ -105,7 +105,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The flow has steadied around 3.4 and the alarm has stopped. Mean 68, CVP 8."
+        "text": "The flow is {rp_flow} and {rp_alarm}. Mean {map}, CVP {cvp}."
       }
     },
     {
@@ -116,7 +116,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The flow is swinging more now and dropping below 1 at times."
+        "text": "The flow is {rp_flow} now and {rp_alarm}."
       }
     }
   ],

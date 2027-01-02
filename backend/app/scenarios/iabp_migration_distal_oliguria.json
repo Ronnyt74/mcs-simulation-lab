@@ -3,7 +3,7 @@
   "title": "The urine stops and the pressure has not changed",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 66-year-old man is on balloon pump support after an anterior infarct. Over the last three hours the urine output has fallen from about 80 to 46 mL an hour and the creatinine is climbing. The mean pressure is 78 and has not changed, the augmented peak is 109 and unchanged, the timing landmarks are unchanged and there is no blood in the shuttle-gas line. The nurse has rechecked the catheter at the skin and the external marking is several centimetres further out than it was recorded this morning.",
+  "clinical_vignette": "Handoff: a 66-year-old man on balloon pump support after an anterior infarct. Three hours ago he was making about 80 mL of urine an hour; it is {urine} now and the creatinine is climbing. Mean pressure {map}, augmented peak {iabp_aug}, and there is no blood in the shuttle-gas line.",
   "learning_objectives": [
     "Separate counterpulsation failure from catheter position as causes of new organ dysfunction",
     "Place the balloon tip correctly: just distal to the origin of the left subclavian artery, above the renal arteries",
@@ -70,7 +70,7 @@
       "trigger_time_sec": 60.0,
       "callout": {
         "role": "nurse",
-        "text": "Urine is 46 mils this hour, it was 80. Mean is 78 and the augmented peak 109. The marking at the skin has moved."
+        "text": "Urine is {urine} mL this hour, it was 80. Mean is {map} and the augmented peak {iabp_aug}. The marking at the skin has moved."
       }
     }
   ],

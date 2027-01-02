@@ -3,7 +3,7 @@
   "title": "Right ventricular infarct shock with clear lungs",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 66-year-old man had a right coronary occlusion opened three hours ago. Mean pressure 58 on norepinephrine 0.08, heart rate 99, CVP 17, pulmonary artery 20/17, wedge 3, PAPi 0.2, cardiac index 1.5 L/min/m2, mixed venous 44%, lactate 3.8, no urine this hour. The chest is clear and the saturation is 97% on 40%. Echo: a dilated, poorly contracting right ventricle, a small underfilled left ventricle with an ejection fraction of 45%, no pericardial collection.",
+  "clinical_vignette": "Handoff: a 66-year-old man who had a right coronary occlusion opened three hours ago. Mean pressure {map} on {drips}, heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}, {urine} mL of urine this hour. The chest is clear and the saturation is {spo2}% on 40%.",
   "learning_objectives": [
     "Read a right-ventricular-dominant profile: high CVP, low wedge, CVP/wedge above 0.63 and a PAPi below 1.0",
     "Explain why a left-sided pump has almost nothing to draw on in this patient",
@@ -66,7 +66,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean 58 on norepi 0.08, heart rate 99. CVP 17, PA 20 over 17, wedge 3. Index 1.5, mixed venous 44, lactate 3.8. Nothing in the catheter this hour. Sats 97 on 40 per cent and the chest is clear."
+        "text": "Mean {map} on {drips}, heart rate {hr}. CVP {cvp}, PA {pa}, wedge {pcwp}. Index {ci}, mixed venous {svo2}%, lactate {lactate}. {urine} mL in the catheter this hour. Sats {spo2} on 40 per cent and the chest is clear."
       }
     },
     {
@@ -93,7 +93,7 @@
       "trigger_condition": "has_impella",
       "callout": {
         "role": "nurse",
-        "text": "Mean has come down to 50 with the pump running, index 1.4, CVP still 17, wedge 2, and the lactate is 5.3."
+        "text": "Mean is {map} with the pump running, it was {map@handoff}, index {ci}, CVP {cvp}, wedge {pcwp}, and the lactate is {lactate}."
       }
     },
     {
@@ -110,7 +110,7 @@
       "trigger_condition": "rv_support_flow > 1.5 or has_ecmo",
       "callout": {
         "role": "nurse",
-        "text": "Mean 69, CVP 16, PA 24 over 24, wedge 4, index 2.0, mixed venous 58. Lactate 3.1 and 27 mils of urine this hour."
+        "text": "Mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%. Lactate {lactate} and {urine} mL of urine this hour."
       }
     },
     {
@@ -127,7 +127,7 @@
       "trigger_condition": "cvp >= 21",
       "callout": {
         "role": "nurse",
-        "text": "CVP is 22 after the fluid, PA 25 over 21, wedge 4, index 1.8, and the urine has not changed."
+        "text": "CVP is {cvp} after the fluid, PA {pa}, wedge {pcwp}, index {ci}, and the urine is {urine} mL this hour."
       }
     }
   ],

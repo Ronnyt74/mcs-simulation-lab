@@ -4,7 +4,7 @@
   "title": "Preset 11: PaCO2 60 on VV-ECMO: sweep, not flow",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 6,
-  "clinical_vignette": "Handoff: 47-year-old man, VV-ECMO day 3 for aspiration ARDS. Flow four and a half litres, post-oxygenator sat 100%, his sat 91%. Sweep is 3. The latest gas shows a PaCO2 of 60 and the resident wants to turn up the ECMO blood flow.",
+  "clinical_vignette": "Handoff: 47-year-old man, VV-ECMO day 3 for aspiration ARDS. Flow {ecmo_flow} litres, post-oxygenator sat {post_sat}%, his sat {spo2}%. Sweep is {ecmo_sweep}. The latest gas shows a PaCO2 of {paco2} and the resident wants to turn up the ECMO blood flow.",
   "learning_objectives": [
     "On ECMO, oxygenation is mainly a blood-flow problem and CO2 removal is mainly a sweep-gas problem",
     "Raise sweep in steps to clear CO2 while blood flow stays the same",
@@ -74,7 +74,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "His sat is still only 91. Would a second oxygenator in parallel get him higher?"
+        "text": "His sat is {spo2}. Would a second oxygenator in parallel get him higher?"
       }
     }
   ],

@@ -291,6 +291,7 @@ class MCSSimulation:
         self.hemodynamics: Hemodynamics | None = None
         self.history: deque[Hemodynamics] = deque(maxlen=30)
         self._acc = _BeatAccumulator()
+        self._beat_means: deque[tuple[float, tuple[float, ...]]] = deque(maxlen=8)
         self._closed_beats = 0
         self._last_notch: float | None = None
         self.pacemaker: TemporaryPacemaker | None = None
@@ -656,6 +657,17 @@ class MCSSimulation:
                                  + 0.025 * math.sin(2.0 * math.pi * t / 97.0 + 2.1)
                                  + 0.018 * math.sin(2.0 * math.pi * t / 263.0 + 0.5))
 
+    def _assist_cycle_means(self, beat_s: float, *values: float) -> list[float]:
+        """Time-weighted means over one whole balloon cycle (two beats at 1:2, three at 1:3).
+
+        A bedside monitor averages its mean pressure and output over several seconds. Taken beat by beat
+        at 1:2 they would flip between the assisted and the unassisted beat and nobody could read them."""
+        self._beat_means.append((beat_s, values))
+        cycle = self.iabp.ratio if self.iabp is not None and self.iabp.pumping else 1
+        recent = list(self._beat_means)[-cycle:]
+        total = sum(t for t, _ in recent)
+        return [sum(t * v[i] for t, v in recent) / total for i in range(len(values))]
+
     def _end_beat(self) -> None:
         a = self._acc
         c = self.circ
@@ -671,11 +683,13 @@ class MCSSimulation:
         pause = c.last_boundary_pause
         since_v = c.t - c.conduction.t_last_v
         hr = 60.0 / c.conduction.last_rr if not pause else (0.0 if since_v >= ASYSTOLE_S else 60.0 / since_v)
+        mean_bp, native_q, total_q = self._assist_cycle_means(
+            T, a.sa_sum / T, sv_native / T * ML_S_TO_LPM, a.systemic_volume / T * ML_S_TO_LPM)
         h = Hemodynamics(
             heart_rate=round(hr, 1),
             systolic_bp=a.sa_max,
             diastolic_bp=a.sa_min,
-            mean_arterial_pressure=a.sa_sum / T,
+            mean_arterial_pressure=mean_bp,
             pulse_pressure=a.sa_max - a.sa_min,
             cvp=a.sv_sum / T,
             pa_systolic=a.pa_max,
@@ -689,9 +703,9 @@ class MCSSimulation:
             lvesv=a.lv_vmin,
             lv_ejection_fraction=max(0.0, (edv - a.lv_vmin) / edv) if edv > 0 else 0.0,
             native_stroke_volume=sv_native,
-            native_cardiac_output=sv_native / T * ML_S_TO_LPM,
+            native_cardiac_output=native_q,
             rv_output=a.pulmonic_volume / T * ML_S_TO_LPM,
-            total_systemic_flow=a.systemic_volume / T * ML_S_TO_LPM,
+            total_systemic_flow=total_q,
             aortic_valve_open_ms=av_open_ms,
             aortic_valve_closed=closed,
             lv_stasis=self._closed_beats >= STASIS_BEATS,

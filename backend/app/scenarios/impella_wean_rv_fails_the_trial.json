@@ -4,7 +4,7 @@
   "title": "Weaning 4: the left ventricle looks ready and the circulation is not",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 61-year-old man, four days on a percutaneous left-sided microaxial pump after post-infarct cardiogenic shock. At P6 the ejection fraction is about 35%, the valve opens intermittently, there is no pulmonary oedema, norepinephrine is off and dobutamine is 2.5. Through a stepwise reduction the left ventricle looks better and better - pulse pressure doubles, the valve opens every beat, the ejection fraction reads 40%, the wedge barely moves. But the CVP climbs from 14 to 24, the PA pressure rises, the cardiac index falls, the mixed venous falls from 68% to 56% and the lactate starts to rise, while the right ventricle enlarges and the septum flattens. The fellow wants to remove the device.",
+  "clinical_vignette": "Handoff: a 61-year-old man, four days on a percutaneous left-sided microaxial pump after post-infarct cardiogenic shock. There is no pulmonary oedema and he is on {drips}. We are starting a stepwise reduction this morning from P{imp_p}. Mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%.",
   "learning_objectives": [
     "Read a right-left filling-pressure divergence (CVP rising while the wedge barely moves) as a right-sided problem",
     "Explain why reducing left-sided support unmasks limited right ventricular reserve, through interdependence and through transpulmonary flow",
@@ -85,7 +85,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At P6: pump flow 2.6, mean 76, pulse pressure 20, CVP 14, PA 36 over 22, wedge 14, index 2.5, mixed venous 68, lactate 1.5."
+        "text": "At P{imp_p}: pump flow {imp_flow}, mean {map}, pulse pressure {pp}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}."
       }
     },
     {
@@ -112,7 +112,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At the middle setting: mean 72, pulse pressure 28, CVP 18, PA 41 over 25, wedge 15, index 2.3, mixed venous 64."
+        "text": "At P{imp_p}: mean {map}, pulse pressure {pp}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%."
       }
     },
     {
@@ -144,7 +144,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At the lowest setting: mean 67, pulse pressure 36, heart rate 104, CVP 24, PA 47 over 30, wedge 16, index 2.0, mixed venous 56, lactate 2.3."
+        "text": "At P{imp_p}: mean {map}, pulse pressure {pp}, heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}."
       }
     },
     {
@@ -155,7 +155,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "The left ventricle looks excellent - ejection fraction 40%, the pulse pressure doubled and the wedge has barely moved. He is ready for removal."
+        "text": "The left ventricle looks excellent on echo - the pulse pressure is {pp}, it was {pp@trial_begins}, and the wedge is {pcwp}. He is ready for removal."
       }
     },
     {
@@ -188,7 +188,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Back at the higher setting the CVP is 15, the index is 2.5 and the mixed venous is 67."
+        "text": "Back at P{imp_p} the CVP is {cvp}, the index is {ci} and the mixed venous is {svo2}%."
       }
     }
   ],

@@ -486,7 +486,9 @@ def test_left_sided_unloading_unmasks_the_right_ventricle() -> None:
     r.run(120)
     h = r.sim.hemodynamics
     assert h.cvp > 15, h.cvp
-    assert h.pcwp < 12, "the left side has been emptied"
+    # Suction cycling means the pump spends part of the time obstructed, so the left side empties
+    # to the low teens rather than to single figures.
+    assert h.pcwp < 14, "the left side has been emptied"
     assert h.pulse_pressure < 20, "and there is almost no native ejection"
 
 

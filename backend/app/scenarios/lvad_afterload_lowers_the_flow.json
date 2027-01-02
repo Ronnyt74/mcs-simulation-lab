@@ -4,7 +4,7 @@
   "title": "The flow fell and the pulsatility index rose: the same finding, the opposite mechanism",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 57-year-old woman with a durable left ventricular assist device for non-ischaemic cardiomyopathy has a falling flow reading. Yesterday the controller read 5.6 L/min at 5,100 rpm with a power of 4.6 W, a pulsatility index of 4.0 and a mean pressure of 78. Today, at the same speed, the flow reads about 4.5 L/min, the power 4.3 W, the pulsatility index 8.2 and the mean pressure 107. Central venous pressure 6, wedge 20. She is warm and well perfused but her urine output has fallen. The echo shows a left ventricle that is not small, a midline septum, unchanged right ventricular function, no suction events, a well positioned inflow cannula and an aortic valve that opens more often than on her previous study.",
+  "clinical_vignette": "Handoff: a 57-year-old woman with a durable left ventricular assist device for non-ischaemic cardiomyopathy. Yesterday the controller read 5.6 litres at 5,100 rpm with a power of 4.6 watts and a mean pressure of 78. Today, at {hm3_rpm}, the flow is {hm3_flow} litres, power {hm3_power}, and the mean pressure is {map}. CVP {cvp}, wedge {pcwp}. She is warm.",
   "learning_objectives": [
     "Explain pump flow as a function of the pressure head across the device at a fixed speed",
     "Separate a falling flow from under-support: here the pump is working against a larger gradient",
@@ -77,7 +77,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "nurse",
-        "text": "Same speed as yesterday, 5,100. Flow reads about 4.5 where it was 5.6, power 4.3, and the pulsatility index is 8.2, up from 4.0. Doppler mean pressure is 107. CVP 6, wedge 20. She is warm, and the urine is down from where it was."
+        "text": "Same speed as yesterday, {hm3_rpm}. Flow reads {hm3_flow} where it was 5.6, power {hm3_power}, and the pulsatility index is {hm3_pi}. Doppler mean pressure is {map}. CVP {cvp}, wedge {pcwp}. She is warm, and the urine is {urine} mL this hour."
       }
     },
     {
@@ -87,7 +87,7 @@
       "trigger_time_sec": 100.0,
       "callout": {
         "role": "resident",
-        "text": "The flow is down to 4.5 from 5.6. Do we take the speed up to 5,400 to get it back?"
+        "text": "The flow is {hm3_flow}, it was 5.6. Do we take the speed up to 5,400 to get it back?"
       }
     },
     {
@@ -114,7 +114,7 @@
       "trigger_condition": "map < 95",
       "callout": {
         "role": "nurse",
-        "text": "Mean pressure is down to the high 80s, the controller flow is back up and the pulsatility index has settled. Urine is picking up."
+        "text": "Mean pressure is {map}, it was {map@controller_numbers}, the controller flow is {hm3_flow} and the pulsatility index is {hm3_pi}. Urine is {urine} mL this hour."
       }
     },
     {
@@ -130,7 +130,7 @@
       "trigger_condition": "hm3_speed > 5500 and map > 95",
       "callout": {
         "role": "nurse",
-        "text": "At the higher speed the flow reading is a little better, the mean pressure is still over 100 and the urine has not changed."
+        "text": "At {hm3_rpm} the flow reading is {hm3_flow}, the mean pressure is {map} and the urine is {urine} mL this hour."
       }
     }
   ],

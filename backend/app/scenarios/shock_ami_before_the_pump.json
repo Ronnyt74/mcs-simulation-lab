@@ -3,7 +3,7 @@
   "title": "Infarct shock: the hour before any pump goes in",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 62-year-old man had a left anterior descending occlusion stented two hours ago after six hours of chest pain. He is awake on a face mask. Mean pressure 61 on norepinephrine 0.1 mcg/kg/min, heart rate 111, CVP 5, pulmonary artery 41/35, wedge 30, cardiac index 2.0 L/min/m2, cardiac power output 0.52 W, mixed venous 58%, lactate 3.3 and up from 2.4 an hour ago, 29 mL of urine in the last hour. Echo: ejection fraction 18% with an akinetic anterior wall, right ventricle preserved. No device is in. The question is what this patient is, how severe it is, and what to do in the next hour.",
+  "clinical_vignette": "Handoff: a 62-year-old man who had a left anterior descending occlusion stented two hours ago after six hours of chest pain. He is awake on a face mask. Mean pressure {map} on {drips}, heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}. Lactate was 2.4 an hour ago and is {lactate} now. {urine} mL of urine in the last hour. No device is in.",
   "learning_objectives": [
     "Stage the patient by perfusion rather than by blood pressure, and say the stage out loud",
     "Profile the shock from the pulmonary artery catheter: wedge, CVP/wedge, PAPi and cardiac power output",
@@ -66,7 +66,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean 61 on norepi 0.1. Heart rate 111, CVP 5, PA 41 over 35, wedge 30. Index 2.0, mixed venous 58. Lactate 3.3, it was 2.4 an hour ago. Twenty-nine mils of urine this hour."
+        "text": "Mean {map} on {drips}. Heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}. Index {ci}, mixed venous {svo2}%. Lactate {lactate}, it was 2.4 an hour ago. {urine} mL of urine this hour."
       }
     },
     {
@@ -98,7 +98,7 @@
       "trigger_condition": "norepinephrine >= 0.25",
       "callout": {
         "role": "nurse",
-        "text": "Mean is 72 now on norepi 0.3. Index has come down to 1.8, wedge is 34 and the urine is 18 mils this hour."
+        "text": "Mean is {map} now on {drips}. Index is {ci}, it was {ci@handoff}, wedge is {pcwp} and the urine is {urine} mL this hour."
       }
     },
     {
@@ -115,7 +115,7 @@
       "trigger_condition": "has_impella or iabp_augmentation > 5",
       "callout": {
         "role": "nurse",
-        "text": "Mean 71, index 2.4, wedge 26. Lactate is 2.5 from 3.3 and she has given 60 mils of urine this hour."
+        "text": "Mean {map}, index {ci}, wedge {pcwp}. Lactate is {lactate}, it was {lactate@handoff}, and he has given {urine} mL of urine this hour."
       }
     },
     {
@@ -142,7 +142,7 @@
       "trigger_condition": "lactate > 3.0 and not has_impella and iabp_augmentation < 5 and not has_ecmo",
       "callout": {
         "role": "nurse",
-        "text": "Lactate is 4.9 now, mean 56, index 1.7, and there is almost no urine in the bag."
+        "text": "Lactate is {lactate} now, mean {map}, index {ci}, and {urine} mL of urine this hour."
       }
     }
   ],

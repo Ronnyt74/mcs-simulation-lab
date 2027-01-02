@@ -4,7 +4,7 @@
   "title": "VV-ECMO oxygen math: content, oxygenator transfer, delivery and consumption",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff: 46-year-old woman, 72 kilos, severe influenza ARDS, VV-ECMO day 4, femoral drainage and right IJ return. Flow about 4 litres, sweep 5, FDO2 100%. Lungs are white, ventilator on rest settings. Cardiac output on the PA catheter about 6, SaO2 around 92, haemoglobin 10. New fever this evening, cultures sent, antibiotics broadened.",
+  "clinical_vignette": "Handoff: 46-year-old woman, 72 kilos, severe influenza ARDS, VV-ECMO day 4, femoral drainage and right IJ return. Flow {ecmo_flow} litres, sweep {ecmo_sweep}, FDO2 100%. Lungs are white, ventilator on rest settings. Cardiac output on the PA catheter {co}, sats {spo2}%, haemoglobin {hgb}. New fever this evening, cultures sent, antibiotics broadened.",
   "learning_objectives": [
     "Keep three oxygen quantities apart: arterial O2 content (CaO2 = 1.34 x Hb x SaO2 + 0.003 x PaO2, mL/dL), oxygenator O2 transfer (Q_ECMO x (C_post - C_pre) x 10, mL/min) and systemic O2 delivery (DO2 = CO x CaO2 x 10, mL/min), with consumption VO2 = CO x (CaO2 - CvO2) x 10",
     "Calculate the oxygenator's transfer from a circuit gas (about 240 mL/min at 4 L/min) and see why it is much smaller than systemic DO2 (about 750 mL/min): the membrane adds O2 to part of the venous return, it does not create all the O2 the blood carries",
@@ -91,7 +91,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Circuit gases: pre-oxygenator sat about 64%, PO2 in the mid-thirties; post-oxygenator fully saturated, PO2 over 400. Flow 4 litres, haemoglobin 10. Who can tell me how much oxygen the membrane is adding per minute, and how that compares with her oxygen delivery?"
+        "text": "Circuit gases: pre-oxygenator sat {pre_sat}%, PO2 {pre_po2}; post-oxygenator sat {post_sat}%, PO2 {post_po2}. Flow {ecmo_flow} litres, haemoglobin {hgb}. Who can tell me how much oxygen the membrane is adding per minute, and how that compares with her oxygen delivery?"
       }
     },
     {
@@ -122,7 +122,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "She's rigoring, temperature 39.4, heart rate 120. The PA catheter cardiac output just read about 9. Sats are dropping."
+        "text": "She's rigoring, temperature 39.4, heart rate {hr}. The PA catheter cardiac output just read {co}. Sats are {spo2}%."
       }
     },
     {
@@ -132,7 +132,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "Sats are 79 now. Should we crank the ECMO as high as it will go, or start esmolol to slow her down so the circuit covers more of her output? Her MAP is about 60."
+        "text": "Sats are {spo2} now. Should we crank the ECMO as high as it will go, or start esmolol to slow her down so the circuit covers more of her output? Her MAP is {map}."
       }
     }
   ],

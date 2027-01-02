@@ -4,7 +4,7 @@
   "title": "Preset 10: Oxygenator failure on VV-ECMO day 10",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 8,
-  "clinical_vignette": "Handoff: 61-year-old woman, VV-ECMO day 10 for influenza ARDS. Flow about four and a half litres, sweep 4, FDO2 100%. The oxygenator is rated to about seven litres. Three days ago the circuit gases were pre PO2 40, post PO2 420. This morning's gases: pre 38, post 120. The perfusionist says the delta-P has been creeping up and there is more fibrin on the membrane.",
+  "clinical_vignette": "Handoff: 61-year-old woman, VV-ECMO day 10 for influenza ARDS. Flow {ecmo_flow} litres, sweep {ecmo_sweep}, FDO2 100%. The oxygenator is rated to about seven litres. Three days ago the circuit gases were pre PO2 40, post PO2 420. This morning's gases: pre {pre_po2}, post {post_po2}. The delta-P is {delta_p} and there is more fibrin on the membrane.",
   "learning_objectives": [
     "Compare actual blood flow with the gas exchange expected at that flow: at 64% of rated flow a healthy membrane should deliver a post-oxygenator PO2 well over 300",
     "Recognise oxygenator failure from the trend in post-oxygenator PO2, transmembrane pressure and visible clot, and tell it apart from exceeding rated flow, recirculation and native lung decline",
@@ -84,7 +84,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "My delta-P is in the high eighties. It was in the twenties last week. There is a lot more fibrin on the membrane than yesterday, and the post-oxygenator gas is the worst it has been."
+        "text": "My delta-P is {delta_p}. It was in the twenties last week. There is a lot more fibrin on the membrane than yesterday, and the post-oxygenator gas is the worst it has been, PO2 {post_po2}."
       }
     },
     {
@@ -100,7 +100,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Delta-P is a hundred now. Post-oxygenator sat has dropped below 95 and the CO2 is climbing."
+        "text": "Delta-P is {delta_p} now. Post-oxygenator sat is {post_sat}% and the patient's CO2 is {paco2}."
       }
     },
     {
@@ -110,7 +110,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Her sats are in the low eighties and falling."
+        "text": "Her sats are {spo2}%, they were {spo2@start}."
       }
     }
   ],

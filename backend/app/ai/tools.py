@@ -21,6 +21,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
 
+from app.engine.narration import status_flow_phrase
 from app.engine.pharmacology import Drug
 from app.models.commands import (
     AdministerBolus,
@@ -297,7 +298,7 @@ class ToolBridge:
             return await self._say("clarify", ToolResult("refused", owner, f"There is no {name} in place."))
         if p_level is None and not reposition_cannula and not reset_purge:
             return await self._say(
-                "clarify", ToolResult("needs_confirmation", owner, f"What do you want on the {name}? It is at P{imp.p_level}, {imp.flow_lpm:.1f} L/min.")
+                "clarify", ToolResult("needs_confirmation", owner, f"What do you want on the {name}? It is at P{imp.p_level}, {status_flow_phrase(imp)} L/min.")
             )
         commands: list[Command] = []
         parts = []
@@ -653,7 +654,7 @@ class ToolBridge:
                 ToolResult(
                     "info",
                     owner,
-                    f"No ECMO. Microaxial pump P{i.p_level} at {i.flow_lpm:.1f} L/min, purge {i.purge_flow_ml_hr:.0f} mL/hr at {i.purge_pressure_mmhg:.0f} mmHg.",
+                    f"No ECMO. Microaxial pump P{i.p_level} {status_flow_phrase(i)} L/min, purge {i.purge_flow_ml_hr:.0f} mL/hr at {i.purge_pressure_mmhg:.0f} mmHg.",
                 ),
             )
         if frame.heartmate3 is not None:

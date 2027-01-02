@@ -4,7 +4,7 @@
   "title": "VA-ECMO haemolysis with a normal drainage pressure",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 14,
-  "clinical_vignette": "Handoff: 61-year-old man, 84 kilos, femoral VA-ECMO day 6 after an anterior myocardial infarction and cardiogenic shock. Yesterday: flow 4.2 litres, drainage pressure minus 50, pre-oxygenator 260, post-oxygenator 225, so a gradient of 35, and a plasma-free haemoglobin of 18. Today the flow is still about 4.2 for a slightly higher pump speed, the drainage pressure is minus 55, the pre-oxygenator pressure is up to about 370 with the post side unchanged at 230, so the gradient is about 135, the plasma-free haemoglobin is 110, the platelets have fallen from 190 to 96 and the urine has darkened. Heparin was held for twelve hours yesterday for an oozing groin and this morning's anti-Xa is 0.12. The perfusionist wants a decision.",
+  "clinical_vignette": "Handoff: 61-year-old man, 84 kilos, femoral VA-ECMO day 6 after an anterior myocardial infarction and cardiogenic shock. Yesterday: flow 4.2 litres, drainage pressure minus 50, pre-oxygenator 260, post-oxygenator 225, so a gradient of 35, and a plasma-free haemoglobin of 18. Today the flow is {ecmo_flow} at {ecmo_rpm}, the drainage pressure is {p_ven}, the gradient across the oxygenator is {delta_p}, the plasma-free haemoglobin is {pfhb}, the platelets were 190 and are {platelets}, and the urine has darkened. Heparin was held for twelve hours yesterday for an oozing groin. The perfusionist wants a decision.",
   "learning_objectives": [
     "Localise haemolysis rather than label it: walk the circuit from the patient to the drainage cannula, the drainage pressure, the pump, the oxygenator and the return cannula, and ask at each step whether blood is being sheared there",
     "Read a normal drainage pressure as information: at minus 55 mmHg with a flow that has not fallen, excessive suction is not the mechanism, which moves the search downstream of the pump",
@@ -108,7 +108,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "My pre-oxygenator pressure is about 370 and the post side is 230, so the gradient is around 135. It was 35 yesterday at the same flow. The drainage pressure is only minus 55, so I am not pulling too hard on him. There is new dark shadowing on the inlet side of the bundle."
+        "text": "My pre-oxygenator pressure is {p_pre} and the post side is {p_post}, so the gradient is {delta_p}. It was 35 yesterday at the same flow. The drainage pressure is {p_ven}. There is new dark shadowing on the inlet side of the bundle."
       }
     },
     {
@@ -124,7 +124,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "The gradient is climbing again and I am losing flow at the same RPM. The drainage pressure has not changed."
+        "text": "The gradient is {delta_p}, it was {delta_p@thrombosed_oxygenator}, and the flow is {ecmo_flow} at {ecmo_rpm} RPM. The drainage pressure is {p_ven}."
       },
       "trigger_condition": "ecmo_delta_p > 55"
     },
@@ -136,7 +136,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The urine in the bag is still dark and the output is drifting down. His free haemoglobin was 18 two days ago and 110 this morning."
+        "text": "The urine in the bag is still dark and he has made {urine} mL this hour. His free haemoglobin was 18 two days ago and it is {pfhb} now."
       }
     }
   ],

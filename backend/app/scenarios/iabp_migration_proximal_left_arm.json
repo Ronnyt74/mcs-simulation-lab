@@ -3,7 +3,7 @@
   "title": "A cold left hand and an augmented peak that has fallen",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 73-year-old woman is on balloon pump support for ischaemic cardiogenic shock. The console says it is cycling normally and the timing landmarks are unchanged, but the augmented peak has fallen from 114 to 102 while the mean pressure, 88, has hardly moved. The left radial pulse is diminished and the left hand is cooler than the right; the right radial pulse is preserved. Urine output is unchanged. The depth marking at the skin has changed by several centimetres.",
+  "clinical_vignette": "Handoff: a 73-year-old woman on balloon pump support for ischaemic cardiogenic shock. The console says it is cycling normally. Augmented peak {iabp_aug}, mean {map}, heart rate {hr}, urine {urine} mL an hour.",
   "learning_objectives": [
     "Separate balloon cycling, balloon position and effective augmentation",
     "Recognise proximal migration from new left arm ischaemia with falling augmentation",
@@ -70,7 +70,7 @@
       "trigger_time_sec": 60.0,
       "callout": {
         "role": "nurse",
-        "text": "Augmented peak is 102, it was 114. Mean is 88. Her left radial is weaker than the right and the left hand is cool. Urine is unchanged. The marking at the skin has moved."
+        "text": "Augmented peak is {iabp_aug}, it was {iabp_aug@start}. Mean is {map}. Her left radial is weaker than the right and the left hand is cool. Urine is unchanged. The marking at the skin has moved."
       }
     }
   ],

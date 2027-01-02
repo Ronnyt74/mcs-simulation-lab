@@ -4,7 +4,7 @@
   "title": "Console reading 3: the flow number went up and the patient got worse",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A patient has been stable on a percutaneous left-sided microaxial pump at P6, flow 3.0 L/min, with a good pulsatile motor current. Over a few minutes the displayed flow becomes unexpectedly high and very steady, the motor-current trace goes almost flat, the pressure signal still looks aortic - and the patient becomes hypotensive. Echo has been asked for.",
+  "clinical_vignette": "Handoff: a patient in cardiogenic shock who has been stable on a percutaneous left-sided microaxial pump at P{imp_p}. Flow {imp_flow} litres, a pulsatile motor current, mean {map}, wedge {pcwp}, on {drips}.",
   "learning_objectives": [
     "Recognise a high, flat displayed flow with a flat motor current as a pump whose inlet and outlet share one compartment",
     "Explain why the flow estimate rises when the pressure difference across the pump falls",
@@ -90,7 +90,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The flow number has gone up to 3.6 and it's completely steady - no swing at all. The motor-current trace has gone flat. The placement signal still looks aortic. His mean has come down from 63 to 56."
+        "text": "The flow number is {imp_flow}, it was {imp_flow@start}, no swing to it. The motor-current trace has gone flat. The placement signal still looks aortic. His mean is {map}, it was {map@start}."
       }
     },
     {
@@ -107,7 +107,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Mean is 52 now on the same norepinephrine, wedge is 22 and urine has dropped to 15 mL an hour."
+        "text": "Mean is {map} now on the same norepinephrine, wedge is {pcwp} and urine is {urine} mL an hour."
       }
     },
     {
@@ -117,7 +117,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "The console says 3.6 litres, which is more than it was. Could the hypotension be something else - sepsis, or bleeding?"
+        "text": "The console says the flow is {imp_flow} litres, it was {imp_flow@start}. Could the hypotension be something else - sepsis, or bleeding?"
       }
     },
     {

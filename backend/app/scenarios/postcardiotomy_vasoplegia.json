@@ -4,7 +4,7 @@
   "title": "Post-cardiotomy vasoplegia: warm shock after a long bypass run",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "Handoff: 68-year-old woman, 72 kilos, three hours back from the operating room after aortic valve replacement and single-vessel CABG. Bypass ran 168 minutes. She came off pump without needing much support, with an intra-aortic balloon pump placed before surgery for left main disease, but the pressure has drifted down since arrival and norepinephrine is at 0.35 with vasopressin running. She is warm to the knees and the drains are quiet.",
+  "clinical_vignette": "Handoff: 68-year-old woman, 72 kilos, three hours back from the operating room after aortic valve replacement and single-vessel CABG. Bypass ran 168 minutes. She came off pump without needing much support, with an intra-aortic balloon pump placed before surgery for left main disease, but the pressure has drifted down since arrival. Mean {map} on {drips}. She is warm to the knees and the drains are quiet.",
   "learning_objectives": [
     "Separate the shock states at the bedside with numbers, not impressions: cardiac index, SVR = 80 x (MAP - CVP) / total flow, CVP and the filling pressures",
     "Recognise vasoplegia after cardiopulmonary bypass as a high-output, low-resistance state, and know that a balloon pump cannot correct a resistance problem",
@@ -117,7 +117,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Her mean is sitting in the low 60s. I've taken norepi to 0.6 with vasopressin at 0.04 and it hasn't moved. She's made 35 mL of urine in the last hour and her feet are warm to the knees. Lactate came back 4.4."
+        "text": "Her mean is {map} on {drips}. She's made {urine} mL of urine in the last hour and her feet are warm to the knees. Lactate came back {lactate}."
       }
     },
     {
@@ -138,7 +138,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "CVP is up to 12 now and the wedge is 15, but the mean hasn't moved out of the low 60s."
+        "text": "CVP is {cvp} now, it was {cvp@start}, and the wedge is {pcwp}. The mean is {map}."
       }
     },
     {
@@ -149,7 +149,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The saturation on the monitor has dropped to the high 80s with a clean waveform. Chest rise and the ventilator numbers look the same as before."
+        "text": "The saturation on the monitor is {spo2}% with a clean waveform. Chest rise and the ventilator numbers look the same as before."
       }
     }
   ],

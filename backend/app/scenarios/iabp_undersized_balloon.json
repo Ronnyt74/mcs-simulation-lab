@@ -3,7 +3,7 @@
   "title": "Correct position, correct timing, disappointing augmentation",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 74-year-old man of large build is on balloon pump support for ischaemic cardiogenic shock. The tip is confirmed just below the left subclavian origin on the chest film, the inflation sits on the dicrotic notch, deflation is immediately before the upstroke and there is no blood in the shuttle-gas line. The console reads an unassisted systolic of 110, an unassisted end-diastolic of 68, a diastolic augmentation of 104, an assisted end-diastolic of 62 and an assisted systolic of 110. The augmented peak barely exceeds his own systolic pressure, and augmentation is at 100%.",
+  "clinical_vignette": "Handoff: a 74-year-old man of large build on balloon pump support for ischaemic cardiogenic shock. The tip is confirmed just below the left subclavian origin on the chest film and there is no blood in the shuttle-gas line. Augmentation is set to 100%. Mean {map}, heart rate {hr}.",
   "learning_objectives": [
     "Read an augmented peak that fails to exceed the unassisted systolic pressure as inadequate volume displacement",
     "Relate balloon displacement volume to the volume of the patient's own aorta",
@@ -66,7 +66,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Augmentation is at 100%. Unassisted systolic 110, augmented peak 104, unassisted end-diastolic 68, assisted end-diastolic 62, assisted systolic 110. Mean 91."
+        "text": "Augmentation is at 100%. Unassisted systolic {iabp_us}, augmented peak {iabp_aug}, unassisted end-diastolic {iabp_ud}, assisted end-diastolic {iabp_ad}, assisted systolic {iabp_as}. Mean {map}."
       }
     },
     {

@@ -4,7 +4,7 @@
   "title": "Suction drill B: the same alarm with a CVP of 23",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 15,
-  "clinical_vignette": "A 65-year-old man with an inferior STEMI and cardiogenic shock on a percutaneous left-sided microaxial pump at P7. The flow goes 3.0, 2.1, 2.7 L/min with recurrent inlet alarms and an erratic motor current; the placement signal is still aortic. It looks like suction drill A. But the mean pressure is 62 with a CVP of 23, PA 41/25, a wedge of 10, lactate 4.3 and falling urine, and the echo shows a huge, poorly contracting right ventricle with severe tricuspid regurgitation, a septum pushed into a tiny left ventricle, and a well-positioned device.",
+  "clinical_vignette": "Handoff: a 65-year-old man with an inferior STEMI and cardiogenic shock on a percutaneous left-sided microaxial pump at P{imp_p}. The flow is {imp_flow} litres and {imp_alarm}. The placement signal is still aortic. Mean pressure {map}, CVP {cvp}, PA {pa}, wedge {pcwp}, lactate {lactate}, urine {urine} mL this hour.",
   "learning_objectives": [
     "Recognise that the same console appearance can come from two completely different upstream problems",
     "Use the CVP against the wedge to tell global under-filling from a right ventricle that cannot transport blood",
@@ -84,7 +84,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Flow is going 3.0, 2.1, 2.7 with recurrent alarms and the motor current is erratic. The placement signal is aortic. Mean 62, CVP 23, PA 41 over 25, wedge 10. Last lactate 4.3 and the urine is falling."
+        "text": "Flow is {imp_flow} at P{imp_p}, {imp_alarm} and the motor current is erratic. The placement signal is aortic. Mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}. Last lactate {lactate} and the urine is {urine} mL this hour."
       }
     },
     {
@@ -111,7 +111,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "CVP is 27 after the fluid, the wedge has barely moved and the alarm is still going."
+        "text": "CVP is {cvp} after the fluid, it was {cvp@nurse_reports}, the wedge is {pcwp}, it was {pcwp@nurse_reports}, and {imp_alarm}."
       }
     },
     {
@@ -128,7 +128,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "CVP is down to 16, the wedge is 13 and the pump flow is steady."
+        "text": "CVP is {cvp}, it was {cvp@nurse_reports}, the wedge is {pcwp} and the left-sided pump flow is {imp_flow}."
       }
     }
   ],

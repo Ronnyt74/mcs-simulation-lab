@@ -4,7 +4,7 @@
   "title": "Trap 2: the pump keeps alarming - is the patient empty, or is the left ventricle empty?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "Handoff: 71-year-old man, six hours after an inferior STEMI with right ventricular involvement. A percutaneous left-sided microaxial pump went in for severe left ventricular dysfunction and he was better for a while. Since then the flow reading has been swinging, the console alarms every few minutes, norepinephrine is at 0.14 and the urine has dropped to 15 mL an hour. Mean pressure is in the low 60s, CVP 22, wedge 11.",
+  "clinical_vignette": "Handoff: 71-year-old man, six hours after an inferior STEMI with right ventricular involvement. A percutaneous left-sided microaxial pump went in for severe left ventricular dysfunction and he was better for a while. Now the flow is {imp_flow} litres and {imp_alarm}, he is on {drips} and the urine is {urine} mL an hour. Mean pressure {map}, CVP {cvp}, wedge {pcwp}.",
   "learning_objectives": [
     "Separate total intravascular volume from left ventricular filling: the pump's preload is what gets through the right heart and the lungs",
     "Read a CVP of 22 with a wedge of 11 as a right-sided transport problem, not as proof of adequate pump preload",
@@ -58,9 +58,9 @@
   "initial_devices": {
     "impella": {
       "model": "CP",
-      "p_level": 6,
+      "p_level": 7,
       "malpositioned": false,
-      "inlet_proximity": 0.85,
+      "inlet_proximity": 0.95,
       "purge_pressure_mmhg": 600.0
     },
     "chest_tubes": [],
@@ -85,7 +85,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Flow on the pump is going 2.8, then 1.9, then 2.6, and the console alarms with it. Mean 63, CVP 22, PA 38 over 24, wedge 11. She's made 15 mL this hour."
+        "text": "Flow on the pump is {imp_flow} and {imp_alarm}. Mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}. He's made {urine} mL this hour."
       }
     },
     {
@@ -95,7 +95,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "The pump needs preload and the wedge is only 11. Shall I run in a litre of saline?"
+        "text": "The pump needs preload and the wedge is only {pcwp}. Shall I run in a litre of saline?"
       }
     },
     {
@@ -117,7 +117,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "CVP is up to 26 since the fluid and the wedge has barely moved. Flow on the pump is still swinging and the alarm hasn't stopped."
+        "text": "CVP is {cvp} since the fluid, it was {cvp@nurse_reports}, and the wedge is {pcwp}, it was {pcwp@nurse_reports}. Flow on the pump is {imp_flow} and {imp_alarm}."
       }
     },
     {
@@ -134,7 +134,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "CVP has come down to 16 and the wedge is 13. Flow on the pump is steady now, between 2.6 and 2.9."
+        "text": "CVP is {cvp}, it was {cvp@nurse_reports}, and the wedge is {pcwp}. Flow on the left-sided pump is {imp_flow}."
       }
     },
     {

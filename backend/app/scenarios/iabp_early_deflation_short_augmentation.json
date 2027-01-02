@@ -3,7 +3,7 @@
   "title": "Balloon timing: augmentation that does not last",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 64-year-old man with ischaemic cardiomyopathy is on balloon pump support after high-risk coronary intervention. The balloon is at 1:2, the rate is about 80 and the mean pressure is 79. Inflation starts at the dicrotic notch and the augmented pressure rises briskly to 110, but instead of holding through diastole the trace starts to fall away in mid-diastole and the balloon is largely empty well before the next beat. The console reads unassisted systole 99, unassisted end-diastole 50, assisted end-diastole 43 and assisted systole 98.",
+  "clinical_vignette": "Handoff: a 64-year-old man with ischaemic cardiomyopathy on balloon pump support after a high-risk coronary intervention. The balloon is at {iabp_ratio}, the rate is {hr} and the mean pressure is {map}. The balloon console has not alarmed.",
   "learning_objectives": [
     "Recognise deflation that begins in mid-diastole from the shape of the augmented pressure",
     "Explain why presystolic unloading can be preserved when deflation is early",
@@ -65,7 +65,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Balloon at 1:2. Unassisted systolic 99, unassisted end-diastolic 50, augmented diastolic 110, assisted end-diastolic 43, assisted systolic 98. Mean 79, rate 80."
+        "text": "Balloon at {iabp_ratio}. Unassisted systolic {iabp_us}, unassisted end-diastolic {iabp_ud}, augmented diastolic {iabp_aug}, assisted end-diastolic {iabp_ad}, assisted systolic {iabp_as}. Mean {map}, rate {hr}."
       }
     }
   ],

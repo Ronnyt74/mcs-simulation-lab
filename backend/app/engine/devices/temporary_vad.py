@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import math
 
+from app.engine.devices.flow_window import FlowWindow
 from app.models.telemetry import Alarm, AlarmPriority, TemporaryVADStatus
 
 ML_S_PER_LPM = 1000.0 / 60.0
@@ -101,6 +102,7 @@ class TemporaryVAD:
         self.suction_events = 0
         self._chatter_latched = False
         self._chatter_hold = 0.0
+        self.recent_flow = FlowWindow()
         self._reset_acc()
 
     def _reset_acc(self) -> None:
@@ -246,6 +248,7 @@ class TemporaryVAD:
                 self.suction_events += 1
             self._chatter_latched = chatter
             self.chatter = chatter
+            self.recent_flow.push(self._t, self.flow_lpm)
         self._reset_acc()
 
     # -------------------------------------------------------------- reporting

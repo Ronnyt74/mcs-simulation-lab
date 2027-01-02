@@ -4,7 +4,7 @@
   "title": "Right-sided pump 1: low flow with a CVP of 21",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 64-year-old man with a large inferior STEMI and severe right ventricular infarction is on a percutaneous right-sided microaxial pump at high support. The displayed flow is lower than expected, the mean pressure is in the 60s, the CVP is 21, the PA pressure is high, the wedge is low and the lactate is 4.8. He is on FiO2 80% with PEEP 14, pH 7.23, PaCO2 58 and PaO2 64. Echo: a markedly dilated, severely dysfunctional right ventricle, a small left ventricle, no pericardial collection and a well-positioned device. The nurse says the CVP is 21, so the pump has plenty of preload - should the setting just go up?",
+  "clinical_vignette": "Handoff: a 64-year-old man with a large inferior STEMI and severe right ventricular infarction on a percutaneous right-sided microaxial pump at P{rp_p}. The flow is {rp_flow} litres, mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}, lactate {lactate}. He is on FiO2 80% with PEEP 14; the gas is pH {ph}, CO2 {paco2}, oxygen {pao2}.",
   "learning_objectives": [
     "State the pressure head a right-sided pump works against: pulmonary artery pressure minus right atrial pressure",
     "Read low flow with a high CVP and a high PA pressure as excessive pulmonary load, not inadequate filling",
@@ -83,7 +83,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The right-sided pump is at high support and the flow is 3.6, less than it was. Mean 66, CVP 20, PA 45 over 45, wedge 5. The gas is pH 7.23, CO2 58, oxygen 64 on 80% with PEEP 14. Lactate 4.8."
+        "text": "The right-sided pump is at P{rp_p} and the flow is {rp_flow}, less than it was. Mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}. The gas is pH {ph}, CO2 {paco2}, oxygen {pao2} on 80% with PEEP 14. Lactate {lactate}."
       }
     },
     {
@@ -93,7 +93,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "The CVP is 20, so the pump has plenty of preload. Should we just take the setting up?"
+        "text": "The CVP is {cvp}, so the pump has plenty of preload. Should we just take the setting up?"
       }
     },
     {
@@ -109,7 +109,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The PA pressure is 54 over 54 now and the pump flow has fallen to 3.3 at the same setting."
+        "text": "The PA pressure is {pa} now, it was {pa@nurse_reports}, and the pump flow is {rp_flow} at P{rp_p}."
       }
     },
     {
@@ -126,7 +126,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "PA pressure is down to 36 over 34 and the pump flow has come back up to 3.9 at the same setting."
+        "text": "PA pressure is {pa}, it was {pa@nurse_reports}, and the pump flow is {rp_flow} at P{rp_p}."
       }
     },
     {

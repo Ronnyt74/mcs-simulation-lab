@@ -115,7 +115,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "He's rigoring. Temperature 39.6, heart rate 130, and the sats are dropping into the seventies. The cardiac output on the PA catheter just read about 12."
+        "text": "He's rigoring. Temperature 39.6, heart rate {hr}, and the sats are {spo2}%. The cardiac output on the PA catheter just read {co}."
       }
     },
     {
@@ -126,7 +126,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Heads up: we're over seven litres now and the post-oxygenator sat is no longer a hundred. Post PO2 has dropped a lot. This oxygenator is rated to about seven."
+        "text": "Heads up: we're at {ecmo_flow} litres now and the post-oxygenator sat is {post_sat}%. Post PO2 is {post_po2}. This oxygenator is rated to about seven."
       }
     },
     {
@@ -157,7 +157,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Cooling blanket's on and the acetaminophen is in. Temp is down to 38.3, heart rate is starting to come down."
+        "text": "Cooling blanket's on and the acetaminophen is in. Temp is down to 38.3, heart rate is {hr}."
       }
     },
     {
@@ -173,7 +173,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The femoral cannula site has been oozing all morning and the new CBC is back: hemoglobin 7.9. The post-oxygenator sat is still a hundred."
+        "text": "The femoral cannula site has been oozing all morning and the new CBC is back: hemoglobin {hgb}. The post-oxygenator sat is {post_sat}%."
       }
     }
   ],

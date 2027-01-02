@@ -3,7 +3,7 @@
   "title": "Balloon timing: the notch you cannot find",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 70-year-old man is on balloon pump support for post-infarct cardiogenic shock. The balloon is at 1:2, the rate is about 91, the mean pressure is 61. On the arterial trace the pressure turns upward again while the native systolic downslope is still running, and the dicrotic notch is hard to find underneath it. The console reads unassisted systole 93, unassisted end-diastole 51, diastolic augmentation 92, assisted end-diastole 32 and assisted systole 84.",
+  "clinical_vignette": "Handoff: a 70-year-old man on balloon pump support for post-infarct cardiogenic shock. The balloon is at {iabp_ratio}, the rate is {hr}, the mean pressure is {map}. The dicrotic notch is hard to find on the arterial trace.",
   "learning_objectives": [
     "Recognise inflation that begins before aortic valve closure, and why the notch becomes hard to identify",
     "Separate the inflation half of the cycle from the deflation half when reading the waveform",
@@ -66,7 +66,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Balloon at 1:2. Unassisted systolic 93, unassisted end-diastolic 51, augmented diastolic 92, assisted end-diastolic 32, assisted systolic 84. Mean 61, rate 91, sinus."
+        "text": "Balloon at {iabp_ratio}. Unassisted systolic {iabp_us}, unassisted end-diastolic {iabp_ud}, augmented diastolic {iabp_aug}, assisted end-diastolic {iabp_ad}, assisted systolic {iabp_as}. Mean {map}, rate {hr}, sinus."
       }
     }
   ],

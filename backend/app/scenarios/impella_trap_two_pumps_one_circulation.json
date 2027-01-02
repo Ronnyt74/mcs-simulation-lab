@@ -4,7 +4,7 @@
   "title": "Trap 5: two pumps, one circulation - which one comes down?",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "Handoff: 52-year-old man, day three after an anterior STEMI with profound cardiogenic shock. He is on peripheral VA-ECMO at about 5 litres with a percutaneous left-sided microaxial pump at P7 venting the ventricle. Lactate has come from 8 down to 1.6, mixed venous is 75, urine 75 mL an hour, oxygenation is fine. Mean pressure 76 with a pulse pressure of 7, CVP 9, wedge 8. The pump has started alarming and the flow reading swings. The nurse has already given 500 mL, which helped for a while.",
+  "clinical_vignette": "Handoff: 52-year-old man, day three after an anterior STEMI with profound cardiogenic shock. He is on peripheral VA-ECMO at {ecmo_flow} litres with a percutaneous left-sided microaxial pump at P{imp_p} venting the ventricle. Lactate has come from 8 to {lactate}, mixed venous is {svo2}%, urine {urine} mL an hour, oxygenation is fine. Mean pressure {map} with a pulse pressure of {pp}, CVP {cvp}, wedge {pcwp}. The pump flow is {imp_flow} and {imp_alarm}. He has already had 500 mL, which helped for a while.",
   "learning_objectives": [
     "Treat two pumps on one circulation as a single system: both draw on the same venous return",
     "Recognise that high extracorporeal drainage reduces transpulmonary flow, so the ventricle the left-sided pump has to empty is barely filled",
@@ -92,7 +92,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Circuit is at 4,100 rpm, a bit over 5 litres, sweep 3 and FdO2 80%. The left-sided pump is at P7 and its flow is going 2.8, 2.1, 2.7 with the alarm each time."
+        "text": "Circuit is at {ecmo_rpm} rpm, {ecmo_flow} litres, sweep {ecmo_sweep} and FdO2 80%. The left-sided pump is at P{imp_p}, its flow is {imp_flow} and {imp_alarm}."
       }
     },
     {
@@ -102,7 +102,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Mean 76, pulse pressure 7, CVP 9, wedge 8. Mixed venous 75, lactate 1.6, urine 75 an hour. I gave 500 mL for the alarms and it settled for about ten minutes, then came back."
+        "text": "Mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}. Mixed venous {svo2}%, lactate {lactate}, urine {urine} an hour. I gave 500 mL for the alarms and it settled for about ten minutes, then came back."
       }
     },
     {
@@ -123,7 +123,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "I'm at 3,300 rpm, about 3.4 litres. The left-sided pump has come up to 3.0 and steadied, and the alarm has stopped."
+        "text": "I'm at {ecmo_rpm} rpm, {ecmo_flow} litres. The left-sided pump flow is {imp_flow} and {imp_alarm}."
       }
     },
     {
@@ -134,7 +134,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Mean is 71, mixed venous 70, urine still 70 an hour, lactate 1.5."
+        "text": "Mean is {map}, mixed venous {svo2}%, urine {urine} an hour, lactate {lactate}."
       }
     },
     {
@@ -145,7 +145,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The alarm has stopped at the lower setting. Wedge has come up from 8 to 14 and the pulse pressure is still 7."
+        "text": "At P{imp_p} {imp_alarm}. Wedge is {pcwp}, it was {pcwp@nurse_reports}, and the pulse pressure is {pp}."
       }
     },
     {
@@ -156,7 +156,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "CVP is 14 after that bolus and the wedge is 11, but the pump is swinging and alarming again."
+        "text": "CVP is {cvp} after that bolus and the wedge is {pcwp}. The pump flow is {imp_flow} and {imp_alarm}."
       }
     }
   ],

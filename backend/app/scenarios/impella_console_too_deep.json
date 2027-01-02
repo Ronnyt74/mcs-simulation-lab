@@ -4,7 +4,7 @@
   "title": "Console reading 2: the placement signal changed after turning her",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 68-year-old woman in cardiogenic shock has been stable on a percutaneous left-sided microaxial pump at P7. She was turned for a chest film. The nurse calls: the placement waveform suddenly looks completely different. The displayed flow is 3.2 L/min and the mean pressure is 70. There is no bleeding.",
+  "clinical_vignette": "Handoff: a 68-year-old woman in cardiogenic shock, stable on a percutaneous left-sided microaxial pump at P{imp_p}. Flow {imp_flow} litres, mean pressure {map}, no bleeding. She is being turned for a chest film.",
   "learning_objectives": [
     "Recognise a ventricularised placement signal with loss of motor-current pulsatility as a position change, not a haemodynamic one",
     "Know where the pressure sensor sits and what it should therefore read in correct position",
@@ -91,7 +91,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "She's back flat after the film. The placement waveform looks completely different now - it was aortic and now it looks like a ventricular trace, and the motor current has gone almost flat. Flow still reads 3.2 at P7, mean 70."
+        "text": "She's back flat after the film. The placement waveform looks completely different now - it was aortic and now it looks like a ventricular trace, and the motor current has gone almost flat. Flow reads {imp_flow} at P{imp_p}, mean {map}."
       }
     },
     {
@@ -101,7 +101,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "The flow is holding at 3.2. Should we take it up to P8 and see whether the waveform recovers?"
+        "text": "The flow is {imp_flow}. Should we take it up to P8 and see whether the waveform recovers?"
       }
     },
     {

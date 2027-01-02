@@ -4,7 +4,7 @@
   "title": "Masterclass 4: massive pulmonary embolism",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "48-year-old woman in obstructive shock from a massive pulmonary embolism. Choose support that bypasses the obstructed pulmonary bed, then manage the RV after surgical embolectomy and a reperfusion lung injury on right-sided support.",
+  "clinical_vignette": "Handoff: 48-year-old woman with a massive pulmonary embolism. Mean {map}, heart rate {hr}, CVP {cvp}, PA {pa}, sats {spo2}%, lactate {lactate}, on {drips}.",
   "learning_objectives": [
     "Calculate PVR = (mPAP - PCWP) / CO and see why an RVAD cannot push flow into a 17.5 WU bed (mPAP = 8 + 17.5 x 4 = 78 mmHg)",
     "Choose VA-ECMO for obstructive RV failure; do not add a prophylactic LV pump to an underfilled LV",
@@ -112,7 +112,7 @@
       "trigger_condition": "has_ecmo or t > 240",
       "callout": {
         "role": "perfusionist",
-        "text": "She's on peripheral VA-ECMO, about four litres. Sweep 4, FdO2 100%."
+        "text": "She's on peripheral VA-ECMO, {ecmo_flow} litres. Sweep {ecmo_sweep}, FdO2 100%."
       }
     },
     {
@@ -184,7 +184,7 @@
       "trigger_time_sec": 540.0,
       "callout": {
         "role": "attending",
-        "text": "She's back from embolectomy. Lots of clot out, the PA pressures are lower. The LV is strong, ejection fraction about 65%, but the RV still looks poor. ECMO is at about three litres."
+        "text": "She's back from embolectomy. Lots of clot out, PA {pa}. The LV is strong on echo, but the RV still looks poor. ECMO is at {ecmo_flow} litres."
       }
     },
     {
@@ -201,7 +201,7 @@
       "trigger_condition": "has_ecmo and not has_rvad and ecmo_flow >= 2.2",
       "callout": {
         "role": "perfusionist",
-        "text": "Trial turndown to about one and a half litres. Watching the CVP and the MAP."
+        "text": "Turndown done, circuit is at {ecmo_flow} litres. CVP {cvp}, MAP {map}."
       }
     },
     {
@@ -223,7 +223,7 @@
       "trigger_condition": "has_ecmo and ecmo_flow < 2.2",
       "callout": {
         "role": "attending",
-        "text": "As the flow came down the CVP climbed and the MAP fell. The LV looks fine; the RV is ballooning again."
+        "text": "At {ecmo_flow} litres the CVP is {cvp} and the MAP is {map}. The LV looks fine; the RV is ballooning again."
       }
     },
     {
@@ -269,7 +269,7 @@
       "trigger_time_sec": 820.0,
       "callout": {
         "role": "respiratory_therapist",
-        "text": "Next morning: she's on a centrifugal RVAD and ECMO is out. The lungs have got much worse, pink secretions, compliance about 18. I've had to drop the tidal volume. FiO2 is 100%."
+        "text": "Next morning: she's on a centrifugal RVAD and ECMO is out. The lungs have got much worse, pink secretions, compliance about 18. I've had to drop the tidal volume. FiO2 is 100% and the sats are {spo2}."
       }
     }
   ],

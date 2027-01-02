@@ -4,7 +4,7 @@
   "title": "VV-ECMO for severe ARDS: oxygenator failure",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 15,
-  "clinical_vignette": "Handoff: 46-year-old man, day 4 of VV-ECMO for influenza ARDS, femoral drainage and right internal jugular return. Lung-protective settings, FiO2 50%, PEEP 10, plateau in the high 30s. ECMO 3,150 rpm with about 4 litres of flow, sweep 4, FDO2 100%. Heparin infusing, last anti-Xa in range. Norepinephrine 0.05. He has been stable overnight.",
+  "clinical_vignette": "Handoff: 46-year-old man, day 4 of VV-ECMO for influenza ARDS, femoral drainage and right internal jugular return. Lung-protective settings, FiO2 50%, PEEP 10, plateau in the high 30s. ECMO {ecmo_rpm} rpm with {ecmo_flow} litres of flow, sweep {ecmo_sweep}, FDO2 100%. Heparin infusing, last anti-Xa in range. On {drips}. He has been stable overnight.",
   "learning_objectives": [
     "Recognise oxygenator failure from a rising transmembrane pressure and falling post-oxygenator saturation",
     "Distinguish membrane failure from recirculation and native lung deterioration",
@@ -80,7 +80,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "My delta-P across the oxygenator is climbing, now over 70, and the post-oxygenator gas looks worse. I can see fibrin on the membrane."
+        "text": "My delta-P across the oxygenator is {delta_p}, it was {delta_p@start}, and the post-oxygenator PO2 is {post_po2}. I can see fibrin on the membrane."
       }
     },
     {
@@ -96,7 +96,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Delta-P is about 90 now and the post-oxygenator gas is getting worse."
+        "text": "Delta-P is {delta_p} now and the post-oxygenator PO2 is {post_po2}."
       }
     },
     {
@@ -106,7 +106,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Sats are dropping, he is in the low eighties now."
+        "text": "Sats are {spo2}%, they were {spo2@start}."
       }
     }
   ],

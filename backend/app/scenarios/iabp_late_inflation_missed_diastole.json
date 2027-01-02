@@ -3,7 +3,7 @@
   "title": "Balloon timing: augmentation that arrives late",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 72-year-old woman is in cardiogenic shock after a non-ST-elevation infarct with severe ischaemic mitral regurgitation. A balloon pump is running at 1:2 for assessment. Sinus rhythm about 99, mean pressure 61. On the arterial trace the native systolic peak falls away, the dicrotic notch is easy to see, and then a short interval passes before the balloon inflates. The console reads unassisted systole 87, unassisted end-diastole 46, diastolic augmentation 90, assisted end-diastole 36 and assisted systole 83. One half of counterpulsation is working well and the other is not.",
+  "clinical_vignette": "Handoff: a 72-year-old woman in cardiogenic shock after a non-ST-elevation infarct with severe ischaemic mitral regurgitation. A balloon pump is running at {iabp_ratio} for assessment. Sinus rhythm {hr}, mean pressure {map}. The dicrotic notch is easy to see on the arterial trace.",
   "learning_objectives": [
     "Recognise inflation that begins after aortic valve closure rather than at it",
     "Separate the two halves of counterpulsation: diastolic augmentation and presystolic unloading",
@@ -67,7 +67,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Balloon's at 1:2. Unassisted systolic 87, unassisted end-diastolic 46, augmented diastolic 90, assisted end-diastolic 36, assisted systolic 83. Mean 61, heart rate 99, sinus."
+        "text": "Balloon's at {iabp_ratio}. Unassisted systolic {iabp_us}, unassisted end-diastolic {iabp_ud}, augmented diastolic {iabp_aug}, assisted end-diastolic {iabp_ad}, assisted systolic {iabp_as}. Mean {map}, heart rate {hr}, sinus."
       }
     }
   ],

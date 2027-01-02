@@ -4,7 +4,7 @@
   "title": "VA-ECMO weaning: the LV is back, is the heart ready?",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "Handoff: 58-year-old man, VA-ECMO day 6 for fulminant myocarditis with biventricular failure. He has improved a lot over 48 hours: lactate 1.2 from 9.2, creatinine 1.4 from 2.8, urine 85 an hour, norepinephrine 0.02, dobutamine 3. LVEF about 35% and the aortic valve opens every beat. The surgeon wants a supervised flow-reduction trial this morning with a view to decannulation.",
+  "clinical_vignette": "Handoff: 58-year-old man, VA-ECMO day 6 for fulminant myocarditis with biventricular failure. He has improved a lot over 48 hours: lactate was 9.2 and is {lactate}, creatinine has halved, urine {urine} mL an hour, on {drips}. ECMO {ecmo_flow} litres, MAP {map}, pulse pressure {pp}. The surgeon wants a supervised flow-reduction trial this morning with a view to decannulation.",
   "learning_objectives": [
     "Run a supervised, stepwise VA-ECMO flow-reduction trial with invasive pressures and echo, judging both ventricles under more physiological loading",
     "Recognise RV failure unmasked by weaning: rising CVP, falling PAPi, rising CVP/PCWP, RV dilation and septal shift, tachycardia, falling MAP - CVP, while LVEF and VTI look better",
@@ -152,7 +152,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At this flow his heart rate has come up to 110 and the CVP keeps climbing. MAP is still in the high sixties and the last lactate was normal."
+        "text": "At {ecmo_flow} litres his heart rate is {hr}, it was {hr@start}, and the CVP is {cvp}, it was {cvp@start}. MAP is {map} and the lactate is {lactate}."
       }
     },
     {
@@ -163,7 +163,7 @@
       "changes": [],
       "callout": {
         "role": "attending",
-        "text": "The LV is squeezing better, MAP is holding, there's pulsatility, the lactate is normal and the wedge is low. I think he's ready. Shall we book the decannulation?"
+        "text": "The LV is squeezing better, MAP is {map}, pulse pressure {pp}, the lactate is {lactate} and the wedge is {pcwp}. I think he's ready. Shall we book the decannulation?"
       }
     },
     {

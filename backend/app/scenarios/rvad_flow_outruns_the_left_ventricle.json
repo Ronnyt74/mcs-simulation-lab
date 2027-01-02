@@ -4,7 +4,7 @@
   "title": "The right-sided pump is working, and the lungs are filling up",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 59-year-old man developed severe right ventricular failure after cardiac surgery and a temporary centrifugal right-sided pump was placed from the right atrium to the pulmonary artery. He runs at about 3.3 L/min with a central venous pressure of 13, a wedge of 18, a mean pressure of 73 and a left ventricular ejection fraction near 15%, and the urine output is poor. If the pump speed is increased the flow rises towards 4.4 L/min, the central venous pressure falls to 10 and the wedge climbs towards 39, the oxygenation worsens and frothy fluid appears in the tube. The pump itself is working normally.",
+  "clinical_vignette": "Handoff: a 59-year-old man with severe right ventricular failure after cardiac surgery, on a temporary centrifugal right-sided pump from the right atrium to the pulmonary artery. The pump is {rvad_flow} litres, CVP {cvp}, wedge {pcwp}, mean pressure {map}. His ejection fraction before surgery was near 15%, and the urine output is {urine} mL an hour.",
   "learning_objectives": [
     "Read a falling central venous pressure with a rising wedge as blood being moved successfully from the right side to the left",
     "Recognise the new bottleneck: a left ventricle that cannot accept or eject the transpulmonary flow being delivered to it",
@@ -78,7 +78,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "perfusionist",
-        "text": "Right-sided pump is running about 3.3 litres. CVP 13, PA 28 over 28, wedge 18, mean pressure 73."
+        "text": "Right-sided pump is {rvad_flow} litres. CVP {cvp}, PA {pa}, wedge {pcwp}, mean pressure {map}."
       }
     },
     {
@@ -88,7 +88,7 @@
       "trigger_time_sec": 85.0,
       "callout": {
         "role": "nurse",
-        "text": "He has made 23 mils in the last hour. Lactate is 3.2 and the mixed venous saturation is 38."
+        "text": "He has made 23 mils in the last hour. Lactate is {lactate} and the mixed venous saturation is {svo2}."
       }
     },
     {
@@ -98,7 +98,7 @@
       "trigger_time_sec": 130.0,
       "callout": {
         "role": "fellow",
-        "text": "The urine is still poor on three and a bit litres. Can we take the pump up towards four and a half and see if the kidneys follow?"
+        "text": "The urine is {urine} mL an hour and the pump is {rvad_flow} litres. Can we take the pump up towards four and a half and see if the kidneys follow?"
       }
     },
     {
@@ -125,7 +125,7 @@
       "trigger_condition": "pcwp > 22 and t > 30",
       "callout": {
         "role": "nurse",
-        "text": "There is frothy fluid in the tube and the saturations are coming down. CVP is 10 and the wedge is up near 40."
+        "text": "There is frothy fluid in the tube and the sats are {spo2}%. CVP is {cvp} and the wedge is {pcwp}, it was {pcwp@handoff}."
       }
     },
     {
@@ -147,7 +147,7 @@
       "trigger_condition": "pcwp < 18 and t > 60",
       "callout": {
         "role": "nurse",
-        "text": "The tube is clearing, the saturations are better and the wedge is back down with the urine picking up."
+        "text": "The tube is clearing, the sats are {spo2}%, the wedge is {pcwp} and the urine is {urine} mL this hour."
       }
     }
   ],

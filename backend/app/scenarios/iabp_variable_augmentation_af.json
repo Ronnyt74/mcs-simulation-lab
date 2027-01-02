@@ -3,7 +3,7 @@
   "title": "Augmentation that changes from beat to beat",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 71-year-old man with ischaemic cardiomyopathy and cardiogenic shock is on a balloon pump at 1:1. He is in atrial fibrillation with a rapid ventricular response around 130. The bedside nurse has called because the augmentation looks different on every beat. Mean pressure 72, central venous pressure 9, wedge 18, cardiac index 2.3. Looking beat by beat, inflation follows aortic valve closure each time and deflation comes before the next upstroke each time; the augmented peaks vary from the high 70s to the high 110s with the cycle length.",
+  "clinical_vignette": "Handoff: a 71-year-old man with ischaemic cardiomyopathy and cardiogenic shock on a balloon pump at {iabp_ratio}. He is in atrial fibrillation with a ventricular rate of {hr}. Mean pressure {map}, CVP {cvp}, wedge {pcwp}, index {ci}. The augmentation looks different on every beat.",
   "learning_objectives": [
     "Examine individual beats before calling variable augmentation a timing error",
     "Explain beat-to-beat variation in augmentation through filling time, stroke volume and the pressure the balloon works in",
@@ -66,7 +66,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Rate's about 130 and irregular. Mean 72, CVP 9, wedge 18, index 2.3. Augmented peaks are jumping between the high 70s and the high 110s, beat to beat."
+        "text": "Rate's {hr} and irregular. Mean {map}, CVP {cvp}, wedge {pcwp}, index {ci}. Augmented peaks are jumping about from beat to beat, this last one was {iabp_aug}."
       }
     }
   ],

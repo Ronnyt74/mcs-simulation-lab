@@ -4,7 +4,7 @@
   "title": "VV-ECMO at 2 AM: recirculation or high-output hypoxaemia?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff: 38-year-old man, 80 kilos, VV-ECMO day 6 for pneumonia-associated ARDS. Femoral drainage, right internal jugular return. Four and a half litres of flow at 3400 RPM, sweep 5, FDO2 100%. His native lungs contribute very little. Saturations about 91%, temperature normal, lactate 1.5. Cultures were sent this evening.",
+  "clinical_vignette": "Handoff: 38-year-old man, 80 kilos, VV-ECMO day 6 for pneumonia-associated ARDS. Femoral drainage, right internal jugular return. The circuit is running {ecmo_flow} litres at {ecmo_rpm} RPM with a sweep of {ecmo_sweep} and FDO2 100%. His native lungs contribute very little. His saturation is {spo2}%, his temperature is normal and the lactate is {lactate}. Cultures were sent this evening.",
   "learning_objectives": [
     "Separate the two causes of falling SaO2 on VV-ECMO with a working oxygenator: rising recirculation and rising cardiac output",
     "Estimate recirculation from saturations, R = (Spre - Sv) / (Spost - Sv), effective flow = Qecmo x (1 - R), and compare effective flow with cardiac output",
@@ -118,7 +118,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "It's two o'clock: he's rigoring, temperature 39.2, heart rate over 110. Sats are drifting down. The cardiac output on the PA catheter just read about ten."
+        "text": "It's two o'clock: he's rigoring, temperature 39.2, heart rate {hr}. Sats are {spo2}%. The cardiac output on the PA catheter just read {co}."
       }
     },
     {
@@ -134,7 +134,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "The resident asked me to go up, so I'm at 3950 and about five and a half litres. But the sats got worse, they're in the seventies now. Post-oxygenator PO2 is still over 400 and my pre-oxygenator sat has gone up to about 80."
+        "text": "The resident asked me to go up, so I'm at {ecmo_rpm} and {ecmo_flow} litres. The sats are {spo2}%, they were {spo2@fever_and_migration}. Post-oxygenator PO2 is {post_po2} and my pre-oxygenator sat is {pre_sat}%."
       }
     },
     {

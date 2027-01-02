@@ -3,7 +3,7 @@
   "title": "Augmentation collapses and the timing has not changed",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 68-year-old man has a balloon pump for cardiogenic shock after an anterior infarct with severe left ventricular dysfunction. Earlier the balloon was augmenting to about 116 with a mean pressure near 77 at 1:2 with good timing. The nurse has called because the augmentation has deteriorated over the last hour. The rate is still about 99 in sinus rhythm and the landmarks have not moved: inflation is at the dicrotic notch, deflation is before the upstroke, and the assisted end-diastolic pressure is still clearly below the unassisted one. He is cool now.",
+  "clinical_vignette": "Handoff: a 68-year-old man on a balloon pump for cardiogenic shock after an anterior infarct with severe left ventricular dysfunction. The balloon is at {iabp_ratio}, augmenting to {iabp_aug}, with a mean of {map}, heart rate {hr} in sinus and a CVP of {cvp}.",
   "learning_objectives": [
     "Separate the two halves of counterpulsation when augmentation falls but unloading is preserved",
     "Recognise that diastolic augmentation depends on the stroke volume and pressure the circulation presents to the balloon",
@@ -87,7 +87,7 @@
       "trigger_time_sec": 120.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean's 54, it was 77. CVP is 18, it was 15. Pulmonary artery 17/11, wedge 6. Index 1.1. The augmented peak is 89, it was 116. Assisted end-diastolic is 37 against an unassisted 47."
+        "text": "Mean's {map}, it was {map@start}. CVP is {cvp}, it was {cvp@start}. Pulmonary artery {pa}, wedge {pcwp}. Index {ci}. The augmented peak is {iabp_aug}, it was {iabp_aug@start}. Assisted end-diastolic is {iabp_ad} against an unassisted {iabp_ud}."
       }
     },
     {
@@ -114,7 +114,7 @@
       "trigger_condition": "dobutamine >= 2.5 or milrinone >= 0.125 or has_rvad or rv_support_flow > 0.5",
       "callout": {
         "role": "nurse",
-        "text": "CVP's coming down, 17 to 13. Wedge is 16, index 2.2, and the augmented peak is back up to 104."
+        "text": "CVP's {cvp}, it was {cvp@rv_fails}. Wedge is {pcwp}, index {ci}, and the augmented peak is {iabp_aug}."
       }
     },
     {
@@ -136,7 +136,7 @@
       "trigger_condition": "cvp >= 20",
       "callout": {
         "role": "nurse",
-        "text": "CVP's 22 now, index 1.5, wedge 10, and the augmented peak is 81."
+        "text": "CVP's {cvp} now, index {ci}, wedge {pcwp}, and the augmented peak is {iabp_aug}."
       }
     }
   ],

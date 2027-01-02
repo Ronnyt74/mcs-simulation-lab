@@ -4,7 +4,7 @@
   "title": "Hard case 3: haemolysis at P9 - is this the speed, or the rotor?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 60-year-old man in post-infarct shock is on a percutaneous left-sided microaxial pump at P9, flow 3.9 L/min, aortic placement signal, no frequent alarms, mean pressure 76, CVP 9, wedge 11, lactate 1.8. Over six hours the plasma-free haemoglobin has gone 22 to 78 mg/dL, LDH 600 to 1700, haptoglobin is suppressed, the urine is darkening and the haemoglobin is drifting down - and the motor current has been climbing above its own baseline and has become less smooth. Echo: position appropriate, the ventricle neither tiny nor markedly dilated, no inlet-wall interaction, no right ventricular failure. The bedside team say this is just high-speed haemolysis.",
+  "clinical_vignette": "Handoff: a 60-year-old man in post-infarct shock on a percutaneous left-sided microaxial pump at P{imp_p}, flow {imp_flow} litres, aortic placement signal, and {imp_alarm}. Mean pressure {map}, CVP {cvp}, wedge {pcwp}, lactate {lactate}. Six hours ago the plasma-free haemoglobin was 22 and the LDH 600. The urine is darkening and the motor current has been climbing above its own baseline.",
   "learning_objectives": [
     "Use the motor-current trend, not the haemolysis markers alone, to separate blood trauma from abnormal rotor loading",
     "List what this case deliberately removes: under-filling, malposition, right ventricular failure and recurrent inlet alarms",
@@ -87,7 +87,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "P9, flow 3.9, placement signal aortic, no alarms. Mean 76, CVP 9, wedge 11. The motor current is higher than it was yesterday at the same setting and it looks less smooth. The urine is getting darker."
+        "text": "P{imp_p}, flow {imp_flow}, placement signal aortic, and {imp_alarm}. Mean {map}, CVP {cvp}, wedge {pcwp}. The motor current is higher than it was yesterday at the same setting and it looks less smooth. The urine is getting darker."
       }
     },
     {
@@ -97,7 +97,7 @@
       "changes": [],
       "callout": {
         "role": "attending",
-        "text": "Laboratory: plasma-free haemoglobin 78 from 22 six hours ago, LDH 1700 from 600, haptoglobin suppressed, haemoglobin drifting down."
+        "text": "Laboratory: plasma-free haemoglobin {pfhb}, it was 22 six hours ago, LDH {ldh} from 600, haptoglobin suppressed, haemoglobin {hgb}."
       }
     },
     {
@@ -133,7 +133,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The flow has dropped to 2.6 at the same setting and the motor current has gone up again."
+        "text": "The flow is {imp_flow} at P{imp_p}, it was {imp_flow@nurse_reports} at P{imp_p@nurse_reports}, and the motor current has gone up again."
       }
     }
   ],
