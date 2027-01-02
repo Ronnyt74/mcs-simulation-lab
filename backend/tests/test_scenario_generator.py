@@ -235,7 +235,7 @@ def test_ecmo_delta_p_event_hits_the_target() -> None:
 
 def test_sim_runner_voices_handoff_and_callouts() -> None:
     room = SimRunner("scen-test", SAMPLE_ID)
-    for _ in range(30 * 121):
+    for _ in range(30 * 140):  # the 120 s event, plus the pause before its line is spoken
         room.tick()
     callouts = [e for e in room.timeline if e.kind == "speech"]
     assert callouts[0].actor.role == "ai_nurse" and callouts[0].text.startswith("Handoff")
