@@ -3,7 +3,7 @@
   "title": "The balloon is working. Is it enough?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 59-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction has been on a balloon pump for six hours. The balloon is at 1:1 with timing that has looked right all evening. Sinus tachycardia about 108, mean pressure 71, norepinephrine 0.12 mcg/kg/min. Lactate was 4.1 two hours ago and is 4.0 now, urine output is down to 36 mL an hour and the mixed venous saturation is 48%. The pulmonary artery catheter shows a central venous pressure of 8, a wedge of 22 and a cardiac index of 1.8. Echo: ejection fraction 15%, a severely dilated left ventricle, no significant mitral regurgitation, mildly reduced right ventricular function. He is cold and mottled. The balloon is doing what a balloon does.",
+  "clinical_vignette": "Handoff: a 59-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction, on a balloon pump for six hours at {iabp_ratio}. Sinus rhythm {hr}, mean pressure {map} on {drips}. Lactate was 4.1 two hours ago and is {lactate} now. Mixed venous {svo2}%, CVP {cvp}, wedge {pcwp}, index {ci}. He is cold and mottled.",
   "learning_objectives": [
     "Verify counterpulsation on the waveform before concluding anything about the device",
     "Separate three questions: is the device functioning, is the ventricle being unloaded, and is systemic perfusion adequate",
@@ -67,7 +67,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean 71 on norepi 0.12, rate 108. CVP 8, wedge 22, index 1.8. Mixed venous 48. Lactate 4.0, it was 4.1 two hours ago. 36 mils of urine this hour. He's cold to the knees."
+        "text": "Mean {map} on norepi 0.12, rate {hr}. CVP {cvp}, wedge {pcwp}, index {ci}. Mixed venous {svo2}%. Lactate {lactate}, it was 4.1 two hours ago. {urine} mL of urine this hour. He's cold to the knees."
       }
     },
     {
@@ -89,7 +89,7 @@
       "trigger_condition": "has_impella or has_ecmo or dobutamine >= 2.5 or milrinone >= 0.125",
       "callout": {
         "role": "nurse",
-        "text": "Mean is 71 now, index 2.3, wedge 21. Lactate 3.6 from 4.8 and she's given 45 mils of urine this hour."
+        "text": "Mean is {map} now, index {ci}, wedge {pcwp}. Lactate {lactate}, and he's given {urine} mL of urine this hour."
       }
     },
     {
@@ -116,7 +116,7 @@
       "trigger_condition": "lactate > 3.5 and not has_impella and not has_ecmo and dobutamine < 2.5 and milrinone < 0.125",
       "callout": {
         "role": "nurse",
-        "text": "Lactate's 6.2, mean 57, index 1.4 and there's almost nothing in the catheter bag."
+        "text": "Lactate's {lactate}, mean {map}, index {ci} and the urine is {urine} mL this hour."
       }
     }
   ],

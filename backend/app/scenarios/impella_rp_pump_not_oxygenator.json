@@ -4,7 +4,7 @@
   "title": "Right-sided pump 4: almost 4 litres of flow and a saturation of 82%",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 58-year-old man with right ventricular infarction is on a percutaneous right-sided microaxial pump. Flow 3.8 L/min, CVP 12, PA 30/18, wedge 14, mean pressure 70, index 2.5, lactate improving: the haemodynamics are substantially better. But the saturation is 82% on an FiO2 of 1.0 with a PaO2 of 48, and the film shows dense bilateral infiltrates - severe acute respiratory distress syndrome. There is no major left ventricular dilatation and no sign of device malposition. The team ask why the oxygenation is not improving when the pump is flowing nearly 4 litres.",
+  "clinical_vignette": "Handoff: a 58-year-old man with right ventricular infarction on a percutaneous right-sided microaxial pump. Flow {rp_flow} litres, CVP {cvp}, PA {pa}, wedge {pcwp}, mean pressure {map}, index {ci}. The saturation is {spo2}% on an FiO2 of 1.0 with a PaO2 of {pao2}, and the film shows dense bilateral infiltrates.",
   "learning_objectives": [
     "Separate the pump problem from the gas-exchange problem: a right-sided pump restores pulmonary blood flow and provides no gas exchange",
     "Recognise that more flow through severely diseased lungs can deliver more poorly oxygenated blood, not better oxygenation",
@@ -82,7 +82,7 @@
       "changes": [],
       "callout": {
         "role": "respiratory_therapist",
-        "text": "He is on 100% with PEEP 14, tidal volume 6 mL/kg. Saturation 82, the gas shows oxygen 48, CO2 46, pH 7.31. The film has dense bilateral infiltrates."
+        "text": "He is on 100% with PEEP 14, tidal volume 6 mL/kg. Saturation {spo2}, the gas shows oxygen {pao2}, CO2 {paco2}, pH {ph}. The film has dense bilateral infiltrates."
       }
     },
     {
@@ -92,7 +92,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The right-sided pump is flowing 3.8. Mean 70, CVP 12, PA 30 over 18, wedge 14, index 2.5, and the lactate is coming down."
+        "text": "The right-sided pump flow is {rp_flow}. Mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, and the lactate is {lactate}."
       }
     },
     {
@@ -102,7 +102,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "The pump is flowing nearly 4 litres. Why is the oxygenation not improving?"
+        "text": "The pump flow is {rp_flow} litres. Why is the oxygenation not improving?"
       }
     },
     {
@@ -113,7 +113,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At the higher flow the saturation is the same and the mixed venous has not changed."
+        "text": "At the higher flow the saturation is {spo2}%, it was {spo2@rt_reports}, and the mixed venous is {svo2}%, it was {svo2@rt_reports}."
       }
     },
     {
@@ -130,7 +130,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "With the oxygenator in the circuit the saturation is 96 and the post-membrane gas is good."
+        "text": "With the oxygenator in the circuit the saturation is {spo2} and the post-membrane gas is good."
       }
     }
   ],

@@ -4,7 +4,7 @@
   "title": "Device selection: RVAD running 4 litres, still in shock",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff: 62-year-old man, 84 kilos, inferior and RV infarct two days ago with late presentation; RCA stented. He went into RV shock and a temporary centrifugal RVAD was placed yesterday through a dual-lumen right IJ cannula, RA drainage and PA return. The RVAD runs about 4 litres. Overnight his LV, already scarred from an old anterior infarct, has got worse. MAP 61 on norepinephrine and dobutamine, SvO2 about 50, lactate creeping up.",
+  "clinical_vignette": "Handoff: 62-year-old man, 84 kilos, inferior and RV infarct two days ago with late presentation; RCA stented. He went into RV shock and a temporary centrifugal RVAD was placed yesterday through a dual-lumen right IJ cannula, RA drainage and PA return. The RVAD is {rvad_flow} litres. He also has an old anterior infarct. MAP {map} on {drips}, SvO2 {svo2}%, lactate {lactate}.",
   "learning_objectives": [
     "Separate device flow from systemic flow: an RVAD moving 4 L/min into the PA only helps if the LV can pass that blood on",
     "Recognise the left-sided bottleneck: PCWP and LVEDP up, LV dilated with functional MR, low SvO2 and a lactate that will not clear despite good RVAD flow",
@@ -80,7 +80,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "MAP has drifted down to about 60 on norepi 0.1 and dobutamine 5. Mixed venous sat is around 50 and the lactate went from 2.1 to 2.4. The RVAD console says a steady 4 litres. CVP is about 10, the wedge is high."
+        "text": "MAP is {map} on norepi 0.1 and dobutamine 5. Mixed venous sat is {svo2}% and the lactate is {lactate}, it was 2.1. The RVAD console is {rvad_flow} litres. CVP is {cvp}, the wedge is {pcwp}."
       }
     },
     {
@@ -90,7 +90,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "If he's under-perfused, can't we just turn the RVAD up to five litres? The pump has plenty of headroom."
+        "text": "The mean is {map} and the RVAD is {rvad_flow}. Can't we just turn the RVAD up to five litres? The pump has plenty of headroom."
       }
     },
     {
@@ -107,7 +107,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Pink frothy secretions in the tube, and his sats are dropping. The wedge is way up."
+        "text": "Pink frothy secretions in the tube, and his sats are {spo2}%. The wedge is {pcwp}."
       }
     },
     {

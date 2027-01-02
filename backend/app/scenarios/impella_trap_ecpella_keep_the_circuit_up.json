@@ -4,7 +4,7 @@
   "title": "Hard case 4: the same two pumps - and this time the circuit must stay up",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 57-year-old man with a massive anterior STEMI is on peripheral VA-ECMO at about 4.2 L/min with a percutaneous left-sided microaxial pump at P8 that is alarming: flow 2.1 to 2.5 L/min, aortic placement signal, intermittently unstable motor current. Mean pressure 57, pulse pressure 5, CVP 18, PA 36/21, wedge 10, mixed venous 49%, lactate 6.8 and rising, urine 10 mL an hour. Echo: position appropriate, a very small left ventricle, a markedly dilated and severely hypokinetic right ventricle with significant tricuspid regurgitation, a septum displaced to the left, a valve that rarely opens, no pericardial collection. The nurse remembers that last time they reduced the circuit flow for this, and asks whether to do it again.",
+  "clinical_vignette": "Handoff: a 57-year-old man with a massive anterior STEMI on peripheral VA-ECMO at {ecmo_flow} litres with a percutaneous left-sided microaxial pump at P{imp_p}. The pump flow is {imp_flow} and {imp_alarm}. Mean pressure {map}, pulse pressure {pp}, CVP {cvp}, PA {pa}, wedge {pcwp}, mixed venous {svo2}%, lactate {lactate}, urine {urine} mL an hour. Last time the pump alarmed like this they reduced the circuit flow.",
   "learning_objectives": [
     "Ask which pump this patient can afford to turn down, instead of applying the answer from the last patient",
     "Read a mean in the low 60s on high-dose norepinephrine with a low mixed venous, a rising lactate and almost no urine as extracorporeal-dependent perfusion",
@@ -92,7 +92,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Circuit is at 3,400 rpm, about 4.2 litres, sweep 4 on 100%. The left-sided pump is at P8 and its flow is going 2.1 to 2.5 with the alarm."
+        "text": "Circuit is at {ecmo_rpm} rpm, {ecmo_flow} litres, sweep {ecmo_sweep} on 100%. The left-sided pump is at P{imp_p}, its flow is {imp_flow} and {imp_alarm}."
       }
     },
     {
@@ -102,7 +102,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Mean 62 on norepinephrine 0.22, pulse pressure 3, CVP 20, PA 23 over 20, wedge 8. Mixed venous 55, lactate 6.5 and climbing, urine 5 mL this hour."
+        "text": "Mean {map} on norepinephrine 0.22, pulse pressure {pp}, CVP {cvp}, PA {pa}, wedge {pcwp}. Mixed venous {svo2}%, lactate {lactate}, urine {urine} mL this hour."
       }
     },
     {
@@ -112,7 +112,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "Last time we had this we reduced the circuit flow. Shall we come down from 4.2 to 3.4?"
+        "text": "Last time we had this we reduced the circuit flow. It's at {ecmo_flow} now. Shall we come down by most of a litre?"
       }
     },
     {
@@ -129,7 +129,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Since the circuit came down the mean is 52, mixed venous is 46 and the repeat lactate is 8.5. The pump is still alarming."
+        "text": "With the circuit at {ecmo_flow} litres the mean is {map}, it was {map@nurse_reports}, mixed venous is {svo2}%, it was {svo2@nurse_reports}, and the lactate is {lactate}. On the left-sided pump {imp_alarm}."
       }
     },
     {
@@ -140,7 +140,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The alarm has stopped at the lower setting. Mean is 63 and the wedge has come up to 13."
+        "text": "At P{imp_p} the flow is {imp_flow} and {imp_alarm}. Mean is {map} and the wedge is {pcwp}."
       }
     },
     {
@@ -162,7 +162,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "CVP is down to 15, mixed venous is 64 and the repeat lactate is 5.0."
+        "text": "CVP is {cvp}, it was {cvp@nurse_reports}, mixed venous is {svo2}% and the lactate is {lactate}."
       }
     },
     {

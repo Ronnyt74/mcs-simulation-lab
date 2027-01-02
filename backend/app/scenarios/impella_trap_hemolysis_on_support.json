@@ -4,7 +4,7 @@
   "title": "Trap 4: the pump is haemolysing - why has it started now?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "Handoff: 36 hours on a percutaneous left-sided microaxial pump after an anterior STEMI. Yesterday he sat at P6 with 3.0 litres, no alarms, and a plasma-free haemoglobin of 18. He was taken up to P8 overnight. This morning the urine is dark, haemoglobin has gone 9.2 to 7.9, LDH is 1450, plasma-free haemoglobin is 85, the flow reading swings and the console alarms often. CVP 17, wedge 9.",
+  "clinical_vignette": "Handoff: 36 hours on a percutaneous left-sided microaxial pump after an anterior STEMI. Yesterday he sat at P6 with 3.0 litres, no alarms, and a plasma-free haemoglobin of 18. He was taken up to P8 overnight. This morning the urine is dark, haemoglobin was 9.2 and is {hgb}, LDH is {ldh}, plasma-free haemoglobin is {pfhb}, the flow is {imp_flow} and {imp_alarm}. CVP {cvp}, wedge {pcwp}.",
   "learning_objectives": [
     "Read haemolysis on mechanical support as a question - why now? - rather than a property of the device",
     "Link recurrent inlet obstruction and a pump speed above what the ventricle can feed to blood trauma",
@@ -89,7 +89,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "His urine is dark red-brown and he's only made 20 mL this hour. The pump flow is swinging between 1.4 and 3.6 at P8 and the console keeps alarming. CVP 17, wedge 9."
+        "text": "His urine is dark red-brown and he's only made {urine} mL this hour. The pump flow is {imp_flow} at P{imp_p} and {imp_alarm}. CVP {cvp}, wedge {pcwp}."
       }
     },
     {
@@ -99,7 +99,7 @@
       "changes": [],
       "callout": {
         "role": "attending",
-        "text": "Laboratory: plasma-free haemoglobin 85, up from 18 yesterday, LDH 1450 from 480, haptoglobin unmeasurable, haemoglobin 7.9."
+        "text": "Laboratory: plasma-free haemoglobin {pfhb}, up from 18 yesterday, LDH {ldh} from 480, haptoglobin unmeasurable, haemoglobin {hgb}."
       }
     },
     {
@@ -120,7 +120,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At P9 the alarm is almost continuous, the flow drops as low as 0.9, and the urine is darker."
+        "text": "At P{imp_p} the flow is {imp_flow} and {imp_alarm}. The urine is darker."
       }
     },
     {
@@ -131,7 +131,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The flow is steady at 2.3 now and the alarm has stopped. The repeat free haemoglobin is 61, down from 85."
+        "text": "The flow is {imp_flow} now and {imp_alarm}. The repeat free haemoglobin is {pfhb}, it was {pfhb@labs_back}."
       }
     }
   ],

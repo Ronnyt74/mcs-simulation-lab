@@ -3,7 +3,7 @@
   "title": "Balloon timing: the augmentation looks beautiful",
   "difficulty": "junior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 67-year-old man was brought in with a large anterior ST-elevation infarct and remains in cardiogenic shock after his left anterior descending artery was stented. An intra-aortic balloon pump was placed at the end of the procedure and he reached the unit twenty minutes ago. Sinus rhythm about 87, mean pressure 66, norepinephrine 0.08 mcg/kg/min, ejection fraction around 25%. The balloon is at 1:2 so the assisted and unassisted beats can be compared. The console reads unassisted systole 84, unassisted end-diastole 50, diastolic augmentation 98, assisted end-diastole 67 and assisted systole 89. The augmented peak looks impressive. The question is what this balloon is doing to this ventricle.",
+  "clinical_vignette": "Handoff: a 67-year-old man with a large anterior ST-elevation infarct, still in cardiogenic shock after his left anterior descending artery was stented. A balloon pump was placed at the end of the procedure and he reached the unit twenty minutes ago. Sinus rhythm {hr}, mean pressure {map} on {drips}. The balloon is at {iabp_ratio} so the assisted and unassisted beats can be compared.",
   "learning_objectives": [
     "Identify the inflation and deflation landmarks on the arterial waveform rather than pattern-matching the augmented peak",
     "Compare unassisted with assisted end-diastolic pressure as the measure of presystolic unloading",
@@ -66,7 +66,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Balloon's at 1:2 on ECG trigger. Unassisted systolic 84, unassisted end-diastolic 50, augmented diastolic 98, assisted end-diastolic 67, assisted systolic 89. Mean is 66 on norepi 0.08, heart rate 87, sinus."
+        "text": "Balloon's at {iabp_ratio} on ECG trigger. Unassisted systolic {iabp_us}, unassisted end-diastolic {iabp_ud}, augmented diastolic {iabp_aug}, assisted end-diastolic {iabp_ad}, assisted systolic {iabp_as}. Mean is {map} on norepi 0.08, heart rate {hr}, sinus."
       }
     }
   ],

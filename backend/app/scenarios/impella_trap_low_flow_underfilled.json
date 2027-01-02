@@ -4,7 +4,7 @@
   "title": "Trap 1: low flow on a left-sided pump - more speed, or less?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff: 64-year-old man, day one after a large anterior STEMI, stented but with an ejection fraction around 15%. He has a percutaneous left-sided microaxial pump at P6, running about 2.7 litres. Norepinephrine is at 0.08. His mean pressure has drifted into the low 60s, the heart rate is up around 110 and the urine output has fallen off over the last two hours. The console has been alarming on and off.",
+  "clinical_vignette": "Handoff: 64-year-old man, day one after a large anterior STEMI, stented but with an ejection fraction around 15%. He has a percutaneous left-sided microaxial pump at P{imp_p}, flow {imp_flow} litres, and {imp_alarm}. He is on {drips}. Mean pressure {map}, heart rate {hr}, and the urine output has fallen off over the last two hours.",
   "learning_objectives": [
     "Read a low flow reading on a left-sided microaxial pump against the filling pressures and the chamber size, not against the mean arterial pressure alone",
     "Recognise that raising the performance level into an underfilled ventricle lowers effective flow instead of raising it",
@@ -85,7 +85,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Flow on the pump is swinging between 1.8 and 2.8 litres and the console keeps alarming. Mean is 62, heart rate 108. CVP is 4 and the wedge is 8. She's made 15 mL in the last hour."
+        "text": "Flow on the pump is {imp_flow} litres at P{imp_p} and {imp_alarm}. Mean is {map}, heart rate {hr}. CVP is {cvp} and the wedge is {pcwp}. He's made {urine} mL in the last hour."
       }
     },
     {
@@ -95,7 +95,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "The flow is low and the mean is only 62. Should we take it from P6 to P8 to get more cardiac output?"
+        "text": "The mean is only {map}. Should we take it up to P8 to get more cardiac output?"
       }
     },
     {
@@ -112,7 +112,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Since we went up the flow is swinging lower, between 1.5 and 2.4, and the alarm is almost continuous."
+        "text": "At P{imp_p} the flow is {imp_flow} and {imp_alarm}. Mean {map}."
       }
     },
     {
@@ -123,7 +123,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The alarm has stopped and the flow is steady at 2.4. Mean is 60, CVP 5."
+        "text": "The flow is {imp_flow} and {imp_alarm}. Mean is {map}, CVP {cvp}."
       }
     }
   ],

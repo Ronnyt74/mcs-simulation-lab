@@ -399,7 +399,7 @@ class ScenarioRunner:
         end = self.elapsed + seconds
         if self.runtime is not None and not self._briefed:
             self._briefed = True
-            self.fired.append(self.runtime.briefing())
+            self.fired.append(self.runtime.briefing(self.sim))
         tol = self.sim.dt
         while True:
             stops = []

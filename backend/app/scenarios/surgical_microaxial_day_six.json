@@ -75,7 +75,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "His arterial line is almost flat and the cuff won't read. Is that the pump failing? I could turn it up to P9."
+        "text": "His arterial line is almost flat, pulse pressure {pp}, and the cuff won't read. Is that the pump failing? I could turn it up to P9."
       }
     },
     {
@@ -91,7 +91,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "He's back in the chair and the pump is alarming suction. The flow number is jumping around. He feels fine. The walk went well, he pushed the walker with both arms."
+        "text": "He's back in the chair. On the pump {imp_alarm} and the flow is {imp_flow}. He feels fine. The walk went well, he pushed the walker with both arms."
       }
     },
     {
@@ -153,7 +153,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "It's three hours later, he's back in bed. Surgery secured the pump after the walk and it was quiet until now. The suction alarm is back. Heart rate is 112, and he says he feels lightheaded."
+        "text": "It's three hours later, he's back in bed. Surgery secured the pump after the walk and it was quiet until now. On the pump {imp_alarm}, flow {imp_flow}. Heart rate is {hr}, and he says he feels lightheaded."
       }
     },
     {
@@ -206,7 +206,7 @@
       "trigger_condition": "hgb < 9 and impella_suction",
       "callout": {
         "role": "nurse",
-        "text": "The swelling has reached his collarbone. The pump is still alarming, and he's getting paler."
+        "text": "The swelling has reached his collarbone. On the pump {imp_alarm}, flow {imp_flow}. Haemoglobin is {hgb} and he's getting paler."
       }
     },
     {

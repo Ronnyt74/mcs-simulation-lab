@@ -4,7 +4,7 @@
   "title": "Masterclass 9: primary graft dysfunction after heart transplant",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "58-year-old man with severe biventricular primary graft dysfunction after heart transplant. Choose early support, vent the LV on central ECMO, read a day-3 wean test, optimise PVR before an RVAD, transition to isolated RV support, then manage bradycardia on the RVAD.",
+  "clinical_vignette": "Handoff: 58-year-old man, a few hours after heart transplant, with severe primary graft dysfunction. Mean {map}, heart rate {hr}, CVP {cvp}, wedge {pcwp}, index {ci}, lactate {lactate}, on {drips}.",
   "learning_objectives": [
     "Exclude secondary causes (anastomoses, coronaries, tamponade, rejection, vasoplegia) and recognise biventricular PGD (PAPi 0.65, CVP/PCWP 0.92)",
     "Choose early VA-ECMO rather than escalating catecholamines; vent the LV (central ECMO still raises LV afterload)",
@@ -113,7 +113,7 @@
       "trigger_condition": "has_ecmo or t > 260",
       "callout": {
         "role": "perfusionist",
-        "text": "He's on central VA-ECMO, about four and a half litres. Sweep 4, FdO2 100%."
+        "text": "He's on central VA-ECMO, {ecmo_flow} litres. Sweep {ecmo_sweep}, FdO2 100%."
       }
     },
     {
@@ -124,7 +124,7 @@
       "trigger_condition": "has_ecmo and not has_lv_vent and not has_impella and pcwp > 26",
       "callout": {
         "role": "attending",
-        "text": "TEE: the aortic valve opens only every few beats and the LV is getting bigger. The wedge is climbing."
+        "text": "TEE: the aortic valve opens only every few beats and the LV is getting bigger. The wedge is {pcwp}."
       }
     },
     {
@@ -195,7 +195,7 @@
       "trigger_time_sec": 520.0,
       "callout": {
         "role": "attending",
-        "text": "Day 3. The LV vent came out yesterday and the LV has recovered well. ECMO is at three litres. Let's do a wean test."
+        "text": "Day 3. The LV vent came out yesterday and the LV has recovered well. ECMO is at {ecmo_flow} litres. Let's do a wean test."
       }
     },
     {
@@ -212,7 +212,7 @@
       "trigger_condition": "has_ecmo and ecmo_flow >= 2.0",
       "callout": {
         "role": "perfusionist",
-        "text": "Coming down to about one and a half litres for the wean test."
+        "text": "I've come down to {ecmo_flow} litres for the wean test. CVP {cvp}, MAP {map}."
       }
     },
     {
@@ -239,7 +239,7 @@
       "trigger_condition": "has_ecmo and ecmo_flow < 2.0",
       "callout": {
         "role": "attending",
-        "text": "At the low flow the CVP and PA pressures jumped, the wedge fell, and the MAP and mixed venous dropped. TEE: the RV is ballooning."
+        "text": "At {ecmo_flow} litres the CVP is {cvp}, PA {pa}, the wedge {pcwp}, the MAP {map} and the mixed venous {svo2}%. TEE: the RV is ballooning."
       }
     },
     {
@@ -266,7 +266,7 @@
       "trigger_condition": "t > 0",
       "callout": {
         "role": "fellow",
-        "text": "I measured during the wean test: mean PA 40, wedge 10, cardiac output 2.5. Can we just put in an RVAD now?"
+        "text": "I measured during the wean test: mean PA {pa_mean}, wedge {pcwp}, cardiac output {co}. Can we just put in an RVAD now?"
       }
     },
     {
@@ -328,7 +328,7 @@
       "trigger_time_sec": 1040.0,
       "callout": {
         "role": "nurse",
-        "text": "Next day: he's on a centrifugal RVAD and ECMO is out. His heart rate has drifted down into the seventies and the MAP and mixed venous are falling."
+        "text": "Next day: he's on a centrifugal RVAD and ECMO is out. His heart rate is {hr}, MAP {map}, mixed venous {svo2}%."
       }
     }
   ],

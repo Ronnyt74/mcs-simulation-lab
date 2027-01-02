@@ -4,7 +4,7 @@
   "title": "Six and a half litres of pump flow and a cardiac index of 1.4: where is the blood going?",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 68-year-old man has been supported by a continuous-flow durable left ventricular assist device for three years and has progressive breathlessness and congestion. The controller reads 5,100 rpm, a flow of about 6.6 L/min, power 4.7 W and a pulsatility index of 4.3. Mean pressure 66, central venous pressure 14, wedge 19, and the cardiac output measured at right heart catheterisation is 2.9 L/min, an index of about 1.4 L/min/m2, with a mixed venous saturation of 26%. Echo shows a dilated left ventricle, an aortic valve that rarely opens, severe aortic regurgitation, only mildly reduced right ventricular function and a well positioned inflow cannula.",
+  "clinical_vignette": "Handoff: a 68-year-old man, three years on a continuous-flow durable left ventricular assist device, with breathlessness and congestion getting worse over weeks. The controller is at {hm3_rpm} rpm, the flow {hm3_flow} litres and the power {hm3_power} watts. Mean pressure {map}, CVP {cvp}, wedge {pcwp}.",
   "learning_objectives": [
     "Separate pump flow from effective systemic flow and calculate the difference from the regurgitant volume",
     "Describe the closed loop that severe aortic regurgitation creates: ventricle to pump to aorta to incompetent valve to ventricle",
@@ -78,7 +78,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "nurse",
-        "text": "Speed 5,100, flow reading about 6.6, power 4.7, pulsatility index 4.3. Mean pressure 66, CVP 14, wedge 19, and the catheter study gives a cardiac output of 2.9 litres, an index of 1.4, with a mixed venous saturation of 26%. He is breathless lying flat and his urine is down."
+        "text": "Speed {hm3_rpm}, flow reading {hm3_flow}, power {hm3_power}, pulsatility index {hm3_pi}. Mean pressure {map}, CVP {cvp}, wedge {pcwp}, and the catheter study gives a cardiac output of {co} litres, an index of {ci}, with a mixed venous saturation of {svo2}%. He is breathless lying flat and his urine is {urine} mL this hour."
       }
     },
     {
@@ -88,7 +88,7 @@
       "trigger_time_sec": 100.0,
       "callout": {
         "role": "fellow",
-        "text": "The wedge is up and he is congested. If the controller already says 6.6 litres, should we take the speed up to move more?"
+        "text": "The wedge is {pcwp} and he is congested. The controller flow is {hm3_flow} litres, should we take the speed up to move more?"
       }
     },
     {
@@ -124,7 +124,7 @@
       "trigger_condition": "hm3_speed > 5300",
       "callout": {
         "role": "nurse",
-        "text": "The flow number is higher at the new speed, the wedge is up again and his saturations are worse."
+        "text": "At {hm3_rpm} the controller flow is {hm3_flow}, it was {hm3_flow@controller_numbers}, the wedge is {pcwp}, it was {pcwp@controller_numbers}, and his sats are {spo2}%."
       }
     },
     {
@@ -141,7 +141,7 @@
       "trigger_condition": "pcwp < 20",
       "callout": {
         "role": "nurse",
-        "text": "The wedge is coming down and he is lying flatter, with the controller flow a little lower than before."
+        "text": "The wedge is {pcwp}, it was {pcwp@controller_numbers}, and he is lying flatter. Controller flow is {hm3_flow}."
       }
     }
   ],

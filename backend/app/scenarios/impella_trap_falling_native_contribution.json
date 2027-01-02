@@ -4,7 +4,7 @@
   "title": "Hard case 5: 02:15 - his pulsatility has almost gone, should we turn it down?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 59-year-old man is on a percutaneous left-sided microaxial pump at P7 after an anterior STEMI with cardiogenic shock. Two hours ago: flow 3.2 L/min, placement signal 91/66, calculated ventricular pressure 103/12, a clearly pulsatile motor current, wedge 19, lactate 3.1. Now: flow 3.0, placement signal 87/69, calculated ventricular pressure 91/10, a much less pulsatile motor current, wedge 17, lactate 2.4, arterial pulse pressure 18. He is warm, making 55 mL of urine an hour, there have been no alarms and nobody has touched the catheter. The nurse asks whether to turn the pump down.",
+  "clinical_vignette": "Handoff: a 59-year-old man on a percutaneous left-sided microaxial pump at P{imp_p} after an anterior STEMI with cardiogenic shock. Two hours ago the flow was 3.2 litres, the wedge 19 and the lactate 3.1, with a clearly pulsatile motor current. Now the flow is {imp_flow}, wedge {pcwp}, lactate {lactate}, pulse pressure {pp}. He is warm, making {urine} mL of urine an hour, and nobody has touched the catheter.",
   "learning_objectives": [
     "Read the combination - aortic signal, ventricular pressure, motor current and arterial pulse pressure - rather than any single number",
     "Recognise falling native systolic pressure with a preserved aortic placement signal as declining native contribution, not migration",
@@ -90,7 +90,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The motor current has even less pulse to it now and the arterial pulse pressure is down to 12. Flow is still 3.0 at P7, the placement signal is still aortic, mean 74, wedge 17. He's warm and the urine is 55 an hour."
+        "text": "The motor current has even less pulse to it now and the arterial pulse pressure is {pp}, it was {pp@start}. Flow is {imp_flow} at P{imp_p}, the placement signal is still aortic, mean {map}, wedge {pcwp}. He's warm and the urine is {urine} an hour."
       }
     },
     {
@@ -100,7 +100,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "His pulsatility has almost disappeared. Should we turn the pump down?"
+        "text": "His pulse pressure is {pp}. Should we turn the pump down?"
       }
     },
     {
@@ -127,7 +127,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Since we came down the wedge is up to 23 and the repeat lactate is 3.6."
+        "text": "At P{imp_p} the wedge is {pcwp}, it was {pcwp@native_contribution_falls}, and the lactate is {lactate}."
       }
     }
   ],

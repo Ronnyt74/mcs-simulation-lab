@@ -4,7 +4,7 @@
   "title": "Masterclass 1: post-infarct septal rupture",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "68-year-old man, late-presenting anterior STEMI, now in cardiogenic shock from a post-infarct ventricular septal rupture (1.8 cm, left-to-right). MAP high 50s to low 60s on norepinephrine 0.25 and epinephrine 0.06, CVP about 20, wedge high twenties, lactate 6.8. The PA catheter saturation looks reassuring. Choose the support, then manage it through two time jumps: going on VA-ECMO, and the next morning.",
+  "clinical_vignette": "Handoff: 68-year-old man, late-presenting anterior STEMI, now in cardiogenic shock with a new loud murmur; the echo showed a post-infarct ventricular septal rupture. MAP {map} on {drips}, CVP {cvp}, wedge {pcwp}, lactate {lactate}. The PA catheter saturation is {svo2}%.",
   "learning_objectives": [
     "Read a shunt correctly: the PA saturation in a left-to-right VSD is a mix of venous and oxygenated LV blood; use the RA (or SVC/IVC) saturation as mixed venous, and the oximetry run to quantify Qp/Qs",
     "Calculate Qp/Qs = (SaO2 - SvO2)/(SpvO2 - SpaO2), PAPi and CVP/PCWP, and recognise biventricular failure with a large shunt",
@@ -76,7 +76,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "fellow",
-        "text": "PA catheter sat is about 74%, so his oxygen delivery can't be that bad, can it? MAP is low sixties, CVP about 20, wedge high twenties."
+        "text": "PA catheter sat is {svo2}%, so his oxygen delivery can't be that bad, can it? MAP is {map}, CVP {cvp}, wedge {pcwp}."
       }
     },
     {
@@ -118,7 +118,7 @@
       "trigger_condition": "has_ecmo or t > 260",
       "callout": {
         "role": "perfusionist",
-        "text": "We're on peripheral VA-ECMO, about four and a half litres. Epinephrine is off and norepinephrine is down to 0.12."
+        "text": "We're on peripheral VA-ECMO, {ecmo_flow} litres. Epinephrine is off and norepinephrine is down to 0.12."
       }
     },
     {
@@ -135,7 +135,7 @@
       "trigger_condition": "has_ecmo and not has_impella and pcwp > 29 and av_opening < 0.45",
       "callout": {
         "role": "attending",
-        "text": "MAP looks better, but the pulse pressure has collapsed to almost nothing and the wedge is in the low thirties now. The secretions are pink and frothy. Echo says the LV is bigger and the valve is opening only now and then."
+        "text": "MAP is {map}, but the pulse pressure is {pp} and the wedge is {pcwp}. The secretions are pink and frothy. Echo says the LV is bigger and the valve is opening only now and then."
       }
     },
     {
@@ -181,7 +181,7 @@
       "trigger_time_sec": 620.0,
       "callout": {
         "role": "attending",
-        "text": "Picking up the next morning. Overnight they upsized to a surgical microaxial pump and ran it at P9 'to keep the LV empty', and brought ECMO down to about three litres. He's febrile, the haemoglobin drifted to 9, and the morning film shows more oedema."
+        "text": "Picking up the next morning. Overnight they upsized to a surgical microaxial pump and ran it at P9 'to keep the LV empty', and brought ECMO down, it's at {ecmo_flow} litres. He's febrile, the haemoglobin is {hgb}, and the morning film shows more oedema."
       }
     },
     {
@@ -192,7 +192,7 @@
       "trigger_condition": "has_impella and impella_p >= 8 and spo2 < 97",
       "callout": {
         "role": "attending",
-        "text": "The right radial sat keeps drifting down, but the femoral gas is 100% and the post-oxygenator gas is perfect. Echo shows a small LV, and the flow across the defect looks different."
+        "text": "The right radial sat is {spo2}%, but the femoral reads {spo2_leg}% and the post-oxygenator gas is perfect. Echo shows a small LV, and the flow across the defect looks different."
       }
     }
   ],

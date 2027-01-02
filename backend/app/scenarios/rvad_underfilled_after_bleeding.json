@@ -4,7 +4,7 @@
   "title": "Right-sided pump flow falling with every pressure in the circuit low",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "A 63-year-old is on a temporary centrifugal right-sided pump after postcardiotomy right ventricular failure. At handover the pump ran about 4.1 L/min at 3,500 rpm with a central venous pressure of 15, a mean pulmonary artery pressure of 25 and a wedge of 14. Several hours later, at the same speed, the flow is about 2.3 L/min with a chattering line, the central venous pressure is 1, the mean pulmonary artery pressure 9, the wedge 2, the mean pressure 61 and the lactate 5.9. Echo shows a small right atrium, a decompressed right ventricle and a small left ventricle, with no change in pulmonary vascular resistance and a satisfactory cannula position. The chest drains have put out a lot and he has been diuresed hard.",
+  "clinical_vignette": "Handoff: a 63-year-old on a temporary centrifugal right-sided pump after postcardiotomy right ventricular failure. Earlier today the pump ran 4.1 litres at 3,500 rpm with a CVP of 15, a mean PA pressure of 25 and a wedge of 14. Now, at {rvad_rpm}, the flow is {rvad_flow}, CVP {cvp}, mean PA pressure {pa_mean}, wedge {pcwp}, mean {map}, lactate {lactate}.",
   "learning_objectives": [
     "Separate a pump limited by its inlet from a pump limited by its outlet: read the pressures upstream and downstream together",
     "Recognise whole-circuit underfilling: central venous pressure, pulmonary artery pressure and wedge all falling together",
@@ -78,7 +78,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "perfusionist",
-        "text": "Still 3,500 rpm and the flow has gone from 4.1 to about 2.3. The inlet pressure is swinging very negative and the line is chattering. CVP 1, PA mean 9, wedge 2. Cannula position was fine on the film this morning."
+        "text": "Still {rvad_rpm} rpm and the flow is {rvad_flow}, it was 4.1. The inlet pressure is {rvad_pin} and {rvad_line}. CVP {cvp}, PA mean {pa_mean}, wedge {pcwp}. Cannula position was fine on the film this morning."
       }
     },
     {
@@ -88,7 +88,7 @@
       "trigger_time_sec": 90.0,
       "callout": {
         "role": "nurse",
-        "text": "The drains have put out 700 mils since the handover and he is about two litres negative on the diuretic. Haemoglobin is 7.6, platelets 90."
+        "text": "The drains have put out 700 mils since the handover and he is about two litres negative on the diuretic. Haemoglobin is {hgb}, platelets {platelets}."
       }
     },
     {
@@ -98,7 +98,7 @@
       "trigger_time_sec": 140.0,
       "callout": {
         "role": "fellow",
-        "text": "Flow is 2.3 at 3,500. The pump will run to 4,500 - do we take the revolutions up to get the flow back?"
+        "text": "Flow is {rvad_flow} at {rvad_rpm}. The pump will run to 4,500 - do we take the revolutions up to get the flow back?"
       }
     },
     {
@@ -115,7 +115,7 @@
       "trigger_condition": "cvp > 10",
       "callout": {
         "role": "perfusionist",
-        "text": "With the volume in, the inlet pressure has settled, the chatter has stopped and the flow is back over three and a half at the same revolutions."
+        "text": "With the volume in, the inlet pressure is {rvad_pin}, {rvad_line} and the flow is {rvad_flow} at {rvad_rpm}."
       }
     },
     {
@@ -131,7 +131,7 @@
       "trigger_condition": "t > 45",
       "callout": {
         "role": "perfusionist",
-        "text": "At the higher speed the line is chattering harder, the inlet pressure is more negative and the flow is no better."
+        "text": "At {rvad_rpm} {rvad_line}, the inlet pressure is {rvad_pin} and the flow is {rvad_flow}."
       }
     }
   ],

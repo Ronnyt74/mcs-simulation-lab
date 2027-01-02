@@ -4,7 +4,7 @@
   "title": "Weaning 3: the mean pressure fell - is that failure?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 66-year-old man, 72 hours on a percutaneous left-sided microaxial pump after post-infarct cardiogenic shock, off vasopressors on low-dose dobutamine. Thirty minutes after a step down: the mean pressure has fallen from 75 to 68, the pulse pressure has gone from 17 to 37, the cardiac index is essentially unchanged, the wedge has moved 14 to 16, mixed venous 69 to 67, lactate and urine unchanged, and the valve now opens every beat with clearly increased native stroke volume. The fellow sees the mean pressure and wants to go back up.",
+  "clinical_vignette": "Handoff: a 66-year-old man, 72 hours on a percutaneous left-sided microaxial pump after post-infarct cardiogenic shock. He is on {drips}. We are starting a stepwise reduction this morning from P{imp_p}. Mean {map}, pulse pressure {pp}, wedge {pcwp}, index {ci}, lactate {lactate}.",
   "learning_objectives": [
     "Interpret a modest fall in mean pressure during a step down in the context of the whole picture",
     "Explain why replacing continuous pump flow with native pulsatile ejection changes the pressure profile",
@@ -84,7 +84,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At P6: pump flow 2.7, mean 75, pulse pressure 20, CVP 6, wedge 15, index 2.9, mixed venous 69, lactate 1.4, urine 65."
+        "text": "At P{imp_p}: pump flow {imp_flow}, mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}, urine {urine}."
       }
     },
     {
@@ -101,7 +101,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At the lower setting: pump flow 2.0, mean 68, pulse pressure 34, CVP 7, wedge 17, index 2.8, mixed venous 67, lactate 1.4, urine 60."
+        "text": "At P{imp_p}: pump flow {imp_flow}, mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}, urine {urine}."
       }
     },
     {
@@ -112,7 +112,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "His mean has dropped from 75 to 68. He is not tolerating the wean - shall we go back up?"
+        "text": "His mean is {map}, it was {map@trial_begins}. He is not tolerating the wean - shall we go back up?"
       }
     },
     {

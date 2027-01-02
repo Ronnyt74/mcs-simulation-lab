@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.models.commands import Command
+from app.engine.narration import status_flow_phrase
 from app.models.telemetry import TelemetryFrame
 from app.models.timeline import AI_NURSE, AI_PERFUSIONIST, AI_RT, Actor
 
@@ -41,7 +42,8 @@ def _codes(f: TelemetryFrame) -> set[str]:
 
 def _suction_msg(f: TelemetryFrame) -> str:
     imp = f.impella
-    flow = f"flow {imp.flow_lpm:.1f} L/min at P{imp.p_level}" if imp else "flow dropping"
+    # Suction cycles over seconds, so report the range the console has shown, not one instant.
+    flow = f"flow {status_flow_phrase(imp)} L/min at P{imp.p_level}" if imp else "flow dropping"
     v = f.vitals
     nums = f", MAP {v.mean_arterial_pressure}, CVP {v.cvp}" if v else ""
     return f"Microaxial pump suction alarm for over 20 seconds: {flow}{nums}."

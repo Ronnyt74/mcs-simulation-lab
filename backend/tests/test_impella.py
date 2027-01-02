@@ -36,11 +36,12 @@ def test_hypovolaemia_causes_suction_with_flow_drop_and_motor_current_spikes() -
     sim = _shock_on_impella()
     imp = sim.impella
     _assert_no_suction(sim)
-    q0, swing0 = imp.flow_lpm, imp.motor_current_pulsatility
+    q0, wander0 = imp.flow_lpm, imp.motor_current_variation
     sim.apply_command(GiveVolume(ml=-1500))
     settle(sim, 15)
     _assert_suction(sim, q0)
-    assert imp.motor_current_pulsatility > swing0 + 100  # erratic spikes as the inlet sucks down
+    # The inlet is drawn on and let go over seconds, so the motor current wanders between beats.
+    assert imp.motor_current_variation > wander0 + 40
 
 
 def test_reducing_p_level_resolves_suction() -> None:

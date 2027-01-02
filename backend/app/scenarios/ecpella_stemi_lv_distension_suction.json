@@ -4,7 +4,7 @@
   "title": "Post-STEMI VA-ECMO: LV distension, microaxial pump vent and suction",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff: 58-year-old man with cardiogenic shock after an anterior STEMI, on femoral VA-ECMO at 4,000 rpm with about 4.4 litres of flow and norepinephrine 0.12 mcg/kg/min. The LV is akinetic on echo, EF about 10%. Intubated, FiO2 40%, PEEP 8. No LV vent yet. The arterial line has been flattening over the last few minutes.",
+  "clinical_vignette": "Handoff: 58-year-old man with cardiogenic shock after an anterior STEMI, on femoral VA-ECMO at {ecmo_rpm} rpm with {ecmo_flow} litres of flow and norepinephrine 0.12 mcg/kg/min. The LV was akinetic on the last echo, EF about 10%. Intubated, FiO2 40%, PEEP 8. No LV vent yet. The arterial line has been flattening over the last few minutes.",
   "learning_objectives": [
     "Recognise LV distension on VA-ECMO: closed aortic valve, flat pulse pressure, rising PCWP and pulmonary edema",
     "Vent the LV with a percutaneous microaxial pump (VA-ECMO + microaxial pump) and confirm unloading",
@@ -78,7 +78,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Flows are steady at about four and a half litres, but the arterial line has gone completely flat. Pulse pressure is under five."
+        "text": "Circuit flow is {ecmo_flow} litres, but the arterial line has gone flat. Pulse pressure is {pp}."
       }
     },
     {
@@ -88,7 +88,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Wedge is reading thirty-two and climbing, and I'm suctioning pink frothy secretions from the ET tube."
+        "text": "Wedge is reading {pcwp}, and I'm suctioning pink frothy secretions from the ET tube."
       }
     },
     {
@@ -140,7 +140,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The microaxial pump console is alarming suction, its flow has dropped, and the ECMO lines are chattering."
+        "text": "On the microaxial pump console {imp_alarm}, its flow is {imp_flow}. CVP {cvp}, mean {map}."
       }
     }
   ],

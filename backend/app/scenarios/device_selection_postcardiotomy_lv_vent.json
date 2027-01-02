@@ -4,7 +4,7 @@
   "title": "Device selection: unloading the LV after a new aortic valve",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff in the OR-to-CICU transfer: 71-year-old woman, 68 kilos, surgical aortic valve replacement with a bioprosthesis for severe aortic stenosis this afternoon. She could not separate from bypass and the surgeons converted to central VA-ECMO, right atrial drainage and ascending aortic return, chest left open. ECMO 4.5 litres, MAP mid-seventies, lactate 5.8 and starting to come down. The TEE probe is still in.",
+  "clinical_vignette": "Handoff in the OR-to-CICU transfer: 71-year-old woman, 68 kilos, surgical aortic valve replacement with a bioprosthesis for severe aortic stenosis this afternoon. She could not separate from bypass and the surgeons converted to central VA-ECMO, right atrial drainage and ascending aortic return, chest left open. ECMO {ecmo_flow} litres, MAP {map}, lactate {lactate}. The TEE probe is still in.",
   "learning_objectives": [
     "Separate the two dials on VA-ECMO: systemic perfusion (MAP, SvO2, lactate, urine) and LV unloading (LV size, PCWP, aortic valve opening, MR, pulmonary oedema, smoke)",
     "Recognise that good ECMO flow can coexist with a distending, non-ejecting LV: PCWP in the thirties, aortic valve opening every 5-6 beats, spontaneous echo contrast, pulmonary oedema",
@@ -87,7 +87,7 @@
       "changes": [],
       "callout": {
         "role": "attending",
-        "text": "She's perfused: ECMO four and a half litres, MAP mid-seventies, lactate 5.8 and coming down. But look at the TEE. The LV is big, the new valve only opens every few beats, there's smoke in the ventricle and pink froth in the tube. The wedge is around 30."
+        "text": "ECMO is {ecmo_flow} litres, MAP {map}, lactate {lactate}. But look at the TEE. The LV is big, the new valve only opens every few beats, there's smoke in the ventricle and pink froth in the tube. The wedge is {pcwp}."
       }
     },
     {
@@ -125,7 +125,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Vent's draining well. Wedge is down under 20."
+        "text": "Vent's draining. Wedge is {pcwp}."
       }
     },
     {
@@ -168,7 +168,7 @@
       ],
       "callout": {
         "role": "fellow",
-        "text": "The wedge is down in single digits. The LV is small, the walls almost touch, and the aortic valve has stopped opening at all. There's a swirl of smoke sitting just below the new valve."
+        "text": "The wedge is {pcwp}. The LV is small, the walls almost touch, and the aortic valve has stopped opening at all. There's a swirl of smoke sitting just below the new valve."
       }
     }
   ],

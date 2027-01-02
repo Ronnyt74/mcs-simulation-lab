@@ -3,7 +3,7 @@
   "title": "Low cardiac output on the evening after bypass surgery",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 71-year-old man came off bypass five hours ago after a four-vessel operation on a ventricle that was already poor. He is sedated and ventilated with the chest closed and two drains that are not bleeding. Mean pressure 48 on norepinephrine 0.12, epinephrine 0.05 and milrinone 0.25, heart rate 120, CVP 4, pulmonary artery 33/28, wedge 24, cardiac index 1.6 L/min/m2, cardiac power output 0.34 W, mixed venous 37%, lactate 4.7 and up from 3.1 two hours ago, 1 mL of urine in the last hour. The drug support has been climbing all evening.",
+  "clinical_vignette": "Handoff: a 71-year-old man, off bypass five hours ago after a four-vessel operation on a ventricle that was already poor. He is sedated and ventilated with the chest closed and two drains that are not bleeding. Mean pressure {map} on {drips}, heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}. Lactate was 3.1 two hours ago and is {lactate} now. The drug support has been climbing all evening.",
   "learning_objectives": [
     "Score the vasoactive burden and recognise an escalating score as an indication for temporary support",
     "Recognise low cardiac output syndrome after cardiac surgery before the organs fail",
@@ -66,7 +66,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean 48 on norepi 0.12, epi 0.05 and milrinone 0.25. Heart rate 120, CVP 4, PA 33 over 28, wedge 24. Index 1.6, mixed venous 37, lactate 4.7 from 3.1 two hours ago. One mil of urine this hour. Drains are dry."
+        "text": "Mean {map} on {drips}. Heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}. Index {ci}, mixed venous {svo2}%, lactate {lactate}, it was 3.1 two hours ago. {urine} mL of urine this hour. Drains are dry."
       }
     },
     {
@@ -98,7 +98,7 @@
       "trigger_condition": "epinephrine >= 0.12",
       "callout": {
         "role": "nurse",
-        "text": "Mean 58 on epi 0.15. Heart rate is 134, index 1.7, lactate 5.7, and the urine is still 2 mils an hour."
+        "text": "Mean {map} on {drips}. Heart rate is {hr}, index {ci}, lactate {lactate}, and the urine is {urine} mL this hour."
       }
     },
     {
@@ -115,7 +115,7 @@
       "trigger_condition": "has_impella or (has_ecmo and (has_impella or has_lv_vent or iabp_augmentation > 5))",
       "callout": {
         "role": "nurse",
-        "text": "Mean 59, index 2.1, wedge 21, mixed venous 54, lactate 4.2 and 27 mils of urine this hour."
+        "text": "Mean {map}, index {ci}, wedge {pcwp}, mixed venous {svo2}%, lactate {lactate} and {urine} mL of urine this hour."
       }
     },
     {
@@ -132,7 +132,7 @@
       "trigger_condition": "has_ecmo and not has_impella and not has_lv_vent and iabp_augmentation < 5",
       "callout": {
         "role": "nurse",
-        "text": "Mean 67 on the circuit, index 2.5, but the wedge has gone from 24 to 31 and the pulse pressure is down to 8."
+        "text": "Mean {map} on the circuit, index {ci}. The wedge is {pcwp}, it was {pcwp@handoff}, and the pulse pressure is {pp}."
       }
     },
     {
@@ -159,7 +159,7 @@
       "trigger_condition": "lactate > 4.5 and not has_impella and not has_ecmo and iabp_augmentation < 5",
       "callout": {
         "role": "nurse",
-        "text": "Lactate 6.7, mixed venous 30, no urine at all, and the pressure needs a bolus of vasopressor every few minutes."
+        "text": "Lactate {lactate}, mixed venous {svo2}%, {urine} mL of urine this hour, mean {map}, and the pressure needs a bolus of vasopressor every few minutes."
       }
     }
   ],

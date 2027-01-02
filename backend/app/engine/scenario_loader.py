@@ -33,6 +33,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.engine.narration import START, Snapshot, render, snapshot, tokens
 from app.engine.case_catalog import library_tags
 from app.engine.circulation import CirculationParams, LumpedCirculation
 from app.engine.devices.impella import PURGE_VISCOSITY
@@ -86,6 +87,8 @@ from app.scenarios.loader import (
 
 DYNES_PER_ENGINE_R = 1333.2  # dyn·s·cm⁻⁵ per mmHg·s/mL
 CONDITION_CHECK_S = 0.5
+#: How long a teammate waits after a scripted change before reading the monitor out.
+SETTLE_S = 15.0
 DILATED_LV = {"v0": 40.0, "edpvr_a": 0.45, "edpvr_b": 0.018}
 NORMAL_LV = {"v0": 15.0, "edpvr_a": 0.45, "edpvr_b": 0.026}
 DILATED_LVEF_CUTOFF = 35.0
@@ -415,6 +418,16 @@ class _PendingEvent:
     order: int
 
 
+def speaking_delay(event: Any) -> float:
+    """Seconds between an event and its line: readings changed by the event itself need time to show."""
+    if event.callout is None:
+        return 0.0
+    if event.callout.after_sec is not None:
+        return event.callout.after_sec
+    live = any(moment is None for _, moment in tokens(event.callout.text))
+    return SETTLE_S if event.changes and live else 0.0
+
+
 @dataclass
 class DefinitionRuntime:
     """Fires a definition's timed / conditional events against a running simulation."""
@@ -423,6 +436,11 @@ class DefinitionRuntime:
     pending: list[_PendingEvent] = field(default_factory=list)
     next_check: float = 0.0
     dilated: bool = False
+    #: Readings at the start and at each fired event, for lines that say what a number was before.
+    earlier: dict[str, Snapshot] = field(default_factory=dict)
+    #: Lines waiting for their event's changes to reach the monitor: (due time, event).
+    waiting: list[tuple[float, Any]] = field(default_factory=list)
+    remembered: set[str] = field(default_factory=set)  # the readings any line looks back at
 
     @classmethod
     def create(cls, defn: ScenarioDefinition) -> DefinitionRuntime:
@@ -430,14 +448,18 @@ class DefinitionRuntime:
             _PendingEvent(e, compile_expression(e.trigger_condition, TELEMETRY_VARIABLES) if e.trigger_condition else None, i)
             for i, e in enumerate(defn.events)
         ]
-        return cls(defn, pend, 0.0, defn.patient_baseline.lvef_percent <= DILATED_LVEF_CUTOFF)
+        lines = [defn.clinical_vignette, *(e.callout.text for e in defn.events if e.callout)]
+        remembered = {key for line in lines for key, moment in tokens(line) if moment is not None}
+        return cls(defn, pend, 0.0, defn.patient_baseline.lvef_percent <= DILATED_LVEF_CUTOFF, remembered=remembered)
 
-    def briefing(self) -> ScenarioEvent:
-        return ScenarioEvent(at_s=0.0, note="Handoff", command=None, callout_role="nurse", callout=self.defn.clinical_vignette)
+    def briefing(self, sim: MCSSimulation) -> ScenarioEvent:
+        self.earlier[START] = snapshot(sim, self.remembered)
+        return ScenarioEvent(at_s=0.0, note="Handoff", command=None, callout_role="nurse",
+                             callout=render(self.defn.clinical_vignette, sim, self.earlier))
 
     def next_stop(self, elapsed: float) -> float | None:
         """Earliest elapsed time at which an event could fire (timed fire or next condition check)."""
-        times = []
+        times = [due for due, _ in self.waiting]
         for p in self.pending:
             t = p.event.trigger_time_sec
             if p.condition is None:
@@ -452,6 +474,14 @@ class DefinitionRuntime:
         fired: list[ScenarioEvent] = []
         env: dict[str, Any] | None = None
         checked = False
+        for item in [w for w in self.waiting if w[0] <= elapsed + tol]:
+            self.waiting.remove(item)
+            # "it was X" in a later line means what this line reported, so the snapshot belongs to the
+            # moment it is spoken, not to the moment the change was applied a few seconds earlier.
+            self.earlier[item[1].id] = snapshot(sim, self.remembered)
+            line = self.say(sim, item[1], elapsed)
+            if line.callout:
+                fired.append(line)
         for p in list(self.pending):
             t = p.event.trigger_time_sec
             if p.condition is None:
@@ -470,7 +500,15 @@ class DefinitionRuntime:
             self.next_check = (math.floor((elapsed + tol) / CONDITION_CHECK_S) + 1) * CONDITION_CHECK_S
         return fired
 
+    def say(self, sim: MCSSimulation, event: Any, elapsed: float) -> ScenarioEvent:
+        """The event's line with the readings on the screens right now (callout None: nothing left to report)."""
+        return ScenarioEvent(at_s=round(elapsed, 3), note=event.description, command=None, callout_role=event.callout.role,
+                             callout=render(event.callout.text, sim, self.earlier))
+
     def fire(self, sim: MCSSimulation, event: Any, elapsed: float) -> list[ScenarioEvent]:
+        delay = speaking_delay(event)
+        if delay > 0.0:
+            self.waiting.append((elapsed + delay, event))
         commands: list[Command] = []
         skipped: list[str] = []
         for change in event.changes:
@@ -483,7 +521,11 @@ class DefinitionRuntime:
                 skipped.append(change.parameter)
         note = event.description + (f" (not applied: {', '.join(skipped)}, device no longer in place)" if skipped else "")
         role = event.callout.role if event.callout else None
-        text = event.callout.text if event.callout else None
+        text = None
+        if event.callout and delay == 0.0:
+            text = self.say(sim, event, elapsed).callout
+        if delay == 0.0:
+            self.earlier[event.id] = snapshot(sim, self.remembered)
         if not commands:
             return [ScenarioEvent(at_s=round(elapsed, 3), note=note, command=None, callout_role=role, callout=text)]
         out = []

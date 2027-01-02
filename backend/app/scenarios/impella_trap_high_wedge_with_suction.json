@@ -4,7 +4,7 @@
   "title": "Hard case 1: the wedge is 26 and the pump is still suctioning",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 62-year-old man with an anterior STEMI and cardiogenic shock is on a percutaneous left-sided microaxial pump at P8. The flow goes 3.1, 2.2, 3.0 L/min with recurrent inlet alarms, the placement signal keeps its aortic shape and the motor current is irregular with abrupt drops. Mean pressure 75, pulse pressure 22, CVP 12, PA 49/37, wedge 24, lactate 2.9. Echo: a moderately dilated ventricle with severe global dysfunction, preserved right ventricle, inlet about 3.5 cm below the valve - but in systole the inferolateral wall comes up to meet the inlet. Moderate mitral regurgitation, no pericardial collection. The nurse asks how a pump can run out of blood with a wedge like that.",
+  "clinical_vignette": "Handoff: a 62-year-old man with an anterior STEMI and cardiogenic shock on a percutaneous left-sided microaxial pump at P{imp_p}. The flow is {imp_flow} litres and {imp_alarm}. Mean pressure {map}, pulse pressure {pp}, CVP {cvp}, PA {pa}, wedge {pcwp}, lactate {lactate}.",
   "learning_objectives": [
     "Separate global chamber filling from the local conditions at the inlet",
     "Explain how an inlet can be intermittently obstructed by moving myocardium while mean left-sided filling pressure is high",
@@ -85,7 +85,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Flow is going 3.1, 2.2, 3.0 with the alarm each time. The placement signal still looks aortic and the motor current is irregular with sudden drops. Mean 75, pulse pressure 22, CVP 12, PA 49 over 37, wedge 24."
+        "text": "Flow is {imp_flow} and {imp_alarm}. The placement signal still looks aortic and the motor current is irregular with sudden drops. Mean {map}, pulse pressure {pp}, CVP {cvp}, PA {pa}, wedge {pcwp}."
       }
     },
     {
@@ -95,7 +95,7 @@
       "changes": [],
       "callout": {
         "role": "resident",
-        "text": "He is suctioning but the wedge is in the mid 20s. Shouldn't the ventricle have plenty of preload?"
+        "text": "He is suctioning but the wedge is {pcwp}. Shouldn't the ventricle have plenty of preload?"
       }
     },
     {
@@ -116,7 +116,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At the higher setting the alarm is almost continuous and the flow dips below 1.5."
+        "text": "At P{imp_p} the flow is {imp_flow} and {imp_alarm}."
       }
     },
     {
@@ -127,7 +127,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The flow has steadied and the alarm has stopped. Wedge is still in the 20s."
+        "text": "The flow is {imp_flow} and {imp_alarm}. Wedge is {pcwp}."
       }
     }
   ],

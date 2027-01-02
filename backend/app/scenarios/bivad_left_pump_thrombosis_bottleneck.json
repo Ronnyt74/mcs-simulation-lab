@@ -4,7 +4,7 @@
   "title": "The right side looks perfect and the wedge keeps climbing: which pump is the bottleneck?",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A patient with severe biventricular failure is supported by a durable left ventricular assist device and a temporary centrifugal right-sided pump from the right atrium to the pulmonary artery. Six hours ago the right-sided pump ran 3.8 L/min and the durable pump read 4.8 L/min with a central venous pressure of 11, a mean pulmonary artery pressure of 24, a wedge of 13 and a mean pressure of 92. Now the right-sided pump still reads about 3.8 L/min, the central venous pressure is 15 and the right ventricle remains well decompressed - but the wedge is 21, the durable pump displays 5.4 L/min at the same speed with its power up from 4.1 to 7.6 W and spiking between readings, the left ventricle has dilated with worsening mitral regurgitation, and there is new laboratory evidence of haemolysis.",
+  "clinical_vignette": "Handoff: severe biventricular failure, on a durable left ventricular assist device and a temporary centrifugal right-sided pump from the right atrium to the pulmonary artery. Six hours ago the right-sided pump ran 3.8 litres and the durable pump read 4.8 litres at 4.1 watts, with a CVP of 11, a wedge of 13 and a mean pressure of 92. Now the durable pump's power reading is climbing and spiking at the same speed.",
   "learning_objectives": [
     "Read the pressure between two pumps in series: a controlled central venous pressure does not mean the circulation is supported",
     "Identify the left-sided pump as the bottleneck when right-sided delivery is maintained and the wedge climbs",
@@ -98,7 +98,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "perfusionist",
-        "text": "Right-sided pump is steady at about 3.8 litres, CVP 15. The durable pump is at the same speed as this morning and now displays 5.4 litres, but the power is 7.6 watts where it was 4.1 and it spikes between readings. The wedge is 21 where it was 13."
+        "text": "Right-sided pump is {rvad_flow} litres, CVP {cvp}. The durable pump is at the same speed as this morning and displays {hm3_flow} litres, but the power is {hm3_power} watts where it was 4.1 and it spikes between readings. The wedge is {pcwp} where it was 13."
       }
     },
     {
@@ -108,7 +108,7 @@
       "trigger_time_sec": 110.0,
       "callout": {
         "role": "nurse",
-        "text": "Labs: LDH 1,600, plasma-free haemoglobin 62, haemoglobin down to 9.0, and the urine is dark."
+        "text": "Labs: LDH {ldh}, plasma-free haemoglobin {pfhb}, haemoglobin {hgb}, and the urine is dark."
       }
     },
     {
@@ -118,7 +118,7 @@
       "trigger_time_sec": 165.0,
       "callout": {
         "role": "fellow",
-        "text": "The mixed venous saturation is 39 and the lactate is up. The right-sided pump has headroom - do we take it up to five?"
+        "text": "The mixed venous saturation is {svo2} and the lactate is {lactate}. The right-sided pump has headroom - do we take it up to five?"
       }
     },
     {
@@ -150,7 +150,7 @@
       "trigger_condition": "pcwp > 30 and t > 30",
       "callout": {
         "role": "nurse",
-        "text": "Frothy secretions in the tube and the saturations are down. The wedge is over 30."
+        "text": "Frothy secretions in the tube and the sats are {spo2}. The wedge is {pcwp}."
       }
     }
   ],

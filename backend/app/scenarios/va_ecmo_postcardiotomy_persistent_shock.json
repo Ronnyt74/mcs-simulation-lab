@@ -4,7 +4,7 @@
   "title": "Post-cardiotomy VA-ECMO: persistent shock despite good ECMO flow",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "Handoff: 64-year-old man, 85 kilos, BSA 2.0, day 3 after CABG with post-cardiotomy cardiogenic shock on peripheral femoro-femoral VA-ECMO. He had been improving: lactate clearing, good urine, low-dose norepinephrine. ECMO 4.5 litres at 3700 RPM. The chest tubes have drained a bit more than usual this shift.",
+  "clinical_vignette": "Handoff: 64-year-old man, 85 kilos, BSA 2.0, day 3 after CABG with post-cardiotomy cardiogenic shock on peripheral femoro-femoral VA-ECMO. He had been improving: lactate {lactate}, urine {urine} mL an hour, on {drips}. ECMO {ecmo_flow} litres at {ecmo_rpm} RPM. The chest tubes have drained a bit more than usual this shift.",
   "learning_objectives": [
     "Adequate ECMO flow is not the same as adequate systemic flow, adequate O2 delivery or adequate organ perfusion",
     "Calculate total systemic flow (ECMO + native), CaO2, DO2 and DO2I, and see why correcting a falling haemoglobin can raise DO2 more than extra ECMO flow",
@@ -131,7 +131,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Picking up six hours later: lactate is 5.8, urine 10 an hour for two hours. Norepi is up to 0.25 and vasopressin is on. The chest tubes put out about 900 since this afternoon and we've been giving crystalloid for pressure. New hemoglobin is 7.2."
+        "text": "Picking up six hours later: lactate is {lactate}, urine {urine} an hour. We're on {drips}, mean {map}. The chest tubes put out about 900 since this afternoon and we've been giving crystalloid for pressure. New hemoglobin is {hgb}."
       }
     },
     {
@@ -141,7 +141,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "The circuit is fine: post-oxygenator PO2 is over 400, delta-P is low, I'm at 4.8 litres."
+        "text": "The circuit is fine: post-oxygenator PO2 is {post_po2}, delta-P is {delta_p}, I'm at {ecmo_flow} litres."
       }
     },
     {
@@ -152,7 +152,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "I'm suctioning pink frothy secretions from the tube and the arterial line is almost flat."
+        "text": "I'm suctioning pink frothy secretions from the tube, the wedge is {pcwp} and the pulse pressure is {pp}."
       }
     }
   ],

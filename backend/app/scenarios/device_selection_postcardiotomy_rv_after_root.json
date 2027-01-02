@@ -4,7 +4,7 @@
   "title": "Device choice 3: right ventricular failure after a root replacement",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 35,
-  "clinical_vignette": "A 64-year-old man has had a redo aortic root replacement with a bioprosthetic valve and two grafts, and could not come off bypass at the first attempt. He is now deteriorating in the cardiac ICU: mean pressure 58, heart rate 112, CVP 22, PA 42/26, wedge 17, index 1.6, mixed venous 48%, lactate 5.8, urine 15 mL an hour, on norepinephrine 0.18 and dobutamine 5. Echo: a severely dilated, severely dysfunctional right ventricle with moderate to severe tricuspid regurgitation and a septum displaced to the left; the left ventricle has an ejection fraction of about 35% in a relatively small cavity, with a normally functioning bioprosthetic valve. No tamponade, no significant regurgitation, no shunt. The gas exchange is good. Work out the pulmonary artery pulsatility index, the CVP/wedge ratio and the pulmonary vascular resistance before choosing a device - and keep one question in mind: if right ventricular output is restored, can this left ventricle accommodate it?",
+  "clinical_vignette": "Handoff: a 64-year-old man after a redo aortic root replacement with a bioprosthetic valve and two grafts, who could not come off bypass at the first attempt. Mean {map}, heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}, on {drips}. The gas exchange is good and the drains are quiet.",
   "learning_objectives": [
     "Characterise right ventricular failure with the pulsatility index, the CVP/wedge ratio and the pulmonary vascular resistance, while remembering that none of them alone chooses the device",
     "Weigh a surgical right-sided bypass against extracorporeal support when the lungs work and the chest is already open",
@@ -73,7 +73,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Mean 58 on norepinephrine 0.18 and dobutamine 5, heart rate 112. CVP 22, PA 42 over 26, wedge 17, index 1.6, mixed venous 48, lactate 5.8, urine 15 mL this hour. Drains are quiet."
+        "text": "Mean {map} on norepinephrine 0.18 and dobutamine 5, heart rate {hr}. CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}, urine {urine} mL this hour. Drains are quiet."
       }
     },
     {
@@ -110,7 +110,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Right-sided flow is 3.5 litres. CVP has come down from 22 to 11, mean is 62 and the index is 1.9."
+        "text": "CVP is {cvp}, it was {cvp@nurse_reports}. Mean is {map}, it was {map@nurse_reports}, and the index is {ci}."
       }
     },
     {
@@ -132,7 +132,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The wedge has gone from 17 to 28, the oxygen requirement is up and the film shows new oedema."
+        "text": "The wedge is {pcwp}, it was {pcwp@nurse_reports}. The sats are {spo2}% and the film shows new oedema."
       }
     },
     {
@@ -149,7 +149,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The wedge is down to 18, the oedema is improving and the index is 2.3."
+        "text": "The wedge is {pcwp}, mean {map} and the index is {ci}."
       }
     }
   ],

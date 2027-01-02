@@ -3,7 +3,7 @@
   "title": "Beautifully timed, still dying: the escalation decision",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 35,
-  "clinical_vignette": "A 62-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction is on a balloon pump at 1:2 with excellent timing. Mean pressure 57 on norepinephrine 0.08 mcg/kg/min, rate about 94. Over the last two hours the lactate has gone from 2.9 to 3.5, urine output from 35 to 36 mL an hour, mixed venous saturation to 41%, and he is increasingly cold. The pulmonary artery catheter reads a central venous pressure of 8, a wedge of 21, a cardiac index of 1.4 and a systemic vascular resistance of about 1463. Echo: a severely dilated left ventricle with an ejection fraction of 10-15%, preserved right ventricular function, an aortic valve that opens every beat. The nurse wants to know why he is getting worse when the augmentation is excellent and the timing is perfect.",
+  "clinical_vignette": "Handoff: a 62-year-old man with an anterior ST-elevation infarct and severe left ventricular dysfunction, on a balloon pump at {iabp_ratio}. Mean pressure {map} on {drips}, rate {hr}. Two hours ago the lactate was 2.9; it is {lactate} now. Mixed venous {svo2}%, CVP {cvp}, wedge {pcwp}, index {ci}, and he is colder than he was.",
   "learning_objectives": [
     "Distinguish device function, ventricular response and adequacy of systemic perfusion",
     "Recognise the support ceiling of counterpulsation in profound pump failure",
@@ -69,7 +69,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean 57 on norepi 0.08, rate 94. CVP 8, wedge 21, index 1.4. Mixed venous 41. Lactate 3.5, it was 2.9 two hours ago. 36 mils of urine this hour. Timing's unchanged and the augmentation looks the same as it did at four o'clock."
+        "text": "Mean {map} on norepi 0.08, rate {hr}. CVP {cvp}, wedge {pcwp}, index {ci}. Mixed venous {svo2}%. Lactate {lactate}, it was 2.9 two hours ago. {urine} mL of urine this hour. Timing's unchanged and the augmentation looks the same as it did at four o'clock."
       }
     },
     {
@@ -96,7 +96,7 @@
       "trigger_condition": "norepinephrine >= 0.18",
       "callout": {
         "role": "nurse",
-        "text": "Mean's up to 68 from 58. Index has come down to 1.3 from 1.4, wedge is 30 and he's colder than he was. Mixed venous 44."
+        "text": "Mean's {map}, it was {map@handoff}. Index is {ci}, it was {ci@handoff}, wedge is {pcwp} and he's colder than he was. Mixed venous {svo2}%."
       }
     },
     {
@@ -133,7 +133,7 @@
       "trigger_condition": "dobutamine >= 3 or milrinone >= 0.2",
       "callout": {
         "role": "nurse",
-        "text": "Mean 70, index 2.0, wedge 22. Mixed venous is 59 from 42, lactate 4.9 and falling, and he's given 32 mils this hour. He is warmer and more awake. The assisted systolic has gone from 72 to 88 and the unassisted systolic from 81 to 101."
+        "text": "Mean {map}, index {ci}, it was {ci@handoff}, wedge {pcwp}. Mixed venous is {svo2}%, it was {svo2@handoff}, lactate {lactate}, and he's given {urine} mL this hour. He is warmer and more awake. The assisted systolic is {iabp_as} and the unassisted systolic {iabp_us}."
       }
     },
     {
@@ -149,7 +149,7 @@
       "trigger_time_sec": 330.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean's dropped from 70 to 54, index 1.4, wedge 31. The augmented peak is 87, it was 119. Assisted end-diastolic 56 against an unassisted 58, and the assisted systolic is 82 against an unassisted 79."
+        "text": "Mean's {map}, index {ci}, wedge {pcwp}. The augmented peak is {iabp_aug}, it was {iabp_aug@handoff}. Assisted end-diastolic {iabp_ad} against an unassisted {iabp_ud}, and the assisted systolic is {iabp_as} against an unassisted {iabp_us}."
       }
     },
     {
@@ -176,7 +176,7 @@
       "trigger_condition": "has_impella or has_ecmo",
       "callout": {
         "role": "nurse",
-        "text": "Mean 74, index 2.6, wedge 18. Lactate is coming down and the urine is picking up."
+        "text": "Mean {map}, index {ci}, wedge {pcwp}. Lactate is {lactate} and the urine is {urine} mL this hour."
       }
     }
   ],

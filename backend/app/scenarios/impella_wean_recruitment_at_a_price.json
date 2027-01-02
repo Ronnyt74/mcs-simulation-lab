@@ -4,7 +4,7 @@
   "title": "Weaning 1: the pulse pressure doubled - is that a pass?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 63-year-old man, 48 hours on a percutaneous left-sided microaxial pump after a large anterior STEMI with cardiogenic shock. Lactate has normalised, creatinine is improving, norepinephrine is off, dobutamine 2.5, sinus rhythm at 88, no pulmonary oedema, and the ejection fraction at P6 is about 30% with a preserved right ventricle. Stepwise reduction begins. At P4 the pulse pressure almost doubles, the mean pressure is unchanged, the valve opens every beat - and the wedge climbs while the mitral regurgitation worsens. The fellow wants to go straight to P2.",
+  "clinical_vignette": "Handoff: a 63-year-old man, 48 hours on a percutaneous left-sided microaxial pump after a large anterior STEMI with cardiogenic shock. Creatinine is improving and there is no pulmonary oedema. He is on {drips}. We are starting a stepwise reduction this morning from P{imp_p}. Mean {map}, heart rate {hr}, wedge {pcwp}, index {ci}, lactate {lactate}.",
   "learning_objectives": [
     "Separate native ejection from efficient native ejection",
     "Read a rising wedge and worsening mitral regurgitation during a step down as the price the ventricle is paying for that output",
@@ -84,7 +84,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At P6: pump flow 2.7, mean 74, pulse pressure 22, CVP 6, wedge 16, cardiac index 2.9, mixed venous 69, lactate 1.5."
+        "text": "At P{imp_p}: pump flow {imp_flow}, mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}, cardiac index {ci}, mixed venous {svo2}%, lactate {lactate}."
       }
     },
     {
@@ -106,7 +106,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At the lower setting: pump flow 2.0, mean 72, pulse pressure 30, CVP 7, wedge 22, cardiac index 2.8, mixed venous 66, lactate 1.5."
+        "text": "At P{imp_p}: pump flow {imp_flow}, mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}, cardiac index {ci}, mixed venous {svo2}%, lactate {lactate}."
       }
     },
     {
@@ -149,7 +149,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At the lowest setting the wedge is 27, the mixed venous is 58 and the repeat lactate is 2.4. He says he is short of breath."
+        "text": "At P{imp_p} the wedge is {pcwp}, the mixed venous is {svo2}% and the lactate is {lactate}. He says he is short of breath."
       }
     }
   ],

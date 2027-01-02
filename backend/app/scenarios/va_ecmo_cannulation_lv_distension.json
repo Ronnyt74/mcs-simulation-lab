@@ -3,7 +3,7 @@
   "title": "Refractory infarct shock: the cannulation, then the ventricle that cannot open",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 58-year-old man, two hours after stenting a proximal left anterior descending occlusion with slow flow down the vessel. Mean pressure in the low 60s on norepinephrine 0.35 mcg/kg/min, vasopressin 0.04 units/min and dobutamine 7.5 mcg/kg/min. Heart rate 124 in sinus with frequent ectopy, central venous pressure 16, pulmonary artery 41 over 35, wedge 29, cardiac index 1.6 L/min/m2, central venous saturation 48%, lactate 6.8 and up from 4.1, under 20 mL of urine in the last hour. Echo: ejection fraction 15% with an akinetic anterior wall and apex, moderate functional mitral regurgitation, mild aortic regurgitation, mildly dilated right ventricle. The film shows early interstitial oedema. He is deteriorating on two vasopressors and an inotrope.",
+  "clinical_vignette": "Handoff: a 58-year-old man, two hours after stenting a proximal left anterior descending occlusion with slow flow down the vessel. Mean pressure {map} on {drips}. Heart rate {hr} in sinus with frequent ectopy, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, central venous saturation {svo2}%. Lactate was 4.1 and is {lactate} now. {urine} mL of urine in the last hour. The film shows early interstitial oedema.",
   "learning_objectives": [
     "Stage the shock and choose an initial temporary support strategy from the haemodynamics, the lactate trend and the bedside echo",
     "Read the arterial pulsatility, the pulmonary artery catheter and the echo after cannulation to identify left ventricular distension and aortic valve closure",
@@ -62,7 +62,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean is in the low 60s on norepi 0.35, vasopressin 0.04 and dobutamine 7.5. Heart rate 124 with runs of ectopy, CVP 16, PA 41 over 35, wedge 29. Index 1.6, central venous sat 48. Lactate 6.8, it was 4.1 two hours ago. Under twenty mils of urine this hour."
+        "text": "Mean is {map} on {drips}. Heart rate {hr} with runs of ectopy, CVP {cvp}, PA {pa}, wedge {pcwp}. Index {ci}, central venous sat {svo2}%. Lactate {lactate}, it was 4.1 two hours ago. {urine} mL of urine this hour."
       }
     },
     {
@@ -94,7 +94,7 @@
       "trigger_condition": "has_iabp and not has_ecmo",
       "callout": {
         "role": "nurse",
-        "text": "Mean is still in the low 60s on the balloon, index 1.6, and the lactate has gone from 6.8 to 8.4. He is having longer runs of ectopy."
+        "text": "Mean is {map} on the balloon, index {ci}, and the lactate is {lactate}, it was {lactate@handoff}. He is having longer runs of ectopy."
       }
     },
     {
@@ -121,7 +121,7 @@
       "trigger_condition": "not has_ecmo and not has_impella and iabp_augmentation < 5",
       "callout": {
         "role": "nurse",
-        "text": "Lactate is 8.6 now, mean 54 on everything we have, and the bag is dry."
+        "text": "Lactate is {lactate} now, mean {map} on {drips}, and {urine} mL of urine this hour."
       }
     },
     {
@@ -143,7 +143,7 @@
       "trigger_condition": "has_ecmo and pcwp > 32 and pulse_pressure < 12",
       "callout": {
         "role": "nurse",
-        "text": "The arterial trace has gone flat, pulse pressure is about 4. Wedge is up to 34, his saturation has come off to 88 and the peak airway pressure is 36. There is pink froth in the tube."
+        "text": "The arterial trace has gone flat, pulse pressure is {pp}. Wedge is {pcwp}, it was {pcwp@handoff}, and his saturation is {spo2}%. There is pink froth in the tube."
       }
     },
     {
@@ -160,7 +160,7 @@
       "trigger_condition": "has_ecmo and ecmo_rpm > 4400 and pcwp > 50 and not has_impella and not has_lv_vent",
       "callout": {
         "role": "perfusionist",
-        "text": "Circuit flow is 6 and the pulse pressure is gone, the trace is almost flat. The wedge is 69 and the venous saturation on the circuit has come up to 82."
+        "text": "Circuit flow is {ecmo_flow} and the pulse pressure is {pp}. The wedge is {pcwp} and the venous saturation on the circuit is {pre_sat}%."
       }
     },
     {
@@ -182,7 +182,7 @@
       "trigger_condition": "has_ecmo and (has_impella or has_lv_vent) and pcwp < 36 and t > 240",
       "callout": {
         "role": "nurse",
-        "text": "The wedge is coming down, 41 to 34, and there is a pulse on the arterial trace again. The froth has settled and the peak airway pressure is 28. Lactate 5.6 from 6.8."
+        "text": "The wedge is {pcwp} and the pulse pressure on the arterial trace is {pp}. The froth has settled. Lactate {lactate}, it was {lactate@handoff}."
       }
     },
     {
@@ -199,7 +199,7 @@
       "trigger_condition": "has_ecmo and spo2 < 93 and spo2_lower > 97 and t > 300",
       "callout": {
         "role": "nurse",
-        "text": "The saturation probe on his right hand is reading 86, the one on his foot reads 99. Nothing else has changed."
+        "text": "The saturation probe on his right hand is reading {spo2}, the one on his foot reads {spo2_leg}. Nothing else has changed."
       }
     }
   ],

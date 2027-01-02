@@ -4,7 +4,7 @@
   "title": "Right-sided pump 2: it worked, and now the lungs are wet",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 59-year-old woman developed profound right ventricular failure after cardiac surgery: mean pressure 55, CVP 24, PA 31/18, wedge 10, index 1.5, mixed venous 48%, lactate 5.2, with a massively dilated right ventricle, a small left ventricle and an ejection fraction of 30-35%. A percutaneous right-sided microaxial pump was placed and brought up to effective support. Two hours later: flow 4.0 L/min, mean 72, CVP 13, index 2.6, mixed venous 67%, lactate falling. Then the wedge climbs from 10 to 25, the oxygenation deteriorates, there is new bilateral pulmonary oedema, the left ventricle dilates and moderate functional mitral regurgitation appears. The fellow says the oedema means the pump is not working and wants more flow.",
+  "clinical_vignette": "Handoff: a 59-year-old woman with profound right ventricular failure after cardiac surgery. Before the device her mean was 55, CVP 24, PA 31 over 18, wedge 10, index 1.5 and lactate 5.2. A percutaneous right-sided microaxial pump went in two hours ago. Now the flow is {rp_flow} litres, mean {map}, CVP {cvp}, wedge {pcwp}, index {ci}, mixed venous {svo2}%.",
   "learning_objectives": [
     "Recognise successful right-sided support that has delivered more preload than the left ventricle can handle",
     "Read falling CVP with a rising wedge during isolated right-sided support as the bottleneck moving from right to left",
@@ -77,7 +77,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Since the device went in the CVP has come down from 24 to 14 and the index is up to 2.5 with mixed venous 66. But the wedge has gone from 10 to 24, her oxygen requirement is climbing and the film shows new bilateral oedema."
+        "text": "Since the device went in the CVP is {cvp}, it was 24, and the index is {ci} with mixed venous {svo2}%. But the wedge is {pcwp}, it was 10, her oxygen requirement is climbing and the film shows new bilateral oedema."
       }
     },
     {
@@ -109,7 +109,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At the higher flow the wedge is 28, her saturations are worse and the oedema on the film has increased."
+        "text": "At the higher flow the wedge is {pcwp}, her sats are {spo2}% and the oedema on the film has increased."
       }
     },
     {
@@ -126,7 +126,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The wedge has come down to 19 and her saturations are better."
+        "text": "The wedge is {pcwp}, it was {pcwp@nurse_reports}, and her sats are {spo2}%."
       }
     },
     {

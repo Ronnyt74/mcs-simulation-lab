@@ -4,7 +4,7 @@
   "title": "The mirror image: central venous pressure 19, wedge 2, and the left-sided pump keeps sucking",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "The same two-pump configuration: a temporary centrifugal right-sided pump from the right atrium to the pulmonary artery and a temporary left-sided pump from the left atrium to the aorta. They were balanced earlier with a central venous pressure of 12 and a wedge of 14. Now the right-sided pump reads about 2.0 L/min at an unchanged speed while the left-sided pump reads about 3.5 and chatters with intermittent suction, the central venous pressure is 19, the wedge is 2, the left ventricle is very small with the septum shifted towards it and the right ventricle is dilated. The pulmonary artery pressure is 18 over 13 - not markedly elevated, so the pulmonary vascular bed is not the explanation.",
+  "clinical_vignette": "Handoff: biventricular failure on two temporary centrifugal pumps, a right-sided pump from the right atrium to the pulmonary artery and a left-sided pump from the left atrium to the aorta. Earlier today the two were balanced, with a CVP of 12 and a wedge of 14. Nobody has changed either speed since. The right-sided pump is now {rvad_flow} litres and the left-sided pump is {lvad_flow}.",
   "learning_objectives": [
     "Read the mirror-image pattern: blood accumulating on the venous side means the right-sided pathway is the limiting step",
     "Use the pulmonary artery pressure to exclude an increased pulmonary vascular load as the cause of the fall in right-sided flow",
@@ -95,7 +95,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "perfusionist",
-        "text": "Right-sided pump is down to about two litres at an unchanged speed, and it is alarming for low flow. The left-sided pump is at about three and a half and its line is chattering. CVP 19, PA 18 over 13, wedge 2, mean pressure 83."
+        "text": "Right-sided pump is {rvad_flow} litres at an unchanged speed. The left-sided pump is {lvad_flow} and {lvad_line}. CVP {cvp}, PA {pa}, wedge {pcwp}, mean pressure {map}."
       }
     },
     {
@@ -105,7 +105,7 @@
       "trigger_time_sec": 90.0,
       "callout": {
         "role": "nurse",
-        "text": "The left-sided pump keeps alarming with suction and the flow drops with each episode. Urine is 32 mils this hour and the lactate is 3.2."
+        "text": "The left-sided pump flow is {lvad_flow} and {lvad_line}. Urine is {urine} mL this hour and the lactate is {lactate}."
       }
     },
     {
@@ -115,7 +115,7 @@
       "trigger_time_sec": 140.0,
       "callout": {
         "role": "resident",
-        "text": "The left pump keeps sucking and the wedge is only 2. Do we run in a litre?"
+        "text": "The left pump flow is {lvad_flow} and the wedge is only {pcwp}. Do we run in a litre?"
       }
     },
     {
@@ -147,7 +147,7 @@
       "trigger_condition": "pcwp > 10 and cvp < 18 and t > 60",
       "callout": {
         "role": "perfusionist",
-        "text": "With right-sided delivery back the CVP is down, the wedge is up into the low teens and the left-sided pump has stopped chattering."
+        "text": "Right-sided pump is {rvad_flow} now. CVP is {cvp}, it was {cvp@handoff}, the wedge is {pcwp}, it was {pcwp@handoff}. The left-sided pump is {lvad_flow} and {lvad_line}."
       }
     }
   ],

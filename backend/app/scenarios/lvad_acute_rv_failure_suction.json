@@ -3,7 +3,7 @@
   "title": "Fourteen hours after the pump: right ventricular failure, septal shift and suction",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 64-year-old woman with non-ischaemic dilated cardiomyopathy, fourteen hours after implantation of a durable continuous-flow left ventricular assist device. Ventilated on PEEP 8 and FiO2 0.5, on milrinone 0.25 mcg/kg/min, epinephrine 0.04 mcg/kg/min and norepinephrine 0.08 mcg/kg/min. She was stable through the evening: speed 5,600 rpm, flow 4.8 L/min, power 4.3 W, pulsatility index 3.8, mean pressure 74, central venous pressure 12, pulmonary artery 38 over 18, index 2.4. Over the last half hour the controller has been alarming: flow down to 2.5 L/min, power 3.8 W, pulsatility index 1.7 with repeated pulsatility-index and suction alarms, heart rate 130 with frequent ectopy and short runs of ventricular tachycardia, mean pressure 57, central venous pressure 20, pulmonary artery 23 over 19 with a pulmonary artery pulsatility index of 0.2, wedge 6, index 1.45, lactate 5.0 and almost no urine. The bedside nurse is asking whether to hang a litre of crystalloid to fill the ventricle.",
+  "clinical_vignette": "Handoff: a 64-year-old woman with non-ischaemic dilated cardiomyopathy, fourteen hours after implantation of a durable continuous-flow left ventricular assist device. Ventilated on PEEP 8 and FiO2 0.5, on {drips}. She was stable through the evening at {hm3_rpm} rpm: flow 4.8 litres, power 4.3 watts, mean pressure 74, CVP 12. Over the last half hour the controller has been alarming. Flow is {hm3_flow}, mean {map}, CVP {cvp}, wedge {pcwp}, heart rate {hr} with frequent ectopy. I have a litre of crystalloid at the bedside.",
   "learning_objectives": [
     "Distinguish congested right ventricular failure from true hypovolaemia and from tamponade using the controller parameters, the central venous pressure and the pulmonary artery catheter",
     "Interpret the echo (septal position, chamber sizes, tricuspid regurgitation) to titrate pump speed and to optimise right ventricular afterload and contractility",
@@ -67,7 +67,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Flow is down to 2.5 from 4.8, power 3.8, pulsatility index 1.7, and I am getting pulsatility index and suction alarms every minute. Heart rate is up to 130 with runs of VT, mean 57, CVP 20, PA 23 over 19, wedge 6. Index 1.45, lactate 5.0 and she has made almost no urine this hour. She looks dry to me on the numbers, but I have not given anything yet."
+        "text": "Flow is {hm3_flow}, it was 4.8, power {hm3_power}, pulsatility index {hm3_pi}, and I am getting pulsatility index and suction alarms every minute. Heart rate is {hr} with runs of VT, mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}. Index {ci}, lactate {lactate} and she has made {urine} mL of urine this hour. I have not given anything yet."
       }
     },
     {
@@ -109,7 +109,7 @@
       "trigger_condition": "cvp > 24",
       "callout": {
         "role": "nurse",
-        "text": "CVP has gone from 20 to 31 after the fluid and the wedge is up to 11. The flow is 3.5, still below her alarm limit, she is in a longer run of VT, the tricuspid jet looks worse and she is still making about three mils an hour."
+        "text": "CVP is {cvp} after the fluid, it was {cvp@handoff}, and the wedge is {pcwp}. The flow is {hm3_flow}, she is in a longer run of VT, the V waves on the CVP trace are bigger and she has made {urine} mL this hour."
       }
     },
     {
@@ -136,7 +136,7 @@
       "trigger_condition": "hm3_speed > 5700",
       "callout": {
         "role": "perfusionist",
-        "text": "At the higher speed the flow is 2.6, no better than before, the low-flow alarm has not cleared, the pulsatility index has fallen again and the lactate is climbing."
+        "text": "At {hm3_rpm} the flow is {hm3_flow}, it was {hm3_flow@handoff}. The pulsatility index is {hm3_pi} and the lactate is {lactate}."
       }
     },
     {
@@ -158,7 +158,7 @@
       "trigger_condition": "hm3_flow > 3.2 and hm3_speed < 5500 and cvp < 22",
       "callout": {
         "role": "nurse",
-        "text": "Suction alarms have stopped and the ectopy has settled. Flow is steady at 3.9, CVP 19, wedge 7, mean pressure 74, the pulsatility index is back to 3.1 and she has started making urine."
+        "text": "The ectopy has settled. Flow is {hm3_flow}, CVP {cvp}, wedge {pcwp}, mean pressure {map}, the pulsatility index is {hm3_pi} and the urine is {urine} mL this hour."
       }
     },
     {
@@ -185,7 +185,7 @@
       "trigger_condition": "t > 480 and not has_rvad and hm3_flow < 3.2",
       "callout": {
         "role": "nurse",
-        "text": "Two hours on. CVP 20, the PA pulse is still tiny, flow 2.5, lactate 7.2 from 5.0, one mil of urine this hour, potassium 6.1 and her transaminases have tripled."
+        "text": "Two hours on. CVP {cvp}, PA {pa}, flow {hm3_flow}, lactate {lactate}, {urine} mL of urine this hour, and her transaminases have tripled."
       }
     },
     {
@@ -207,7 +207,7 @@
       "trigger_condition": "has_rvad and rv_support_flow > 2.0",
       "callout": {
         "role": "perfusionist",
-        "text": "Right-sided support is running. CVP is down to 14, the pump flow has come up to 5.5 and it is steady, urine is coming and the lactate is falling."
+        "text": "Right-sided support is running. CVP is {cvp}, it was {cvp@handoff}, the durable pump flow is {hm3_flow} and the lactate is {lactate}."
       }
     }
   ],

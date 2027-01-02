@@ -4,7 +4,7 @@
   "title": "Trap 3: the arterial line is almost flat and the valve never opens - is that a problem?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff: 58-year-old woman with fulminant myocarditis, day two on a percutaneous left-sided microaxial pump at P8, running about 3.4 litres. She is off pressors. Lactate has come down from 5.1 to 1.7, she is making 60 mL of urine an hour and the wedge is 13. The arterial line is almost flat: pulse pressure around 6. No console alarms overnight.",
+  "clinical_vignette": "Handoff: 58-year-old woman with fulminant myocarditis, day two on a percutaneous left-sided microaxial pump at P{imp_p}, flow {imp_flow} litres. She is off pressors. Lactate has come from 5.1 to {lactate}, she is making {urine} mL of urine an hour and the wedge is {pcwp}. The arterial line is almost flat: pulse pressure {pp}. No console alarms overnight.",
   "learning_objectives": [
     "Separate arterial pulsatility from systemic blood flow: total flow is native ejection plus pump flow, and a heavily unloaded ventricle contributes little of the first",
     "Judge support on perfusion (lactate, urine, mixed venous, filling pressures), not on the shape of the arterial trace",
@@ -84,7 +84,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Overnight: mean 73, heart rate 92, wedge 13, pump flow 3.4 at P8, no alarms. Urine 60 mL an hour and the last lactate was 1.7, down from 5.1."
+        "text": "Mean {map}, heart rate {hr}, wedge {pcwp}, pump flow {imp_flow} at P{imp_p}, and {imp_alarm}. Urine {urine} mL an hour and the last lactate was {lactate}, down from 5.1."
       }
     },
     {
@@ -94,7 +94,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "Her arterial line is nearly flat, pulse pressure is 6. That looks like poor cardiac output to me. Should we go up to P9?"
+        "text": "Her arterial line is nearly flat, pulse pressure is {pp}. That looks like poor cardiac output to me. Should we go up to P9?"
       }
     },
     {
@@ -115,7 +115,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At P9 the arterial trace is flat, pulse pressure 3. Mean is 76, mixed venous and urine are the same as they were."
+        "text": "At P{imp_p} the pulse pressure is {pp}. Mean is {map}, mixed venous {svo2}% and urine {urine} mL an hour."
       }
     },
     {
@@ -132,7 +132,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Since we came down the pulse pressure is 18 and the mean is holding at 70. Wedge 15, urine still good."
+        "text": "At P{imp_p} the pulse pressure is {pp}, it was {pp@nurse_reports}, and the mean is {map}. Wedge {pcwp}, urine {urine} mL an hour."
       }
     }
   ],

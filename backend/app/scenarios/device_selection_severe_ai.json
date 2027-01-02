@@ -4,7 +4,7 @@
   "title": "Masterclass 6: acute severe aortic regurgitation",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "57-year-old man with endocarditis and acute severe aortic regurgitation in cardiogenic shock. Decide which devices are contraindicated, what peripheral VA-ECMO does to a regurgitant LV, where LA drainage fits, and what support makes sense once the valve is replaced.",
+  "clinical_vignette": "Handoff: 57-year-old man with endocarditis and acute severe aortic regurgitation, in cardiogenic shock, waiting for surgery. Blood pressure {bp}, mean {map}, heart rate {hr}, wedge {pcwp}, lactate {lactate}, on {drips}.",
   "learning_objectives": [
     "Calculate PAPi, PVR and cardiac power output (CPO = MAP x CO / 451) and recognise acute severe AI physiology",
     "Explain why IABP and transvalvular pumps are contraindicated: diastolic augmentation drives the leak, and an axial pump's output recirculates (Q systemic = Q pump + Q native - Q AI)",
@@ -117,7 +117,7 @@
       "trigger_condition": "has_ecmo or t > 260",
       "callout": {
         "role": "perfusionist",
-        "text": "He's on peripheral VA-ECMO, about four and a half litres. Sweep 4, FdO2 100%."
+        "text": "He's on peripheral VA-ECMO, {ecmo_flow} litres. Sweep {ecmo_sweep}, FdO2 100%."
       }
     },
     {
@@ -128,7 +128,7 @@
       "trigger_condition": "has_ecmo and pcwp > 30",
       "callout": {
         "role": "nurse",
-        "text": "The MAP is better, but the wedge keeps climbing and the sats are drifting down."
+        "text": "The MAP is {map}, the wedge is {pcwp} and the sats are {spo2}%."
       }
     },
     {

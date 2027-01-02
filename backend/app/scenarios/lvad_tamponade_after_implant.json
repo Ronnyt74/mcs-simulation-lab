@@ -4,7 +4,7 @@
   "title": "Day three after implant: low flow with both filling pressures up",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "Three days after implantation of a durable left ventricular assist device the controller alarms for low flow. The speed is 5,400 rpm, the flow reads about 2.4 L/min and the power 3.4 W with a pulsatility index of 2.1. Mean pressure 72, central venous pressure 17, wedge 16, lactate 5.3 and the urine output has almost stopped. The echo is technically difficult: the left ventricle is small, right ventricular filling looks impaired, there is no dramatic chamber collapse, and a moderate posterior pericardial collection is seen. The drains have stopped draining.",
+  "clinical_vignette": "Handoff: three days after implantation of a durable left ventricular assist device. The controller has been alarming. Speed {hm3_rpm} rpm, flow {hm3_flow} litres, power {hm3_power} watts. Mean pressure {map}, CVP {cvp}, wedge {pcwp}, lactate {lactate}, urine {urine} mL this hour. The drains have stopped draining.",
   "learning_objectives": [
     "Recognise that pericardial constraint restricts filling of both ventricles and so starves the pump of preload",
     "Use the relationship between the two filling pressures: they rise together in tamponade and separate in isolated right ventricular failure",
@@ -81,7 +81,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "nurse",
-        "text": "Low-flow and suction alarms. Speed 5,400, the flow reads 2.4, power 3.4, pulsatility index 2.1. Mean pressure 72 on norepinephrine 0.08, CVP 17, wedge 16, heart rate 118, lactate 5.3. She has made 5 mils in the last hour, and the mediastinal drain has not put anything out for three hours."
+        "text": "The controller has been alarming. Speed {hm3_rpm}, the flow reads {hm3_flow}, power {hm3_power}, pulsatility index {hm3_pi}. Mean pressure {map} on norepinephrine 0.08, CVP {cvp}, wedge {pcwp}, heart rate {hr}, lactate {lactate}. She has made {urine} mL in the last hour, and the mediastinal drain has not put anything out for three hours."
       }
     },
     {
@@ -91,7 +91,7 @@
       "trigger_time_sec": 100.0,
       "callout": {
         "role": "fellow",
-        "text": "Flow is 2.4 on the controller. Should we take the speed up to get it back over 4?"
+        "text": "Flow is {hm3_flow} on the controller. Should we take the speed up to get it back over 4?"
       }
     },
     {
@@ -117,7 +117,7 @@
       "trigger_condition": "hm3_speed > 5600",
       "callout": {
         "role": "nurse",
-        "text": "The flow reading has not improved at the higher speed and she is having suction alarms now."
+        "text": "At {hm3_rpm} the flow reading is {hm3_flow}, it was {hm3_flow@alarm_report}."
       }
     },
     {
@@ -139,7 +139,7 @@
       "trigger_condition": "cvp < 12 and pcwp < 13 and hm3_flow > 3.8",
       "callout": {
         "role": "perfusionist",
-        "text": "Since the chest was opened the CVP is 10, the wedge is 11 and the controller flow is up over 4 and a half and steady."
+        "text": "Since the chest was opened the CVP is {cvp}, the wedge is {pcwp} and the controller flow is {hm3_flow}."
       }
     }
   ],

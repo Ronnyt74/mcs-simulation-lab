@@ -38,6 +38,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from pydantic import ValidationError
 
+from app.engine.narration import READINGS
 from app.engine.expressions import TELEMETRY_VARIABLES, TREND_VARIABLES
 from app.engine.scenario_loader import (
     PhysicsReport,
@@ -118,6 +119,7 @@ def scenario_text_fields(defn: ScenarioDefinition) -> list[str]:
 
 # ------------------------------------------------------------------ prompts
 def system_prompt() -> str:
+    reading_keys = ", ".join(sorted(READINGS))
     tele = "\n".join(f"  - {k}: {v}" for k, v in TELEMETRY_VARIABLES.items())
     trend = "\n".join(f"  - {k}: {v}" for k, v in TREND_VARIABLES.items())
     funcs = "\n".join(f"  - {spec.description}" for spec in RUBRIC_FUNCTIONS.values())
@@ -144,6 +146,13 @@ Physiology (engine units are converted for you)
   Harlequin). VV-ECMO 2800-3600 rpm. Microaxial pump P2-P9 (CP max ~3.5-4 L/min, 5.5 more). IABP ratio "1:1" with offsets 0 unless
   the case is about timing errors. Durable LVAD 4800-6200 rpm. Infusion units: norepinephrine/dobutamine/epinephrine mcg/kg/min,
   vasopressin units/min, heparin units/kg/hr.
+- NEVER type a current number into the vignette or a callout. Write a placeholder in braces and the simulator fills it in
+  with what the monitor and the console are showing when the line is spoken, so the team never hears a number that is not on
+  a screen. For example: "Mean pressure {{map}}, CVP {{cvp}}, wedge {{pcwp}}, the pump flow is {{imp_flow}} litres."
+  Available placeholders: {reading_keys}.
+  A number from the patient's history (what it was hours ago, before the device, at the last clinic visit) is typed normally.
+  To say what a reading was earlier in this case, write {{map@event_id}} (the value when that event was spoken) or
+  {{map@start}} (the value at the handoff).
 - Events: 2-5 events, usually 60-900 s apart, each with a callout from the AI nurse or perfusionist describing what they SEE
   (alarms, console numbers, the patient), never the diagnosis. Use operation "percent" for relative changes (rvef_percent -25
   = drops by a quarter), "add" for volume (blood_volume_ml -800 = bleeding), "set" otherwise. Only change parameters of

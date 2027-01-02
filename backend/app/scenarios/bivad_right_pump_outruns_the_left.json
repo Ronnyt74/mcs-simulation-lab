@@ -4,7 +4,7 @@
   "title": "Two pumps in series: the right one was turned up and the lungs filled",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A patient with profound biventricular failure is supported by two temporary centrifugal pumps: a right-sided pump from the right atrium to the pulmonary artery and a left-sided pump from the left atrium to the aorta. Both are balanced at about 3.8 L/min with a central venous pressure of 14, a wedge of 11, a mean pressure of 87 and clear lungs. If the right-sided pump speed is increased for the peripheral oedema, it reads about 4.6 L/min, the central venous pressure falls to 7, the wedge climbs towards 40, the left ventricle dilates and pulmonary oedema appears.",
+  "clinical_vignette": "Handoff: fulminant myocarditis with profound biventricular failure, on two temporary centrifugal pumps: a right-sided pump from the right atrium to the pulmonary artery and a left-sided pump from the left atrium to the aorta. Right now the right-sided pump is {rvad_flow} litres and the left-sided pump is {lvad_flow}, CVP {cvp}, wedge {pcwp}, mean {map}. Her legs and hands are very swollen.",
   "learning_objectives": [
     "Describe the two pumps as a series circuit coupled through the lungs: the right one sets delivery, the left one sets clearance",
     "Predict where blood accumulates when right-sided flow exceeds left-sided flow, and read the wedge as that compartment's pressure",
@@ -82,7 +82,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "perfusionist",
-        "text": "Both pumps are running. Right-sided pump about 3.8 litres, left-sided pump about 3.9. CVP 14, wedge 11, mean pressure 87. The chest film this morning was clear."
+        "text": "Both pumps are running. Right-sided pump {rvad_flow} litres, left-sided pump {lvad_flow}. CVP {cvp}, wedge {pcwp}, mean pressure {map}. The chest film this morning was clear."
       }
     },
     {
@@ -129,7 +129,7 @@
       "trigger_condition": "pcwp > 22 and t > 30",
       "callout": {
         "role": "nurse",
-        "text": "New frothy secretions and the saturations are falling. CVP is down to 7 and the wedge is up near 40."
+        "text": "New frothy secretions and the sats are {spo2}. CVP is {cvp}, it was {cvp@handoff}, and the wedge is {pcwp}, it was {pcwp@handoff}."
       }
     },
     {
@@ -151,7 +151,7 @@
       "trigger_condition": "pcwp < 18 and t > 60",
       "callout": {
         "role": "perfusionist",
-        "text": "With the two pumps balanced again the wedge is back under 18, the secretions are clearing and the saturations are better."
+        "text": "Right-sided pump {rvad_flow}, left-sided pump {lvad_flow}. The wedge is {pcwp}, the secretions are clearing and the sats are {spo2}."
       }
     }
   ],

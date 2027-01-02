@@ -4,7 +4,7 @@
   "title": "Device choice 2: the unloading worked, and then the right ventricle gave way",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 47-year-old woman with fulminant myocarditis is on peripheral VA-ECMO at 4.2 L/min with a percutaneous left-sided microaxial pump at P5. Mean 69, pulse pressure 12, CVP 15, PA 38/25, wedge 24, mixed venous 63%, lactate 2.7 and slowly falling, with a moderately dilated ventricle, an ejection fraction of 15%, a valve that opens every second or third beat and moderate mitral regurgitation. The pulmonary oedema worsens, so the left-sided pump is taken from P5 to P7: the flow rises, the wedge falls from 24 to 16, the chamber shrinks and the oedema improves. Thirty minutes later the CVP climbs to 21, the PA pressure falls to 29/18, the wedge falls to 10, the pump flow starts swinging with inlet alarms, the ventricle is now very small, the right ventricle is markedly dilated and the septum has shifted left.",
+  "clinical_vignette": "Handoff: a 47-year-old woman with fulminant myocarditis on peripheral VA-ECMO with a percutaneous left-sided microaxial pump. This morning, at P5, her mean was 69, CVP 15, PA 38 over 25 and wedge 24, and her pulmonary oedema was getting worse, so the pump was taken up to P7. Now the circuit is at {ecmo_flow} litres, mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}.",
   "learning_objectives": [
     "Recognise that successful left-sided unloading can itself expose a limited right ventricle",
     "Read a rising CVP with a falling PA pressure and a falling wedge as a right-sided transport failure, not hypovolaemia",
@@ -66,7 +66,7 @@
       "model": "CP",
       "p_level": 7,
       "malpositioned": false,
-      "inlet_proximity": 0.85,
+      "inlet_proximity": 0.8,
       "purge_pressure_mmhg": 600.0
     },
     "chest_tubes": [],
@@ -91,7 +91,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Since we went to P7 the wedge came down from 24 to 10 and the oedema improved, but the CVP has gone from 15 to 21, the PA pressure has fallen from 38 over 25 to 29 over 18, and the pump flow is swinging with alarms. Lactate 4.5 and rising."
+        "text": "Since we went to P7 the wedge is {pcwp}, it was 24, and the oedema improved, but the CVP is {cvp}, it was 15, the PA pressure is {pa}, it was 38 over 25, and the pump flow is {imp_flow}; {imp_alarm}. Lactate {lactate}."
       }
     },
     {
@@ -101,7 +101,7 @@
       "changes": [],
       "callout": {
         "role": "fellow",
-        "text": "The wedge is only 10 and the ventricle is tiny. Shall we run in two litres of crystalloid?"
+        "text": "The wedge is only {pcwp} and the ventricle is tiny. Shall we run in two litres of crystalloid?"
       }
     },
     {
@@ -128,7 +128,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "CVP is 25 after the fluid, the wedge has hardly moved and the pump is still alarming."
+        "text": "CVP is {cvp} after the fluid, the wedge is {pcwp} and {imp_alarm}."
       }
     },
     {
@@ -139,7 +139,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The pump flow is steady again and the alarm has stopped. Wedge is back to 15."
+        "text": "The pump flow is {imp_flow} and {imp_alarm}. Wedge is {pcwp}."
       }
     },
     {
@@ -161,7 +161,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "CVP is down to 16, the PA pressure is back up to 34 over 21 and the pump flow is steady."
+        "text": "CVP is {cvp}, the PA pressure is {pa} and the left-sided pump flow is {imp_flow}."
       }
     }
   ],

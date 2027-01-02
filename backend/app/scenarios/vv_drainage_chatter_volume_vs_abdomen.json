@@ -4,7 +4,7 @@
   "title": "VV-ECMO drainage chatter: same alarm, two different problems",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 22,
-  "clinical_vignette": "Handoff: 44-year-old man, 86 kilos, VV-ECMO day 5 for severe ARDS. Femoral 25 French drainage, jugular return. He was diuresed hard overnight and is about four litres net negative. Over the last hour the flow has fallen to about three litres at 3800 RPM, the drainage pressure reads around minus 165 and the venous line is shaking. The perfusionist is asking whether to turn the pump up.",
+  "clinical_vignette": "Handoff: 44-year-old man, 86 kilos, VV-ECMO day 5 for severe ARDS. Femoral 25 French drainage, jugular return. He was diuresed hard overnight and is about four litres net negative. The flow has fallen over the last hour, it is {ecmo_flow} litres at {ecmo_rpm} RPM, the drainage pressure reads {p_ven} and the venous line is shaking. The perfusionist is asking whether to turn the pump up.",
   "learning_objectives": [
     "Centrifugal pumps are preload-dependent and afterload-sensitive: once drainage is suction-limited, more RPM makes the drainage pressure more negative without adding much flow, and provokes chatter and haemolysis",
     "First reduce RPM enough to relieve excessive suction, then look for the cause while watching oxygenation and perfusion",
@@ -93,7 +93,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "I'm at 3800 and only getting about three litres. Drainage pressure is minus 165 and the venous line is chattering. He's four litres negative since last night."
+        "text": "I'm at {ecmo_rpm} and getting {ecmo_flow} litres. Drainage pressure is {p_ven} and the venous line is chattering. He's four litres negative since last night."
       }
     },
     {
@@ -104,7 +104,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Drainage is past minus 200 now, the lines are kicking hard and I've barely gained any flow. The urine in the bag is turning pink."
+        "text": "Drainage is {p_ven} now, it was {p_ven@chatter_hypovolaemic}, the lines are kicking hard and the flow is {ecmo_flow}. The urine in the bag is turning pink."
       }
     },
     {
@@ -135,7 +135,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Picking up two days later: he had a septic episode with a lot of fluid and is now about seven litres positive. He has an ileus, big NG output, and his belly is tight and distended. The circuit is chattering again with the same low drainage alarm. Last time fluid fixed it, so the resident wants to give a litre."
+        "text": "Picking up two days later: he had a septic episode with a lot of fluid and is now about seven litres positive. He has an ileus, big NG output, and his belly is tight and distended. The circuit is at {ecmo_flow} litres with a drainage pressure of {p_ven}, and the line is chattering again. Last time fluid fixed it, so the resident wants to give a litre."
       }
     },
     {
@@ -146,7 +146,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "His abdomen is rock hard now, the urine output has stopped and the ventilator pressures are up."
+        "text": "His abdomen is rock hard now, he has made {urine} mL of urine this hour and the ventilator pressures are up."
       }
     }
   ],

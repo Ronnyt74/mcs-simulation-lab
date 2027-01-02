@@ -4,7 +4,7 @@
   "title": "The controller says the flow has gone up, and the patient says it has not",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 64-year-old man with a durable left ventricular assist device has 48 hours of dark urine and worsening fatigue. At the same 5,400 rpm the controller now reads a flow of about 6.0 L/min where his baseline was 4.8, with the power up from 4.0 to over 7 W and the pulsatility index down from 3.5 to about 2.0. Mean pressure 76, central venous pressure 18, wedge 17. The laboratory reports a markedly raised LDH, a raised plasma-free haemoglobin, a very low haptoglobin and a falling haemoglobin. Echo shows a left ventricle larger than baseline with worsening mitral regurgitation, an aortic valve opening more often, unchanged right ventricular function and an appropriately positioned inflow cannula.",
+  "clinical_vignette": "Handoff: a 64-year-old man with a durable left ventricular assist device and 48 hours of dark urine and worsening fatigue. His baseline is 4.8 litres and 4.0 watts at 5,400 rpm. Today at {hm3_rpm} the controller flow is {hm3_flow} litres and the power {hm3_power} watts. Mean pressure {map}, CVP {cvp}, wedge {pcwp}.",
   "learning_objectives": [
     "Know that the displayed flow is computed from motor power and speed, not measured, so friction inside the pump is read as flow",
     "Test a device number against the patient: a rising wedge with a larger ventricle is not 6 L/min of effective unloading",
@@ -92,7 +92,7 @@
       "trigger_time_sec": 30.0,
       "callout": {
         "role": "nurse",
-        "text": "Speed is 5,400, unchanged. The controller is showing a flow of about 6.0 where his baseline was 4.8, the power is over 7 where it was 4.0, and the pulsatility index is 2.0. CVP 18, wedge 17. The urine in the bag is dark."
+        "text": "Speed is {hm3_rpm}, unchanged. The controller flow is {hm3_flow} where his baseline was 4.8, the power is {hm3_power} where it was 4.0, and the pulsatility index is {hm3_pi}. CVP {cvp}, wedge {pcwp}. The urine in the bag is dark."
       }
     },
     {
@@ -102,7 +102,7 @@
       "trigger_time_sec": 120.0,
       "callout": {
         "role": "nurse",
-        "text": "Labs: LDH 1,450, plasma-free haemoglobin 58, haptoglobin undetectable, haemoglobin 9.4 from 11.2 last week."
+        "text": "Labs: LDH {ldh}, plasma-free haemoglobin {pfhb}, haptoglobin undetectable, haemoglobin {hgb} from 11.2 last week."
       }
     },
     {
@@ -112,7 +112,7 @@
       "trigger_time_sec": 175.0,
       "callout": {
         "role": "fellow",
-        "text": "The controller says 6 litres, which is more than his baseline. Does that not mean the pump is doing more work for him than before?"
+        "text": "The controller flow is {hm3_flow} litres, and his baseline is 4.8. Does that not mean the pump is doing more work for him than before?"
       }
     },
     {
@@ -128,7 +128,7 @@
       "trigger_time_sec": 210.0,
       "callout": {
         "role": "nurse",
-        "text": "The power is climbing again and it is swinging between readings. The flow number has not come down."
+        "text": "The power is {hm3_power}, it was {hm3_power@controller_numbers}, and it is swinging between readings. The flow number is {hm3_flow}."
       }
     },
     {

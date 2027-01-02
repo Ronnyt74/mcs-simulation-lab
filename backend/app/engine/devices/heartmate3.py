@@ -29,6 +29,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from app.engine.devices.flow_window import FlowWindow
 from app.models.telemetry import Alarm, AlarmPriority, HeartMate3Status, HM3Ramp, HM3RampRow, Hemodynamics
 
 ML_S_PER_LPM = 1000.0 / 60.0
@@ -131,6 +132,7 @@ class HeartMate3:
         self._rng = random.Random(seed)
         self._suction_hold_until = -1.0
         self._suction_latched = False
+        self.recent_flow = FlowWindow()
         self.suction_events = 0
         # Instantaneous
         self.speed = speed_rpm
@@ -265,6 +267,7 @@ class HeartMate3:
                     self.pulsatility_index = pi_beat
                 self.pulsatility_index += a * (pi_beat - self.pulsatility_index)
             self._initialised = True
+            self.recent_flow.push(self._t, self.mean_estimated_flow)  # what the controller displays
         self._clock += beat_s
         self._update_pi_event(beat_s)
         # Erratic friction from thrombus / obstruction (deterministic, seeded).

@@ -4,7 +4,7 @@
   "title": "Device choice 4: the right-sided flow is falling and the speed is unchanged",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 35,
-  "clinical_vignette": "A 52-year-old has severe right ventricular failure after heart transplantation and a temporary surgical right-sided bypass (right atrium to pulmonary artery) was implanted. Early improvement, then six hours later the flow falls from 4.2 to 2.6 L/min at an unchanged 3,200 rpm. CVP 12 to 15, PA pressure 35/18 to 62/38, wedge 14 to 13, mean 72 to 61, lactate 2.1 to 4.0. PaO2 58, PaCO2 62, pH 7.19, PEEP 14. The cannula position is appropriate and there is no circuit obstruction or tamponade. The perfusionist suggests more revolutions. After the gases are corrected the flow recovers only to 3.0 L/min, the PA pressure is still 55/32, the mean is 58, the lactate is 5.2 and the PaO2 is 54 on an FiO2 of 1.0 - with a normal-sized left ventricle at an ejection fraction of 55% and a severely impaired native right ventricle.",
+  "clinical_vignette": "Handoff: a 52-year-old with severe right ventricular failure after heart transplantation, on a temporary surgical right-sided pump from the right atrium to the pulmonary artery. He improved at first. Six hours ago the flow was 4.2 litres with a CVP of 12, PA 35 over 18, a mean of 72 and a lactate of 2.1. Now, at an unchanged {rvad_rpm} rpm, the flow is {rvad_flow}, CVP {cvp}, PA {pa}, wedge {pcwp}, mean {map} and lactate {lactate}.",
   "learning_objectives": [
     "Explain why a centrifugal pump delivers less flow at a fixed speed when its pressure head rises",
     "Treat hypoxaemia, hypercapnia, acidaemia and high airway pressure as reversible pulmonary vascular load before changing the speed",
@@ -75,7 +75,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Still 3,200 rpm and the flow has gone from 4.2 to 2.6. Cannula position is fine on the film and there is no obstruction in the circuit. PA pressure is 62 over 38, CVP 15."
+        "text": "Still {rvad_rpm} rpm and the flow is {rvad_flow}, it was 4.2. Cannula position is fine on the film and there is no obstruction in the circuit. PA pressure is {pa}, CVP {cvp}."
       }
     },
     {
@@ -85,7 +85,7 @@
       "changes": [],
       "callout": {
         "role": "respiratory_therapist",
-        "text": "Gas: oxygen 58, CO2 62, pH 7.19 on 80% with PEEP 14. Compliance is poor."
+        "text": "Gas: oxygen {pao2}, CO2 {paco2}, pH {ph} on 80% with PEEP 14. Compliance is poor."
       }
     },
     {
@@ -95,7 +95,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Flow is 2.6 litres at 3,200 revolutions. The pump will run up to 4,500."
+        "text": "Flow is {rvad_flow} litres at {rvad_rpm} revolutions. The pump will run up to 4,500."
       }
     },
     {
@@ -117,7 +117,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Flow is 3.0 at the same revolutions and the PA pressure is 55 over 32. Mean 58, and the repeat lactate is 5.2."
+        "text": "Flow is {rvad_flow} at {rvad_rpm} revolutions and the PA pressure is {pa}. Mean {map}, and the repeat lactate is {lactate}."
       }
     },
     {
@@ -128,7 +128,7 @@
       "changes": [],
       "callout": {
         "role": "attending",
-        "text": "Echo: the left ventricle is normal in size with an ejection fraction near 55%; the native right ventricle is severely impaired. The oxygen is 54 on 100%."
+        "text": "Echo: the left ventricle is normal in size with an ejection fraction near 55%; the native right ventricle is severely impaired. The oxygen is {pao2}."
       }
     },
     {
@@ -150,7 +150,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "With the membrane in the circuit the saturation is 96 and the post-membrane gas is good. Mean 68 and the repeat lactate is 3.4."
+        "text": "With the membrane in the circuit the saturation is {spo2} and the post-membrane gas is good. Mean {map} and the repeat lactate is {lactate}."
       }
     }
   ],

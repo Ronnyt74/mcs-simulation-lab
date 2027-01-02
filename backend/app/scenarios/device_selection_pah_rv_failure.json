@@ -4,7 +4,7 @@
   "title": "Masterclass 8: decompensated pulmonary arterial hypertension",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "42-year-old woman with idiopathic pulmonary arterial hypertension in RV failure and shock. Work out why a right-sided pump is the wrong tool, what VA-ECMO does and does not change, why low pulsatility is not LV distension here, and what the LV does after lung transplant.",
+  "clinical_vignette": "Handoff: 42-year-old woman with idiopathic pulmonary arterial hypertension, listed for lung transplant, now in shock despite prostacyclin. Mean {map}, heart rate {hr}, CVP {cvp}, PA {pa}, wedge {pcwp}, lactate {lactate}, on {drips}.",
   "learning_objectives": [
     "Calculate PVR = (mPAP - PCWP) / CO = (63 - 9) / 2.4 = 22.5 WU, and see why PAPi 1.7 looks falsely reassuring (CVP/PCWP 2.9 is the truth)",
     "Explain why an RVAD fails: it must push into the same bed (mPAP = 9 + 22.5 x 4.5 = 110 mmHg for 4.5 L/min)",
@@ -81,7 +81,7 @@
       "trigger_time_sec": 100.0,
       "callout": {
         "role": "fellow",
-        "text": "It's pure RV failure. Isn't an RVAD the obvious choice? The PAPi isn't even that bad."
+        "text": "It's pure RV failure. Isn't an RVAD the obvious choice? PA is {pa} and the PAPi is {papi}."
       }
     },
     {
@@ -113,7 +113,7 @@
       "trigger_condition": "has_ecmo or t > 260",
       "callout": {
         "role": "perfusionist",
-        "text": "She's on peripheral VA-ECMO, about four litres. Sweep 4, FdO2 100%."
+        "text": "She's on peripheral VA-ECMO, {ecmo_flow} litres. Sweep {ecmo_sweep}, FdO2 100%."
       }
     },
     {
@@ -124,7 +124,7 @@
       "trigger_condition": "has_ecmo and t > 300",
       "callout": {
         "role": "fellow",
-        "text": "The PA pressures came right down on ECMO. Does that mean the pulmonary vascular resistance is better?"
+        "text": "The PA pressure is {pa} on ECMO, it was {pa@start}. Does that mean the pulmonary vascular resistance is better?"
       }
     },
     {
@@ -145,7 +145,7 @@
       "trigger_time_sec": 520.0,
       "callout": {
         "role": "fellow",
-        "text": "Overnight they turned the flow up to nearly five litres. The arterial line is almost flat. Should we put in an axial pump to vent the LV?"
+        "text": "Overnight they turned the flow up, it's {ecmo_flow} litres. The pulse pressure is {pp}. Should we put in an axial pump to vent the LV?"
       }
     },
     {
@@ -226,7 +226,7 @@
       "trigger_time_sec": 780.0,
       "callout": {
         "role": "attending",
-        "text": "Back from bilateral lung transplant, off ECMO in the OR. The new lungs look good and the PA pressures are near normal, but the wedge is reading in the low thirties, not far below the mean PA pressure, and the MAP is low."
+        "text": "Back from bilateral lung transplant, off ECMO in the OR. The new lungs look good. The wedge is reading {pcwp} with a mean PA pressure of {pa_mean}, and the MAP is {map}."
       }
     }
   ],

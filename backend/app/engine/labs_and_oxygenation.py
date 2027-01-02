@@ -193,6 +193,17 @@ class LabEngine:
         if ldh is not None:
             self.ldh = ldh
 
+    @staticmethod
+    def membrane_pco2(sim: MCSSimulation) -> tuple[float, float]:
+        """PCO2 going into and coming out of the ECMO membrane, mmHg."""
+        e = sim.ecmo
+        assert e is not None
+        pre = max(sim.gas.paco2, 5.0) + 6.0
+        flow = max(e.flow_lpm, 0.0)
+        # Post-membrane PCO2 follows what the membrane actually clears (equivalent ventilation), not the sweep setting.
+        post = pre * flow / (flow + e.co2_clearance_lpm()) if flow > 0.05 else pre
+        return pre, max(post, 12.0)
+
     def configure(self, weight_kg: float, sex: str, hemoglobin: float | None = None, platelets: float | None = None) -> None:
         self.weight_kg = weight_kg
         self.sex = sex
@@ -464,12 +475,10 @@ class LabEngine:
             post = g.post_oxy_po2 if g.post_oxy_po2 is not None else pre
             c_pre = oxygen_content(hb, saturation(pre), pre)
             c_post = oxygen_content(hb, saturation(post), post)
-            pvco2 = max(g.paco2, 5.0) + 6.0
+            pvco2, post_pco2 = self.membrane_pco2(sim)
             flow = max(e.flow_lpm, 0.0)
-            # Post-membrane PCO2 follows what the membrane actually clears (equivalent ventilation), not the sweep setting.
-            post_pco2 = pvco2 * flow / (flow + e.co2_clearance_lpm()) if flow > 0.05 else pvco2
             return {"pre_po2": round(pre), "pre_so2": round(saturation(pre), 3), "pre_pco2": round(pvco2),
-                    "post_po2": round(post), "post_so2": round(saturation(post), 3), "post_pco2": round(max(post_pco2, 12.0)),
+                    "post_po2": round(post), "post_so2": round(saturation(post), 3), "post_pco2": round(post_pco2),
                     "o2_transfer_ml_min": round(flow * (c_post - c_pre) * 10.0), "flow_lpm": round(flow, 2),
                     "sweep_lpm": e.sweep_lpm, "fdo2": e.fio2, "delta_p": round(e.transmembrane_pressure),
                     "pre_membrane_pressure": round(e.mean_pre), "post_membrane_pressure": round(e.mean_post),

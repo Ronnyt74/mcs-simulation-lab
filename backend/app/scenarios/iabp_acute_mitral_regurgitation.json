@@ -3,7 +3,7 @@
   "title": "Counterpulsation in acute mitral regurgitation",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 72-year-old patient is in cardiogenic shock after an inferior infarct, with acute severe ischaemic mitral regurgitation on echo. Before the balloon pump went in the mean pressure was 57, the cardiac index 1.7, the wedge 31 with giant V waves and the mixed venous saturation 48%. With the balloon running at 1:2 and timing that looks right, the mean pressure is 70, the index 2.5, the wedge 22 and the mixed venous saturation 65%. The console reads unassisted systole 97, assisted systole 93, unassisted end-diastole 56, assisted end-diastole 44 and a diastolic augmentation of 109. The nurse understands why the balloon helps the coronary circulation and asks why it helps the valve.",
+  "clinical_vignette": "Handoff: a 72-year-old patient in cardiogenic shock after an inferior infarct, with acute severe ischaemic mitral regurgitation on echo. Before the balloon pump went in the mean pressure was 57, the cardiac index 1.7, the wedge 31 with giant V waves and the mixed venous saturation 48%. The balloon is running at {iabp_ratio}. Mean is {map} now.",
   "learning_objectives": [
     "Explain how presystolic afterload reduction shifts stroke volume from the regurgitant path to the aortic path",
     "Predict the effect of effective counterpulsation on forward stroke volume, regurgitant volume, V waves and wedge pressure",
@@ -67,7 +67,7 @@
       "trigger_time_sec": 25.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean 70, index 2.5, wedge 22, mixed venous 65. The console reads unassisted systolic 97, assisted systolic 93, unassisted end-diastolic 56, assisted end-diastolic 44, augmented diastolic 109."
+        "text": "Mean {map}, index {ci}, wedge {pcwp}, mixed venous {svo2}%. The console reads unassisted systolic {iabp_us}, assisted systolic {iabp_as}, unassisted end-diastolic {iabp_ud}, assisted end-diastolic {iabp_ad}, augmented diastolic {iabp_aug}."
       }
     },
     {
@@ -88,7 +88,7 @@
       "trigger_time_sec": 240.0,
       "callout": {
         "role": "nurse",
-        "text": "Mean's fallen from 66 to 55. Wedge is 34 with much bigger V waves, index 1.6. Saturation is 87 from 96 and the chest film is wetter. The augmented peak is 116 and the assisted systolic is 101 against an unassisted 94."
+        "text": "Mean's {map}, it was {map@handoff}. Wedge is {pcwp} with much bigger V waves, index {ci}. Saturation is {spo2}% and the chest film is wetter. The augmented peak is {iabp_aug} and the assisted systolic is {iabp_as} against an unassisted {iabp_us}."
       }
     },
     {
@@ -110,7 +110,7 @@
       "trigger_condition": "has_iabp and iabp_augmentation > 5 and t > 260",
       "callout": {
         "role": "nurse",
-        "text": "Mean's back to 65, wedge 25, the V waves are smaller and the saturation is 94."
+        "text": "Mean's {map}, wedge {pcwp}, the V waves are smaller and the saturation is {spo2}%."
       }
     }
   ],

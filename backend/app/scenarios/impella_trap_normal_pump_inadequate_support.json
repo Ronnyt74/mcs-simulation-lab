@@ -4,7 +4,7 @@
   "title": "Hard case 2: every pump number is normal and the patient is still dying",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 25,
-  "clinical_vignette": "A 70-year-old man with ischaemic cardiomyopathy is on a percutaneous left-sided microaxial pump at P7 after PCI. Eighteen hours of stability, and now: flow 3.4 L/min, an aortic placement signal, a properly pulsatile motor current and no alarms - with a mean pressure of 71, a CVP of 20, PA 37/30, a wedge of 20, lactate up from 2.2 to 4.0 and urine down to 15 mL an hour. Echo: position appropriate, a markedly dilated ventricle with severe systolic dysfunction, a valve that opens only intermittently, moderate to severe functional mitral regurgitation, a mildly impaired right ventricle and no pericardial collection. The nurse asks whether this could just be vasodilatation.",
+  "clinical_vignette": "Handoff: a 70-year-old man with ischaemic cardiomyopathy on a percutaneous left-sided microaxial pump at P{imp_p} after PCI, stable for eighteen hours. Flow {imp_flow} litres, an aortic placement signal, a pulsatile motor current, and {imp_alarm}. Mean {map}, CVP {cvp}, PA {pa}, wedge {pcwp}. Lactate was 2.2 and is {lactate} now, and he is making {urine} mL of urine an hour.",
   "learning_objectives": [
     "Separate 'the pump is working' from 'the support is adequate'",
     "Read a rising wedge, a dilated ventricle, an intermittently opening valve, rising lactate and falling urine as inadequate unloading",
@@ -86,7 +86,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The pump reads 3.4 at P7, the placement signal is aortic, the motor current is pulsatile and there are no alarms. But the mean is 71 on norepinephrine, CVP 20, wedge 20, the last lactate is 4.0 from 2.2 and he's made 15 mL this hour."
+        "text": "The pump flow is {imp_flow} at P{imp_p}, the placement signal is aortic, the motor current is pulsatile and {imp_alarm}. But the mean is {map} on norepinephrine, CVP {cvp}, wedge {pcwp}, the last lactate is {lactate}, it was 2.2, and he's made {urine} mL this hour."
       }
     },
     {
@@ -123,7 +123,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Since the increase the wedge has come down and the repeat lactate is 3.0. Flow is 4.0 and steady, no alarms."
+        "text": "At P{imp_p} the wedge is {pcwp}, it was {pcwp@nurse_reports}, and the lactate is {lactate}. Flow is {imp_flow} and {imp_alarm}."
       }
     },
     {
@@ -140,7 +140,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At the lower setting the wedge is higher, the repeat lactate is 5.0 and there is no urine."
+        "text": "At P{imp_p} the wedge is {pcwp}, it was {pcwp@nurse_reports}, the lactate is {lactate} and the urine is {urine} mL this hour."
       }
     }
   ],

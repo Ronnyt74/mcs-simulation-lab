@@ -4,7 +4,7 @@
   "title": "Masterclass 3: fulminant myocarditis",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "34-year-old man with fulminant myocarditis in biventricular cardiogenic shock. Choose the support, unload the LV when it stops ejecting, then run a day-4 ECMO flow-reduction trial and read what it tells you about the RV.",
+  "clinical_vignette": "Handoff: 34-year-old man with fulminant myocarditis, a week of flu-like illness, in shock since this morning. Mean {map}, heart rate {hr}, CVP {cvp}, wedge {pcwp}, lactate {lactate}, on {drips}.",
   "learning_objectives": [
     "Recognise biventricular shock (PAPi about 0.5, CVP/PCWP about 0.8, SvO2 39%) and choose VA-ECMO",
     "On VA-ECMO, recognise a non-ejecting LV (pulse pressure about 3, aortic valve closed, smoke) and unload it",
@@ -74,7 +74,7 @@
       "trigger_time_sec": 20.0,
       "callout": {
         "role": "attending",
-        "text": "Echo: LV ejection fraction about 10%, thick oedematous walls. The RV is dilated and barely moving. Gas: pH 7.12, lactate 9."
+        "text": "Echo: LV ejection fraction about 10%, thick oedematous walls. The RV is dilated and barely moving. Gas: pH {ph}, lactate {lactate}."
       }
     },
     {
@@ -111,7 +111,7 @@
       "trigger_condition": "has_ecmo or t > 240",
       "callout": {
         "role": "perfusionist",
-        "text": "He's on peripheral VA-ECMO now, close to five litres. Sweep 4, FdO2 100%."
+        "text": "He's on peripheral VA-ECMO now, {ecmo_flow} litres. Sweep {ecmo_sweep}, FdO2 100%."
       }
     },
     {
@@ -122,7 +122,7 @@
       "trigger_condition": "has_ecmo and not has_impella and not has_lv_vent and pulse_pressure < 8 and av_opening < 0.3",
       "callout": {
         "role": "attending",
-        "text": "TEE: the aortic valve isn't opening at all and there's smoke in the LV. The arterial line is almost flat. The wedge is climbing."
+        "text": "TEE: the aortic valve isn't opening at all and there's smoke in the LV. Pulse pressure on the arterial line is {pp}. The wedge is {pcwp}."
       }
     },
     {
@@ -183,7 +183,7 @@
       "trigger_time_sec": 560.0,
       "callout": {
         "role": "attending",
-        "text": "Day 4. Lactate has normalised and the LV ejection fraction is about 20%. On this much support the RV looks near normal. Surgery wants to know if we can come out."
+        "text": "Day 4. Lactate is {lactate} and the LV ejection fraction is about 20%. On this much support the RV looks near normal. Surgery wants to know if we can come out."
       }
     },
     {
@@ -200,7 +200,7 @@
       "trigger_condition": "has_ecmo and ecmo_flow >= 2.0",
       "callout": {
         "role": "perfusionist",
-        "text": "Starting the wean trial per protocol: I've come down to about one and a half litres. Watching the numbers."
+        "text": "Wean trial per protocol: I've come down to {ecmo_flow} litres. CVP {cvp}, MAP {map}."
       }
     },
     {
@@ -232,7 +232,7 @@
       "trigger_condition": "has_ecmo and ecmo_flow < 2.0",
       "callout": {
         "role": "attending",
-        "text": "At the low flow the CVP has jumped, the wedge hasn't followed it, the MAP has sagged and the mixed venous is falling. Echo: the RV is big and the LV looks small."
+        "text": "At {ecmo_flow} litres the CVP is {cvp}, the wedge is {pcwp}, the MAP is {map} and the mixed venous is {svo2}%. Echo: the RV is big and the LV looks small."
       }
     },
     {

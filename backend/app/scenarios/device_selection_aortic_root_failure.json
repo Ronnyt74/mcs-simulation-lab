@@ -4,7 +4,7 @@
   "title": "Masterclass 5: failure to separate after aortic root surgery",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "61-year-old man who cannot separate from bypass after aortic root reconstruction with coronary button reimplantation. Choose post-cardiotomy support, vent the LV on peripheral ECMO without over-venting it, then work out why the RV failed 12 hours later.",
+  "clinical_vignette": "Handoff from the operating room: 61-year-old man after an aortic root reconstruction with reimplanted coronary buttons. They have not been able to get him off bypass. Mean {map}, CVP {cvp}, wedge {pcwp} on {drips}.",
   "learning_objectives": [
     "Exclude correctable causes first (coronary button kinking, air, valve dysfunction) before calling it myocardial failure",
     "Prefer a surgical temporary LVAD (LA/LV drainage, antegrade return) over a transvalvular pump across a fresh root and bioprosthesis",
@@ -121,7 +121,7 @@
       "trigger_time_sec": 260.0,
       "callout": {
         "role": "perfusionist",
-        "text": "Time jump: the surgeons chose peripheral femoral VA-ECMO, chest closed. About four and a half litres. Sweep 4, FdO2 100%."
+        "text": "Time jump: the surgeons chose peripheral femoral VA-ECMO, chest closed. Flow {ecmo_flow} litres. Sweep {ecmo_sweep}, FdO2 100%."
       }
     },
     {
@@ -132,7 +132,7 @@
       "trigger_condition": "has_ecmo and not has_lv_vent and not has_impella and pcwp > 28",
       "callout": {
         "role": "attending",
-        "text": "The wedge keeps climbing and the arterial line is almost flat. TEE says the LV is getting bigger and the valve barely opens."
+        "text": "The wedge is {pcwp} and the pulse pressure on the arterial line is {pp}. TEE says the LV is getting bigger and the valve barely opens."
       }
     },
     {
@@ -173,7 +173,7 @@
       "trigger_time_sec": 520.0,
       "callout": {
         "role": "attending",
-        "text": "Overnight the vent was opened right up and he was diuresed hard. The wedge is down in single digits. TEE: the LV is small, the aortic valve hasn't opened for hours and there's smoke in the root."
+        "text": "Overnight the vent was opened right up and he was diuresed hard. The wedge is {pcwp}. TEE: the LV is small, the aortic valve hasn't opened for hours and there's smoke in the root."
       }
     },
     {
@@ -219,7 +219,7 @@
       "trigger_time_sec": 720.0,
       "callout": {
         "role": "attending",
-        "text": "Twelve hours on: the CVP has climbed into the high teens while the wedge has come down. TEE: the RV is big and barely moving, and there's a small clot collection behind the heart."
+        "text": "Twelve hours on: the CVP is {cvp} and the wedge is {pcwp}. TEE: the RV is big and barely moving, and there's a small clot collection behind the heart."
       }
     },
     {

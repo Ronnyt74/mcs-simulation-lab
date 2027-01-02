@@ -4,7 +4,7 @@
   "title": "Device choice 1: both ventricles are failing and the lungs are fine",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 56-year-old man presents with a large anterior STEMI and profound cardiogenic shock despite PCI. Mean pressure 56, CVP 24, PA 42/30, wedge 19, index 0.7, mixed venous 41%, lactate 8.4, almost no urine. Echo: ejection fraction 10-15% with a markedly dilated left ventricle, a moderately to severely dysfunctional right ventricle, moderate mitral and tricuspid regurgitation, and an aortic valve that opens every beat but weakly. Respiratory: P/F ratio 240, no severe lung injury, pH 7.28 with a mostly metabolic acidosis and a normal PaCO2. The shock team are weighing a left-sided pump, a right-sided pump, both, VA-ECMO or an oxygenated RVAD.",
+  "clinical_vignette": "Handoff: a 56-year-old man with a large anterior STEMI and profound cardiogenic shock despite PCI. Mean pressure {map} on {drips}, CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}, urine {urine} mL this hour. His oxygenation is holding. The shock team is on its way.",
   "learning_objectives": [
     "Identify the bottleneck before choosing the device: here neither ventricle is supporting the circulation",
     "Calculate the transpulmonary gradient before calling a high PA pressure a high-resistance pulmonary bed",
@@ -79,7 +79,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Mean 56 on norepinephrine 0.3 and dobutamine 5. CVP 24, PA 42 over 30, wedge 19, index 0.7, mixed venous 41, lactate 8.4. Almost no urine this hour."
+        "text": "Mean {map} on {drips}. CVP {cvp}, PA {pa}, wedge {pcwp}, index {ci}, mixed venous {svo2}%, lactate {lactate}. {urine} mL of urine this hour."
       }
     },
     {
@@ -116,7 +116,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Circuit is at 4.4 litres with good post-membrane gas. Mean 72, mixed venous 68, and the repeat lactate is 5.0."
+        "text": "Circuit is at {ecmo_flow} litres with good post-membrane gas. Mean {map}, mixed venous {svo2}%, and the lactate is {lactate}."
       }
     },
     {
@@ -133,7 +133,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The pulse pressure is down to 6, the wedge is 26 and the film shows more pulmonary oedema."
+        "text": "The pulse pressure is {pp}, the wedge is {pcwp} and the film shows more pulmonary oedema."
       }
     },
     {
@@ -150,7 +150,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "The wedge has come down to 18 and the oedema on the film is improving."
+        "text": "The wedge is {pcwp} and the oedema on the film is improving."
       }
     }
   ],

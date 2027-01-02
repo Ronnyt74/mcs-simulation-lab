@@ -4,7 +4,7 @@
   "title": "Preset 13: Oxygenator thrombosis with a perfect post-oxygenator PO2",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 8,
-  "clinical_vignette": "Handoff: 46-year-old woman, VV-ECMO day 9 for bacterial pneumonia and ARDS. Flow about four point eight litres, sweep 4, FDO2 100%. Heparin was cut back yesterday because the cannula site was oozing. The perfusionist says the delta-P has gone from about 30 to well over 100 since yesterday and there are new dark deposits on the oxygenator, but the post-oxygenator PO2 is still over 300, so the night team left it alone.",
+  "clinical_vignette": "Handoff: 46-year-old woman, VV-ECMO day 9 for bacterial pneumonia and ARDS. Flow {ecmo_flow} litres, sweep {ecmo_sweep}, FDO2 100%. Heparin was cut back yesterday because the cannula site was oozing. The perfusionist had a delta-P of about 30 yesterday and it is {delta_p} now, with new dark deposits on the oxygenator. The post-oxygenator PO2 is {post_po2}, so the night team left it alone.",
   "learning_objectives": [
     "Separate the oxygenator's two jobs: hydraulic performance (delta-P / flow) and gas exchange (post-oxygenator gases); they fail independently",
     "Trend oxygenator resistance as delta-P / flow: about 6 -> 23 mmHg per L/min is a near fourfold rise at the same flow",
@@ -86,7 +86,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Pre-oxygenator pressure is up and the post side hasn't moved, so my delta-P is about 110. It was 30 yesterday at the same flow. There are dark deposits on the inlet side now. Post-oxygenator PO2 is still over 300."
+        "text": "Pre-oxygenator pressure is {p_pre} and the post side is {p_post}, so my delta-P is {delta_p}. It was 30 yesterday at the same flow. There are dark deposits on the inlet side now. Post-oxygenator PO2 is {post_po2}."
       }
     },
     {
@@ -102,7 +102,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Delta-P is creeping up again and I'm losing flow at the same RPM. The urine bag looks darker than this morning."
+        "text": "Delta-P is {delta_p}, it was {delta_p@thrombosed_oxygenator}, and the flow is {ecmo_flow} at {ecmo_rpm} RPM. The urine bag looks darker than this morning."
       }
     },
     {
@@ -118,7 +118,7 @@
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "Delta-P one-fifty. Flow keeps sliding at the same RPM."
+        "text": "Delta-P is {delta_p}. Flow is {ecmo_flow} at {ecmo_rpm} RPM."
       }
     }
   ],

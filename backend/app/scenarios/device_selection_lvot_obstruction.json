@@ -4,7 +4,7 @@
   "title": "Masterclass 7: shock with dynamic LVOT obstruction",
   "difficulty": "multidisciplinary_crisis",
   "estimated_duration_min": 25,
-  "clinical_vignette": "65-year-old woman with stress cardiomyopathy whose shock is driven by dynamic LV outflow tract obstruction, not pump failure. Treat the obstruction, see what a balloon pump does to it, then balance VA-ECMO drainage against a small, hypercontractile LV.",
+  "clinical_vignette": "Handoff: 65-year-old woman with sudden chest pain and shock after a bereavement, clean coronaries at catheterisation. Mean {map}, heart rate {hr}, CVP {cvp}, wedge {pcwp}, lactate {lactate}. She is on {drips}.",
   "learning_objectives": [
     "Recognise dynamic LVOT obstruction (SAM, gradient = 4v^2, e.g. 4 x 4.5^2 = 81 mmHg, LV pressure far above aortic pressure)",
     "Treat the obstruction: stop inotropes, keep vascular tone (vasopressin/phenylephrine-type pressor), careful volume, slow the heart rate (beta-blockade)",
@@ -85,7 +85,7 @@
       "trigger_time_sec": 90.0,
       "callout": {
         "role": "fellow",
-        "text": "She's still low. Should I go up on the dobutamine?"
+        "text": "She's still low, mean {map}. Should I go up on the dobutamine?"
       }
     },
     {
@@ -101,7 +101,7 @@
       "trigger_time_sec": 280.0,
       "callout": {
         "role": "nurse",
-        "text": "Overnight update: the night team put in a balloon pump for the low pressure. It's running 1:1."
+        "text": "Overnight update: the night team put in a balloon pump for the low pressure. It's running {iabp_ratio}."
       }
     },
     {
@@ -128,7 +128,7 @@
       "trigger_condition": "has_iabp",
       "callout": {
         "role": "attending",
-        "text": "Since the balloon went in the MAP has dropped and she's more mottled. The wedge has crept up. TEE: the LV slams shut in systole, the SAM is worse and the MR jet is bigger."
+        "text": "Since the balloon went in the MAP is {map}, it was {map@start}, and she's more mottled. The wedge is {pcwp}. TEE: the LV slams shut in systole, the SAM is worse and the MR jet is bigger."
       }
     },
     {
@@ -207,7 +207,7 @@
       "trigger_time_sec": 520.0,
       "callout": {
         "role": "perfusionist",
-        "text": "Time jump: she's on peripheral VA-ECMO at about three and a half litres. Sweep 3, FdO2 100%. Dobutamine is off."
+        "text": "Time jump: she's on peripheral VA-ECMO at {ecmo_flow} litres. Sweep {ecmo_sweep}, FdO2 100%. Dobutamine is off."
       }
     },
     {
@@ -243,7 +243,7 @@
       "trigger_time_sec": 700.0,
       "callout": {
         "role": "attending",
-        "text": "The night team turned the ECMO up to about five litres for a soft pressure. The CVP has dropped right down and TEE shows a tiny LV with SAM back."
+        "text": "The night team turned the ECMO up for a soft pressure, it's at {ecmo_flow} litres. The CVP is {cvp} and TEE shows a tiny LV with SAM back."
       }
     },
     {

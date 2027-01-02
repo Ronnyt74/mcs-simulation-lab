@@ -4,7 +4,7 @@
   "title": "VV-ECMO: the speed went up, the flow did not",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 16,
-  "clinical_vignette": "Handoff: 47-year-old man, 72 kilos, VV-ECMO day 4 for influenza ARDS. Right femoral drainage, right internal jugular return. Yesterday he ran four and a half litres at 3200 RPM with a drainage pressure of minus 45 and a saturation of 91%. Overnight the saturation fell to the mid-eighties and the night team took the pump up to 4300 RPM. The flow has hardly moved, the drainage pressure now reads about minus 160, the sweep and FDO2 are unchanged, this morning's plasma-free haemoglobin is 78 and the urine in the bag has gone dark. He was about three and a half litres net negative on the overnight diuretic. The nurse is asking whether to go up again.",
+  "clinical_vignette": "Handoff: 47-year-old man, 72 kilos, VV-ECMO day 4 for influenza ARDS. Right femoral drainage, right internal jugular return. Yesterday he ran four and a half litres at 3200 RPM with a drainage pressure of minus 45 and a saturation of 91%. Overnight the saturation fell to the mid-eighties and the night team took the pump up. It is at {ecmo_rpm} RPM now with {ecmo_flow} litres, the drainage pressure reads {p_ven}, the sweep and FDO2 are unchanged, the plasma-free haemoglobin is {pfhb} and the urine in the bag has gone dark. He was about three and a half litres net negative on the overnight diuretic.",
   "learning_objectives": [
     "Read pump speed, flow and circuit pressures together: a large rise in RPM that buys almost no flow, with a drainage pressure falling from -45 to -135, says the limit is drainage, not pump power",
     "Name what a negative drainage pressure measures - the suction the pump is applying upstream of itself - and what happens to red cells at that pressure",
@@ -100,7 +100,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "Night team took him from 3200 to 4300 because his saturation dropped. The flow is about five litres, barely different from yesterday's four and a half. The drainage pressure is reading around minus 160 and the line kicks every few seconds. His free haemoglobin came back at 78 this morning and the urine has gone dark. That is everything I have."
+        "text": "Night team took him from 3200 up because his saturation dropped. He's at {ecmo_rpm} and the flow is {ecmo_flow} litres, it was four and a half yesterday. The drainage pressure is {p_ven} and the line kicks every few seconds. His free haemoglobin came back at {pfhb} this morning and the urine has gone dark. That is everything I have."
       }
     },
     {
@@ -111,7 +111,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "Drainage pressure is past minus 150 and the venous line is shaking against the bed rail. I am not gaining any flow for it."
+        "text": "Drainage pressure is {p_ven} and the venous line is shaking against the bed rail. Flow is {ecmo_flow} at {ecmo_rpm}."
       }
     },
     {
@@ -122,7 +122,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "The urine is darker than it was and his output has dropped. Repeat free haemoglobin is higher than this morning's."
+        "text": "The urine is darker than it was and he has made {urine} mL this hour. Repeat free haemoglobin is {pfhb}, it was {pfhb@handoff} this morning."
       }
     }
   ],

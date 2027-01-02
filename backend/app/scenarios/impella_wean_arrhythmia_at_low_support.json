@@ -4,7 +4,7 @@
   "title": "Weaning 2: perfect numbers, and then the ectopy starts",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 30,
-  "clinical_vignette": "A 58-year-old woman, five days on a percutaneous left-sided microaxial pump for fulminant myocarditis, with evidence of recovery. No vasopressors, low-dose milrinone. A controlled reduction looks close to perfect: the mean pressure holds, the pulse pressure rises step by step, the wedge barely moves, the cardiac index and mixed venous improve, the ejection fraction is about 40% and the valve opens every beat. Twenty-five minutes at the lowest step, the heart rate climbs from 88 to 126 with frequent ectopy and short runs of non-sustained ventricular tachycardia, while the mean pressure, wedge and index stay where they were. The fellow calls it a pass.",
+  "clinical_vignette": "Handoff: a 58-year-old woman, five days on a percutaneous left-sided microaxial pump for fulminant myocarditis, with evidence of recovery. She is on {drips}. We are starting a stepwise reduction this morning from P{imp_p}. Mean {map}, heart rate {hr}, wedge {pcwp}, index {ci}.",
   "learning_objectives": [
     "Recognise new ventricular ectopy during a weaning trial as information the haemodynamic numbers do not carry",
     "Explain why removing support raises wall stress and myocardial oxygen demand (Laplace: pressure times radius over wall thickness)",
@@ -83,7 +83,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At P6: pump flow 2.6, mean 76, pulse pressure 20, CVP 6, wedge 14, cardiac index 2.9, mixed venous 70, lactate 1.3."
+        "text": "At P{imp_p}: pump flow {imp_flow}, mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}, cardiac index {ci}, mixed venous {svo2}%, lactate {lactate}."
       }
     },
     {
@@ -94,7 +94,7 @@
       "changes": [],
       "callout": {
         "role": "nurse",
-        "text": "At the middle setting: pump flow 2.0, mean 74, pulse pressure 28, CVP 6, wedge 15, index 2.9, mixed venous 70."
+        "text": "At P{imp_p}: pump flow {imp_flow}, mean {map}, pulse pressure {pp}, CVP {cvp}, wedge {pcwp}, index {ci}, mixed venous {svo2}%."
       }
     },
     {
@@ -111,7 +111,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "At the lowest setting the rate has gone from 88 to 126 with frequent ectopics and a few short runs of wide-complex beats. Mean is 70, wedge 15, index 2.8."
+        "text": "At P{imp_p} the rate is {hr}, it was {hr@trial_begins}, with frequent ectopics and a few short runs of wide-complex beats. Mean is {map}, wedge {pcwp}, index {ci}."
       }
     },
     {
@@ -128,7 +128,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Another run, longer this time. She is still talking to me and the mean is holding in the high 60s."
+        "text": "Another run, longer this time. She is still talking to me and the mean is {map}."
       }
     },
     {
@@ -161,7 +161,7 @@
       ],
       "callout": {
         "role": "nurse",
-        "text": "Back at the higher setting she is in sinus at 92 with occasional ectopics only."
+        "text": "Back at P{imp_p} the rate is {hr} with occasional ectopics only."
       }
     }
   ],

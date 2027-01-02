@@ -212,6 +212,8 @@ class ImpellaStatus(_Frozen):
     flow_lpm: float
     flow_min_lpm: float = Field(description="Lowest instantaneous flow in the last beat, L/min.")
     flow_max_lpm: float = Field(description="Highest instantaneous flow in the last beat, L/min.")
+    flow_recent_low_lpm: float = Field(default=0.0, description="Lowest displayed flow over the last 12 s, L/min.")
+    flow_recent_high_lpm: float = Field(default=0.0, description="Highest displayed flow over the last 12 s, L/min.")
     position: str
     motor_current_ma: float
     motor_current_min_ma: float
