@@ -32,7 +32,7 @@ def test_sao2_rises_with_ecmo_to_native_flow_ratio() -> None:
     sats, ratios = [], []
     sim = build(severe_ards(), warmup_s=5)
     ecmo = sim.attach_ecmo("VV", rpm=0)
-    for rpm in (2000, 2500, 3000):
+    for rpm in (2200, 2700, 3200):
         sim.apply_command(SetECMO(rpm=rpm))
         sim.run(20)
         sats.append(sim.gas.spo2_upper)
@@ -58,7 +58,7 @@ def test_paco2_inversely_proportional_to_sweep() -> None:
 def test_excess_rpm_relative_to_venous_return_causes_recirculation() -> None:
     sim = _ards_on_vv(rpm=3500)
     pre_ok, sat_ok = sim.oxygenation().pre_oxygenator_saturation, sim.gas.spo2_upper
-    sim.apply_command(SetECMO(rpm=4200))
+    sim.apply_command(SetECMO(rpm=4400))
     sim.run(25)
     assert sim.ecmo.recirculation > 0.3
     assert sim.oxygenation().pre_oxygenator_saturation > pre_ok

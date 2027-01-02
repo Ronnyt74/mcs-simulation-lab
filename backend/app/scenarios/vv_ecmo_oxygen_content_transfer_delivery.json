@@ -22,7 +22,7 @@
       "New fever this evening; cultures sent, antibiotics broadened"
     ],
     "support": [
-      "VV-ECMO about 4 L/min at 2,950 RPM, sweep 5 L/min, FDO2 100%",
+      "VV-ECMO about 4 L/min at 3,100 RPM, sweep 5 L/min, FDO2 100%",
       "Ventilator FiO2 30%, PEEP 10, rest settings",
       "PA catheter (cardiac output, mixed venous gas), arterial line",
       "Heparin infusion"
@@ -60,7 +60,7 @@
   },
   "initial_devices": {
     "vv_ecmo": {
-      "rpm": 2950.0,
+      "rpm": 3100.0,
       "sweep_gas_lpm": 5.0,
       "fdo2": 1.0,
       "oxygenator_rated_flow_lpm": 7.0,

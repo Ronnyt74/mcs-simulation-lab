@@ -23,7 +23,7 @@
       "Haemoglobin 10 g/dL, heparin in range"
     ],
     "support": [
-      "VV-ECMO 4.5 L/min at 3500 RPM, sweep 5 L/min, FDO2 100%",
+      "VV-ECMO 4.5 L/min at 3400 RPM, sweep 5 L/min, FDO2 100%",
       "Lung-rest ventilation: FiO2 30%, PEEP 10",
       "Propofol and fentanyl sedation, no vasopressors",
       "PA catheter (cardiac output and mixed venous sampling)"
@@ -61,7 +61,7 @@
   },
   "initial_devices": {
     "vv_ecmo": {
-      "rpm": 3230.0,
+      "rpm": 3400.0,
       "sweep_gas_lpm": 5.0,
       "fdo2": 1.0,
       "oxygenator_rated_flow_lpm": 7.0,
@@ -123,13 +123,13 @@
     },
     {
       "id": "pump_turned_up",
-      "description": "The night resident has had the pump turned up to 3800 RPM (about 5.5 L/min)",
+      "description": "The night resident has had the pump turned up to 3950 RPM (about 5.5 L/min)",
       "trigger_time_sec": 200.0,
       "changes": [
         {
           "parameter": "ecmo_rpm",
           "operation": "set",
-          "value": 3800
+          "value": 3950
         }
       ],
       "callout": {
@@ -174,11 +174,11 @@
       },
       {
         "id": "titrate_rpm_down",
-        "description": "Titrate the pump back down (3500 RPM or less) within 5 min to cut recirculation",
+        "description": "Titrate the pump back down (3600 RPM or less) within 5 min to cut recirculation",
         "target_role": "perfusionist",
         "max_latency_sec": 300.0,
         "weight_points": 10.0,
-        "success_condition": "action('set_ecmo', rpm__lte=3500)",
+        "success_condition": "action('set_ecmo', rpm__lte=3600)",
         "mode": "achieve",
         "anchor_event_id": "pump_turned_up",
         "domain": "Device & Circuit Management"
