@@ -1819,3 +1819,8 @@ for _sid, _node_items in _iabp_node_items(RubricItem).items():
 from app.ai.vad_cases import items as _vad_case_items  # noqa: E402
 
 SCENARIO_EXTRAS.update(_vad_case_items(RubricItem))
+
+# Circuit pressure and haemolysis pair: answer key + pearl per case (app/ai/ecmo_circuit_cases.py).
+from app.ai.ecmo_circuit_cases import items as _circuit_case_items  # noqa: E402
+
+SCENARIO_EXTRAS.update(_circuit_case_items(RubricItem))

@@ -4,7 +4,7 @@
   "title": "VV-ECMO drainage chatter: same alarm, two different problems",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 22,
-  "clinical_vignette": "Handoff: 44-year-old man, 86 kilos, VV-ECMO day 5 for severe ARDS. Femoral 25 French drainage, jugular return. He was diuresed hard overnight and is about four litres net negative. Over the last hour the flow has fallen to about three litres at 3800 RPM, the drainage pressure reads around minus 165 and the venous line is shaking. The perfusionist is asking whether to turn the pump up.",
+  "clinical_vignette": "Handoff: 44-year-old man, 86 kilos, VV-ECMO day 5 for severe ARDS. Femoral 25 French drainage, jugular return. He was diuresed hard overnight and is about four litres net negative. Over the last hour the flow has fallen to about three litres at 3600 RPM, the drainage pressure reads around minus 165 and the venous line is shaking. The perfusionist is asking whether to turn the pump up.",
   "learning_objectives": [
     "Centrifugal pumps are preload-dependent and afterload-sensitive: once drainage is suction-limited, more RPM makes the drainage pressure more negative without adding much flow, and provokes chatter and haemolysis",
     "First reduce RPM enough to relieve excessive suction, then look for the cause while watching oxygenation and perfusion",
@@ -22,7 +22,7 @@
       "Heparin infusion, anti-Xa in range"
     ],
     "support": [
-      "VV-ECMO 3800 RPM, sweep 4 L/min, FDO2 100%",
+      "VV-ECMO 3600 RPM, sweep 4 L/min, FDO2 100%",
       "Lung-rest ventilation: FiO2 40%, PEEP 10",
       "Norepinephrine 0.08 mcg/kg/min"
     ],
@@ -60,7 +60,7 @@
   },
   "initial_devices": {
     "vv_ecmo": {
-      "rpm": 3800.0,
+      "rpm": 3600.0,
       "sweep_gas_lpm": 4.0,
       "fdo2": 1.0,
       "recirculation_fraction": 0.05,
@@ -93,7 +93,7 @@
       "changes": [],
       "callout": {
         "role": "perfusionist",
-        "text": "I'm at 3800 and only getting about three litres. Drainage pressure is minus 165 and the venous line is chattering. He's four litres negative since last night."
+        "text": "I'm at 3600 and only getting about three litres. Drainage pressure is minus 165 and the venous line is chattering. He's four litres negative since last night."
       }
     },
     {
@@ -154,11 +154,11 @@
     "critical_actions": [
       {
         "id": "reduce_rpm_first",
-        "description": "Reduce pump speed (to 3600 RPM or less) within 2 min to relieve the suction",
+        "description": "Reduce pump speed (to 3400 RPM or less) within 2 min to relieve the suction",
         "target_role": "perfusionist",
         "max_latency_sec": 120.0,
         "weight_points": 10.0,
-        "success_condition": "action('set_ecmo', rpm__lte=3600)",
+        "success_condition": "action('set_ecmo', rpm__lte=3400)",
         "mode": "achieve",
         "domain": "Device & Circuit Management"
       },
@@ -216,11 +216,11 @@
       },
       {
         "id": "avoid_rpm_chase",
-        "description": "Do not chase the lost flow with more RPM (4200 or more)",
+        "description": "Do not chase the lost flow with more RPM (4000 or more)",
         "target_role": "perfusionist",
         "max_latency_sec": 1200.0,
         "weight_points": 5.0,
-        "success_condition": "action('set_ecmo', rpm__gte=4200)",
+        "success_condition": "action('set_ecmo', rpm__gte=4000)",
         "mode": "avoid"
       }
     ]

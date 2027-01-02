@@ -61,7 +61,7 @@
   },
   "initial_devices": {
     "vv_ecmo": {
-      "rpm": 2820.0,
+      "rpm": 2950.0,
       "sweep_gas_lpm": 4.0,
       "fdo2": 1.0,
       "recirculation_fraction": 0.05,

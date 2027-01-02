@@ -603,6 +603,8 @@ class DefinitionRuntime:
                     raise ValueError("no ECMO")
                 target = new(sim.ecmo.transmembrane_pressure)
                 return [InjectFault(fault="oxygenator_thrombosis", severity=membrane_clot_for(sim, target, attr="oxygenator_thrombus"))]
+            case "oxygenator_thrombosis":
+                return [InjectFault(fault="oxygenator_thrombosis", severity=float(ch.value))]  # type: ignore[arg-type]
             case "oxygenator_co2_failure":
                 return [InjectFault(fault="oxygenator_co2_failure", severity=float(ch.value))]  # type: ignore[arg-type]
             case "sweep_delivery_loss":

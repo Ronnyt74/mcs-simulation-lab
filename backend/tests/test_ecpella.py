@@ -73,7 +73,7 @@ def test_venting_plus_flow_reduction_relieves_lv_distension() -> None:
     sim.attach_ecmo("VA", rpm=4500)
     before = settle(sim, 20)
     sim.attach_impella(p_level=4)
-    sim.ecmo.rpm = 3000
+    sim.ecmo.rpm = 2600  # wean the circuit to about 2 L/min
     after = settle(sim, 20)
     assert after.lvedp < before.lvedp - 10
     assert after.pcwp < before.pcwp - 10

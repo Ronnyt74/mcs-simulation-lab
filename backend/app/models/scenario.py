@@ -269,7 +269,7 @@ EventParameter = Literal[
     "hm3_outflow_obstruction", "hm3_thrombosis", "hm3_driveline_disconnect",
     "rvad_thrombosis", "temp_lvad_thrombosis",
     "hit_onset",
-    "intra_abdominal_pressure_mmhg", "lactate_mmol", "renal_injury", "oxygenator_thrombosis_delta_p", "oxygenator_co2_failure", "sweep_delivery_loss",
+    "intra_abdominal_pressure_mmhg", "lactate_mmol", "renal_injury", "oxygenator_thrombosis_delta_p", "oxygenator_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss",
     "heparin_units_kg_hr", "ecmo_rpm", "norepinephrine_mcg_kg_min", "vasopressin_units_min", "dobutamine_mcg_kg_min",
     "epinephrine_mcg_kg_min", "milrinone_mcg_kg_min", "dopamine_mcg_kg_min", "furosemide_mg_hr",
     "nicardipine_mg_hr",
@@ -282,14 +282,14 @@ EventParameter = Literal[
 ]
 FLAG_PARAMETERS = {"start_iabp", "impella_malpositioned", "iabp_helium_leak", "iabp_trigger_loss", "hm3_driveline_disconnect", "hit_onset"}
 SEVERITY_PARAMETERS = {"renal_injury", "impella_thrombosis", "hm3_outflow_obstruction", "hm3_thrombosis",
-                       "rvad_thrombosis", "temp_lvad_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
+                       "rvad_thrombosis", "temp_lvad_thrombosis", "oxygenator_thrombosis", "oxygenator_co2_failure", "sweep_delivery_loss", "structural_mr", "vsd_severity",
                        "aortic_regurgitation", "lvot_obstruction"}
 REMOVABLE_DEVICES = ("ecmo", "impella", "lv_vent", "rvad", "temp_lvad", "iabp", "impella_rp")
 STARTS_DEVICE = {"start_va_ecmo_rpm": "ecmo", "start_impella_p_level": "impella", "start_impella55_p_level": "impella", "start_rvad_rpm": "rvad", "start_lv_vent_open_pct": "lv_vent", "start_iabp": "iabp",
                                  "start_impella_rp_p_level": "impella_rp"}
 DEVICE_OF_PARAMETER = {
     "ecmo_delta_p": "ecmo", "vv_recirculation_fraction": "vv_ecmo",
-    "oxygenator_thrombosis_delta_p": "ecmo", "ecmo_rpm": "ecmo", "oxygenator_co2_failure": "ecmo", "sweep_delivery_loss": "ecmo",
+    "oxygenator_thrombosis_delta_p": "ecmo", "oxygenator_thrombosis": "ecmo", "ecmo_rpm": "ecmo", "oxygenator_co2_failure": "ecmo", "sweep_delivery_loss": "ecmo",
     "impella_malpositioned": "impella", "impella_position": "impella", "impella_inlet_proximity": "impella",
     "impella_thrombosis": "impella",
     "impella_rp_p_level": "impella_rp", "impella_rp_position": "impella_rp", "impella_rp_inlet_proximity": "impella_rp",
@@ -312,7 +312,8 @@ class ParameterChange(_Strict):
     consumption / CO2 production vs rest (100); hemoglobin_g_dl changes red-cell mass at constant volume (occult
     bleeding replaced by crystalloid, or haemolysis); vent_rate_bpm / vent_tidal_volume_ml change the ventilator.
     oxygenator_thrombosis_delta_p is the target delta-P from blood-path thrombus (hydraulic failure: haemolysis, platelet
-    consumption, gas exchange largely kept); oxygenator_co2_failure (0-1) blocks membrane CO2 removal with O2 transfer kept;
+    consumption, gas exchange largely kept), and oxygenator_thrombosis (0-1) sets that thrombus burden directly, which is steadier when
+    the clot is heavy enough to change the flow it would have been calibrated at; oxygenator_co2_failure (0-1) blocks membrane CO2 removal with O2 transfer kept;
     sweep_delivery_loss (0-1) is set sweep lost before the oxygenator (kinked line, condensate: the gas check fixes it);
     intra_abdominal_pressure_mmhg is bladder pressure; lactate_mmol resets arterial lactate (a time jump), after which it follows O2 delivery; heparin_units_kg_hr changes the heparin infusion; ecmo_rpm is a scripted
     pump-speed change made off screen (e.g. the night team turned the pump up before the handoff); norepinephrine_mcg_kg_min,

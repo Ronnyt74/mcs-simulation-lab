@@ -4,7 +4,7 @@
   "title": "VV-ECMO at 2 AM: recirculation or high-output hypoxaemia?",
   "difficulty": "senior_fellow",
   "estimated_duration_min": 20,
-  "clinical_vignette": "Handoff: 38-year-old man, 80 kilos, VV-ECMO day 6 for pneumonia-associated ARDS. Femoral drainage, right internal jugular return. Four and a half litres of flow at 3500 RPM, sweep 5, FDO2 100%. His native lungs contribute very little. Saturations about 91%, temperature normal, lactate 1.5. Cultures were sent this evening.",
+  "clinical_vignette": "Handoff: 38-year-old man, 80 kilos, VV-ECMO day 6 for pneumonia-associated ARDS. Femoral drainage, right internal jugular return. Four and a half litres of flow at 3400 RPM, sweep 5, FDO2 100%. His native lungs contribute very little. Saturations about 91%, temperature normal, lactate 1.5. Cultures were sent this evening.",
   "learning_objectives": [
     "Separate the two causes of falling SaO2 on VV-ECMO with a working oxygenator: rising recirculation and rising cardiac output",
     "Estimate recirculation from saturations, R = (Spre - Sv) / (Spost - Sv), effective flow = Qecmo x (1 - R), and compare effective flow with cardiac output",
@@ -23,7 +23,7 @@
       "Haemoglobin 10 g/dL, heparin in range"
     ],
     "support": [
-      "VV-ECMO 4.5 L/min at 3500 RPM, sweep 5 L/min, FDO2 100%",
+      "VV-ECMO 4.5 L/min at 3400 RPM, sweep 5 L/min, FDO2 100%",
       "Lung-rest ventilation: FiO2 30%, PEEP 10",
       "Propofol and fentanyl sedation, no vasopressors",
       "PA catheter (cardiac output and mixed venous sampling)"
@@ -61,7 +61,7 @@
   },
   "initial_devices": {
     "vv_ecmo": {
-      "rpm": 3230.0,
+      "rpm": 3400.0,
       "sweep_gas_lpm": 5.0,
       "fdo2": 1.0,
       "oxygenator_rated_flow_lpm": 7.0,
@@ -123,18 +123,18 @@
     },
     {
       "id": "pump_turned_up",
-      "description": "The night resident has had the pump turned up to 3800 RPM (about 5.5 L/min)",
+      "description": "The night resident has had the pump turned up to 3950 RPM (about 5.5 L/min)",
       "trigger_time_sec": 200.0,
       "changes": [
         {
           "parameter": "ecmo_rpm",
           "operation": "set",
-          "value": 3800
+          "value": 3950
         }
       ],
       "callout": {
         "role": "perfusionist",
-        "text": "The resident asked me to go up, so I'm at 3800 and about five and a half litres. But the sats got worse, they're in the seventies now. Post-oxygenator PO2 is still over 400 and my pre-oxygenator sat has gone up to about 80."
+        "text": "The resident asked me to go up, so I'm at 3950 and about five and a half litres. But the sats got worse, they're in the seventies now. Post-oxygenator PO2 is still over 400 and my pre-oxygenator sat has gone up to about 80."
       }
     },
     {
@@ -174,11 +174,11 @@
       },
       {
         "id": "titrate_rpm_down",
-        "description": "Titrate the pump back down (3500 RPM or less) within 5 min to cut recirculation",
+        "description": "Titrate the pump back down (3600 RPM or less) within 5 min to cut recirculation",
         "target_role": "perfusionist",
         "max_latency_sec": 300.0,
         "weight_points": 10.0,
-        "success_condition": "action('set_ecmo', rpm__lte=3500)",
+        "success_condition": "action('set_ecmo', rpm__lte=3600)",
         "mode": "achieve",
         "anchor_event_id": "pump_turned_up",
         "domain": "Device & Circuit Management"
