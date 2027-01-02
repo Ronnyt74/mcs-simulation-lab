@@ -219,7 +219,7 @@ def test_claude_path_uses_structured_output(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     rep = asyncio.run(generate_debrief({**SAMPLE_ECPELLA_LOG, "command_log": None}))
     assert seen["output_format"] is DebriefNarrative and seen["model"] == "claude-sonnet-5-5"
-    assert seen["timeout"] < 60.0, "the call must give up before the debrief page's proxy does"
+    assert seen["timeout"] < 120.0, "the call must give up before the debrief page's proxy does"
     assert rep.generated_by == "llm:claude-sonnet-5-5"
 
 

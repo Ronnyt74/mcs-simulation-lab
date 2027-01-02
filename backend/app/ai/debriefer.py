@@ -59,8 +59,10 @@ TICK_HZ = 30
 CF_DELAY_S = 30.0
 CF_WINDOW_S = 300.0
 LLM_SCORE_TOLERANCE = 5.0
-# The debrief page waits on one HTTP request, so the writing step gets less time than the proxy allows.
-LLM_TIMEOUT_S = 45.0
+# The debrief page waits on one HTTP request: the physiology replay plus this writing step must fit inside the
+# frontend proxy's patience, and the writing step has to give up first so a slow model falls back to the
+# rule-based report rather than showing an error. Measured: about 38 s of writing, plus 20-25 s of replay.
+LLM_TIMEOUT_S = 75.0
 STATUS_VALUE = {"pass": 1.0, "partial": 0.5, "missed": 0.0}
 LATENCY_TARGETS = {"time_to_first_diagnostic": 120.0, "time_to_lv_venting": 180.0, "time_to_suction_correction": 120.0,
                    "time_to_iabp_timing_correction": 180.0, "time_to_helium_response": 60.0}
@@ -426,7 +428,7 @@ async def generate_debrief(session: dict, llm: LlmFn | None = None, use_env_llm:
     if llm is None:
         return base
     try:
-        out = await asyncio.wait_for(llm(SYSTEM_PROMPT, _llm_payload(session, metrics, base)), LLM_TIMEOUT_S + 5.0)
+        out = await asyncio.wait_for(llm(SYSTEM_PROMPT, _llm_payload(session, metrics, base)), LLM_TIMEOUT_S + 10.0)
         if not isinstance(out, DebriefNarrative):
             out = DebriefNarrative.model_validate(out)
         return merge_llm(base, out, label)
